@@ -228,3 +228,70 @@ def test_runtime_rejects_known_research_owner_before_constructing_client(name):
             client_factory=forbidden,
             **{name: SimpleNamespace(namespace="research")},
         )
+
+
+@pytest.mark.parametrize("resource", ["fills", "audit"])
+def test_corrupt_optional_payload_does_not_break_authenticated_snapshot(resource):
+    now = datetime(2026, 9, 24, tzinfo=UTC)
+    calls = []
+
+    def factory(**kwargs):
+        client = FakeReadOnlyClient(**kwargs)
+        client.venue_calls = calls
+        return client
+
+    evidence = ResourceEvidence(
+        status="AVAILABLE",
+        source="production.fill_history" if resource == "fills" else "production.audit",
+        source_revision="rev-1",
+        source_updated_at=now,
+        freshness="FRESH",
+    )
+    view = (
+        FillsView(evidence=evidence, data=({"bad": object()},))
+        if resource == "fills"
+        else AuditView(evidence=evidence, last_event={"bad": object()})
+    )
+    execution = SimpleNamespace(
+        namespace="production",
+        db_path=Path(_environment()["PRODUCTION_STATE_ROOT"]) / "fake.db",
+        restore=lambda: SimpleNamespace(
+            namespace="production",
+            revision=7,
+            positions={},
+            orders={
+                "o1": {
+                    "venue_order_id": None,
+                    "pair": "btc_idr",
+                    "side": "buy",
+                    "desired_qty": Decimal("1"),
+                    "filled_qty": Decimal("0"),
+                    "state": "UNKNOWN",
+                },
+            },
+        ),
+    )
+    app = create_production_app_from_env(
+        _environment(),
+        client_factory=factory,
+        execution_store=execution,
+        **{f"{resource}_reader": lambda: view},
+    )
+    service = app.state.resolve_production_service()
+    service.clock = lambda: now
+    resolver = app.state.principal_resolver
+    app.state.principal_resolver = lambda request: resolver(
+        Request({**request.scope, "client": ("127.0.0.1", 1234)})
+    )
+    response = TestClient(app).get(
+        "/api/v1/production/snapshot", headers={"Tailscale-User-Login": "arya@example.com"}
+    )
+    assert response.status_code == 200
+    result = response.json()["data"]
+    assert result[resource]["evidence"]["status"] == "UNAVAILABLE"
+    assert result[resource]["evidence"]["reason"] == "OPERATIONAL_AUTHORITY_UNAVAILABLE"
+    assert result["portfolio"]["balance_authority"] == "AVAILABLE"
+    assert result["portfolio"]["quote_available"] == "10"
+    assert result["orders"]["data"][0]["state"] == "UNKNOWN"
+    assert result["overview"]["unknown_orders_count"] == 1
+    assert calls == [True]

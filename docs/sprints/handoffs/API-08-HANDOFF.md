@@ -1,7 +1,7 @@
 # API-08 handoff — operational read composition
 
 Implementation code SHA: `69b040a2590c0774cfaa29bd8b00cd59c5c8aa5f`; base `8f35afba45ae547fa731b6fd3f71824834221cb0`.
-Owner: /root. Independent review: pending; do not mark DONE.
+Owner: /root. Independent review: /root/operational_read_reviewer; fix awaiting delta PASS; do not mark DONE.
 
 ## Scope and contracts
 
@@ -38,3 +38,13 @@ All tests use fake providers and temporary databases. No live account request, c
 Actual ASUS composition must supply verified Production owners/callbacks; repository constructor support is not proof they are wired on the deployed system. Existing API authentication/isolation gate remains. QA-03 soak/incident evidence and PM-06 promotion gates remain incomplete. Full project readiness is NOT READY; two platform test gaps and existing governance validation failures are explicit.
 
 UI redesign/font/single-snapshot changes remain the preserved local worktree from the earlier task. Their separate handoff records scoped UI review and captures; this backend commit does not claim to commit or certify unrelated user frontend changes.
+
+## Comprehensive review and frozen blocking set
+
+Reviewer `/root/operational_read_reviewer` reviewed exact range `8f35afba45ae547fa731b6fd3f71824834221cb0..c664822237937a5c90e08304499ac0125262810d`: CHANGES_REQUESTED, one Important finding, zero Critical or other blockers. F1: Python-mode auxiliary view validation permitted unserializable fills/audit objects; later router JSON serialization broke the entire snapshot. Reviewer independently ran 68 API/architecture tests, exit 0, and diff check.
+
+F1 fix validates JSON-mode serialization inside the existing caught auxiliary boundary. Parametrized authenticated endpoint regression for fills/audit demonstrated RED: both raised PydanticSerializationError. GREEN: 70 API/architecture tests, exit 0; response HTTP 200, corrupt resource UNAVAILABLE with stable reason, fake account called once and UNKNOWN OMS order preserved. This is the single normal fix cycle; no unrelated implementation edits.
+
+Latest UI worktree gate: 42 tests, typecheck/build exit 0 including new reconciliation contract assertions. No rendering changes. Task-2 evidence applies to preserved uncommitted frontend bytes, not a committed UI SHA.
+
+Temporary full-suite offline guard SHA256: `d38980f78230bc3673a589d54353ee9b2a85e729017412f23d3b5df93f3a3d89`. Full-suite 2001-pass record predates F1; final fix requires scoped delta and repeat release gate before claiming current full-suite evidence.

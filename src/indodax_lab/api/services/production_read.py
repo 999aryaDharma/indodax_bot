@@ -226,7 +226,7 @@ class ProductionReadService:
             if type(view) is not type(fallback):
                 raise ValueError("INVALID_VIEW")
             # Revalidate and detach nested mutable payloads from the owner.
-            view = type(fallback).model_validate(view.model_dump())
+            view = type(fallback).model_validate(view.model_dump(mode="json"))
             evidence = view.evidence
             reason = "OPERATIONAL_SOURCE_INVALID"
             if evidence.source != fallback.evidence.source:
