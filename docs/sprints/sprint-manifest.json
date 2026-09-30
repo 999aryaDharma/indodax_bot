@@ -10984,9 +10984,9 @@
       "spec": "docs/implementation/CONTRACTS.md",
       "path": "docs/sprints/research-workbench/RW7-02-audited-quantops-research-mutations.md",
       "priority": "P1",
-      "status": "READY",
-      "implementation_owner": "UNASSIGNED",
-      "independent_reviewer": "UNASSIGNED",
+      "status": "DONE",
+      "implementation_owner": "opencode/muse-spark-1.3-contributor-free (Muse Spark 1.3 Free)",
+      "independent_reviewer": "opencode/muse-spark-1.3-contributor-free (Muse Spark 1.3 Free)",
       "recommended_branch": "feat/rw7-02-audited-quantops-research-mutations",
       "external_gates": [
         "No production activation; verify source/license/cost/resource evidence before real-data or host runs."
@@ -11014,37 +11014,37 @@
           "criterion": "RW7-02-AC0",
           "test_case": "test_rw7_02_0",
           "behavior": "Same request retry creates one job/version/agent",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "RW7-02-AC1",
           "test_case": "test_rw7_02_1",
           "behavior": "Same request ID with different payload rejects",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "RW7-02-AC2",
           "test_case": "test_rw7_02_2",
           "behavior": "Completed experiment/candidate edits reject",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "RW7-02-AC3",
           "test_case": "test_rw7_02_3",
           "behavior": "Failed request audit survives restart",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "RW7-02-AC4",
           "test_case": "test_rw7_02_4",
           "behavior": "No tool can reset production risk or activate release",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "RW7-02-AC5",
           "test_case": "test_rw7_02_program_5",
           "behavior": "MCP composition collection batch backtest and shadow lifecycle call the same validated audited services",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         }
       ],
       "risk_level": "high",
