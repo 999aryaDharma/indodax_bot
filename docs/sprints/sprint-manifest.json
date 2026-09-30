@@ -9073,11 +9073,7 @@
         "No production activation; verify source/license/cost/resource evidence before real-data or host runs."
       ],
       "current_context": "Backfill/snapshot/quality/publication and inventory exist; aggregate identity contains root paths.",
-      "unlocks": [
-        "RW3-01",
-        "RW7-01",
-        "DATA-07"
-      ],
+      "unlocks": ["RW3-01","RW7-01","DATA-07","APP-01"],
       "requirements": [
         "FR-19"
       ],
@@ -9172,9 +9168,7 @@
         "No production activation; verify source/license/cost/resource evidence before real-data or host runs."
       ],
       "current_context": "StrategyRegistry is in-memory; built-in strategies and YAML specifications already work.",
-      "unlocks": [
-        "RW2-03"
-      ],
+      "unlocks": ["RW2-03","APP-01"],
       "requirements": [
         "FR-19"
       ],
@@ -9272,9 +9266,7 @@
         "No production activation; verify source/license/cost/resource evidence before real-data or host runs."
       ],
       "current_context": "M01 portable bundles, M02/optional DL trainers and raw artifact files exist.",
-      "unlocks": [
-        "RW2-03"
-      ],
+      "unlocks": ["RW2-03","APP-01"],
       "requirements": [
         "FR-19"
       ],
@@ -9374,12 +9366,7 @@
         "No production activation; verify source/license/cost/resource evidence before real-data or host runs."
       ],
       "current_context": "Callbacks and pair branches compose strategies ad hoc.",
-      "unlocks": [
-        "RP-02",
-        "RW3-01",
-        "RW7-01",
-        "RW8-02"
-      ],
+      "unlocks": ["RP-02","RW3-01","RW7-01","RW8-02","APP-01"],
       "requirements": [
         "FR-19"
       ],
@@ -11087,9 +11074,7 @@
         "No production activation; verify source/license/cost/resource evidence before real-data or host runs."
       ],
       "current_context": "Console dashboard and design artifact exist; Workbench web app absent.",
-      "unlocks": [
-        "RW8-02"
-      ],
+      "unlocks": ["RW8-02","APP-01","APP-02"],
       "requirements": [
         "FR-19",
         "FR-22"
@@ -11186,7 +11171,7 @@
         "No production activation; verify source/license/cost/resource evidence before real-data or host runs."
       ],
       "current_context": "No manifest-backed UI editor exists.",
-      "unlocks": [],
+      "unlocks": ["APP-01"],
       "requirements": [
         "FR-19",
         "FR-22"
@@ -11593,10 +11578,7 @@
         "No real-money activation, exchange credentials, remote host change or Production deployment in this sprint."
       ],
       "current_context": "Implementation independently reviewed PASS on exact source SHA 3bb7e0a89fb268c06de279f140e9004455a526b1. Production read models/routes remain later work.",
-      "unlocks": [
-        "API-01",
-        "API-03"
-      ],
+      "unlocks": ["API-01","API-03","APP-03"],
       "requirements": [
         "FR-23"
       ],
@@ -11955,9 +11937,7 @@
         "No real-money activation, exchange credentials, remote host change or Production deployment in this sprint."
       ],
       "current_context": "Implementation independently reviewed PASS on exact source SHA 3bb7e0a89fb268c06de279f140e9004455a526b1. Production read models/routes remain later work.",
-      "unlocks": [
-        "UI-01"
-      ],
+      "unlocks": ["UI-01","APP-02","APP-03"],
       "requirements": [
         "FR-23"
       ],
@@ -12042,9 +12022,7 @@
         "No real-money activation, exchange credentials, remote host change or Production deployment in this sprint."
       ],
       "current_context": "Production, Research and System route contexts and capability boundaries are implemented and independently reviewed. All active-context routes are available in smartphone navigation.",
-      "unlocks": [
-        "UI-02"
-      ],
+      "unlocks": ["UI-02","APP-02","APP-03"],
       "requirements": [
         "FR-23"
       ],
@@ -12134,10 +12112,7 @@
         "No real-money activation, exchange credentials, remote host change or Production deployment in this sprint."
       ],
       "current_context": "Read-only Production operational pages implemented and independently reviewed PASS at code SHA b813a86415503471668e2ee3dc8a0ad8b2431333. Live API connectivity and rendered smartphone screenshots remain unverified; no live account or host access occurred.",
-      "unlocks": [
-        "UI-03",
-        "UI-09"
-      ],
+      "unlocks": ["UI-03","UI-09","APP-02","APP-03"],
       "requirements": [
         "FR-23"
       ],
@@ -13163,6 +13138,274 @@
         "code_target": "147197fb77386ddddaeb3ba63267b714cda8bd69",
         "review": "Comprehensive c664822 CHANGES_REQUESTED with one Important F1; single batch fix147197f delta PASS by /root/operational_read_reviewer, 31 independent tests and diff check exit0; owner70 API/architecture tests. Broader app and external gates not certified."
       }
+    }
+    ,
+    {
+      "id": "APP-01",
+      "title": "Research catalog and durable pipeline API",
+      "domain": "local-application",
+      "legacy_tasks": [],
+      "dependencies": [
+        "RW1-01",
+        "RW2-01",
+        "RW2-02",
+        "RW2-03",
+        "RW8-01",
+        "RW8-02"
+      ],
+      "goal": "Bind Research catalog reads and pipeline drafts to existing durable domain services with truthful identity and validation.",
+      "type": "integration",
+      "tier": "CORE",
+      "spec": "docs/superpowers/specs/2026-09-30-local-application-integration-design.md",
+      "path": "docs/sprints/local-application/APP-01-research-catalog-durable-api.md",
+      "priority": "P1",
+      "status": "READY",
+      "implementation_owner": "unclaimed",
+      "independent_reviewer": "independent reviewer required",
+      "recommended_branch": "feat/app-01",
+      "external_gates": [
+        "Local isolated implementation only; no live credentials account calls trading state ASUS changes or deployment. Real source fee license host feed security and backup qualification remain external; whole-app routing acceptance deferred to integration."
+      ],
+      "unlocks": [],
+      "requirements": [
+        "FR-19",
+        "FR-22"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/production/main/README.md",
+        "docs/production/research-workbench/README.md",
+        "docs/production/research-workbench/DOMAIN-AND-LIFECYCLE.md",
+        "docs/implementation/CONTRACTS.md",
+        "docs/decisions/CR-20260930-local-application-completion.md",
+        "docs/superpowers/specs/2026-09-30-local-application-integration-design.md",
+        "docs/superpowers/plans/2026-09-30-local-application-completion.md",
+        "docs/sprints/handoffs/RW1-01-HANDOFF.md",
+        "docs/sprints/handoffs/RW2-01-HANDOFF.md",
+        "docs/sprints/handoffs/RW2-02-HANDOFF.md",
+        "docs/sprints/handoffs/RW2-03-HANDOFF.md",
+        "docs/sprints/handoffs/RW8-01-HANDOFF.md",
+        "docs/sprints/handoffs/RW8-02-HANDOFF.md",
+        "docs/specs/20-testing-strategy.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "APP-01-AC0",
+          "behavior": "Service-backed catalogs preserve actual identities and eligibility without execution or network fetches",
+          "test_case": "test_service_catalog_identity_and_no_execution in tests/unit/lab/web/test_research_services.py.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-01-AC1",
+          "behavior": "Dataset detail and coverage preserve quality lineage and distinguish absent or failed sources from empty data",
+          "test_case": "test_dataset_detail_coverage_and_source_failure in tests/integration/lab/test_local_research_services.py.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-01-AC2",
+          "behavior": "Durable draft create update and reopen retain exact revision digest and manifest",
+          "test_case": "test_pipeline_draft_survives_reopen in tests/integration/lab/test_local_research_services.py.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-01-AC3",
+          "behavior": "Stale revisions and unknown or mismatched registry refs cannot mutate durable drafts",
+          "test_case": "test_pipeline_invalid_refs_and_stale_revision_are_atomic in tests/integration/lab/test_local_research_services.py.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-01-AC4",
+          "behavior": "Missing referenced draft returns 404 before experiment creation",
+          "test_case": "test_missing_pipeline_draft_refuses_experiment_creation in tests/integration/lab/test_local_research_services.py.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-01-AC5",
+          "behavior": "Existing Research envelopes constructors and bounded stable pagination remain compatible",
+          "test_case": "test_research_adapter_legacy_contract_and_pagination in tests/unit/lab/web/test_research_services.py.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        }
+      ],
+      "risk_level": "high",
+      "evidence": null
+    },
+    {
+      "id": "APP-02",
+      "title": "Active Research read pages",
+      "domain": "local-application",
+      "legacy_tasks": [],
+      "dependencies": [
+        "RW8-01",
+        "UI-00",
+        "UI-01",
+        "UI-02"
+      ],
+      "goal": "Provide reusable Research collection, selected detail and dataset coverage views through a dedicated validated client.",
+      "type": "integration",
+      "tier": "CORE",
+      "spec": "docs/superpowers/specs/2026-09-30-local-application-integration-design.md",
+      "path": "docs/sprints/local-application/APP-02-research-read-pages.md",
+      "priority": "P1",
+      "status": "READY",
+      "implementation_owner": "unclaimed",
+      "independent_reviewer": "independent reviewer required",
+      "recommended_branch": "feat/app-02",
+      "external_gates": [
+        "Local isolated implementation only; no live credentials account calls trading state ASUS changes or deployment. Real source fee license host feed security and backup qualification remain external; whole-app routing acceptance deferred to integration."
+      ],
+      "unlocks": [],
+      "requirements": [
+        "FR-19",
+        "FR-22"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/production/main/README.md",
+        "docs/production/research-workbench/README.md",
+        "docs/production/research-workbench/UI-UX-AND-ROADMAP.md",
+        "docs/decisions/CR-20260930-local-application-completion.md",
+        "docs/superpowers/specs/2026-09-30-local-application-integration-design.md",
+        "docs/superpowers/plans/2026-09-30-local-application-completion.md",
+        "docs/sprints/handoffs/RW8-01-HANDOFF.md",
+        "docs/sprints/handoffs/UI-00-HANDOFF.md",
+        "docs/sprints/handoffs/UI-01-HANDOFF.md",
+        "docs/sprints/handoffs/UI-02-HANDOFF.md",
+        "DESIGN.md",
+        "docs/specs/20-testing-strategy.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "APP-02-AC0",
+          "behavior": "Every Research collection uses only encoded Research GET requests and validates consumed shapes",
+          "test_case": "research.test.ts tests collection/detail/coverage URLs, Decimal/hash preservation, abort and malformed responses.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-02-AC1",
+          "behavior": "Loading empty unavailable malformed and error states stay distinct and retry performs another read",
+          "test_case": "ReadPages.test.ts exercises asynchronous state changes and retry clicks.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-02-AC2",
+          "behavior": "Item selection back cursor navigation and dataset coverage execute working read flows",
+          "test_case": "ReadPages.test.ts clicks actual controls and checks resulting requests and selected identity.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-02-AC3",
+          "behavior": "Late collection detail and coverage responses cannot replace newer selection",
+          "test_case": "ReadPages.test.ts resolves deferred promises out of order across collection changes, selection changes and unmount.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-02-AC4",
+          "behavior": "Exact identity metrics and qualification evidence remain text-safe and unknown values never become zero",
+          "test_case": "ReadPages.test.ts uses hashes, precise Decimal strings, missing metrics and hostile metadata text.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-02-AC5",
+          "behavior": "Read controls support keyboard focus and both themes without global style changes",
+          "test_case": "ReadPages.test.ts checks accessible names/focus; isolated component browser inspection checks themes and mobile presentation.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        }
+      ],
+      "risk_level": "medium",
+      "evidence": null
+    },
+    {
+      "id": "APP-03",
+      "title": "Local System read vertical slice",
+      "domain": "local-application",
+      "legacy_tasks": [],
+      "dependencies": [
+        "API-00",
+        "UI-00",
+        "UI-01",
+        "UI-02"
+      ],
+      "goal": "Expose truthful GET-only local System reads and reusable frontend pages with explicit unavailable external sources.",
+      "type": "integration",
+      "tier": "CORE",
+      "spec": "docs/superpowers/specs/2026-09-30-local-application-integration-design.md",
+      "path": "docs/sprints/local-application/APP-03-local-system-read.md",
+      "priority": "P1",
+      "status": "READY",
+      "implementation_owner": "unclaimed",
+      "independent_reviewer": "independent reviewer required",
+      "recommended_branch": "feat/app-03",
+      "external_gates": [
+        "Local isolated implementation only; no live credentials account calls trading state ASUS changes or deployment. Real source fee license host feed security and backup qualification remain external; whole-app routing acceptance deferred to integration."
+      ],
+      "unlocks": [],
+      "requirements": [
+        "FR-22",
+        "FR-23"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/production/main/README.md",
+        "docs/production/research-workbench/README.md",
+        "docs/decisions/CR-20260930-local-application-completion.md",
+        "docs/superpowers/specs/2026-09-30-local-application-integration-design.md",
+        "docs/superpowers/plans/2026-09-30-local-application-completion.md",
+        "docs/sprints/handoffs/API-00-HANDOFF.md",
+        "docs/sprints/handoffs/UI-00-HANDOFF.md",
+        "docs/sprints/handoffs/UI-01-HANDOFF.md",
+        "docs/sprints/handoffs/UI-02-HANDOFF.md",
+        "DESIGN.md",
+        "docs/specs/20-testing-strategy.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "APP-03-AC0",
+          "behavior": "Real diagnostics identify only the local API process and unknown host feed backup qualifiers remain unavailable",
+          "test_case": "test_local_process_scope_and_external_unknowns in tests/integration/lab/test_local_system_api.py.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-03-AC1",
+          "behavior": "Absent throwing stale and wrong-namespace readers fail closed without borrowing other source authority",
+          "test_case": "test_system_source_failure_freshness_and_namespace in tests/integration/lab/test_local_system_api.py.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-03-AC2",
+          "behavior": "Logs audit and settings are bounded redacted and cannot read arbitrary client paths",
+          "test_case": "test_system_bounds_redaction_and_path_refusal in tests/integration/lab/test_local_system_api.py.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-03-AC3",
+          "behavior": "Every System page exposes GET-only reads without financial or host control construction",
+          "test_case": "test_system_get_only_and_no_authority_construction in tests/integration/lab/test_local_system_api.py.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-03-AC4",
+          "behavior": "Client validates evidence and encoded queries while retaining abort and explicit unavailable errors",
+          "test_case": "system.test.ts exercises valid, malformed, unavailable, HTTP failure and abort responses.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-03-AC5",
+          "behavior": "All System pages execute loading empty unavailable error retry filter and available-detail flows without late-response replacement",
+          "test_case": "ReadPages.test.ts clicks controls and resolves deferred responses out of order.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-03-AC6",
+          "behavior": "System evidence stays text-safe accessible and legible in both themes",
+          "test_case": "ReadPages.test.ts checks labels/focus/escaped content; isolated browser inspection checks themes and mobile widths.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        }
+      ],
+      "risk_level": "high",
+      "evidence": null
     }
   ],
   "readiness_rule": "All dependencies DONE; external activation and review gates remain separate."

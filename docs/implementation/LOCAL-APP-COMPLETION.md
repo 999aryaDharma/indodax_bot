@@ -6,7 +6,7 @@ Complete **all active local application scope**, not just Overview/API-08: pages
 
 Sources: frozen Production Main and Research Workbench, BOT-TRADE-PROGRAM, current specs and sprint manifest. Manifest is status/DAG authority, not proof that an app flow is integrated. DONE implementations are reused; only concrete defects justify corrective CRs. Historical Task15/35-task WIP and stale projection files are not the missing-code inventory.
 
-Safety: no live keys, orders, ledger/runtime databases, ASUS changes, push/merge/deploy. Production account authority is never simulated as real. Research remains isolated. Guarded Production control fixes/activation need separately scoped authorization; this goal does not grant trading authority.
+Safety: no live keys, real-money orders, live ledger/runtime databases, ASUS changes, push/merge/deploy. Production account authority is never simulated as real. Research remains isolated. Owner separately approved guarded-control fixes and tests only in isolated local sandbox runtime/database, not Production activation. Subsequent live-data permission covers public Indodax pair/market reads and existing-strategy shadow trials in isolated local Research; private account/trading authority is not assumed.
 
 Built-in goal tracker still retains the unfinished BLOCKED prior goal and rejects replacing its objective. Do not falsely complete it to clear the lock. This file records the owner's expanded objective and execution state while repository work continues.
 
@@ -67,7 +67,7 @@ Key evidence: frontend/src/app/context.ts:5-21 and App.tsx:64,193; production/pa
 2. Admit local application integration CR and independently reviewable units. Freeze Research API namespace to avoid /research browser-route proxy collision. Preserve existing user files and in-progress UI. One owner per shared shell/client and one per Research router.
 3. Parallel independent work after contract/ownership freeze: Research catalog/coverage/durable pipeline adapters; frontend read-page/navigation integration; isolated local runtime/System read composition. Workers never edit another owner's files. No multi-writer manifest, API router, shell/client or Vite config.
 4. Research durable experiment execution/results and pair-batch flow, then candidates/agents/tournament/portfolio/promotion-request adapters. Dependencies are actual service contracts, not historical task numbering.
-5. Complete Production read detail/history and capability-correct Operations presentation. Guarded mutations/adoption/durable command receipts only after scoped authorization.
+5. Complete Production read detail/history and capability-correct Operations presentation. Guarded mutations/adoption/durable command receipts now have separate sandbox-only authorization; admit the corrective unit before code. Public-data/shadow integration uses existing services with bounded provider/resource checks; no live orders.
 6. Whole-stack offline user scenarios, restart/recovery, interactive E2E, desktop/mobile light/dark100%, full integration checkpoint, independent PASS, runnable local docs/user checklist and truthful manifest evidence.
 
 ## Estimate and update rule
@@ -78,10 +78,10 @@ Initial medium-confidence Research-only effort: catalog/pipeline composition 2â€
 
 - [x] Expanded owner goal recorded; two inventories combined; no completed work repeated.
 - [x] API-08 code and fix independent PASS; coordinator records scoped DONE and affected projections, not overall app completion.
-- [ ] Integration CR/spec/DAG admission and exclusive file ownership recorded.
+- [x] First-wave APP-01/02/03 CR/spec/DAG admission recorded; worktree claims follow. Remaining workflow slices require their own admission before implementation.
 - [ ] All active pages wired; no placeholder or dead action masquerades as supported.
 - [ ] Research canonical flow and durable restart/recovery exercised.
-- [ ] Production control boundary resolved without assumed authority.
+- [x] Production control authority boundary resolved: sandbox-only fix/test approved; implementation and independent review still pending.
 - [ ] Relevant interactive and whole-stack evidence, all skips/failures explained.
 - [ ] Independent reviews PASS on committed scoped changes.
 - [ ] Local run guide + user test checklist + actual manifest/handoff evidence.
