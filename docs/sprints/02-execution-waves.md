@@ -243,3 +243,7 @@ None. Verify external gates and shared-file ownership before claim.
 ## Wave 32
 
 - PM-06 — CI security and operational release evidence [PLANNED; CORE]
+
+## Local application admission checkpoint — 2026-09-30
+
+APP-01 and APP-02 are IN_PROGRESS in distinct worktrees; APP-03 is READY and waits for an agent slot. All declared prerequisites are DONE in the manifest. They are parallel integration units, not a replacement historical wave ordering. See their exact dependency rows in the manifest; old wave/status projections above retain qualified historical provenance.

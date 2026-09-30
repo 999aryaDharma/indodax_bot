@@ -137,3 +137,6 @@ Derived from manifest. Historical DONE does not imply fresh test execution.
 | API-07 | Tailscale-authenticated Production read composition | production-main | P0 | security | API-02, API-03 | DONE | [Spec](production-main\API-07-tailscale-authenticated-production-read-composition.md) |
 | UI-09 | Same-origin Production API access | production-main | P0 | integration | UI-02, API-02 | DONE | [Spec](production-main\UI-09-same-origin-production-api.md) |
 | API-08 | Production operational read composition | production-main | P0 | security | API-07 | DONE | [Spec](production-main/API-08-operational-read-composition.md) |
+| APP-01 | Research catalog and durable pipeline API | local-application | P1 | integration | RW1-01, RW2-01, RW2-02, RW2-03, RW8-01, RW8-02 | IN_PROGRESS | [Spec](local-application/APP-01-research-catalog-durable-api.md) |
+| APP-02 | Active Research read pages | local-application | P1 | integration | RW8-01, UI-00, UI-01, UI-02 | IN_PROGRESS | [Spec](local-application/APP-02-research-read-pages.md) |
+| APP-03 | Local System read vertical slice | local-application | P1 | integration | API-00, UI-00, UI-01, UI-02 | READY | [Spec](local-application/APP-03-local-system-read.md) |

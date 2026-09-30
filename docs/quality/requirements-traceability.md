@@ -25,6 +25,8 @@ AC behavior-test mappings and evidence references are in manifest/sprint handoff
 | FR-19, FR-21, FR-22 | research-workbench | RW0-01, RW1-01, RW2-01, RW2-02, RW2-03, RW3-01, RW4-01, RW5-01, RW5-02, RW6-01, RW7-01, RW7-02, RW8-01, RW8-02, RW9-01 | Sprint handoff / historical evidence |
 | FR-23 | production-main | PM-01, PM-02, PM-03, PM-04, PM-05, PM-06, API-00, API-01, API-03, API-02, UI-00, UI-01, UI-02, PM-07, PM-08, PM-09, API-04, UI-03, API-07, UI-09, API-08 | Sprint handoff / historical evidence |
 
+| FR-19, FR-22, FR-23 | local-application | APP-01, APP-02, APP-03 | Planned acceptance mappings; no implementation PASS yet |
+
 | Non-functional requirement | Required evidence surfaces |
 |---|---|
 | NFR-01 | BAR-01, FEAT-02/03/04, LABEL-01/02, SPLIT-01, TRAIN-01, ML-01/02, DL-02, G01-01 |

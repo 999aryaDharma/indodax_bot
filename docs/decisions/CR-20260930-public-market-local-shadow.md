@@ -18,6 +18,8 @@ Legacy run_shadow_bot.py is not a safe entrypoint as-is: it initializes default 
 
 Current cost configuration has evidence_verified=false; current-rate verification must not be copied from fixtures. IDR policy cannot apply to USDT. Unknown cost/model/coverage/warmup excludes execution with explicit reasons, not a substituted model, zero fee or fabricated qualification. All listed pairs may be discovered while only admitted eligible pairs run under resource limits. Optional models, heavy training, unbounded history downloads and all-pair WebSocket admission remain outside this corrective slice.
 
+Current official announcement https://blog.indodax.com/penurunan-biaya-cfx-1-okt-2026/ (published2026-09-29, inspected2026-09-30) changes IDR CFX from0.0111% to0.00555% at2026-10-01 00:00WIB =2026-09-30T17:00Z =01:00WITA. Limit orders created before the boundary retain earlier costs. Current open-ended configured intervals need reviewed boundary handling; no verified flag has been changed. Public Help Center https://help.indodax.com/hc/en-us/articles/4416646599705-Details-of-Transaction-Fees-on-INDODAX gives Pro minimumRp25,000 but does not resolve exact API applicability/per-fill rounding. Unknown accounting details remain blocked for exact venue-equivalent execution proof.
+
 Promotion still requires the frozen qualification gates, including at least90 days AND100 closed trades; a24h infrastructure soak does not establish strategy qualification. Public market observation proves neither authoritative portfolio nor real order behavior.
 
 ## Required admission and verification

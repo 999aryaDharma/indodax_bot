@@ -202,3 +202,9 @@ CORE is initial paper/research scope; EXTENSION/EXPERIMENTAL require owner activ
 - [API-07 — Tailscale-authenticated Production read composition](production-main\API-07-tailscale-authenticated-production-read-composition.md) — CORE; Authenticate allow-listed Tailscale operators and compose the real Indodax view-only provider for Production reads.
 - [UI-09 — Same-origin Production API access](production-main\UI-09-same-origin-production-api.md) — CORE; Route Production dashboard requests through same-origin /api/v1 and configure a local Vite development proxy.
 - [API-08 — Production operational read composition](production-main/API-08-operational-read-composition.md) — CORE; Inject Production-owned operational readers without granting trading authority. Local code PASS does not certify actual host wiring.
+
+## local-application
+
+- [APP-01 — Research catalog and durable pipeline API](local-application/APP-01-research-catalog-durable-api.md) — CORE; Reuse durable registries and pipeline validation through HTTP adapters.
+- [APP-02 — Active Research read pages](local-application/APP-02-research-read-pages.md) — CORE; Working collection/detail/coverage reads; editors and shell integration remain separate.
+- [APP-03 — Local System read vertical slice](local-application/APP-03-local-system-read.md) — CORE; Isolated local GET-only evidence; no host/trading qualification.
