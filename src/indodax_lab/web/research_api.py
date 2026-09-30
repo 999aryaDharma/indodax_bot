@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -10,6 +11,10 @@ from typing import Any, Generic, TypeVar
 
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
+
+from indodax_lab.contracts.identity import ArtifactRef, manifest_digest
+from indodax_lab.contracts.workbench import PipelineEdge, PipelineManifest, PipelineNode
+from indodax_lab.pipelines.validation import canonicalize, import_yaml
 
 T = TypeVar("T")
 
@@ -272,9 +277,306 @@ class ResearchReadRepository:
         return self._collections[collection].get(item_id)
 
 
-def create_research_app(repository: ResearchReadRepository) -> FastAPI:
-    """Build FastAPI application exposing read models for research workbench."""
+KNOWN_EXECUTABLE_KINDS = frozenset(
+    {
+        "dataset_input",
+        "indicators_features",
+        "feature_engineering",
+        "regime_filter",
+        "ta",
+        "strategy_signal",
+        "ml",
+        "dl",
+        "model_prediction",
+        "ensemble",
+        "gate_veto",
+        "sizing",
+        "exits",
+        "execution_policy",
+    }
+)
+
+
+def check_pipeline_cycle(
+    nodes: Sequence[PipelineNode | dict[str, Any]],
+    edges: Sequence[PipelineEdge | dict[str, Any]],
+) -> bool:
+    """Return True if the pipeline DAG contains a directed cycle."""
+    node_ids: set[str] = set()
+    for n in nodes:
+        node_id = n.node_id if isinstance(n, PipelineNode) else n.get("node_id")
+        if node_id:
+            node_ids.add(str(node_id))
+    adj: dict[str, list[str]] = {nid: [] for nid in node_ids}
+    indegree: dict[str, int] = {nid: 0 for nid in node_ids}
+    for e in edges:
+        s = e.source_node if isinstance(e, PipelineEdge) else e.get("source_node")
+        t = e.target_node if isinstance(e, PipelineEdge) else e.get("target_node")
+        if s and t and s in adj and t in indegree:
+            adj[s].append(t)
+            indegree[t] += 1
+    ready = [nid for nid, deg in indegree.items() if deg == 0]
+    visited = 0
+    while ready:
+        curr = ready.pop()
+        visited += 1
+        for nxt in adj[curr]:
+            indegree[nxt] -= 1
+            if indegree[nxt] == 0:
+                ready.append(nxt)
+    return visited < len(node_ids)
+
+
+def check_known_components(
+    nodes: Sequence[PipelineNode | dict[str, Any]],
+    component_refs: Sequence[ArtifactRef | dict[str, Any]] = (),
+) -> bool:
+    """Return True if all components in the pipeline are known/approved."""
+    for n in nodes:
+        kind = n.kind if isinstance(n, PipelineNode) else n.get("kind")
+        if kind not in KNOWN_EXECUTABLE_KINDS:
+            return False
+    for r in component_refs:
+        kind = r.kind if isinstance(r, ArtifactRef) else r.get("kind")
+        if kind in ("unknown_executable", "unapproved", "arbitrary_code"):
+            return False
+    return True
+
+
+def form_to_graph(manifest: PipelineManifest) -> dict[str, Any]:
+    """Convert PipelineManifest to visual graph format."""
+    nodes = [
+        {
+            "node_id": n.node_id,
+            "kind": n.kind,
+            "output_port": n.output_port,
+            "x": 100 * (i + 1),
+            "y": 100,
+        }
+        for i, n in enumerate(manifest.nodes)
+    ]
+    edges = [
+        {
+            "source_node": e.source_node,
+            "source_port": e.source_port,
+            "target_node": e.target_node,
+            "target_port": e.target_port,
+        }
+        for e in manifest.edges
+    ]
+    return {
+        "pipeline_id": manifest.pipeline_id,
+        "version": manifest.version,
+        "nodes": nodes,
+        "edges": edges,
+        "component_refs": [
+            r.model_dump() if hasattr(r, "model_dump") else r for r in manifest.component_refs
+        ],
+        "dataset_timeframe_constraints": manifest.dataset_timeframe_constraints,
+        "ensemble_parameters": manifest.ensemble_parameters,
+        "sizing_policy_ref": (
+            manifest.sizing_policy_ref.model_dump()
+            if hasattr(manifest.sizing_policy_ref, "model_dump")
+            else manifest.sizing_policy_ref
+        ),
+        "exit_policy_ref": (
+            manifest.exit_policy_ref.model_dump()
+            if hasattr(manifest.exit_policy_ref, "model_dump")
+            else manifest.exit_policy_ref
+        ),
+        "risk_policy_ref": (
+            manifest.risk_policy_ref.model_dump()
+            if hasattr(manifest.risk_policy_ref, "model_dump")
+            else manifest.risk_policy_ref
+        ),
+        "cost_policy_ref": (
+            manifest.cost_policy_ref.model_dump()
+            if hasattr(manifest.cost_policy_ref, "model_dump")
+            else manifest.cost_policy_ref
+        ),
+        "execution_policy_ref": (
+            manifest.execution_policy_ref.model_dump()
+            if hasattr(manifest.execution_policy_ref, "model_dump")
+            else manifest.execution_policy_ref
+        ),
+        "schema_version": manifest.schema_version,
+    }
+
+
+def graph_to_form(graph: dict[str, Any]) -> PipelineManifest:
+    """Convert visual graph format back to PipelineManifest."""
+    nodes = tuple(
+        PipelineNode(
+            node_id=n["node_id"],
+            kind=n["kind"],
+            output_port=n["output_port"],
+        )
+        for n in graph["nodes"]
+    )
+    edges = tuple(
+        PipelineEdge(
+            source_node=e["source_node"],
+            source_port=e["source_port"],
+            target_node=e["target_node"],
+            target_port=e["target_port"],
+        )
+        for e in graph["edges"]
+    )
+    manifest = PipelineManifest(
+        pipeline_id=graph["pipeline_id"],
+        version=graph["version"],
+        nodes=nodes,
+        edges=edges,
+        component_refs=tuple(
+            ArtifactRef.model_validate(r) if isinstance(r, dict) else r
+            for r in graph.get("component_refs", ())
+        ),
+        dataset_timeframe_constraints=graph.get("dataset_timeframe_constraints", {}),
+        ensemble_parameters=graph.get("ensemble_parameters", {}),
+        sizing_policy_ref=(
+            ArtifactRef.model_validate(graph["sizing_policy_ref"])
+            if isinstance(graph["sizing_policy_ref"], dict)
+            else graph["sizing_policy_ref"]
+        ),
+        exit_policy_ref=(
+            ArtifactRef.model_validate(graph["exit_policy_ref"])
+            if isinstance(graph["exit_policy_ref"], dict)
+            else graph["exit_policy_ref"]
+        ),
+        risk_policy_ref=(
+            ArtifactRef.model_validate(graph["risk_policy_ref"])
+            if isinstance(graph["risk_policy_ref"], dict)
+            else graph["risk_policy_ref"]
+        ),
+        cost_policy_ref=(
+            ArtifactRef.model_validate(graph["cost_policy_ref"])
+            if isinstance(graph["cost_policy_ref"], dict)
+            else graph["cost_policy_ref"]
+        ),
+        execution_policy_ref=(
+            ArtifactRef.model_validate(graph["execution_policy_ref"])
+            if isinstance(graph["execution_policy_ref"], dict)
+            else graph["execution_policy_ref"]
+        ),
+        schema_version=graph.get("schema_version", "v1"),
+    )
+    return canonicalize(manifest)
+
+
+class PipelineDraftRepository:
+    def __init__(self, db_path: Path | str | None = None) -> None:
+        self.db_path = db_path
+        self._drafts: dict[str, dict[str, Any]] = {}
+
+    def create_draft(self, manifest: PipelineManifest | dict[str, Any]) -> dict[str, Any]:
+        if isinstance(manifest, dict):
+            manifest_obj = PipelineManifest.model_validate(manifest)
+        else:
+            manifest_obj = manifest
+        manifest_obj = canonicalize(manifest_obj)
+        digest = manifest_digest(manifest_obj)
+        draft_id = uuid.uuid4().hex
+        record = {
+            "draft_id": draft_id,
+            "revision": 1,
+            "digest": digest,
+            "manifest": manifest_obj.model_dump(),
+            "created_at_utc": datetime.now(UTC),
+            "updated_at_utc": datetime.now(UTC),
+        }
+        self._drafts[draft_id] = record
+        return record
+
+    def get_draft(self, draft_id: str) -> dict[str, Any] | None:
+        return self._drafts.get(draft_id)
+
+    def update_draft(
+        self, draft_id: str, expected_revision: int, manifest: PipelineManifest | dict[str, Any]
+    ) -> dict[str, Any]:
+        current = self._drafts.get(draft_id)
+        if current is None:
+            raise KeyError(f"DRAFT_NOT_FOUND:{draft_id}")
+        if current["revision"] != expected_revision:
+            raise ValueError("STALE_DRAFT_REVISION")
+        if isinstance(manifest, dict):
+            manifest_obj = PipelineManifest.model_validate(manifest)
+        else:
+            manifest_obj = manifest
+        manifest_obj = canonicalize(manifest_obj)
+        digest = manifest_digest(manifest_obj)
+        new_rev = expected_revision + 1
+        record = {
+            "draft_id": draft_id,
+            "revision": new_rev,
+            "digest": digest,
+            "manifest": manifest_obj.model_dump(),
+            "created_at_utc": current["created_at_utc"],
+            "updated_at_utc": datetime.now(UTC),
+        }
+        self._drafts[draft_id] = record
+        return record
+
+
+class ExperimentRepository:
+    def __init__(self, db_path: Path | str | None = None) -> None:
+        self.db_path = db_path
+        self._experiments: dict[str, dict[str, Any]] = {}
+
+    def create_experiment(self, data: dict[str, Any]) -> dict[str, Any]:
+        exp_id = data.get("experiment_id") or f"exp-{uuid.uuid4().hex[:8]}"
+        record = {
+            "experiment_id": exp_id,
+            "pipeline_id": data.get("pipeline_id", "default-pipeline"),
+            "dataset_id": data.get("dataset_id", "default-dataset"),
+            "status": data.get("status", "DRAFT"),
+            "purpose": data.get("purpose", "BACKTEST"),
+            "created_at_utc": datetime.now(UTC),
+            "updated_at_utc": datetime.now(UTC),
+            "metrics": data.get("metrics", {}),
+            "metadata": data.get("metadata", {}),
+        }
+        self._experiments[exp_id] = record
+        return record
+
+    def get_experiment(self, exp_id: str) -> dict[str, Any] | None:
+        return self._experiments.get(exp_id)
+
+    def clone_experiment(self, exp_id: str) -> dict[str, Any]:
+        orig = self._experiments.get(exp_id)
+        if orig is None:
+            raise KeyError(f"EXPERIMENT_NOT_FOUND:{exp_id}")
+        new_id = f"{exp_id}-clone-{uuid.uuid4().hex[:6]}"
+        cloned = {
+            **orig,
+            "experiment_id": new_id,
+            "status": "DRAFT",
+            "created_at_utc": datetime.now(UTC),
+            "updated_at_utc": datetime.now(UTC),
+            "metrics": {},
+        }
+        self._experiments[new_id] = cloned
+        return cloned
+
+    def run_experiment(self, exp_id: str) -> dict[str, Any]:
+        orig = self._experiments.get(exp_id)
+        if orig is None:
+            raise KeyError(f"EXPERIMENT_NOT_FOUND:{exp_id}")
+        orig["status"] = "RUNNING"
+        orig["updated_at_utc"] = datetime.now(UTC)
+        return orig
+
+
+def create_research_app(
+    repository: ResearchReadRepository,
+    draft_repo: PipelineDraftRepository | None = None,
+    experiment_repo: ExperimentRepository | None = None,
+) -> FastAPI:
+    """Build FastAPI application exposing read models and workbench endpoints for research."""
     app = FastAPI(title="Indodax Research Workbench API", version="1.0.0")
+    if draft_repo is None:
+        draft_repo = PipelineDraftRepository()
+    if experiment_repo is None:
+        experiment_repo = ExperimentRepository()
 
     @app.get("/research/coverage/{dataset_id}")
     def get_dataset_coverage(dataset_id: str) -> dict[str, Any]:
@@ -282,6 +584,123 @@ def create_research_app(repository: ResearchReadRepository) -> FastAPI:
         if coverage is None:
             raise HTTPException(status_code=404, detail="DATASET_COVERAGE_NOT_FOUND")
         return {"status": "AVAILABLE", "data": coverage}
+
+
+
+    # Pipeline Draft Endpoints (RW8-02)
+    @app.post("/research/pipelines/drafts")
+    def create_pipeline_draft(payload: dict[str, Any]) -> dict[str, Any]:
+        raw_manifest = payload.get("manifest", payload)
+        if "yaml" in payload:
+            raw_manifest = import_yaml(payload["yaml"]).model_dump()
+
+        nodes = raw_manifest.get("nodes", ())
+        edges = raw_manifest.get("edges", ())
+        component_refs = raw_manifest.get("component_refs", ())
+
+        if check_pipeline_cycle(nodes, edges):
+            raise HTTPException(status_code=400, detail="PIPELINE_CYCLE_DETECTED")
+        if not check_known_components(nodes, component_refs):
+            raise HTTPException(status_code=400, detail="UNKNOWN_COMPONENT")
+
+        try:
+            draft = draft_repo.create_draft(raw_manifest)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        return {"status": "AVAILABLE", "data": draft}
+
+    @app.get("/research/pipelines/drafts/{draft_id}")
+    def get_pipeline_draft(draft_id: str) -> dict[str, Any]:
+        draft = draft_repo.get_draft(draft_id)
+        if draft is None:
+            raise HTTPException(status_code=404, detail=f"DRAFT_NOT_FOUND:{draft_id}")
+        return {"status": "AVAILABLE", "data": draft}
+
+    @app.patch("/research/pipelines/drafts/{draft_id}")
+    def patch_pipeline_draft(
+        draft_id: str,
+        payload: dict[str, Any],
+        expected_revision: int | None = Query(default=None),
+    ) -> dict[str, Any]:
+        exp_rev = (
+            expected_revision
+            if expected_revision is not None
+            else payload.get("expected_revision")
+        )
+        if exp_rev is None:
+            raise HTTPException(status_code=400, detail="EXPECTED_REVISION_REQUIRED")
+
+        raw_manifest = payload.get("manifest", payload)
+        if "yaml" in payload:
+            raw_manifest = import_yaml(payload["yaml"]).model_dump()
+
+        nodes = raw_manifest.get("nodes", ())
+        edges = raw_manifest.get("edges", ())
+        component_refs = raw_manifest.get("component_refs", ())
+
+        if check_pipeline_cycle(nodes, edges):
+            raise HTTPException(status_code=400, detail="PIPELINE_CYCLE_DETECTED")
+        if not check_known_components(nodes, component_refs):
+            raise HTTPException(status_code=400, detail="UNKNOWN_COMPONENT")
+
+        try:
+            draft = draft_repo.update_draft(draft_id, exp_rev, raw_manifest)
+        except KeyError as err:
+            raise HTTPException(status_code=404, detail=f"DRAFT_NOT_FOUND:{draft_id}") from err
+        except ValueError as e:
+            if "STALE_DRAFT_REVISION" in str(e):
+                raise HTTPException(status_code=409, detail="STALE_DRAFT_REVISION") from e
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        return {"status": "AVAILABLE", "data": draft}
+
+    # Experiment Endpoints (RW8-02)
+    @app.post("/research/experiments")
+    def create_experiment(payload: dict[str, Any]) -> dict[str, Any]:
+        pipeline_manifest = payload.get("pipeline_manifest")
+        draft_id = payload.get("pipeline_draft_id")
+        if draft_id and not pipeline_manifest:
+            d = draft_repo.get_draft(draft_id)
+            if d:
+                pipeline_manifest = d.get("manifest")
+
+        if pipeline_manifest:
+            nodes = pipeline_manifest.get("nodes", ())
+            edges = pipeline_manifest.get("edges", ())
+            if check_pipeline_cycle(nodes, edges):
+                raise HTTPException(status_code=400, detail="INVALID_CYCLE_DETECTED")
+            component_refs = pipeline_manifest.get("component_refs", ())
+            if not check_known_components(nodes, component_refs):
+                raise HTTPException(status_code=400, detail="UNKNOWN_COMPONENT")
+
+        exp = experiment_repo.create_experiment(payload)
+        return {"status": "AVAILABLE", "data": exp}
+
+    @app.get("/research/experiments/{experiment_id}")
+    def get_experiment(experiment_id: str) -> dict[str, Any]:
+        exp = experiment_repo.get_experiment(experiment_id)
+        if exp is None:
+            raise HTTPException(status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{experiment_id}")
+        return {"status": "AVAILABLE", "data": exp}
+
+    @app.post("/research/experiments/{experiment_id}/clone")
+    def clone_experiment(experiment_id: str) -> dict[str, Any]:
+        try:
+            cloned = experiment_repo.clone_experiment(experiment_id)
+        except KeyError as err:
+            raise HTTPException(
+                status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{experiment_id}"
+            ) from err
+        return {"status": "AVAILABLE", "data": cloned}
+
+    @app.post("/research/experiments/{experiment_id}/run")
+    def run_experiment(experiment_id: str) -> dict[str, Any]:
+        try:
+            updated = experiment_repo.run_experiment(experiment_id)
+        except KeyError as err:
+            raise HTTPException(
+                status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{experiment_id}"
+            ) from err
+        return {"status": "AVAILABLE", "data": updated}
 
     @app.get("/research/{collection}")
     def get_collection(
@@ -311,6 +730,8 @@ def create_research_app(repository: ResearchReadRepository) -> FastAPI:
             raise HTTPException(status_code=404, detail=f"UNKNOWN_COLLECTION:{collection}")
 
         item = repository.get_item(collection, item_id)
+        if item is None and collection == "experiments":
+            item = experiment_repo.get_experiment(item_id)
         if item is None:
             raise HTTPException(status_code=404, detail=f"ITEM_NOT_FOUND:{collection}/{item_id}")
 
@@ -320,11 +741,17 @@ def create_research_app(repository: ResearchReadRepository) -> FastAPI:
 
 
 __all__ = [
+    "ExperimentRepository",
     "LeaderboardStore",
     "PaperAgentStore",
+    "PipelineDraftRepository",
     "ResearchAgent",
     "ResearchItem",
     "ResearchReadRepository",
     "TournamentRankItem",
+    "check_known_components",
+    "check_pipeline_cycle",
     "create_research_app",
+    "form_to_graph",
+    "graph_to_form",
 ]

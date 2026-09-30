@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from "react";
+import { WorkbenchEditor } from "./workbench";
 
 export type ResearchCollection =
+  | "workbench"
   | "datasets"
   | "strategies"
   | "models"
@@ -49,7 +51,8 @@ export const ResearchDashboard: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const url = `/research/${col}?limit=20${cur ? `&cursor=${encodeURIComponent(cur)}` : ""}`;
+      const targetCol = col === "workbench" ? "pipelines" : col;
+      const url = `/research/${targetCol}?limit=20${cur ? `&cursor=${encodeURIComponent(cur)}` : ""}`;
       const res = await fetch(url);
       if (!res.ok) {
         throw new Error(`HTTP error ${res.status}`);
@@ -90,6 +93,7 @@ export const ResearchDashboard: React.FC = () => {
   };
 
   const collections: ResearchCollection[] = [
+    "workbench",
     "tournament",
     "agents",
     "candidates",
@@ -130,6 +134,13 @@ export const ResearchDashboard: React.FC = () => {
           </button>
         ))}
       </nav>
+
+      {/* Workbench Visual & Form Editor */}
+      {(collection === "workbench" || collection === "pipelines") && (
+        <div className="mb-6">
+          <WorkbenchEditor />
+        </div>
+      )}
 
       {/* Error and Loading indicators */}
       {error && (
