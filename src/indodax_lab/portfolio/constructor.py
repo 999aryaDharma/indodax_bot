@@ -210,9 +210,8 @@ class PortfolioState(BaseModel):
         for reservation in self.reservations:
             if reservation.side == OrderSide.BUY:
                 marked_notional = reservation.remaining_qty * marks[reservation.pair]
-                exposure[reservation.pair] = (
-                    exposure.get(reservation.pair, Decimal("0"))
-                    + max(reservation.reserved_notional, marked_notional)
+                exposure[reservation.pair] = exposure.get(reservation.pair, Decimal("0")) + max(
+                    reservation.reserved_notional, marked_notional
                 )
         return exposure
 
@@ -249,51 +248,7 @@ class PortfolioState(BaseModel):
         return self.cash_balance + asset_value
 
 
-class AllocationPolicy(BaseModel):
-    """Versioned deterministic contention order for same-pair strategy intents."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    policy_id: str
-    version: str
-    strategy_priorities: tuple[tuple[str, int], ...] = ()
-
-    @field_validator("policy_id", "version")
-    @classmethod
-    def require_policy_identity(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("ALLOCATION_POLICY_IDENTITY_REQUIRED")
-        return value
-
-    @field_validator("strategy_priorities", mode="before")
-    @classmethod
-    def normalize_priorities(cls, value: Any) -> Any:
-        if isinstance(value, Mapping):
-            if any(type(priority) is not int for priority in value.values()):
-                raise ValueError("INVALID_STRATEGY_PRIORITY_MAP")
-            return tuple(sorted((str(key), priority) for key, priority in value.items()))
-        if value is not None and any(
-            not isinstance(item, (list, tuple))
-            or len(item) != 2
-            or type(item[1]) is not int
-            for item in value
-        ):
-            raise ValueError("INVALID_STRATEGY_PRIORITY_MAP")
-        return value
-
-    @model_validator(mode="after")
-    def validate_priorities(self) -> AllocationPolicy:
-        keys = [key for key, _ in self.strategy_priorities]
-        if len(keys) != len(set(keys)) or any(
-            not key.strip() or isinstance(priority, bool) or not isinstance(priority, int)
-            for key, priority in self.strategy_priorities
-        ):
-            raise ValueError("INVALID_STRATEGY_PRIORITY_MAP")
-        return self
-
-    @property
-    def priority_map(self) -> dict[str, int]:
-        return dict(self.strategy_priorities)
+from indodax_lab.portfolio.allocation import AllocationPolicy  # noqa: E402
 
 
 class PortfolioConstructor:
