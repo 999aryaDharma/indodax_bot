@@ -88,6 +88,7 @@ class TradingPipeline:
         fee_precision: int | None = None,
         quantity_precision: int | None = None,
         max_risk_amount_by_strategy: Mapping[str, Decimal] | None = None,
+        lifecycle_manager: Any | None = None,
     ) -> None:
         self.mode_store = mode_store
         self.mode = mode_store.get_mode() if mode_store is not None else mode
@@ -110,6 +111,7 @@ class TradingPipeline:
         self.fee_precision = fee_precision
         self.quantity_precision = quantity_precision
         self.max_risk_amount_by_strategy = dict(max_risk_amount_by_strategy or {})
+        self.lifecycle_manager = lifecycle_manager
 
         # Structural SHADOW isolation: SHADOW mode MUST NOT use real live venue adapter.
         # The live client is imported function-local (RP-04 Step 5) so the
@@ -307,15 +309,20 @@ class TradingPipeline:
 
         # Adapt this cycle to one typed snapshot; reject conflicting cash authorities.
         marked_positions = sum(
-            (position.base_qty * mark_prices.get(pair.lower(), Decimal("0"))
-             for pair, position in current_positions.items()),
+            (
+                position.base_qty * mark_prices.get(pair.lower(), Decimal("0"))
+                for pair, position in current_positions.items()
+            ),
             Decimal("0"),
         )
         cash_balance = current_equity - marked_positions
         if cash_balance < 0:
             return PipelineStepReport(
-                mode=self.mode, evaluated_at=now, intents_evaluated=len(intents),
-                approved_count=0, rejected_reasons=("PORTFOLIO_STATE_INVALID",),
+                mode=self.mode,
+                evaluated_at=now,
+                intents_evaluated=len(intents),
+                approved_count=0,
+                rejected_reasons=("PORTFOLIO_STATE_INVALID",),
             )
         reservations: list[PendingReservation] = []
         for order in nonterminal:
@@ -325,28 +332,31 @@ class TradingPipeline:
             price = order.limit_price or mark_prices.get(order.pair.lower())
             if price is None or price <= 0:
                 return PipelineStepReport(
-                    mode=self.mode, evaluated_at=now, intents_evaluated=len(intents),
-                    approved_count=0, rejected_reasons=("PENDING_ORDER_MARK_MISSING",),
+                    mode=self.mode,
+                    evaluated_at=now,
+                    intents_evaluated=len(intents),
+                    approved_count=0,
+                    rejected_reasons=("PENDING_ORDER_MARK_MISSING",),
                 )
             notional = remaining * price
             fee = (
-                (notional * self.estimated_fee_rate).quantize(
-                    Decimal(10) ** -self.fee_precision
-                )
+                (notional * self.estimated_fee_rate).quantize(Decimal(10) ** -self.fee_precision)
                 if order.side == OrderSide.BUY
                 and self.estimated_fee_rate is not None
                 and self.fee_precision is not None
                 else Decimal("0")
             )
-            reservations.append(PendingReservation(
-                order_id=order.internal_order_id,
-                strategy_id="unknown",
-                pair=order.pair,
-                side=order.side,
-                remaining_qty=remaining,
-                reserved_notional=notional,
-                reserved_fee=fee,
-            ))
+            reservations.append(
+                PendingReservation(
+                    order_id=order.internal_order_id,
+                    strategy_id="unknown",
+                    pair=order.pair,
+                    side=order.side,
+                    remaining_qty=remaining,
+                    reserved_notional=notional,
+                    reserved_fee=fee,
+                )
+            )
         nonterminal_ids = {order.internal_order_id for order in nonterminal}
         for proposal in pending_proposals:
             order = proposal.order
@@ -358,28 +368,31 @@ class TradingPipeline:
             price = order.limit_price or mark_prices.get(order.pair.lower())
             if price is None or price <= 0:
                 return PipelineStepReport(
-                    mode=self.mode, evaluated_at=now, intents_evaluated=len(intents),
-                    approved_count=0, rejected_reasons=("PENDING_PROPOSAL_MARK_MISSING",),
+                    mode=self.mode,
+                    evaluated_at=now,
+                    intents_evaluated=len(intents),
+                    approved_count=0,
+                    rejected_reasons=("PENDING_PROPOSAL_MARK_MISSING",),
                 )
             notional = remaining * price
             fee = (
-                (notional * self.estimated_fee_rate).quantize(
-                    Decimal(10) ** -self.fee_precision
-                )
+                (notional * self.estimated_fee_rate).quantize(Decimal(10) ** -self.fee_precision)
                 if order.side == OrderSide.BUY
                 and self.estimated_fee_rate is not None
                 and self.fee_precision is not None
                 else Decimal("0")
             )
-            reservations.append(PendingReservation(
-                order_id=f"proposal:{proposal.proposal_id}",
-                strategy_id="unknown",
-                pair=order.pair,
-                side=order.side,
-                remaining_qty=remaining,
-                reserved_notional=notional,
-                reserved_fee=fee,
-            ))
+            reservations.append(
+                PendingReservation(
+                    order_id=f"proposal:{proposal.proposal_id}",
+                    strategy_id="unknown",
+                    pair=order.pair,
+                    side=order.side,
+                    remaining_qty=remaining,
+                    reserved_notional=notional,
+                    reserved_fee=fee,
+                )
+            )
         try:
             state = PortfolioState(
                 valuation_currency="IDR",
@@ -396,7 +409,9 @@ class TradingPipeline:
             )
         except (ValueError, TypeError) as exc:
             return PipelineStepReport(
-                mode=self.mode, evaluated_at=now, intents_evaluated=len(intents),
+                mode=self.mode,
+                evaluated_at=now,
+                intents_evaluated=len(intents),
                 approved_count=0,
                 rejected_reasons=(str(exc) or "PORTFOLIO_STATE_INVALID",),
             )
@@ -409,11 +424,29 @@ class TradingPipeline:
         kill_switch_tripped = False
 
         for reb_intent in ordered_intents:
-            strategy_risk_budget = self.max_risk_amount_by_strategy.get(
-                reb_intent.strategy_id
-            )
-            if reb_intent.side == OrderSide.BUY and self.max_risk_amount_by_strategy and (
-                not reb_intent.strategy_id or strategy_risk_budget is None
+            if self.lifecycle_manager is not None and reb_intent.side == OrderSide.BUY:
+                if self.lifecycle_manager.is_controlled_closeout_active():
+                    rejected_reasons.append(f"{reb_intent.pair}:CONTROLLED_CLOSEOUT_ACTIVE")
+                    continue
+                if reb_intent.strategy_id and self.lifecycle_manager.is_draining(
+                    reb_intent.strategy_id
+                ):
+                    rejected_reasons.append(f"{reb_intent.strategy_id}:DRAINING")
+                    continue
+                pair_owner = self.lifecycle_manager.get_pair_owner(reb_intent.pair)
+                if (
+                    pair_owner is not None
+                    and reb_intent.strategy_id
+                    and pair_owner != reb_intent.strategy_id
+                ):
+                    rejected_reasons.append(f"{reb_intent.pair}:PAIR_OWNED_BY_ANOTHER_STRATEGY")
+                    continue
+
+            strategy_risk_budget = self.max_risk_amount_by_strategy.get(reb_intent.strategy_id)
+            if (
+                reb_intent.side == OrderSide.BUY
+                and self.max_risk_amount_by_strategy
+                and (not reb_intent.strategy_id or strategy_risk_budget is None)
             ):
                 rejected_reasons.append(f"{reb_intent.pair}:MISSING_STRATEGY_RISK_POLICY")
                 continue
@@ -461,16 +494,19 @@ class TradingPipeline:
                 cash_balance=state.cash_balance,
                 positions=state.positions,
                 mark_prices=state.mark_prices,
-                reservations=state.reservations + (PendingReservation(
-                    order_id=oms_order.internal_order_id,
-                    strategy_id=reb_intent.strategy_id or "unknown",
-                    pair=reb_intent.pair,
-                    side=reb_intent.side,
-                    remaining_qty=assessment.approved_qty,
-                    reserved_notional=assessment.approved_notional,
-                    reserved_fee=reservation_fee,
-                    reserved_risk=reservation_risk,
-                ),),
+                reservations=state.reservations
+                + (
+                    PendingReservation(
+                        order_id=oms_order.internal_order_id,
+                        strategy_id=reb_intent.strategy_id or "unknown",
+                        pair=reb_intent.pair,
+                        side=reb_intent.side,
+                        remaining_qty=assessment.approved_qty,
+                        reserved_notional=assessment.approved_notional,
+                        reserved_fee=reservation_fee,
+                        reserved_risk=reservation_risk,
+                    ),
+                ),
                 revision=state.revision + 1,
             )
 
@@ -718,9 +754,7 @@ class TradingPipeline:
         risk_marks.update(mark_prices or {})
         risk_marks[order.pair.lower()] = snapshot.last_price
         if execution_snapshot is not None:
-            own_cash_reservation = execution_snapshot.cash_reservations.get(
-                order.internal_order_id
-            )
+            own_cash_reservation = execution_snapshot.cash_reservations.get(order.internal_order_id)
             if own_cash_reservation is not None:
                 cash += own_cash_reservation
         for pair, position in pos.items():
@@ -834,6 +868,15 @@ class TradingPipeline:
     ) -> ExecutionMode:
         """Promote pipeline safely through canonical mode progression graph."""
         check_now = now or datetime.now(UTC)
+        if (
+            self.lifecycle_manager is not None
+            and self.lifecycle_manager.is_controlled_closeout_active()
+        ):
+            raise RuntimeError(
+                "PEAK_EQUITY_FLOOR_BREACH_ACTIVE: "
+                "Cannot promote or resume while controlled close-out is active"
+            )
+
         if self.risk_engine.is_kill_switch_active:
             raise RuntimeError("CANNOT_PROMOTE_WHILE_KILL_SWITCH_ACTIVE")
 
