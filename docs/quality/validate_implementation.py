@@ -28,7 +28,7 @@ def validate(manifest: dict, documents: dict[str, str]) -> list[str]:
     rows = {row['id']: row for row in manifest['sprints']}
     if EXPECTED - rows.keys():
         errors.append('Missing program task')
-    historical = [row for row in rows.values() if row.get('recovery')]
+    historical = [row for row in rows.values() if isinstance(row.get('recovery'), dict)]
     if len(historical) != 92:
         errors.append('Legacy reconstruction count changed')
     for row in historical:
