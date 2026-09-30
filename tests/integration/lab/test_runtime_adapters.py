@@ -226,7 +226,7 @@ def test_rp_04_2_shared_core_carries_no_live_import() -> None:
     import sys
 
     code = (
-        "import sys; "
+        "import sys; sys.path.insert(0, 'src'); "
         "import indodax_lab.control.pipeline as _p; "
         "import indodax_lab.runtime.kernel as _k; "
         "import indodax_lab.runtime.composition as _c; "
