@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from indodax_lab.contracts.identity import ArtifactRef, manifest_digest
 from indodax_lab.contracts.workbench import PipelineEdge, PipelineManifest, PipelineNode
 from indodax_lab.pipelines.validation import canonicalize, import_yaml
+from indodax_lab.web.research_services import DurablePipelineDraftAdapter, ResearchCatalog
 
 T = TypeVar("T")
 
@@ -140,6 +141,12 @@ class ResearchReadRepository:
         shadow_service: Any = None,
         tournament_service: Any = None,
         db_root: Path | None = None,
+        *,
+        dataset_registry: Any = None,
+        strategy_service: Any = None,
+        model_registry: Any = None,
+        pipeline_service: Any = None,
+        service_backed: bool = False,
     ) -> None:
         self.agent_store = agent_store
         self.shadow_store = shadow_store
@@ -148,6 +155,12 @@ class ResearchReadRepository:
         self.shadow_service = shadow_service
         self.tournament_service = tournament_service
         self.db_root = db_root
+        self.catalog = (
+            ResearchCatalog(dataset_registry, strategy_service, model_registry, pipeline_service)
+            if service_backed or any(owner is not None for owner in (
+                dataset_registry, strategy_service, model_registry, pipeline_service
+            )) else None
+        )
 
         # In-memory stores for collections
         self._collections: dict[str, dict[str, dict[str, Any]]] = {
@@ -192,6 +205,8 @@ class ResearchReadRepository:
         }
 
     def get_coverage(self, dataset_id: str) -> dict[str, Any] | None:
+        if self.catalog is not None:
+            return self.catalog.coverage(dataset_id)
         return self._coverages.get(dataset_id)
 
     def list_collection(
@@ -202,6 +217,8 @@ class ResearchReadRepository:
     ) -> tuple[list[dict[str, Any]], str | None, int]:
         if collection not in VALID_COLLECTIONS:
             raise KeyError(f"UNKNOWN_COLLECTION:{collection}")
+        if self.catalog is not None and collection in self.catalog.collections:
+            return self.catalog.list_collection(collection, limit, cursor)
 
         # Dedicated logic for tournament
         if collection == "tournament":
@@ -256,6 +273,8 @@ class ResearchReadRepository:
         return items, next_cursor, len(items_dict)
 
     def get_item(self, collection: str, item_id: str) -> dict[str, Any] | None:
+        if self.catalog is not None and collection in self.catalog.collections:
+            return self.catalog.get_item(collection, item_id)
         if collection not in VALID_COLLECTIONS:
             return None
 
@@ -464,11 +483,14 @@ def graph_to_form(graph: dict[str, Any]) -> PipelineManifest:
 
 
 class PipelineDraftRepository:
-    def __init__(self, db_path: Path | str | None = None) -> None:
+    def __init__(self, db_path: Path | str | None = None, *, service: Any = None) -> None:
         self.db_path = db_path
+        self.adapter = DurablePipelineDraftAdapter(service) if service is not None else None
         self._drafts: dict[str, dict[str, Any]] = {}
 
     def create_draft(self, manifest: PipelineManifest | dict[str, Any]) -> dict[str, Any]:
+        if self.adapter is not None:
+            return self.adapter.create_draft(manifest)
         if isinstance(manifest, dict):
             manifest_obj = PipelineManifest.model_validate(manifest)
         else:
@@ -488,11 +510,15 @@ class PipelineDraftRepository:
         return record
 
     def get_draft(self, draft_id: str) -> dict[str, Any] | None:
+        if self.adapter is not None:
+            return self.adapter.get_draft(draft_id)
         return self._drafts.get(draft_id)
 
     def update_draft(
         self, draft_id: str, expected_revision: int, manifest: PipelineManifest | dict[str, Any]
     ) -> dict[str, Any]:
+        if self.adapter is not None:
+            return self.adapter.update_draft(draft_id, expected_revision, manifest)
         current = self._drafts.get(draft_id)
         if current is None:
             raise KeyError(f"DRAFT_NOT_FOUND:{draft_id}")
@@ -588,25 +614,32 @@ def create_research_app(
 
 
     # Pipeline Draft Endpoints (RW8-02)
+    def draft_manifest(payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            raw = payload.get("manifest", payload)
+            if "yaml" in payload:
+                raw = import_yaml(payload["yaml"]).model_dump()
+            if not isinstance(raw, dict):
+                raise ValueError("INVALID_MANIFEST")
+            if check_pipeline_cycle(raw.get("nodes", ()), raw.get("edges", ())):
+                raise HTTPException(status_code=400, detail="PIPELINE_CYCLE_DETECTED")
+            if not check_known_components(raw.get("nodes", ()), raw.get("component_refs", ())):
+                raise HTTPException(status_code=400, detail="UNKNOWN_COMPONENT")
+            return raw
+        except HTTPException:
+            raise
+        except Exception as error:
+            raise HTTPException(status_code=400, detail="PIPELINE_MANIFEST_INVALID") from error
+
     @app.post("/research/pipelines/drafts")
     def create_pipeline_draft(payload: dict[str, Any]) -> dict[str, Any]:
-        raw_manifest = payload.get("manifest", payload)
-        if "yaml" in payload:
-            raw_manifest = import_yaml(payload["yaml"]).model_dump()
-
-        nodes = raw_manifest.get("nodes", ())
-        edges = raw_manifest.get("edges", ())
-        component_refs = raw_manifest.get("component_refs", ())
-
-        if check_pipeline_cycle(nodes, edges):
-            raise HTTPException(status_code=400, detail="PIPELINE_CYCLE_DETECTED")
-        if not check_known_components(nodes, component_refs):
-            raise HTTPException(status_code=400, detail="UNKNOWN_COMPONENT")
-
+        raw_manifest = draft_manifest(payload)
         try:
             draft = draft_repo.create_draft(raw_manifest)
+        except HTTPException:
+            raise
         except Exception as e:
-            raise HTTPException(status_code=400, detail=str(e)) from e
+            raise HTTPException(status_code=400, detail="PIPELINE_MANIFEST_INVALID") from e
         return {"status": "AVAILABLE", "data": draft}
 
     @app.get("/research/pipelines/drafts/{draft_id}")
@@ -630,19 +663,7 @@ def create_research_app(
         if exp_rev is None:
             raise HTTPException(status_code=400, detail="EXPECTED_REVISION_REQUIRED")
 
-        raw_manifest = payload.get("manifest", payload)
-        if "yaml" in payload:
-            raw_manifest = import_yaml(payload["yaml"]).model_dump()
-
-        nodes = raw_manifest.get("nodes", ())
-        edges = raw_manifest.get("edges", ())
-        component_refs = raw_manifest.get("component_refs", ())
-
-        if check_pipeline_cycle(nodes, edges):
-            raise HTTPException(status_code=400, detail="PIPELINE_CYCLE_DETECTED")
-        if not check_known_components(nodes, component_refs):
-            raise HTTPException(status_code=400, detail="UNKNOWN_COMPONENT")
-
+        raw_manifest = draft_manifest(payload)
         try:
             draft = draft_repo.update_draft(draft_id, exp_rev, raw_manifest)
         except KeyError as err:
@@ -650,7 +671,7 @@ def create_research_app(
         except ValueError as e:
             if "STALE_DRAFT_REVISION" in str(e):
                 raise HTTPException(status_code=409, detail="STALE_DRAFT_REVISION") from e
-            raise HTTPException(status_code=400, detail=str(e)) from e
+            raise HTTPException(status_code=400, detail="PIPELINE_MANIFEST_INVALID") from e
         return {"status": "AVAILABLE", "data": draft}
 
     # Experiment Endpoints (RW8-02)
@@ -658,9 +679,11 @@ def create_research_app(
     def create_experiment(payload: dict[str, Any]) -> dict[str, Any]:
         pipeline_manifest = payload.get("pipeline_manifest")
         draft_id = payload.get("pipeline_draft_id")
-        if draft_id and not pipeline_manifest:
+        if draft_id is not None:
             d = draft_repo.get_draft(draft_id)
-            if d:
+            if d is None:
+                raise HTTPException(status_code=404, detail="DRAFT_NOT_FOUND")
+            if not pipeline_manifest:
                 pipeline_manifest = d.get("manifest")
 
         if pipeline_manifest:

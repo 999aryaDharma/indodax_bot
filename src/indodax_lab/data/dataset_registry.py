@@ -104,17 +104,23 @@ class _Catalog:
         self._path = path
         self._lock = lock or threading.Lock()
         self._entries: dict[str, dict[str, Any]] = {}
+        self.load_failed = False
         self._load()
 
     def _load(self) -> None:
         if self._path.exists():
             try:
                 raw = json.loads(self._path.read_bytes())
+                if not isinstance(raw, dict):
+                    raise ValueError("CATALOG_ROOT_INVALID")
                 if raw.get("catalog_version") != _CATALOG_VERSION:
                     raise ValueError("CATALOG_VERSION_MISMATCH")
-                for entry in raw.get("entries", []):
+                if not isinstance(raw.get("entries"), list):
+                    raise ValueError("CATALOG_ENTRIES_INVALID")
+                for entry in raw["entries"]:
                     self._entries[entry["ref_key"]] = entry
             except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
+                self.load_failed = True
                 logger.error("Catalog load failed; starting empty: %s", self._path)
 
     def _persist(
@@ -301,6 +307,17 @@ class DatasetRegistry:
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
+
+    def list_datasets(self) -> tuple[ArtifactRef, ...]:
+        """Return exact registered identities without fetching market data."""
+        if self._catalog.load_failed:
+            raise DatasetCoverageError("DATASET_CATALOG_UNAVAILABLE")
+        return tuple(
+            ArtifactRef.model_validate(entry["ref"])
+            for entry in sorted(self._catalog.all_entries(), key=lambda e: _ref_key(
+                ArtifactRef.model_validate(e["ref"])
+            ))
+        )
 
     def find(
         self,

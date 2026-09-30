@@ -172,6 +172,33 @@ class PipelineDraftStore:
                 raise
         return self._ref(manifest, digest)
 
+    def list_drafts(self) -> tuple[tuple[DraftRef, PipelineManifest], ...]:
+        """Return editable draft snapshots; publications have their own list."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT draft_id, revision, digest, manifest_json FROM pipeline_drafts "
+                "WHERE state = 'DRAFT' ORDER BY draft_id"
+            ).fetchall()
+        result = []
+        for row in rows:
+            manifest = PipelineManifest.model_validate_json(row["manifest_json"])
+            if manifest_digest(manifest) != row["digest"]:
+                raise ValueError("PIPELINE_DRAFT_DIGEST_MISMATCH")
+            result.append((DraftRef(id=row["draft_id"], revision=row["revision"],
+                                    digest=row["digest"]), manifest))
+        return tuple(result)
+
+    def list_published(self) -> tuple[ArtifactRef, ...]:
+        """Return publication identities, not executable runtime plans."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT manifest_json, digest FROM pipeline_publications "
+                "ORDER BY pipeline_id, version"
+            ).fetchall()
+        return tuple(self._ref(
+            PipelineManifest.model_validate_json(row["manifest_json"]), row["digest"]
+        ) for row in rows)
+
     def get_published(self, ref: ArtifactRef) -> PipelineManifest:
         with self._lock:
             row = self._conn.execute(

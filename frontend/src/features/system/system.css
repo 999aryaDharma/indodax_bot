@@ -1,0 +1,19 @@
+.system-read { font-size: 1rem; line-height: 1.5; }
+.system-read .page-heading h1 { font-size: 1.5rem; }
+.system-read .page-heading p, .system-read .workspace-foot { font-size: .875rem; color: var(--text-secondary); }
+.system-read .data-panel { padding: 1rem; margin-top: 1rem; }
+.system-read h2 { font-size: 1.125rem; margin: 0 0 .75rem; overflow-wrap: anywhere; }
+.system-read button, .system-read input { font: inherit; color: var(--text-primary); background: var(--surface-raised); border: 1px solid var(--border-strong); border-radius: .375rem; padding: .5rem .75rem; min-height: 2.75rem; }
+.system-read button { cursor: pointer; }
+.system-read button:hover { background: var(--surface-selected); }
+.system-read button:disabled { cursor: default; opacity: .6; }
+.system-read input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.system-filter { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.system-filter input { min-width: 0; max-width: 100%; }
+.system-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .5rem 1rem; }
+.system-facts dt { color: var(--text-secondary); }
+.system-facts dd { margin: 0; overflow-wrap: anywhere; }
+.system-read .read-table { font-size: .9375rem; }
+.system-read .read-table td { white-space: normal; overflow-wrap: anywhere; }
+.system-detail { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 75ch; }
+@media (max-width: 600px) { .system-facts { grid-template-columns: 1fr; gap: .25rem; } .system-facts dd { margin-bottom: .5rem; } .system-read .page-heading { align-items: flex-start; } }

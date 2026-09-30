@@ -327,6 +327,17 @@ class StrategyStore:
             raise ValueError("STRATEGY_SOURCE_HASH_MISMATCH")
         return manifest.model_copy(deep=True)
 
+    def list_published(self) -> tuple[ArtifactRef, ...]:
+        """List publication identities; callers verify with get before use."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT manifest_json, digest FROM strategy_publications "
+                "ORDER BY strategy_id, version"
+            ).fetchall()
+        return tuple(self._manifest_ref(
+            StrategyManifest.model_validate_json(row["manifest_json"]), row["digest"]
+        ) for row in rows)
+
     def get_source_bytes(self, source_hash: str) -> bytes:
         if not _SHA256.fullmatch(source_hash):
             raise ValueError("INVALID_STRATEGY_SOURCE_HASH")
@@ -531,6 +542,10 @@ class StrategyService:
         source_bytes = self.store.get_source_bytes(manifest.implementation_artifact_ref.sha256)
         self._validate_manifest(manifest, source_bytes)
         return manifest
+
+    def list_published(self) -> tuple[ArtifactRef, ...]:
+        """List exact durable publications without executing strategies."""
+        return self.store.list_published()
 
     def load_manifest_yaml(self, text: str) -> StrategyManifest:
         try:

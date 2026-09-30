@@ -1,0 +1,12 @@
+.research-read-page .research-controls { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: 1rem; }
+.research-read-page .research-filter { display: grid; gap: .5rem; font-size: 1rem; }
+.research-read-page .research-filter input { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: .375rem; padding: .5rem .75rem; max-width: 100%; }
+.research-read-page .research-facts dd, .research-read-page .research-period { overflow-wrap: anywhere; }
+.research-read-page .research-facts dd { font-variant-numeric: tabular-nums; }
+.research-read-page :is(button, input):focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.research-read-page { font-size: 1rem; }
+.research-read-page :is(.read-table, .read-table th, .resource-facts dt, .resource-facts dd, .resource-reason, .read-notice, .table-footer, .workspace-foot, .page-heading p, button) { font-size: 1rem; }
+.research-read-page :is(.panel-heading h2, .subsection-heading) { font-size: 1.125rem; }
+.research-read-page .page-heading h1 { font-size: 1.5rem; text-transform: capitalize; }
+.research-read-page .resource-facts dt { color: var(--text-secondary); }
+@media (max-width: 600px) { .research-read-page .panel-heading { align-items: stretch; flex-direction: column; gap: 1rem; } }
