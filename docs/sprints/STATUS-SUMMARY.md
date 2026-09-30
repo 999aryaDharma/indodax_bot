@@ -2,6 +2,8 @@
 
 Derived from manifest; historical baseline is retained separately.
 
-{'REVIEW': 44, 'DONE': 63, 'PLANNED': 25, 'IN_PROGRESS': 2}
+{'DONE': 132, 'PLANNED': 1, 'REVIEW': 2}
 
 READY: None.
+
+Counts reflect current manifest after independently reviewed API-08 closeout, not full readiness certification. Historical evidence/status validation failures and stale older projection rows remain explicitly recorded in LOCAL-APP-COMPLETION; no missing proof is fabricated.

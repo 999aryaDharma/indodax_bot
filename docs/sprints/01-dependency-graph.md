@@ -136,6 +136,7 @@ Full edge list; prerequisite → consumer. Manifest is authoritative.
 | UI-03 | API-04, UI-02, API-07, UI-09 |
 | API-07 | API-02, API-03 |
 | UI-09 | UI-02, API-02 |
+| API-08 | API-07 |
 
 ## Selected critical boundaries
 
@@ -155,4 +156,4 @@ flowchart TD
   EVAL_03["EVAL-03 sealed lifecycle"] --> SHADOW_03
 ```
 
-Nodes: 134. Edges: 264. Cycles must equal 0; enforced by validator.
+Nodes: 135. Edges: 265. Cycles must equal 0; enforced by validator. Counts do not certify missing historical evidence.

@@ -81,6 +81,7 @@ None. Verify external gates and shared-file ownership before claim.
 - FEAT-04 — Immutable feature materialization [DONE; CORE]
 - SIM-04 — Net-cost risk and capacity metrics [DONE; CORE]
 - UI-09 — Same-origin Production API access [DONE; CORE]
+- API-08 — Production operational read composition [DONE; CORE]
 
 ## Wave 10
 

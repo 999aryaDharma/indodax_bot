@@ -1,7 +1,7 @@
 # API-08 handoff — operational read composition
 
 Implementation code SHA: `69b040a2590c0774cfaa29bd8b00cd59c5c8aa5f`; base `8f35afba45ae547fa731b6fd3f71824834221cb0`.
-Owner: /root. Independent review: /root/operational_read_reviewer; fix awaiting delta PASS; do not mark DONE.
+Owner: /root. Independent review: /root/operational_read_reviewer; scoped delta PASS on fix SHA147197fb77386ddddaeb3ba63267b714cda8bd69. Local API-08 DONE does not complete the overall app goal.
 
 ## Scope and contracts
 
@@ -48,3 +48,5 @@ F1 fix validates JSON-mode serialization inside the existing caught auxiliary bo
 Latest UI worktree gate: 42 tests, typecheck/build exit 0 including new reconciliation contract assertions. No rendering changes. Task-2 evidence applies to preserved uncommitted frontend bytes, not a committed UI SHA.
 
 Temporary full-suite offline guard SHA256: `d38980f78230bc3673a589d54353ee9b2a85e729017412f23d3b5df93f3a3d89`. Full-suite 2001-pass record predates F1; final fix requires scoped delta and repeat release gate before claiming current full-suite evidence.
+
+Delta review independently PASS on `147197fb77386ddddaeb3ba63267b714cda8bd69` against c664822; 31 offline tests and scoped diff-check exit 0, no remaining frozen or fix-induced blockers. F1 closed in one batch. Actual host/WAL wiring, platform skips, QA-03/PM-06, governance failures and uncommitted UI remain outside that verdict. Root coordinator records API-08 DONE with this exact evidence; owner-expanded whole-local-app goal is tracked separately in LOCAL-APP-COMPLETION.

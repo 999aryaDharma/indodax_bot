@@ -136,3 +136,4 @@ Derived from manifest. Historical DONE does not imply fresh test execution.
 | UI-03 | Guarded portfolio and strategy operator workflows | production-main | P1 | integration | API-04, UI-02, API-07, UI-09 | PLANNED | [Spec](production-main\UI-03-guarded-portfolio-and-strategy-operator-workflows.md) |
 | API-07 | Tailscale-authenticated Production read composition | production-main | P0 | security | API-02, API-03 | DONE | [Spec](production-main\API-07-tailscale-authenticated-production-read-composition.md) |
 | UI-09 | Same-origin Production API access | production-main | P0 | integration | UI-02, API-02 | DONE | [Spec](production-main\UI-09-same-origin-production-api.md) |
+| API-08 | Production operational read composition | production-main | P0 | security | API-07 | DONE | [Spec](production-main/API-08-operational-read-composition.md) |

@@ -13138,7 +13138,7 @@
       "spec": "docs/implementation/CONTRACTS.md",
       "path": "docs/sprints/production-main/API-08-operational-read-composition.md",
       "priority": "P0",
-      "status": "REVIEW",
+      "status": "DONE",
       "implementation_owner": "/root",
       "independent_reviewer": "/root/operational_read_reviewer",
       "recommended_branch": "dev",
@@ -13156,7 +13156,13 @@
       "context_complexity": "medium",
       "security_critical": true,
       "data_migration": false,
-      "implementation_status_note": "2001 repository tests pass with two explicitly recorded Windows environment skips; independent review and external activation remain required."
+      "implementation_status_note": "Local API-08 implementation independently PASS on exact fix SHA; actual ASUS wiring/activation and broader local application completion are separate gates.",
+      "evidence": {
+        "kind": "independent_review",
+        "path": "docs/sprints/handoffs/API-08-HANDOFF.md",
+        "code_target": "147197fb77386ddddaeb3ba63267b714cda8bd69",
+        "review": "Comprehensive c664822 CHANGES_REQUESTED with one Important F1; single batch fix147197f delta PASS by /root/operational_read_reviewer, 31 independent tests and diff check exit0; owner70 API/architecture tests. Broader app and external gates not certified."
+      }
     }
   ],
   "readiness_rule": "All dependencies DONE; external activation and review gates remain separate."
