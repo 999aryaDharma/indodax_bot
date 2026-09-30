@@ -1,6 +1,8 @@
 import type {
-  ApiEnvelope, ApiError, AuditView, OrdersView, PortfolioView, PositionsView,
-  ProductionOverview, ReconciliationView, ReleaseView, ResourceEvidence, RiskView,
+  AdoptionDecideRequest, AdoptionProposeRequest, AllocationDecideRequest, AllocationProposeRequest,
+  ApiEnvelope, ApiError, AuditView, CommandReceipt, DrainCommandRequest, KillSwitchRequest,
+  OrdersView, PauseEntryRequest, PortfolioView, PositionsView,
+  ProductionOverview, ReconciliationView, ReleaseView, ResourceEvidence, ResumeRequest, RiskView,
 } from "./types";
 
 const baseUrl = "/api/v1";
@@ -181,3 +183,73 @@ export const getProductionRelease = (signal?: AbortSignal) => getEnvelope("/prod
 export const getProductionAudit = (signal?: AbortSignal) => getEnvelope("/production/audit", isAudit, signal);
 export const getProductionOrdersPage = (offset = 0, limit = 50, signal?: AbortSignal) =>
   getEnvelope(`/production/orders/page?offset=${offset}&limit=${limit}`, isOrders, signal);
+
+function isCommandReceipt(value: unknown): value is CommandReceipt {
+  return isRecord(value)
+    && nonEmptyString(value.schema_version)
+    && nonEmptyString(value.request_id)
+    && nonEmptyString(value.command_type)
+    && typeof value.status === "string" && ["ACCEPTED", "APPLIED", "REJECTED", "BLOCKED"].includes(value.status)
+    && nonEmptyString(value.actor)
+    && typeof value.reason === "string"
+    && (typeof value.expected_revision === "number" || typeof value.expected_revision === "string")
+    && isTimestamp(value.created_at_utc)
+    && Array.isArray(value.validation_issues);
+}
+
+export async function postProductionCommand<T>(
+  path: string,
+  payload: T,
+  signal?: AbortSignal,
+): Promise<CommandReceipt> {
+  const reqId = isRecord(payload) && typeof payload.request_id === "string" && payload.request_id.length > 0
+    ? payload.request_id
+    : globalThis.crypto?.randomUUID?.() ?? `cmd-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/production/commands${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json", "X-Request-ID": reqId },
+      credentials: "omit",
+      cache: "no-store",
+      body: JSON.stringify(payload),
+      signal,
+    });
+  } catch {
+    throw new ControlPlaneError("API_UNAVAILABLE", "Control-plane command API is unreachable.", true, reqId);
+  }
+
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = isRecord(body)
+      ? (isRecord(body.error) ? body.error : isRecord(body.detail) ? body.detail : null) as ApiError | null
+      : null;
+    throw new ControlPlaneError(
+      typeof error?.code === "string" ? error.code : "COMMAND_FAILED",
+      typeof error?.message === "string" ? error.message : `Command failed (${response.status}).`,
+      typeof error?.retryable === "boolean" ? error.retryable : response.status >= 500,
+      reqId,
+    );
+  }
+  if (!isCommandReceipt(body)) {
+    throw new ControlPlaneError("INVALID_RESPONSE", "Production command API returned a malformed receipt.", false, reqId);
+  }
+  return body;
+}
+
+export const postPauseEntry = (payload: PauseEntryRequest, signal?: AbortSignal) =>
+  postProductionCommand("/pause-entry", payload, signal);
+export const postResume = (payload: ResumeRequest, signal?: AbortSignal) =>
+  postProductionCommand("/resume", payload, signal);
+export const postKillSwitch = (payload: KillSwitchRequest, signal?: AbortSignal) =>
+  postProductionCommand("/kill-switch", payload, signal);
+export const postAllocationPropose = (payload: AllocationProposeRequest, signal?: AbortSignal) =>
+  postProductionCommand("/allocation/propose", payload, signal);
+export const postAllocationDecide = (payload: AllocationDecideRequest, signal?: AbortSignal) =>
+  postProductionCommand("/allocation/decide", payload, signal);
+export const postStrategyDrain = (strategyId: string, payload: DrainCommandRequest, signal?: AbortSignal) =>
+  postProductionCommand(`/strategies/${encodeURIComponent(strategyId)}/drain`, payload, signal);
+export const postAdoptionPropose = (payload: AdoptionProposeRequest, signal?: AbortSignal) =>
+  postProductionCommand("/adoption/propose", payload, signal);
+export const postAdoptionDecide = (payload: AdoptionDecideRequest, signal?: AbortSignal) =>
+  postProductionCommand("/adoption/decide", payload, signal);

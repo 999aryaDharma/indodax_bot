@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ControlPlaneError, getProductionAudit, getProductionOrdersPage, getProductionPortfolio, getProductionPositions, getProductionReconciliation, getProductionRelease, getProductionRisk } from "../../api/client";
-import type { ApiEnvelope, AuditView, OrdersView, PortfolioView, PositionsView, ReconciliationView, ReleaseView, RiskView } from "../../api/types";
+import { ControlPlaneError, getProductionAudit, getProductionOrdersPage, getProductionOverview, getProductionPortfolio, getProductionPositions, getProductionReconciliation, getProductionRelease, getProductionRisk } from "../../api/client";
+import type { ApiEnvelope, AuditView, OrdersView, PortfolioView, PositionsView, ProductionOverview, ReconciliationView, ReleaseView, RiskView } from "../../api/types";
 import { capabilityState } from "../../app/context";
-import { AuditPage, OrdersPage, PortfolioPage, PositionsPage, ReconciliationPage, ReleasesPage, RiskPage } from "./pages";
+import { AuditPage, OperationsPage, OrdersPage, PortfolioPage, PositionsPage, ReconciliationPage, ReleasesPage, RiskPage } from "./pages";
 import type { ReadState } from "./pages";
 
-type Data = PortfolioView | PositionsView | OrdersView | ReconciliationView | RiskView | ReleaseView | AuditView;
+type Data = PortfolioView | PositionsView | OrdersView | ReconciliationView | RiskView | ReleaseView | AuditView | ProductionOverview;
 type Envelope = ApiEnvelope<Data>;
 
 export function ProductionReadPage({ label, now }: { label: string; now: Date }) {
@@ -19,12 +19,13 @@ export function ProductionReadPage({ label, now }: { label: string; now: Date })
     const currentGeneration = ++generation.current;
     setResponse(null); setMessage(null); setLoadingMore(false); setState("loading");
     try {
-      const result = label === "Portfolio" ? await getProductionPortfolio(signal)
-        : label === "Positions" ? await getProductionPositions(signal)
-          : label === "Orders" ? await getProductionOrdersPage(0, 50, signal)
-            : label === "Reconciliation" ? await getProductionReconciliation(signal)
-              : label === "Risk" ? await getProductionRisk(signal)
-                : label === "Releases" ? await getProductionRelease(signal) : await getProductionAudit(signal);
+      const result = label === "Operations" ? await getProductionOverview(signal)
+        : label === "Portfolio" ? await getProductionPortfolio(signal)
+          : label === "Positions" ? await getProductionPositions(signal)
+            : label === "Orders" ? await getProductionOrdersPage(0, 50, signal)
+              : label === "Reconciliation" ? await getProductionReconciliation(signal)
+                : label === "Risk" ? await getProductionRisk(signal)
+                  : label === "Releases" ? await getProductionRelease(signal) : await getProductionAudit(signal);
       if (signal?.aborted || currentGeneration !== generation.current) return;
       setResponse(result as Envelope);
       setState(result.status === "UNAVAILABLE" ? "unavailable" : result.status === "EMPTY" ? "empty" : "ready");
@@ -68,6 +69,7 @@ export function ProductionReadPage({ label, now }: { label: string; now: Date })
   }
 
   const common = { response, state, message, now, reload: () => void load() };
+  if (label === "Operations") return <OperationsPage {...common} response={response as ApiEnvelope<ProductionOverview> | null} />;
   if (label === "Portfolio") return <PortfolioPage {...common} response={response as ApiEnvelope<PortfolioView> | null} />;
   if (label === "Positions") return <PositionsPage {...common} response={response as ApiEnvelope<PositionsView> | null} />;
   if (label === "Orders") return <OrdersPage {...common} response={response as ApiEnvelope<OrdersView> | null} loadMore={() => void loadMore()} loadingMore={loadingMore} />;

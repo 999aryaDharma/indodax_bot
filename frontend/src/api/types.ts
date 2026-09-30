@@ -96,3 +96,84 @@ export type ReleaseView = {
   verified: boolean | null;
 };
 export type AuditView = { evidence: ResourceEvidence; last_event: Record<string, unknown> | null };
+
+export type CommandStatus = "ACCEPTED" | "APPLIED" | "REJECTED" | "BLOCKED";
+
+export type CommandReceipt = {
+  schema_version: string;
+  request_id: string;
+  command_type: string;
+  status: CommandStatus;
+  actor: string;
+  reason: string;
+  expected_revision: number | string;
+  effective_revision: number | string | null;
+  created_at_utc: string;
+  data: Record<string, unknown> | null;
+  validation_issues: string[];
+  audit_event_id: string | null;
+};
+
+export type PauseEntryRequest = {
+  request_id: string;
+  reason: string;
+  expected_revision: number;
+};
+
+export type ResumeRequest = {
+  request_id: string;
+  reason: string;
+  expected_revision: number;
+  target_mode?: string;
+};
+
+export type KillSwitchRequest = {
+  request_id: string;
+  reason: string;
+  expected_revision: number;
+};
+
+export type AllocationProposeRequest = {
+  request_id: string;
+  reason: string;
+  expected_revision: number;
+  purpose?: "ALLOCATION_UPDATE" | "NEW_RISK_PERIOD";
+  policy_draft?: Record<string, unknown>;
+  incident_review_ref?: string | null;
+  release_ref?: string | null;
+  new_initial_equity?: string | null;
+};
+
+export type AllocationDecideRequest = {
+  request_id: string;
+  reason: string;
+  expected_revision: number;
+  proposal_id: string;
+  decision: "APPROVE" | "REJECT";
+  proposal_hash?: string | null;
+};
+
+export type DrainCommandRequest = {
+  request_id: string;
+  reason: string;
+  expected_revision: number;
+  strategy_id: string;
+};
+
+export type AdoptionProposeRequest = {
+  request_id: string;
+  reason: string;
+  expected_revision: number;
+  assignments?: Array<Record<string, unknown>>;
+  mark_prices?: Record<string, string>;
+};
+
+export type AdoptionDecideRequest = {
+  request_id: string;
+  reason: string;
+  expected_revision: number;
+  proposal_id: string;
+  decision: "APPROVE" | "REJECT";
+  proposal_hash?: string | null;
+  release_ref?: string | null;
+};

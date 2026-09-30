@@ -6,6 +6,7 @@ import type {
   ProductionOverview, ReconciliationView, ReleaseView, ResourceEvidence, RiskView,
 } from "../../api/types";
 import { formatAge, formatWitaTimestamp } from "../../app/time";
+import { GuardedCommandPanel, type OperatorRole } from "./commands";
 
 export type ReadState = "loading" | "ready" | "unavailable" | "error" | "empty" | "denied";
 type PageProps<T> = {
@@ -102,6 +103,36 @@ export function OverviewPage({ response, state, message, now, reload }: PageProp
           { label: "Request ID", value: response!.request_id },
         ]} />
       </section>
+    </>}
+  </PageLayout>;
+}
+
+export function OperationsPage({
+  response,
+  state,
+  message,
+  reload,
+  role = "operator",
+}: PageProps<ProductionOverview> & { role?: OperatorRole }) {
+  const data = state === "ready" ? response?.data : undefined;
+  const critical = data !== undefined && (data.mode === "HALTED" || data.risk_status === "HALTED"
+    || data.market_health === "CRITICAL" || data.venue_health === "CRITICAL"
+    || (data.unknown_orders_count !== null && data.unknown_orders_count > 0));
+  return <PageLayout title="Operations" summary="Guarded portfolio and strategy operator workflows · receipts verified" state={state} message={message} reload={reload}>
+    {data && <>
+      <section className={`safety-line ${critical ? "is-critical" : ""}`} aria-live="polite">
+        <span className="safety-symbol" aria-hidden="true">{critical ? "!" : "i"}</span>
+        <div><strong>{critical ? "Critical Production state detected" : "Production Main · operator control plane"}</strong>
+          <p>{critical ? "Inspect the affected service before initiating any resume or allocation change." : "Operator workflows are guarded by backend revision fences and idempotency checks."}</p>
+        </div>
+      </section>
+      <section className="status-strip" aria-label="Production service status">
+        <StatusValue label="Execution mode" value={data.mode} /><StatusValue label="Venue" value={data.venue_health} />
+        <StatusValue label="Market data" value={data.market_health} /><StatusValue label="Reconciliation" value={data.reconciliation_status} />
+        <StatusValue label="Unknown orders" value={data.unknown_orders_count} /><StatusValue label="Risk" value={data.risk_status} />
+        <StatusValue label="Release" value={data.release_id} />
+      </section>
+      <GuardedCommandPanel context="Production Main" role={role} currentRevision={1} />
     </>}
   </PageLayout>;
 }

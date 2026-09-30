@@ -123,7 +123,7 @@ export function App() {
 
   useEffect(() => {
     setSnapshot(null); setMessage(null);
-    if (active.label === "System Overview" || active.label === "Operations") void reload();
+    if (active.label === "System Overview") void reload();
     else setState("unavailable");
   }, [path]);
 
@@ -150,7 +150,7 @@ export function App() {
     <div className="main-column">
       <header className="global-bar"><div className="crumb"><span>{active.group}</span><span>/</span><strong>{active.label}</strong></div><div className="global-states"><span><i className="live-dot" />{active.group === "Research" ? "RESEARCH · ISOLATED" : active.group === "System" ? "SYSTEM" : "PRODUCTION · LIVE"}</span><time aria-label={`WITA (UTC+8), ${formatWitaClock(now)}`} title="Asia/Makassar (UTC+8)">WITA {formatWitaClock(now)}</time></div></header>
       {canReadProduction(active)
-        ? active.label === "System Overview" || active.label === "Operations"
+        ? active.label === "System Overview"
           ? <ProductionOverviewPage snapshot={snapshot} reload={() => void reload()} state={state} message={message} now={now} />
           : <ProductionReadPage label={active.label} now={now} />
         : <ContextPage context={active.context} label={active.label} />}

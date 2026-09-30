@@ -182,3 +182,26 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 @media (max-width: 360px) {
   .global-states span:first-child { display: none; }
 }
+
+/* Guarded Operator Workflows (UI-03) */
+.command-section { margin-top: 20px; }
+.command-card { padding: 16px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); margin-top: 12px; }
+.command-card h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.command-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.badge-chip { display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; font-family: "Geist Mono", monospace; }
+.badge-unknown { background: #262420; color: #d7a85d; border: 1px solid #5a4522; }
+.badge-warning { background: #2c1a1a; color: #d87979; border: 1px solid #663232; }
+.badge-draft { background: #1a2233; color: #6ea8fe; border: 1px solid #2d456f; }
+.badge-active { background: #16261c; color: #63c18a; border: 1px solid #285437; }
+.badge-unset { background: #20242b; color: #818a97; border: 1px solid #353c47; }
+.config-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.config-col { padding: 12px; border: 1px solid var(--border); border-radius: 5px; background: #111419; }
+.config-col h4 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+.metric-warning { margin-top: 6px; font-size: 10px; color: var(--warning); }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(2px); z-index: 100; display: grid; place-items: center; padding: 16px; }
+.modal-dialog { width: min(100%, 520px); background: var(--surface-raised); border: 1px solid var(--border-strong); border-radius: 8px; padding: 20px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+@media (max-width: 600px) {
+  .config-grid { grid-template-columns: 1fr; }
+  .modal-dialog { width: 100%; padding: 14px; }
+}
