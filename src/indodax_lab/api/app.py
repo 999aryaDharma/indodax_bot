@@ -10,6 +10,7 @@ from fastapi import FastAPI, Request
 
 from indodax_lab.api.auth import Principal, RequestContextMiddleware
 from indodax_lab.api.routers.production import router as production_router
+from indodax_lab.api.routers.production_commands import router as production_commands_router
 from indodax_lab.api.services.production_read import ProductionReadService, VenueAccountProvider
 
 
@@ -21,6 +22,13 @@ def create_app(
     mode_store: Any = None,
     execution_store: Any = None,
     risk_engine: Any = None,
+    enable_commands: bool = False,
+    allocation_store: Any = None,
+    adoption_store: Any = None,
+    lifecycle_manager: Any = None,
+    release_manager: Any = None,
+    reconciliation_service: Any = None,
+    command_audit_sink: Any = None,
     principal_resolver: Callable[[Request], Principal | None] | None = None,
 ) -> FastAPI:
     """Build Production reads from explicit Production-owned configuration.
@@ -58,8 +66,18 @@ def create_app(
     app = FastAPI(title="Indodax Systematic Production API", version="1.0.0")
     app.add_middleware(RequestContextMiddleware)
     app.include_router(production_router)
+    if enable_commands:
+        app.include_router(production_commands_router)
     app.state.resolve_production_service = lambda: service
     app.state.principal_resolver = principal_resolver
+    app.state.mode_store = mode_store
+    app.state.risk_engine = risk_engine
+    app.state.allocation_store = allocation_store
+    app.state.adoption_store = adoption_store
+    app.state.lifecycle_manager = lifecycle_manager
+    app.state.release_manager = release_manager
+    app.state.reconciliation_service = reconciliation_service
+    app.state.command_audit_sink = command_audit_sink
 
     @app.middleware("http")
     async def install_trusted_principal(request: Request, call_next):

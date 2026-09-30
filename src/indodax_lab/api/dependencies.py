@@ -73,3 +73,46 @@ def get_production_service(
             detail={"code": "PRODUCTION_SERVICE_UNAVAILABLE", "request_id": _context.request_id},
         )
     return resolver()
+
+
+def require_production_control(
+    request: Request,
+    principal: Annotated[Principal | None, Depends(get_request_principal)],
+) -> PolicyContext:
+    request_id = ensure_request_id(request)
+    actor_class = principal.actor_class if principal is not None else ActorClass.ANONYMOUS
+    reason = "CAPABILITY_GRANTED"
+
+    if principal is None or actor_class is ActorClass.ANONYMOUS:
+        decision, reason = "deny", "IDENTITY_MISSING"
+    elif actor_class is ActorClass.RESEARCH:
+        decision, reason = "deny", "RESEARCH_ACTOR"
+    elif Capability.PRODUCTION_CONTROL not in principal.capabilities:
+        decision, reason = "deny", "CAPABILITY_MISSING"
+    else:
+        decision = "allow"
+
+    record_access_decision(
+        request_id=request_id,
+        actor_class=actor_class,
+        capability=Capability.PRODUCTION_CONTROL,
+        decision=decision,
+        reason=reason,
+    )
+    if decision == "deny":
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "PRODUCTION_CONTROL_FORBIDDEN",
+                "request_id": request_id,
+                "reason": reason,
+            },
+        )
+
+    return PolicyContext(
+        request_id=request_id,
+        actor_class=actor_class,
+        capability=Capability.PRODUCTION_CONTROL,
+        as_of=datetime.now(UTC),
+    )
+

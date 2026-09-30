@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -139,11 +139,89 @@ class ProductionReadSnapshot(ReadModel):
     audit: AuditView
 
 
+CommandStatus = Literal["ACCEPTED", "APPLIED", "REJECTED", "BLOCKED"]
+
+
+class CommandReceipt(ReadModel):
+    schema_version: str = "v1"
+    request_id: str
+    command_type: str
+    status: CommandStatus
+    actor: str
+    reason: str
+    expected_revision: int | str
+    effective_revision: int | str | None = None
+    created_at_utc: datetime
+    data: dict[str, Any] | None = None
+    validation_issues: tuple[str, ...] = ()
+    audit_event_id: str | None = None
+
+
+class CommandRequest(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    request_id: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
+    expected_revision: int = Field(ge=0)
+
+
+class AdoptionProposeRequest(CommandRequest):
+    assignments: tuple[dict[str, Any], ...] = ()
+    mark_prices: dict[str, Decimal] = Field(default_factory=dict)
+
+
+class AdoptionDecideRequest(CommandRequest):
+    proposal_id: str = Field(min_length=1)
+    decision: Literal["APPROVE", "REJECT"]
+    proposal_hash: str | None = None
+    release_ref: str | None = None
+
+
+class AllocationProposeRequest(CommandRequest):
+    purpose: Literal["ALLOCATION_UPDATE", "NEW_RISK_PERIOD"] = "ALLOCATION_UPDATE"
+    policy_draft: dict[str, Any] = Field(default_factory=dict)
+    incident_review_ref: str | None = None
+    release_ref: str | None = None
+    new_initial_equity: Decimal | None = None
+
+
+class AllocationDecideRequest(CommandRequest):
+    proposal_id: str = Field(min_length=1)
+    decision: Literal["APPROVE", "REJECT"]
+    proposal_hash: str | None = None
+
+
+class PauseEntryRequest(CommandRequest):
+    pass
+
+
+class ResumeRequest(CommandRequest):
+    target_mode: str = "MANUAL_APPROVAL"
+
+
+class KillSwitchRequest(CommandRequest):
+    pass
+
+
+class DrainCommandRequest(CommandRequest):
+    strategy_id: str = Field(min_length=1)
+
+
 __all__ = [
+    "AdoptionDecideRequest",
+    "AdoptionProposeRequest",
+    "AllocationDecideRequest",
+    "AllocationProposeRequest",
     "AuditView",
+    "CommandReceipt",
+    "CommandRequest",
+    "CommandStatus",
+    "DrainCommandRequest",
     "FillsView",
+    "KillSwitchRequest",
     "OrderView",
     "OrdersView",
+    "PauseEntryRequest",
     "PortfolioView",
     "PositionView",
     "PositionsView",
@@ -153,5 +231,7 @@ __all__ = [
     "ReconciliationView",
     "ReleaseView",
     "ResourceEvidence",
+    "ResumeRequest",
     "RiskView",
 ]
+
