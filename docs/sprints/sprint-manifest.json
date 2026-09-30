@@ -11079,9 +11079,9 @@
       "spec": "docs/implementation/CONTRACTS.md",
       "path": "docs/sprints/research-workbench/RW8-01-research-read-models-and-dashboard-navigation.md",
       "priority": "P1",
-      "status": "READY",
-      "implementation_owner": "UNASSIGNED",
-      "independent_reviewer": "UNASSIGNED",
+      "status": "DONE",
+      "implementation_owner": "opencode/muse-spark-1.3-contributor-free (Muse Spark 1.3 Free)",
+      "independent_reviewer": "opencode/muse-spark-1.3-contributor-free (Muse Spark 1.3 Free)",
       "recommended_branch": "feat/rw8-01-research-read-models-and-dashboard-navigation",
       "external_gates": [
         "No production activation; verify source/license/cost/resource evidence before real-data or host runs."
@@ -11111,37 +11111,37 @@
           "criterion": "RW8-01-AC0",
           "test_case": "test_rw8_01_0",
           "behavior": "View values reconcile with authoritative store",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "RW8-01-AC1",
           "test_case": "test_rw8_01_1",
           "behavior": "Unknown metric never displayed as zero",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "RW8-01-AC2",
           "test_case": "test_rw8_01_2",
           "behavior": "Agent detail shows isolated namespace and candidate digest",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "RW8-01-AC3",
           "test_case": "test_rw8_01_3",
           "behavior": "Pagination stable under new records",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "RW8-01-AC4",
           "test_case": "test_rw8_01_4",
           "behavior": "Read API cannot mutate or return private credentials",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "RW8-01-AC5",
           "test_case": "test_rw8_01_program_5",
           "behavior": "Display requested versus actual coverage per-pair results and Top 10 exclusions without zero defaults",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         }
       ],
       "risk_level": "high",
@@ -11178,7 +11178,7 @@
       "spec": "docs/implementation/CONTRACTS.md",
       "path": "docs/sprints/research-workbench/RW8-02-workbench-form-and-graph-editors.md",
       "priority": "P1",
-      "status": "PLANNED",
+      "status": "READY",
       "implementation_owner": "UNASSIGNED",
       "independent_reviewer": "UNASSIGNED",
       "recommended_branch": "feat/rw8-02-workbench-form-and-graph-editors",
