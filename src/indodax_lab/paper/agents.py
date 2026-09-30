@@ -126,9 +126,7 @@ class AgentFactory:
         self._stores = self._root / "stores"
         self._stores.mkdir(parents=True, exist_ok=True)
         self._resolve_candidate = candidate_resolver
-        self._resolve_behavior = behavior_resolver or (
-            lambda _agent_id: (lambda _event, _state: ())
-        )
+        self._resolve_behavior = behavior_resolver or (lambda _agent_id: lambda _event, _state: ())
         if venue_factory is None:
             from indodax_lab.execution.simulator_venue import SimulatorVenueAdapter
 
@@ -284,8 +282,7 @@ class AgentFactory:
             conn.row_factory = sqlite3.Row
             try:
                 rows = conn.execute(
-                    "SELECT status, event_data_json FROM events_inbox "
-                    "ORDER BY sequence_num ASC"
+                    "SELECT status, event_data_json FROM events_inbox ORDER BY sequence_num ASC"
                 ).fetchall()
             except sqlite3.Error:
                 return  # Fresh store: nothing durable yet.
@@ -299,9 +296,7 @@ class AgentFactory:
                 payload = json.loads(row["event_data_json"])
                 bars.append(MarketBar.model_validate(payload["observation"]))
             except (ValueError, KeyError, TypeError) as exc:
-                raise AgentError(
-                    f"AGENT_WINDOW_REHYDRATE_FAILED:{agent_id}:{exc}"
-                ) from exc
+                raise AgentError(f"AGENT_WINDOW_REHYDRATE_FAILED:{agent_id}:{exc}") from exc
         window = max(1, getattr(kernel, "_feature_window", 50))
         kernel._bars = list(bars[-window:])  # noqa: SLF001
         exits = ExitState()
@@ -366,9 +361,7 @@ class AgentFactory:
             try:
                 bound = self._resolve_candidate(manifest.candidate_ref)
             except (KeyError, ValueError, LookupError) as exc:
-                raise AgentError(
-                    f"AGENT_CANDIDATE_UNRESOLVED:{manifest.agent_id}:{exc}"
-                ) from exc
+                raise AgentError(f"AGENT_CANDIDATE_UNRESOLVED:{manifest.agent_id}:{exc}") from exc
             if getattr(bound, "candidate_digest", None) != manifest.candidate_ref.sha256:
                 raise AgentError(
                     f"AGENT_CANDIDATE_IDENTITY_MISMATCH:{manifest.agent_id}: "
@@ -408,10 +401,7 @@ class AgentFactory:
             if row["lifecycle"] == "RETIRED":
                 raise AgentError(f"AGENT_RETIRED:{agent_id}")
             if row["lifecycle"] == "HALTED":
-                raise AgentError(
-                    f"AGENT_HALTED_USE_RECOVER:{agent_id}: "
-                    "recover before resume"
-                )
+                raise AgentError(f"AGENT_HALTED_USE_RECOVER:{agent_id}: recover before resume")
             if row["lifecycle"] == "RUNNING":
                 return self._record(row)
             return self._set_lifecycle(agent_id, version, "RUNNING")
@@ -422,9 +412,7 @@ class AgentFactory:
             if row["lifecycle"] == "RETIRED":
                 raise AgentError(f"AGENT_RETIRED:{agent_id}")
             if row["lifecycle"] != "RUNNING":
-                raise AgentError(
-                    f"AGENT_NOT_RUNNING:{agent_id}:{row['lifecycle']}"
-                )
+                raise AgentError(f"AGENT_NOT_RUNNING:{agent_id}:{row['lifecycle']}")
             cursor = self._store_cursor(row)
             return self._set_lifecycle(
                 agent_id, version, "PAUSED", cursor=cursor, coverage_gap=cursor
@@ -459,9 +447,7 @@ class AgentFactory:
                 self._set_lifecycle(agent_id, version, "HALTED", incident=incident)
                 raise AgentError(incident) from exc
             lifecycle = "HALTED" if store_report.halted else "PAUSED"
-            record = self._set_lifecycle(
-                agent_id, version, lifecycle, cursor=cursor
-            )
+            record = self._set_lifecycle(agent_id, version, lifecycle, cursor=cursor)
             return AgentRecoveryReport(
                 agent_id=agent_id,
                 version=version,
@@ -516,15 +502,17 @@ class AgentFactory:
     def _store_of(self, agent_id: str, version: str = "v1") -> ExecutionStateStore:
         return self._open_store(self._row(agent_id, version))
 
+    def get_store(self, agent_id: str, version: str = "v1") -> ExecutionStateStore:
+        """Return the ExecutionStateStore for an agent."""
+        return self._store_of(agent_id, version)
+
     def process(self, agent_id: str, event: Any, version: str = "v1") -> Any:
         with self._lock:
             row = self._row(agent_id, version)
             if row["lifecycle"] == "RETIRED":
                 raise AgentError(f"AGENT_RETIRED:{agent_id}")
             if row["lifecycle"] != "RUNNING":
-                raise AgentError(
-                    f"AGENT_NOT_RUNNING:{agent_id}:{row['lifecycle']}"
-                )
+                raise AgentError(f"AGENT_NOT_RUNNING:{agent_id}:{row['lifecycle']}")
             kernel = self._ensure_kernel(agent_id, version)
             try:
                 result = kernel.process(event)
@@ -543,10 +531,7 @@ class AgentFactory:
                 self._set_lifecycle(agent_id, version, "HALTED", incident=incident)
                 raise AgentError(f"{incident}:{exc}") from exc
             except ExecutionStateError as exc:
-                incident = (
-                    f"AGENT_STORE_FAULT:{agent_id}:{exc}:"
-                    f"{_utcnow(self._clock).isoformat()}"
-                )
+                incident = f"AGENT_STORE_FAULT:{agent_id}:{exc}:{_utcnow(self._clock).isoformat()}"
                 self._set_lifecycle(agent_id, version, "HALTED", incident=incident)
                 raise AgentError(incident) from exc
             with self._db:
@@ -562,9 +547,7 @@ class AgentFactory:
             if row["lifecycle"] == "RETIRED":
                 raise AgentError(f"AGENT_RETIRED:{agent_id}")
             if row["lifecycle"] not in ("RUNNING", "PAUSED"):
-                raise AgentError(
-                    f"AGENT_NOT_RUNNING:{agent_id}:{row['lifecycle']}"
-                )
+                raise AgentError(f"AGENT_NOT_RUNNING:{agent_id}:{row['lifecycle']}")
             store = self._open_store(row)
             try:
                 return store.apply_fill(fill, store.restore().revision)

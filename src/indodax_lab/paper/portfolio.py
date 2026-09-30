@@ -3,7 +3,8 @@
 Contract: durable event IDs + risk policy -> reconciled postings, independent vs shared reports.
 
 Guarantees:
-1. SHADOW-02-AC0: Single shared ledger of Rp500,000 resolves cash allocation across multiple candidates.
+1. SHADOW-02-AC0: Single shared ledger of Rp500,000 resolves cash allocation across
+   multiple candidates.
 2. SHADOW-02-AC1: Duplicate event IDs are detected and rejected without altering balances.
 3. SHADOW-02-AC2: Maximum of two shared open positions enforced strictly across all candidates.
 4. SHADOW-02-AC3: Restart from checkpoint produces identical equity, cash, and position state.
@@ -16,15 +17,14 @@ checkpoint was restored as if authentic.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-from decimal import Decimal
 import hashlib
 import json
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from threading import RLock
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-
 
 # ---------------------------------------------------------------------------
 # Errors
@@ -116,7 +116,7 @@ class SharedLedgerCheckpoint(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def seal_or_verify(self) -> "SharedLedgerCheckpoint":
+    def seal_or_verify(self) -> SharedLedgerCheckpoint:
         digest = _checkpoint_digest(self)
         if not self.sha256:
             object.__setattr__(self, "sha256", digest)
@@ -158,7 +158,17 @@ def _checkpoint_digest(checkpoint: SharedLedgerCheckpoint) -> str:
 
 
 class SharedCapitalLedger:
-    """Shared capital ledger managing cash allocation and capacity across candidate strategies."""
+    """Shared capital ledger managing cash allocation and capacity across candidate strategies.
+
+    Deprecated for new qualification (RW6-01): this ledger allocates cash outside the
+    common financial runtime and has no stop-risk sizing, fee accounting or pair-owner
+    policy. Shared-capital qualification evidence must come from
+    ``indodax_lab.paper.portfolio_shadow.PortfolioShadowService``. Existing SHADOW-02
+    behavior and legacy checkpoint import are unchanged; a checkpoint is never assumed
+    fee-complete.
+    """
+
+    QUALIFICATION_ELIGIBLE: bool = False
 
     def __init__(
         self,
@@ -168,7 +178,11 @@ class SharedCapitalLedger:
         initial_cash = Decimal(str(initial_cash))
         if not initial_cash.is_finite() or initial_cash < 0:
             raise ValueError("INVALID_INITIAL_CASH")
-        if isinstance(max_open_positions, bool) or not isinstance(max_open_positions, int) or max_open_positions <= 0:
+        if (
+            isinstance(max_open_positions, bool)
+            or not isinstance(max_open_positions, int)
+            or max_open_positions <= 0
+        ):
             raise ValueError("INVALID_MAX_OPEN_POSITIONS")
         self._allocation_lock = RLock()  # Threads sharing this object, not processes.
         self.initial_cash: Decimal = initial_cash
