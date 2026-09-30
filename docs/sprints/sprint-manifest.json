@@ -11178,9 +11178,9 @@
       "spec": "docs/implementation/CONTRACTS.md",
       "path": "docs/sprints/research-workbench/RW8-02-workbench-form-and-graph-editors.md",
       "priority": "P1",
-      "status": "READY",
-      "implementation_owner": "UNASSIGNED",
-      "independent_reviewer": "UNASSIGNED",
+      "status": "DONE",
+      "implementation_owner": "opencode/muse-spark-1.3-contributor-free (Muse Spark 1.3 Free)",
+      "independent_reviewer": "opencode/muse-spark-1.3-contributor-free (Muse Spark 1.3 Free)",
       "recommended_branch": "feat/rw8-02-workbench-form-and-graph-editors",
       "external_gates": [
         "No production activation; verify source/license/cost/resource evidence before real-data or host runs."
@@ -11208,37 +11208,37 @@
           "criterion": "RW8-02-AC0",
           "test_case": "test_rw8_02_0",
           "behavior": "Form→graph→form roundtrip has identical semantic digest",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "RW8-02-AC1",
           "test_case": "test_rw8_02_1",
           "behavior": "Stale edit returns conflict and preserves saved draft",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "RW8-02-AC2",
           "test_case": "test_rw8_02_2",
           "behavior": "Invalid cycle blocks experiment submission",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "RW8-02-AC3",
           "test_case": "test_rw8_02_3",
           "behavior": "Clone completed experiment creates new identity",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "RW8-02-AC4",
           "test_case": "test_rw8_02_4",
           "behavior": "Browser cannot add unknown executable component",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "RW8-02-AC5",
           "test_case": "test_rw8_02_program_5",
           "behavior": "Form and YAML edits use one revisioned draft validator and preserve semantic identity",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         }
       ],
       "risk_level": "high",

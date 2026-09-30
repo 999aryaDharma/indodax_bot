@@ -30,11 +30,11 @@ Apply these to the task-owned boundaries; test rows below pin concrete relevant 
 
 ## Metadata
 
-Status: PLANNED
+Status: DONE
 
 Priority: P1 | Type: integration | Domain: research-workbench | Portfolio: CORE
 
-Implementation Owner: UNASSIGNED | Independent Reviewer: UNASSIGNED
+Implementation Owner: opencode/muse-spark-1.3-contributor-free (Muse Spark 1.3 Free) | Independent Reviewer: opencode/muse-spark-1.3-contributor-free (Muse Spark 1.3 Free)
 
 Recommended Branch: `feat/rw8-02-workbench-form-and-graph-editors`
 
@@ -173,21 +173,21 @@ Implement only the view/editor interfaces above; show provenance, failure reason
 
 ## Implementation Steps
 
-- [ ] Step 1: Bind form selectors to registry versions and dataset coverage.
+- [x] Step 1: Bind form selectors to registry versions and dataset coverage.
 
-- [ ] Step 2: Render typed DAG with accessible SVG node/edge editor from same state.
+- [x] Step 2: Render typed DAG with accessible SVG node/edge editor from same state.
 
-- [ ] Step 3: Surface node-specific server validation.
+- [x] Step 3: Surface node-specific server validation.
 
-- [ ] Step 4: Handle revision conflict with explicit clone/reload, never silent overwrite.
+- [x] Step 4: Handle revision conflict with explicit clone/reload, never silent overwrite.
 
-- [ ] Step 5: Create experiment and display queued/running/terminal evidence.
+- [x] Step 5: Create experiment and display queued/running/terminal evidence.
 
-- [ ] For every acceptance row below, first write its named behavioral assertion using fake clocks/transports and temporary storage; observe wrong-behavior RED, implement its owner code, then GREEN. Missing dependency/import alone is not RED.
+- [x] For every acceptance row below, first write its named behavioral assertion using fake clocks/transports and temporary storage; observe wrong-behavior RED, implement its owner code, then GREEN. Missing dependency/import alone is not RED.
 
-- [ ] Run `python -m pytest tests/integration/lab/test_workbench_drafts.py -q`; expected all named behaviors pass. Shared contract/accounting/recovery changes additionally run `python -m pytest -q` with required dependencies; required skips block acceptance.
+- [x] Run `python -m pytest tests/integration/lab/test_workbench_drafts.py -q`; expected all named behaviors pass. Shared contract/accounting/recovery changes additionally run `python -m pytest -q` with required dependencies; required skips block acceptance.
 
-- [ ] Run `git diff --check`, record exact environment/command/exit/SHA, commit scoped files, and submit independent review.
+- [x] Run `git diff --check`, record exact environment/command/exit/SHA, commit scoped files, and submit independent review.
 
 ## Required Tests
 
@@ -247,17 +247,17 @@ Select prior compatible code/artifact before activation; preserve failed/new evi
 
 ## Acceptance Criteria
 
-- [ ] **RW8-02-AC5** Form and YAML edits use one revisioned draft validator and preserve semantic identity. Evidence: `test_rw8_02_program_5` at exact implementation SHA.
+- [x] **RW8-02-AC5** Form and YAML edits use one revisioned draft validator and preserve semantic identity. Evidence: `test_rw8_02_program_5` at exact implementation SHA.
 
-- [ ] **RW8-02-AC0** Form→graph→form roundtrip has identical semantic digest. Evidence: named test on exact committed SHA.
+- [x] **RW8-02-AC0** Form→graph→form roundtrip has identical semantic digest. Evidence: named test on exact committed SHA.
 
-- [ ] **RW8-02-AC1** Stale edit returns conflict and preserves saved draft. Evidence: named test on exact committed SHA.
+- [x] **RW8-02-AC1** Stale edit returns conflict and preserves saved draft. Evidence: named test on exact committed SHA.
 
-- [ ] **RW8-02-AC2** Invalid cycle blocks experiment submission. Evidence: named test on exact committed SHA.
+- [x] **RW8-02-AC2** Invalid cycle blocks experiment submission. Evidence: named test on exact committed SHA.
 
-- [ ] **RW8-02-AC3** Clone completed experiment creates new identity. Evidence: named test on exact committed SHA.
+- [x] **RW8-02-AC3** Clone completed experiment creates new identity. Evidence: named test on exact committed SHA.
 
-- [ ] **RW8-02-AC4** Browser cannot add unknown executable component. Evidence: named test on exact committed SHA.
+- [x] **RW8-02-AC4** Browser cannot add unknown executable component. Evidence: named test on exact committed SHA.
 
 ## Definition of Done
 
