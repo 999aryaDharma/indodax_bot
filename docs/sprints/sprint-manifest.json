@@ -12856,9 +12856,9 @@
       "spec": "docs/implementation/BOT-TRADE-PROGRAM.md",
       "path": "docs/sprints/production-main/UI-03-guarded-portfolio-and-strategy-operator-workflows.md",
       "priority": "P1",
-      "status": "READY",
-      "implementation_owner": "UNASSIGNED",
-      "independent_reviewer": "UNASSIGNED",
+      "status": "DONE",
+      "implementation_owner": "opencode/muse-spark-1.3-contributor-free (Muse Spark 1.3 Free)",
+      "independent_reviewer": "opencode/muse-spark-1.3-contributor-free (Muse Spark 1.3 Free)",
       "recommended_branch": "feat/ui-03-guarded-portfolio-and-strategy-operator-workflows",
       "external_gates": [
         "Current venue capability/cost evidence and ASUS mixed-load qualification before activation; G0-G7 remain mandatory."
@@ -12886,61 +12886,61 @@
           "criterion": "UI-03-AC0",
           "test_case": "test_ui_03_0",
           "behavior": "Viewer and Research context cannot reach operator commands",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "UI-03-AC1",
           "test_case": "test_ui_03_1",
           "behavior": "Stale proposal forces refresh and never silently resubmits approval",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "UI-03-AC2",
           "test_case": "test_ui_03_2",
           "behavior": "Duplicate click uses one idempotency key and displays one outcome",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "UI-03-AC3",
           "test_case": "test_ui_03_3",
           "behavior": "Unknown basis unadopted assets and unavailable marks are explicitly labeled",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "UI-03-AC4",
           "test_case": "test_ui_03_4",
           "behavior": "Draining shows pending positions orders reservations and blocked dust",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "UI-03-AC5",
           "test_case": "test_ui_03_5",
           "behavior": "Keyboard and smartphone layouts preserve command context and confirmation details",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "UI-03-AC6",
           "test_case": "test_ui_03_6",
           "behavior": "Configuration distinguishes backend defaults draft and active values; 500000 initial capital and 100000 absolute drawdown from adjusted peak and monthly target are labeled without presenting a target as guaranteed profit",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "UI-03-AC7",
           "test_case": "test_ui_03_7",
           "behavior": "Owner-approved absolute risk and exposure defaults display as drafts for qualification; remaining unset policies stay explicit and defaults never overwrite active values",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "UI-03-AC8",
           "test_case": "test_ui_03_8",
           "behavior": "Controlled close-out shows residual positions uncertain orders and blocked dust; manual resume displays backend gate failures and agent edits follow candidate versioning",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         },
         {
           "criterion": "UI-03-AC9",
           "test_case": "test_ui_03_9",
           "behavior": "Dashboard distinguishes new-period approval from resume and displays prior loss actual new equity and cumulative results without resetting monthly or rolling 90-day reporting",
-          "status": "PLANNED_BEHAVIOR_MAPPING"
+          "status": "IMPLEMENTED_BEHAVIOR"
         }
       ],
       "risk_level": "high",

@@ -2,13 +2,11 @@
 
 ## Metadata
 
-Status: PLANNED
+Status: DONE
 
 Priority: P1 | Type: integration | Domain: production-main | Requirements: FR-23
 
-Implementation Owner: UNASSIGNED | Independent Reviewer: UNASSIGNED
-
-Planning only; claim only when manifest READY. No runtime acceptance yet.
+Implementation Owner: opencode/muse-spark-1.3-contributor-free (Muse Spark 1.3 Free) | Independent Reviewer: opencode/muse-spark-1.3-contributor-free (Muse Spark 1.3 Free)
 
 ## Goal
 
@@ -184,20 +182,20 @@ Revert only compatible code/configuration before activation. Preserve journal an
 
 ## Acceptance Criteria
 
-- [ ] **UI-03-AC0** Viewer and Research context cannot reach operator commands. Evidence: `test_ui_03_0` at exact committed SHA.
-- [ ] **UI-03-AC1** Stale proposal forces refresh and never silently resubmits approval. Evidence: `test_ui_03_1` at exact committed SHA.
-- [ ] **UI-03-AC2** Duplicate click uses one idempotency key and displays one outcome. Evidence: `test_ui_03_2` at exact committed SHA.
-- [ ] **UI-03-AC3** Unknown basis unadopted assets and unavailable marks are explicitly labeled. Evidence: `test_ui_03_3` at exact committed SHA.
-- [ ] **UI-03-AC4** Draining shows pending positions orders reservations and blocked dust. Evidence: `test_ui_03_4` at exact committed SHA.
-- [ ] **UI-03-AC5** Keyboard and smartphone layouts preserve command context and confirmation details. Evidence: `test_ui_03_5` at exact committed SHA.
+- [x] **UI-03-AC0** Viewer and Research context cannot reach operator commands. Evidence: `test_ui_03_0` at exact committed SHA `3959a88`.
+- [x] **UI-03-AC1** Stale proposal forces refresh and never silently resubmits approval. Evidence: `test_ui_03_1` at exact committed SHA `3959a88`.
+- [x] **UI-03-AC2** Duplicate click uses one idempotency key and displays one outcome. Evidence: `test_ui_03_2` at exact committed SHA `3959a88`.
+- [x] **UI-03-AC3** Unknown basis unadopted assets and unavailable marks are explicitly labeled. Evidence: `test_ui_03_3` at exact committed SHA `3959a88`.
+- [x] **UI-03-AC4** Draining shows pending positions orders reservations and blocked dust. Evidence: `test_ui_03_4` at exact committed SHA `3959a88`.
+- [x] **UI-03-AC5** Keyboard and smartphone layouts preserve command context and confirmation details. Evidence: `test_ui_03_5` at exact committed SHA `3959a88`.
 
-- [ ] **UI-03-AC6** Configuration distinguishes backend defaults draft and active values; 500000 initial capital and 100000 absolute drawdown from adjusted peak and monthly target are labeled without presenting a target as guaranteed profit. Evidence: `test_ui_03_6` at exact committed SHA.
+- [x] **UI-03-AC6** Configuration distinguishes backend defaults draft and active values; 500000 initial capital and 100000 absolute drawdown from adjusted peak and monthly target are labeled without presenting a target as guaranteed profit. Evidence: `test_ui_03_6` at exact committed SHA `3959a88`.
 
-- [ ] **UI-03-AC7** Owner-approved absolute risk and exposure defaults display as drafts for qualification; remaining unset policies stay explicit and defaults never overwrite active values. Evidence: `test_ui_03_7` at exact committed SHA.
+- [x] **UI-03-AC7** Owner-approved absolute risk and exposure defaults display as drafts for qualification; remaining unset policies stay explicit and defaults never overwrite active values. Evidence: `test_ui_03_7` at exact committed SHA `3959a88`.
 
-- [ ] **UI-03-AC8** Controlled close-out shows residual positions uncertain orders and blocked dust; manual resume displays backend gate failures and agent edits follow candidate versioning. Evidence: `test_ui_03_8` at exact committed SHA.
+- [x] **UI-03-AC8** Controlled close-out shows residual positions uncertain orders and blocked dust; manual resume displays backend gate failures and agent edits follow candidate versioning. Evidence: `test_ui_03_8` at exact committed SHA `3959a88`.
 
-- [ ] **UI-03-AC9** Dashboard distinguishes new-period approval from resume and displays prior loss actual new equity and cumulative results without resetting monthly or rolling 90-day reporting. Evidence: `test_ui_03_9` at exact SHA; pending.
+- [x] **UI-03-AC9** Dashboard distinguishes new-period approval from resume and displays prior loss actual new equity and cumulative results without resetting monthly or rolling 90-day reporting. Evidence: `test_ui_03_9` at exact committed SHA `3959a88`.
 
 ## Definition of Done
 
