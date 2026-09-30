@@ -2,8 +2,8 @@
 
 ## Metadata
 
-Status: READY
-Owner: unclaimed | Reviewer: independent reviewer required | Branch: feat/app-02-research-read-pages
+Status: IN_PROGRESS
+Owner: /root/app02_research_ui | Reviewer: independent reviewer required | Branch: feat/app-02-research-read-pages
 Domain: local-application | Tier: CORE | Priority: P1 | Type: integration
 Admission requires coordinator manifest entry; READY is local implementation eligibility only.
 

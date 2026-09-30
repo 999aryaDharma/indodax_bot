@@ -2,8 +2,8 @@
 
 ## Metadata
 
-Status: READY
-Owner: unclaimed | Reviewer: independent reviewer required | Branch: feat/app-01-research-services
+Status: IN_PROGRESS
+Owner: /root/app01_research_services | Reviewer: independent reviewer required | Branch: feat/app-01-research-services
 Domain: local-application | Tier: CORE | Priority: P1 | Type: integration
 Admission requires coordinator manifest entry; READY means local implementation prerequisites, not real-data readiness.
 

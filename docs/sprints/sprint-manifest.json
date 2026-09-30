@@ -13159,10 +13159,10 @@
       "spec": "docs/superpowers/specs/2026-09-30-local-application-integration-design.md",
       "path": "docs/sprints/local-application/APP-01-research-catalog-durable-api.md",
       "priority": "P1",
-      "status": "READY",
-      "implementation_owner": "unclaimed",
+      "status": "IN_PROGRESS",
+      "implementation_owner": "/root/app01_research_services",
       "independent_reviewer": "independent reviewer required",
-      "recommended_branch": "feat/app-01",
+      "recommended_branch": "feat/app-01-research-services",
       "external_gates": [
         "Local isolated implementation only; no live credentials account calls trading state ASUS changes or deployment. Real source fee license host feed security and backup qualification remain external; whole-app routing acceptance deferred to integration."
       ],
@@ -13247,10 +13247,10 @@
       "spec": "docs/superpowers/specs/2026-09-30-local-application-integration-design.md",
       "path": "docs/sprints/local-application/APP-02-research-read-pages.md",
       "priority": "P1",
-      "status": "READY",
-      "implementation_owner": "unclaimed",
+      "status": "IN_PROGRESS",
+      "implementation_owner": "/root/app02_research_ui",
       "independent_reviewer": "independent reviewer required",
-      "recommended_branch": "feat/app-02",
+      "recommended_branch": "feat/app-02-research-read-pages",
       "external_gates": [
         "Local isolated implementation only; no live credentials account calls trading state ASUS changes or deployment. Real source fee license host feed security and backup qualification remain external; whole-app routing acceptance deferred to integration."
       ],
