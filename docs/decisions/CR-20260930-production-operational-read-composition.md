@@ -1,6 +1,6 @@
 # CR-20260930 — Production operational read composition
 
-Status: PROPOSED; owner acceptance required. Not deployment authorization.
+Status: ACCEPTED by the owner on 2026-09-30 ("Aku setujui semuanya"). Not deployment authorization.
 
 ## Request and current evidence
 
@@ -41,6 +41,6 @@ No live host changes, database migrations, writer-store startup, credential insp
 
 External evidence remains separate: Tailscale Serve identity and exclusive proxy reachability; Production/Research isolation on ASUS; measured mixed-load/24-hour soak, unattended incident/recovery evidence and the remaining release gates. A night of local development cannot substitute for those artifacts or the candidate 90-day AND 100-closed-forward-trade gate where applicable.
 
-## Owner decision needed
+## Owner acceptance and remaining configuration
 
-Approve the operational read-source contract and identify the authoritative runtime/endpoint or approved source mapping. No API keys are requested. Until that decision and the required external evidence exist, full Production readiness remains unproven.
+The owner accepted this read-only integration scope. Implementation may proceed in the repository under the boundaries above. Actual deployed runtime/endpoint or approved source mapping must still be identified before connecting a live environment; no API keys are requested. Acceptance does not assert deployment identity or satisfy external host/release gates. Full Production readiness remains unproven until integration and the required evidence are verified.

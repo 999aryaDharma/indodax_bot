@@ -39,7 +39,7 @@ API-02 exposes read routes but has no production composition/provider or trusted
 
 ## Unlocks
 
-API-04, UI-03
+API-04, UI-03, API-08
 
 ## Required Reading
 

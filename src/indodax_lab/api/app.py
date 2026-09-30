@@ -9,6 +9,12 @@ from typing import Any
 from fastapi import FastAPI, Request
 
 from indodax_lab.api.auth import Principal, RequestContextMiddleware
+from indodax_lab.api.contracts.production import (
+    AuditView,
+    FillsView,
+    ReconciliationView,
+    ReleaseView,
+)
 from indodax_lab.api.routers.production import router as production_router
 from indodax_lab.api.routers.production_commands import router as production_commands_router
 from indodax_lab.api.services.production_read import ProductionReadService, VenueAccountProvider
@@ -22,6 +28,10 @@ def create_app(
     mode_store: Any = None,
     execution_store: Any = None,
     risk_engine: Any = None,
+    reconciliation_reader: Callable[[], ReconciliationView] | None = None,
+    release_reader: Callable[[], ReleaseView] | None = None,
+    fills_reader: Callable[[], FillsView] | None = None,
+    audit_reader: Callable[[], AuditView] | None = None,
     enable_commands: bool = False,
     allocation_store: Any = None,
     adoption_store: Any = None,
@@ -59,6 +69,10 @@ def create_app(
         mode_store=mode_store,
         execution_store=execution_store,
         risk_engine=risk_engine,
+        reconciliation_reader=reconciliation_reader,
+        release_reader=release_reader,
+        fills_reader=fills_reader,
+        audit_reader=audit_reader,
         venue_account_source=venue_account_source,
         production_namespace=namespace,
         production_state_root=root,

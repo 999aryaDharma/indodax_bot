@@ -205,13 +205,22 @@ class ExecutionStateStore:
         self._init_db()
 
     @contextlib.contextmanager
-    def _connect(self) -> Generator[sqlite3.Connection, None, None]:
-        conn = sqlite3.connect(str(self.db_path), timeout=30.0)
+    def _connect(self, *, read_only: bool = False) -> Generator[sqlite3.Connection, None, None]:
+        conn = (
+            sqlite3.connect(self.db_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=30.0)
+            if read_only
+            else sqlite3.connect(str(self.db_path), timeout=30.0)
+        )
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA synchronous=FULL;")
-        conn.execute("PRAGMA foreign_keys=ON;")
         try:
+            if read_only:
+                # One consistent read transaction; never initialize or configure the writer.
+                conn.execute("PRAGMA query_only=ON;")
+                conn.execute("BEGIN;")
+            else:
+                conn.execute("PRAGMA journal_mode=WAL;")
+                conn.execute("PRAGMA synchronous=FULL;")
+                conn.execute("PRAGMA foreign_keys=ON;")
             with conn:
                 yield conn
         finally:
@@ -1029,9 +1038,9 @@ class ExecutionStateStore:
     # Restore & Integrity Verification
     # -----------------------------------------------------------------------
 
-    def restore(self) -> ExecutionSnapshot:
+    def restore(self, *, read_only: bool = False) -> ExecutionSnapshot:
         """Verify journal hash chain integrity and reconstitute ExecutionSnapshot fail-closed."""
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connect(read_only=read_only) as conn:
             meta = self._get_meta(conn)
 
             # 1. Verify hash chain of all transactions

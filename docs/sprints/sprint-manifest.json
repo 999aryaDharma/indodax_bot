@@ -12990,7 +12990,8 @@
       "current_context": "API-02/03 are DONE. create_app supports injected provider and resolver; IndodaxReadOnlyClient.get_account_snapshot exists, but no runtime composition binds them.",
       "unlocks": [
         "API-04",
-        "UI-03"
+        "UI-03",
+        "API-08"
       ],
       "requirements": [
         "FR-23"
@@ -13121,6 +13122,41 @@
         "code_target": "7a7ff2b4a30e5664fbc23c01617e42a1b0bcb353",
         "review": "PASS on exact batch SHA 51cc55d1eb4720c318bd0594fc02c2b0bad4fff5 by /root/api03_security; owner reports 19 tests, typecheck and build pass on unchanged UI source. Reviewer typecheck/build pass; its test runner was blocked by spawn EPERM."
       }
+    }
+    ,{
+      "id": "API-08",
+      "title": "Production operational read composition",
+      "domain": "production-main",
+      "legacy_tasks": [],
+      "dependencies": ["API-07"],
+      "goal": "Inject Production-owned operational readers without granting trading authority.",
+      "contract": "Existing owners and typed views feed the existing snapshot; invalid evidence fails closed; SQLite reads never initialize or configure writers.",
+      "checks": ["Owner isolation", "Evidence freshness", "Read-only recovery"],
+      "files": ["src/indodax_lab/runtimes/production/control_plane.py", "src/indodax_lab/api/app.py", "src/indodax_lab/api/services/production_read.py", "src/indodax_lab/execution/state_store.py"],
+      "type": "security",
+      "tier": "CORE",
+      "spec": "docs/implementation/CONTRACTS.md",
+      "path": "docs/sprints/production-main/API-08-operational-read-composition.md",
+      "priority": "P0",
+      "status": "IN_PROGRESS",
+      "implementation_owner": "/root",
+      "independent_reviewer": "UNASSIGNED",
+      "recommended_branch": "dev",
+      "external_gates": ["Actual ASUS owner wiring and isolation qualification; no live access or activation authorized."],
+      "current_context": "Owner approved CR-20260930; API-07 dependencies DONE. Local typed composition only, no evidence of actual live operational provider wiring.",
+      "unlocks": [],
+      "requirements": ["FR-23"],
+      "required_reading": ["AGENTS.md", "docs/production/FROZEN-SYSTEMS.md", "docs/production/main/README.md", "docs/implementation/CONTRACTS.md", "docs/decisions/CR-20260930-production-operational-read-composition.md"],
+      "acceptance_test_mapping": [
+        {"criterion": "API-08-AC0", "test_case": "test_runtime_forwards_existing_owners_and_typed_readers_without_starting_writers", "behavior": "Existing owners and typed readers reach the authenticated snapshot"},
+        {"criterion": "API-08-AC1", "test_case": "test_operational_reader_invalid_evidence_is_unavailable", "behavior": "Invalid source or timestamp fails closed without hiding other sources"},
+        {"criterion": "API-08-AC2", "test_case": "test_dashboard_read_does_not_configure_wal_or_initialize_database", "behavior": "Database reads never initialize missing state or configure WAL"}
+      ],
+      "risk_level": "high",
+      "context_complexity": "medium",
+      "security_critical": true,
+      "data_migration": false,
+      "implementation_status_note": "2001 repository tests pass with two explicitly recorded Windows environment skips; independent review and external activation remain required."
     }
   ],
   "readiness_rule": "All dependencies DONE; external activation and review gates remain separate."

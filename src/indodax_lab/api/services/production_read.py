@@ -50,6 +50,10 @@ class ProductionReadService:
         mode_store: DurableModeStore | None = None,
         execution_store: ExecutionStateStore | None = None,
         risk_engine: RiskEngine | None = None,
+        reconciliation_reader: Callable[[], ReconciliationView] | None = None,
+        release_reader: Callable[[], ReleaseView] | None = None,
+        fills_reader: Callable[[], FillsView] | None = None,
+        audit_reader: Callable[[], AuditView] | None = None,
         venue_account_source: VenueAccountProvider | None = None,
         production_namespace: str | None = None,
         production_state_root: str | Path | None = None,
@@ -62,6 +66,10 @@ class ProductionReadService:
         self.mode_store = mode_store
         self.execution_store = execution_store
         self.risk_engine = risk_engine
+        self.reconciliation_reader = reconciliation_reader
+        self.release_reader = release_reader
+        self.fills_reader = fills_reader
+        self.audit_reader = audit_reader
         self.venue_account_source = venue_account_source
         self.production_namespace = production_namespace.strip() if production_namespace else None
         self.production_state_root = (
@@ -157,6 +165,10 @@ class ProductionReadService:
                 reason="NO_AUTHORITATIVE_AUDIT_READ_MODEL",
             )
         )
+        reconciliation = self._operational_view(self.reconciliation_reader, reconciliation)
+        release = self._operational_view(self.release_reader, release)
+        fills = self._operational_view(self.fills_reader, fills)
+        audit = self._operational_view(self.audit_reader, audit)
         overview = ProductionOverview(
             mode=mode.effective_mode,
             reconciliation_status=reconciliation.evidence.status,
@@ -172,6 +184,10 @@ class ProductionReadService:
             "positions": positions.evidence.source_revision,
             "orders": orders.evidence.source_revision,
             "risk": risk.evidence.source_revision,
+            "reconciliation": reconciliation.evidence.source_revision,
+            "release": release.evidence.source_revision,
+            "fills": fills.evidence.source_revision,
+            "audit": audit.evidence.source_revision,
         }
         known_revisions = {key: value for key, value in revisions.items() if value is not None}
         aggregate_revision = (
@@ -185,9 +201,7 @@ class ProductionReadService:
             request_id=request_id.strip(),
             as_of=as_of,
             source_revision=aggregate_revision,
-            provenance=Provenance(
-                source="production-read-service", revision=aggregate_revision
-            ),
+            provenance=Provenance(source="production-read-service", revision=aggregate_revision),
             status="PARTIAL" if known_revisions else "UNAVAILABLE",
             overview=overview,
             mode=mode,
@@ -200,6 +214,73 @@ class ProductionReadService:
             release=release,
             audit=audit,
         )
+
+    def _operational_view(self, reader, fallback):
+        """Validate detached owner views, never infer freshness from request time."""
+        if reader is None:
+            return fallback
+        reason = "OPERATIONAL_AUTHORITY_UNAVAILABLE"
+        freshness: Freshness = "UNKNOWN"
+        try:
+            view = reader()
+            if type(view) is not type(fallback):
+                raise ValueError("INVALID_VIEW")
+            # Revalidate and detach nested mutable payloads from the owner.
+            view = type(fallback).model_validate(view.model_dump())
+            evidence = view.evidence
+            reason = "OPERATIONAL_SOURCE_INVALID"
+            if evidence.source != fallback.evidence.source:
+                raise ValueError("INVALID_SOURCE")
+            if evidence.status in {"UNKNOWN", "UNAVAILABLE"}:
+                return type(fallback)(
+                    evidence=evidence.model_copy(
+                        update={
+                            "status": "UNAVAILABLE",
+                            "freshness": "UNKNOWN",
+                            "reason": evidence.reason or "OPERATIONAL_AUTHORITY_UNAVAILABLE",
+                        }
+                    )
+                )
+            reason = "OPERATIONAL_EVIDENCE_INVALID"
+            timestamp = evidence.source_updated_at
+            observed_at = self.clock()
+            if (
+                not evidence.source_revision
+                or not evidence.source_revision.strip()
+                or evidence.freshness != "FRESH"
+                or timestamp is None
+                or timestamp.tzinfo is None
+                or timestamp.utcoffset() is None
+                or observed_at.tzinfo is None
+                or observed_at.utcoffset() is None
+            ):
+                raise ValueError("INVALID_EVIDENCE")
+            age = observed_at - timestamp
+            if age < timedelta(0):
+                raise ValueError("FUTURE_EVIDENCE")
+            if age > self.max_account_snapshot_age:
+                reason = "OPERATIONAL_SNAPSHOT_STALE"
+                freshness = "STALE"
+                raise ValueError("STALE_EVIDENCE")
+            return view.model_copy(
+                update={
+                    "evidence": evidence.model_copy(
+                        update={
+                            "as_of": observed_at.astimezone(UTC),
+                            "freshness": "FRESH",
+                        }
+                    )
+                }
+            )
+        except Exception:
+            return type(fallback)(
+                evidence=self._evidence(
+                    status="UNAVAILABLE",
+                    source=fallback.evidence.source,
+                    freshness=freshness,
+                    reason=reason,
+                )
+            )
 
     def _mode_view(self, as_of: datetime) -> ProductionModeView:
         source = "production.mode_store"
@@ -264,7 +345,11 @@ class ProductionReadService:
                 None,
             )
         try:
-            snapshot = self.execution_store.restore()
+            snapshot = (
+                self.execution_store.restore(read_only=True)
+                if isinstance(self.execution_store, ExecutionStateStore)
+                else self.execution_store.restore()
+            )
             if snapshot.namespace != self.production_namespace:
                 raise ValueError("EXECUTION_NAMESPACE_MISMATCH")
             revision = str(snapshot.revision)

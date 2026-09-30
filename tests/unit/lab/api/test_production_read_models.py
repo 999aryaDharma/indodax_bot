@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from indodax_lab.api.contracts.production import ReconciliationView, ResourceEvidence
 from indodax_lab.api.services.production_read import ProductionReadService
 from indodax_lab.control.mode import ExecutionMode
 from indodax_lab.execution.indodax_readonly import VenueAccountSnapshot, VenueBalance
@@ -205,3 +206,96 @@ def test_api_01_5_research_database_cannot_satisfy_production_positions_or_order
     assert snapshot.orders.evidence.status == "UNAVAILABLE"
     assert snapshot.orders.data == ()
     assert snapshot.overview.unknown_orders_count is None
+
+
+def test_operational_reader_reaches_snapshot_and_changes_aggregate_revision():
+    read_service = service()
+    original = read_service.snapshot(request_id="before")
+    view = ReconciliationView(
+        evidence=ResourceEvidence(
+            status="AVAILABLE",
+            source="production.reconciliation",
+            source_revision="recon-1",
+            source_updated_at=_NOW,
+            freshness="FRESH",
+        ),
+        healthy=True,
+        mismatch_count=0,
+    )
+    read_service.reconciliation_reader = lambda: view
+    result = read_service.snapshot(request_id="after")
+    assert result.reconciliation.healthy is True
+    assert result.reconciliation.evidence.as_of == _NOW
+    assert result.source_revision != original.source_revision
+
+
+@pytest.mark.parametrize(
+    "source,revision,timestamp,reason",
+    [
+        ("research.reconciliation", "r1", _NOW, "OPERATIONAL_SOURCE_INVALID"),
+        ("production.reconciliation", "", _NOW, "OPERATIONAL_EVIDENCE_INVALID"),
+        (
+            "production.reconciliation",
+            "r1",
+            _NOW.replace(tzinfo=None),
+            "OPERATIONAL_EVIDENCE_INVALID",
+        ),
+        (
+            "production.reconciliation",
+            "r1",
+            _NOW + timedelta(seconds=1),
+            "OPERATIONAL_EVIDENCE_INVALID",
+        ),
+        (
+            "production.reconciliation",
+            "r1",
+            _NOW - timedelta(seconds=31),
+            "OPERATIONAL_SNAPSHOT_STALE",
+        ),
+    ],
+)
+def test_operational_reader_invalid_evidence_is_unavailable(source, revision, timestamp, reason):
+    read_service = service()
+    read_service.reconciliation_reader = lambda: ReconciliationView(
+        evidence=ResourceEvidence(
+            status="AVAILABLE",
+            source=source,
+            source_revision=revision,
+            source_updated_at=timestamp,
+            freshness="FRESH",
+        ),
+        healthy=True,
+    )
+    result = read_service.snapshot(request_id="invalid")
+    assert result.reconciliation.evidence.reason == reason
+    assert result.reconciliation.healthy is None
+    assert result.orders.data[0].state == "UNKNOWN"
+
+
+def test_operational_reader_failure_does_not_leak_or_break_other_sources():
+    def broken():
+        raise RuntimeError("private-secret-and-path")
+
+    read_service = service()
+    read_service.reconciliation_reader = broken
+    result = read_service.snapshot(request_id="broken")
+    assert result.reconciliation.evidence.reason == "OPERATIONAL_AUTHORITY_UNAVAILABLE"
+    assert "private-secret-and-path" not in result.model_dump_json()
+    assert result.orders.data[0].state == "UNKNOWN"
+
+
+def test_operational_reader_unknown_freshness_is_not_upgraded_to_fresh():
+    read_service = service()
+    read_service.reconciliation_reader = lambda: ReconciliationView(
+        evidence=ResourceEvidence(
+            status="AVAILABLE",
+            source="production.reconciliation",
+            source_revision="r1",
+            source_updated_at=_NOW,
+        ),
+        healthy=True,
+    )
+    result = read_service.snapshot(request_id="unknown")
+    assert result.reconciliation.evidence.status == "UNAVAILABLE"
+    assert result.reconciliation.evidence.freshness == "UNKNOWN"
+    assert result.reconciliation.healthy is None

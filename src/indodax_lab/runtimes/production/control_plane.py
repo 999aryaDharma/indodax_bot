@@ -11,6 +11,12 @@ from fastapi import FastAPI
 
 from indodax_lab.api.app import create_app
 from indodax_lab.api.auth import tailscale_principal_resolver
+from indodax_lab.api.contracts.production import (
+    AuditView,
+    FillsView,
+    ReconciliationView,
+    ReleaseView,
+)
 from indodax_lab.execution.indodax_readonly import IndodaxReadOnlyClient, VenueAccountSnapshot
 
 
@@ -33,6 +39,13 @@ def create_production_app_from_env(
     environ: Mapping[str, str] | None = None,
     *,
     client_factory: Callable[..., Any] = IndodaxReadOnlyClient,
+    mode_store: Any = None,
+    execution_store: Any = None,
+    risk_engine: Any = None,
+    reconciliation_reader: Callable[[], ReconciliationView] | None = None,
+    release_reader: Callable[[], ReleaseView] | None = None,
+    fills_reader: Callable[[], FillsView] | None = None,
+    audit_reader: Callable[[], AuditView] | None = None,
 ) -> FastAPI:
     """Compose Production reads; no credentials are read until this is explicitly called."""
     env = os.environ if environ is None else environ
@@ -58,6 +71,13 @@ def create_production_app_from_env(
     if not allowlist or any(any(char.isspace() for char in value) for value in allowlist):
         raise ValueError("PRODUCTION_OPERATOR_ALLOWLIST_REQUIRED")
 
+    for owner in (mode_store, execution_store, risk_engine):
+        if (
+            owner is not None
+            and getattr(owner, "namespace", namespace.strip()) != namespace.strip()
+        ):
+            raise ValueError("OPERATIONAL_OWNER_NAMESPACE_MISMATCH")
+
     account_provider = ProductionIndodaxAccountProvider(
         client_factory(api_key=api_key, secret_key=secret_key)
     )
@@ -65,6 +85,13 @@ def create_production_app_from_env(
         production_namespace=namespace,
         production_state_root=configured_root,
         venue_account_source=account_provider,
+        mode_store=mode_store,
+        execution_store=execution_store,
+        risk_engine=risk_engine,
+        reconciliation_reader=reconciliation_reader,
+        release_reader=release_reader,
+        fills_reader=fills_reader,
+        audit_reader=audit_reader,
         principal_resolver=tailscale_principal_resolver(allowlist),
     )
 

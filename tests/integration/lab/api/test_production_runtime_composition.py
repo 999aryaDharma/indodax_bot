@@ -8,6 +8,13 @@ from fastapi.testclient import TestClient
 from starlette.datastructures import Headers
 from starlette.requests import Request
 
+from indodax_lab.api.contracts.production import (
+    AuditView,
+    FillsView,
+    ReconciliationView,
+    ReleaseView,
+    ResourceEvidence,
+)
 from indodax_lab.execution.indodax_readonly import VenueAccountSnapshot, VenueBalance
 from indodax_lab.runtimes.production.control_plane import (
     create_production_app_from_env,
@@ -111,3 +118,113 @@ def test_api_07_4_asgi_entrypoint_binds_loopback_without_proxy_header_rewrite(mo
     assert called["host"] == "127.0.0.1"
     assert called["port"] == 8123
     assert called["proxy_headers"] is False
+
+
+def test_dashboard_snapshot_reads_account_once_and_keeps_missing_authorities_unavailable() -> None:
+    calls: list[bool] = []
+
+    def factory(**kwargs):
+        client = FakeReadOnlyClient(**kwargs)
+        client.venue_calls = calls
+        return client
+
+    app = create_production_app_from_env(_environment(), client_factory=factory)
+    app.state.resolve_production_service().clock = lambda: datetime(2026, 9, 24, tzinfo=UTC)
+    resolver = app.state.principal_resolver
+    app.state.principal_resolver = lambda request: resolver(
+        Request({**request.scope, "client": ("127.0.0.1", 1234)})
+    )
+    response = TestClient(app).get(
+        "/api/v1/production/snapshot",
+        headers={"Tailscale-User-Login": "arya@example.com"},
+    )
+    assert response.status_code == 200
+    assert calls == [True]
+    data = response.json()["data"]
+    assert data["portfolio"]["balance_authority"] == "AVAILABLE"
+    assert data["portfolio"]["quote_available"] == "10"
+    assert data["overview"]["mode"] is None
+    for name in ("reconciliation", "release", "audit", "positions", "risk"):
+        assert data[name]["evidence"]["status"] == "UNAVAILABLE"
+
+
+def test_runtime_forwards_existing_owners_and_typed_readers_without_starting_writers():
+    now = datetime(2026, 9, 24, tzinfo=UTC)
+    calls = []
+    owners = [SimpleNamespace(namespace="production") for _ in range(3)]
+
+    def evidence(source):
+        return ResourceEvidence(
+            status="AVAILABLE",
+            source=source,
+            source_revision="rev-1",
+            source_updated_at=now,
+            freshness="FRESH",
+        )
+
+    def reader(view):
+        def read():
+            calls.append(view.evidence.source)
+            return view
+
+        return read
+
+    app = create_production_app_from_env(
+        _environment(),
+        client_factory=FakeReadOnlyClient,
+        mode_store=owners[0],
+        execution_store=owners[1],
+        risk_engine=owners[2],
+        reconciliation_reader=reader(
+            ReconciliationView(
+                evidence=evidence("production.reconciliation"), healthy=True, mismatch_count=0
+            )
+        ),
+        release_reader=reader(
+            ReleaseView(
+                evidence=evidence("production.release_registry"),
+                status="AVAILABLE",
+                release_id="r1",
+                verified=True,
+            )
+        ),
+        fills_reader=reader(
+            FillsView(evidence=evidence("production.fill_history"), data=({"fill_id": "f1"},))
+        ),
+        audit_reader=reader(
+            AuditView(evidence=evidence("production.audit"), last_event={"event_id": "a1"})
+        ),
+    )
+    service = app.state.resolve_production_service()
+    assert (service.mode_store, service.execution_store, service.risk_engine) == tuple(owners)
+    assert calls == []
+    service.clock = lambda: now
+    resolver = app.state.principal_resolver
+    app.state.principal_resolver = lambda request: resolver(
+        Request({**request.scope, "client": ("127.0.0.1", 1234)})
+    )
+    client = TestClient(app)
+    result = client.get(
+        "/api/v1/production/snapshot", headers={"Tailscale-User-Login": "arya@example.com"}
+    )
+    assert result.status_code == 200
+    data = result.json()["data"]
+    assert data["reconciliation"]["healthy"] is True
+    assert data["overview"]["release_id"] == "r1"
+    assert data["fills"]["data"] == [{"fill_id": "f1"}]
+    assert data["audit"]["last_event"] == {"event_id": "a1"}
+    assert len(calls) == 4
+    assert client.post("/api/v1/production/commands/kill-switch").status_code == 404
+
+
+@pytest.mark.parametrize("name", ["mode_store", "execution_store", "risk_engine"])
+def test_runtime_rejects_known_research_owner_before_constructing_client(name):
+    def forbidden(**kwargs):
+        raise AssertionError("must reject before constructing account client")
+
+    with pytest.raises(ValueError, match="OPERATIONAL_OWNER_NAMESPACE_MISMATCH"):
+        create_production_app_from_env(
+            _environment(),
+            client_factory=forbidden,
+            **{name: SimpleNamespace(namespace="research")},
+        )
