@@ -14,6 +14,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import threading
 import uuid
 from collections.abc import Callable
@@ -23,6 +24,10 @@ from typing import Any
 
 from indodax_lab.contracts.identity import ArtifactRef
 from indodax_lab.contracts.workbench import DatasetManifest
+from indodax_lab.data.publication import (
+    IndeterminatePublicationError,
+    publish_immutable_bytes,
+)
 
 logger = logging.getLogger("dataset_registry")
 
@@ -137,19 +142,41 @@ class _Catalog:
         )
         partial = self._path.with_name(f".{self._path.name}.{uuid.uuid4().hex}.partial")
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        try:
+        previous = self._path.read_bytes() if self._path.exists() else None
+        replaced = False
+
+        def write_partial(content: bytes) -> None:
             with partial.open("xb") as f:
-                f.write(payload)
+                f.write(content)
                 f.flush()
                 os.fsync(f.fileno())
+
+        try:
+            write_partial(payload)
             partial.replace(self._path)
+            replaced = True
             fsync_fn(self._path.parent)
         except Exception:
+            if replaced:
+                # The register lock serializes this rollback with catalog writers.
+                try:
+                    if previous is None:
+                        self._path.unlink()
+                    else:
+                        write_partial(previous)
+                        partial.replace(self._path)
+                    fsync_fn(self._path.parent)
+                except OSError as error:
+                    self.load_failed = True
+                    raise IndeterminatePublicationError(
+                        "cannot establish dataset catalog state after rollback"
+                    ) from error
+            raise
+        finally:
             try:
                 partial.unlink(missing_ok=True)
             except OSError:
                 pass
-            raise
 
     def register(
         self,
@@ -159,6 +186,8 @@ class _Catalog:
         fsync_fn: Callable[[Path], None] = _fsync_directory,
     ) -> None:
         with self._lock:
+            if self.load_failed:
+                raise DatasetPublicationPartialError("DATASET_CATALOG_UNAVAILABLE")
             if ref_key in self._entries:
                 existing = self._entries[ref_key]
                 if existing != entry:
@@ -297,7 +326,7 @@ class DatasetRegistry:
             fsync_fn: Directory fsync function (injectable for tests).
             lock: Optional lock to share across instances (for testing).
         """
-        self._root = Path(root)
+        self._root = Path(root).absolute()
         self._catalog_path = catalog_path or (self._root / "dataset_catalog.json")
         self._fetch_provider = fetch_provider
         self._fsync_fn = fsync_fn
@@ -382,6 +411,7 @@ class DatasetRegistry:
             )
             if existing_refs:
                 # Already covered — return first manifest without fetch
+                self.read_partitions(existing_refs[0])
                 return self.get(existing_refs[0])
         except DatasetCoverageError:
             pass  # No existing coverage — proceed with fetch
@@ -405,6 +435,7 @@ class DatasetRegistry:
         AC4: Crash before catalog commit leaves no visible successful dataset.
         """
         parent = self.get(parent_ref)
+        self.read_partitions(parent_ref)
         parent_start = parent.actual_start
         parent_end = parent.actual_end
 
@@ -471,6 +502,25 @@ class DatasetRegistry:
             )
         return self._entry_to_manifest(entry)
 
+    def read_partitions(self, ref: ArtifactRef) -> tuple[bytes, ...]:
+        """Return exact bytes in manifest order only after verifying every partition."""
+        entry = self._catalog.get(_ref_key(ref))
+        if entry is None:
+            raise DatasetNotFoundError(f"DATASET_NOT_FOUND: ref '{_ref_key(ref)}'")
+        if entry.get("bar_count", 0) == 0:
+            raise DatasetZeroBarsError("ZERO_BARS_NOT_EXPERIMENT_READY")
+        try:
+            checked_ref = ArtifactRef.model_validate(ref.model_dump())
+            manifest = self._entry_to_manifest(entry)
+            if (
+                ArtifactRef.model_validate(entry["ref"]) != checked_ref
+                or manifest.to_artifact_ref() != checked_ref
+            ):
+                raise ValueError("manifest identity disagrees with requested reference")
+        except (KeyError, TypeError, ValueError, IndexError) as error:
+            raise DatasetPartitionHashError("PARTITION_HASH_ERROR: manifest identity") from error
+        return self._read_manifest_partitions(manifest)
+
     def validate(self, ref: ArtifactRef) -> RegistryQualityReport:
         """Validate a registered dataset's partition integrity.
 
@@ -483,7 +533,6 @@ class DatasetRegistry:
             )
 
         bar_count = entry.get("bar_count", 0)
-        partition_refs_data = entry.get("partition_refs", [])
         errors: list[str] = []
 
         # AC2: Zero bars cannot be experiment-ready
@@ -493,24 +542,7 @@ class DatasetRegistry:
                 f"has zero bars"
             )
 
-        # Verify partition byte hashes if stored paths exist
-        partition_byte_hashes = entry.get("partition_byte_hashes", [])
-        for i, pref_data in enumerate(partition_refs_data):
-            # Verify stored hash matches partition ref sha256
-            expected_sha = pref_data.get("sha256", "")
-            stored_hash = (
-                partition_byte_hashes[i] if i < len(partition_byte_hashes) else ""
-            )
-            if stored_hash and stored_hash != expected_sha:
-                errors.append(
-                    f"PARTITION_HASH_MISMATCH: partition {i} "
-                    f"expected {expected_sha} got {stored_hash}"
-                )
-
-        if errors:
-            raise DatasetPartitionHashError(
-                f"PARTITION_HASH_ERROR: {len(errors)} partition(s) failed: {errors[0]}"
-            )
+        self.read_partitions(ref)
 
         return RegistryQualityReport(
             status="PASS",
@@ -524,6 +556,41 @@ class DatasetRegistry:
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
+
+    def _partition_path(self, sha256: str) -> Path:
+        if not isinstance(sha256, str) or re.fullmatch(r"[a-f0-9]{64}", sha256) is None:
+            raise DatasetPartitionHashError("PARTITION_HASH_ERROR: invalid digest")
+        path = self._root / "partitions" / f"{sha256}.bin"
+        try:
+            if path.resolve() != path:
+                raise DatasetPartitionHashError("PARTITION_HASH_ERROR: redirected object path")
+        except (OSError, RuntimeError) as error:
+            raise DatasetPartitionHashError("PARTITION_HASH_ERROR: unsafe object path") from error
+        return path
+
+    def _read_manifest_partitions(self, manifest: DatasetManifest) -> tuple[bytes, ...]:
+        if manifest.bar_count == 0:
+            raise DatasetZeroBarsError("ZERO_BARS_NOT_EXPERIMENT_READY")
+        refs = manifest.partition_refs
+        if not refs or len(refs) != len(manifest.partition_byte_hashes):
+            raise DatasetPartitionHashError("PARTITION_HASH_ERROR: partition count disagreement")
+        payloads: list[bytes] = []
+        for ref, stored_hash in zip(refs, manifest.partition_byte_hashes, strict=True):
+            if ref.kind != "candle_partition" or ref.sha256 != stored_hash:
+                raise DatasetPartitionHashError(
+                    "PARTITION_HASH_ERROR: partition metadata disagreement"
+                )
+            path = self._partition_path(ref.sha256)
+            try:
+                content = path.read_bytes()
+            except OSError as error:
+                raise DatasetPartitionHashError(
+                    "PARTITION_HASH_ERROR: object unavailable"
+                ) from error
+            if not content or hashlib.sha256(content).hexdigest() != ref.sha256:
+                raise DatasetPartitionHashError("PARTITION_HASH_ERROR: object bytes disagree")
+            payloads.append(content)
+        return tuple(payloads)
 
     def _covers(self, entry: dict[str, Any], start: datetime, end: datetime) -> bool:
         """Check if a catalog entry covers the given [start, end] range."""
@@ -572,10 +639,15 @@ class DatasetRegistry:
 
         for i, rec in enumerate(raw_partitions):
             idx = start_index + i
-            sha = rec.get("sha256", "")
-            if not sha or len(sha) != 64:
-                content = rec.get("bytes") or _canonical_bytes(rec)
-                sha = hashlib.sha256(content).hexdigest()
+            content = rec.get("bytes")
+            if not isinstance(content, bytes) or not content:
+                raise DatasetPartitionHashError("PARTITION_HASH_ERROR: nonempty bytes required")
+            sha = hashlib.sha256(content).hexdigest()
+            if "sha256" in rec and rec["sha256"] != sha:
+                raise DatasetPartitionHashError("PARTITION_HASH_ERROR: declared digest disagrees")
+            publish_immutable_bytes(
+                self._partition_path(sha), content, fsync_directory_fn=self._fsync_fn
+            )
             part_ref = ArtifactRef(
                 kind="candle_partition",
                 id=f"part_{dataset_id}_{idx}",
@@ -798,6 +870,8 @@ class DatasetRegistry:
         }
 
         # AC4: Atomically register in catalog — crash before this leaves no visible dataset
+        if manifest.bar_count > 0:
+            self._read_manifest_partitions(manifest)
         self._catalog.register(ref_key, entry, fsync_fn=self._fsync_fn)
 
         return manifest
@@ -815,30 +889,15 @@ class DatasetRegistry:
             return dt.astimezone(UTC)
 
         partition_refs = tuple(
-            ArtifactRef(
-                kind=pr["kind"],
-                id=pr["id"],
-                version=pr["version"],
-                sha256=pr["sha256"],
-            )
+            ArtifactRef.model_validate(pr)
             for pr in entry.get("partition_refs", [])
         )
         qr = entry["quality_report_ref"]
-        quality_ref = ArtifactRef(
-            kind=qr["kind"],
-            id=qr["id"],
-            version=qr["version"],
-            sha256=qr["sha256"],
-        )
+        quality_ref = ArtifactRef.model_validate(qr)
         parent_ref: ArtifactRef | None = None
         if entry.get("parent_dataset_ref"):
             pr = entry["parent_dataset_ref"]
-            parent_ref = ArtifactRef(
-                kind=pr["kind"],
-                id=pr["id"],
-                version=pr["version"],
-                sha256=pr["sha256"],
-            )
+            parent_ref = ArtifactRef.model_validate(pr)
         elif entry.get("parent_ref_key"):
             parts = str(entry["parent_ref_key"]).split(":")
             if len(parts) == 4:

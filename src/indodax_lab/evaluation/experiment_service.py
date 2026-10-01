@@ -26,11 +26,12 @@ import os
 import sqlite3
 import threading
 import uuid
-from datetime import UTC, datetime
+from collections.abc import Callable
+from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -138,6 +139,17 @@ class ExperimentManifest(BaseModel):
     seed: int = Field(ge=0)
     pairs: tuple[str, ...] = Field(min_length=1)
     capital: Decimal = Field(gt=0)
+
+    @field_validator("pairs")
+    @classmethod
+    def validate_pairs(cls, pairs: tuple[str, ...]) -> tuple[str, ...]:
+        from indodax_lab.contracts.common import CanonicalPair
+
+        if len(set(pairs)) != len(pairs):
+            raise ValueError("EXPERIMENT_DUPLICATE_PAIRS")
+        for pair in pairs:
+            CanonicalPair(pair=pair)
+        return pairs
 
 
 class ValidationReport(BaseModel):
@@ -369,6 +381,7 @@ class ExperimentStore:
         record: ExperimentRecord,
         at: datetime,
         expected_status: ExperimentStatus | None = None,
+        expected_manifest: ExperimentManifest | None = None,
     ) -> bool:
         """Write ``record``; with ``expected_status`` it is a compare-and-set.
 
@@ -400,6 +413,9 @@ class ExperimentStore:
         if expected_status is not None:
             sql += " AND status = ?"
             params.append(expected_status.value)
+        if expected_manifest is not None:
+            sql += " AND manifest_json = ?"
+            params.append(expected_manifest.model_dump_json())
         with self._conn:
             cursor = self._conn.execute(sql, params)
         return cursor.rowcount == 1
@@ -472,6 +488,7 @@ class ExperimentService:
         candidate_factory: Callable[[VerifiedRuntimePlan, str], Any] | None = None,
         policy_versions: set[str] | None = None,
         experiment_registry: Any | None = None,
+        event_resolver: Callable[[ExperimentManifest, str], list] | None = None,
     ) -> None:
         self._root = Path(run_root)
         self._root.mkdir(parents=True, exist_ok=True)
@@ -483,6 +500,7 @@ class ExperimentService:
         self._candidate_factory = candidate_factory
         self._policies = set(policy_versions or set())
         self._legacy = experiment_registry
+        self._event_resolver = event_resolver
         self.event_source: Callable[[str], list] | None = None
 
     # -- CRUD ----------------------------------------------------------
@@ -519,10 +537,13 @@ class ExperimentService:
         unknown = set(changes) - set(ExperimentManifest.model_fields)
         if unknown:
             raise ValueError(f"EXPERIMENT_EDIT_UNKNOWN_FIELDS:{sorted(unknown)}")
-        manifest = record.manifest.model_copy(update=changes)
+        manifest = ExperimentManifest.model_validate(
+            record.manifest.model_copy(update=changes).model_dump()
+        )
         updated = record.model_copy(update={"manifest": manifest})
         if not self._experiments.put(
-            updated, self._clock(), expected_status=ExperimentStatus.DRAFT
+            updated, self._clock(), expected_status=ExperimentStatus.DRAFT,
+            expected_manifest=record.manifest,
         ):
             current = self._experiments.get(experiment_id)
             raise ValueError(
@@ -540,7 +561,9 @@ class ExperimentService:
         cloned = ExperimentRecord(
             experiment_id=f"{EXPERIMENT_ID_PREFIX}{uuid.uuid4().hex[:12]}",
             parent_id=record.experiment_id,
-            manifest=record.manifest.model_copy(update=changes),
+            manifest=ExperimentManifest.model_validate(
+                record.manifest.model_copy(update=changes).model_dump()
+            ),
             history=(
                 {
                     "status": "DRAFT",
@@ -556,6 +579,8 @@ class ExperimentService:
 
     def validate(self, experiment_id: str) -> ValidationReport:
         record = self._experiments.get(experiment_id)
+        if record.status != ExperimentStatus.DRAFT:
+            raise ValueError(f"VALIDATE_REJECTED:{record.status.value}")
         reasons: list[str] = []
         plan_digest: str | None = None
         manifest = record.manifest
@@ -594,7 +619,11 @@ class ExperimentService:
             )
         else:
             updated = record.model_copy(update={"validation": report})
-        self._experiments.put(updated, self._clock())
+        if not self._experiments.put(
+            updated, self._clock(), expected_status=record.status,
+            expected_manifest=manifest,
+        ):
+            raise ValueError("VALIDATION_STATE_CHANGED")
         return report
 
     # -- run -----------------------------------------------------------
@@ -608,20 +637,34 @@ class ExperimentService:
             }
         )
 
-    def run_backtest(self, experiment_id: str) -> JobRecord | None:
+    def _runnable_record(self, experiment_id: str) -> ExperimentRecord:
         record = self._experiments.get(experiment_id)
-        job_id = f"rw3_{record.experiment_id}"
         if record.status == ExperimentStatus.SUCCESS:
-            return self.queue.get_job(job_id)
+            return record
         if record.status == ExperimentStatus.CANCELLED:
             raise ValueError(f"RUN_CANCELLED:{experiment_id}: clone to rerun")
         if record.status not in _RUNNABLE:
             raise ValueError(f"RUN_NOT_VALIDATED:{record.status.value}")
-        if record.plan_digest is None:
+        if record.plan_digest is None or record.validation is None or not record.validation.valid:
             raise ValueError("RUN_PLAN_DIGEST_MISSING")
+        return record
 
-        share = _equal_share(record.manifest.capital, len(record.manifest.pairs))
+    def _check_job_identity(self, record: ExperimentRecord, job: JobRecord) -> None:
+        if (
+            job.job_id != f"rw3_{record.experiment_id}"
+            or job.job_type != JOB_TYPE
+            or job.parameters.get("experiment_id") != record.experiment_id
+            or job.parameters.get("payload_hash") != self._payload_hash(record)
+            or job.parameters.get("resource_class") != "LOW"
+        ):
+            raise ValueError("RUN_JOB_IDENTITY_MISMATCH")
 
+    def queue_backtest(self, experiment_id: str) -> JobRecord | None:
+        """Submit one durable owned job, without claiming or resolving trial inputs."""
+        record = self._runnable_record(experiment_id)
+        job_id = f"rw3_{record.experiment_id}"
+        if record.status == ExperimentStatus.SUCCESS:
+            return self.queue.get_job(job_id)
         digest = self._payload_hash(record)
         job_def = JobDefinition(
             job_id=job_id,
@@ -636,16 +679,64 @@ class ExperimentService:
             created_at=self._clock(),
         )
         try:
-            self.queue.submit_job(job_def)
+            existing = self.queue.submit_job(job_def)
         except sqlite3.IntegrityError:
             existing = self.queue.get_job(job_id)
-            if existing.status == JobStatus.SUCCESS:
-                # The queue already published this result (crash between job
-                # publication and catalog finalization): finish the catalog
-                # from the published bytes instead of re-running anything.
-                return self._recover_published(record, existing)
-            if existing.status in (JobStatus.FAILED_FINAL, JobStatus.CANCELLED):
-                return existing
+        self._check_job_identity(record, existing)
+        current = self._experiments.get(experiment_id)
+        if current.status == ExperimentStatus.CANCELLED:
+            if self.queue.get_job(job_id).status not in (
+                JobStatus.CANCELLED, JobStatus.FAILED_FINAL
+            ):
+                self.queue.cancel_job(job_id, reason="EXPERIMENT_CANCELLED", as_of=self._clock())
+            return None
+        if existing.status == JobStatus.SUCCESS:
+            return self._recover_published(current, existing)
+        if existing.status in (JobStatus.FAILED_FINAL, JobStatus.CANCELLED):
+            return existing
+        if current.status in (ExperimentStatus.VALIDATED, ExperimentStatus.FAILED):
+            queued = _transition(
+                current, ExperimentStatus.QUEUED, "JOB_SUBMITTED", self._clock()
+            ).model_copy(update={"job_id": job_id, "error_message": None})
+            if not self._experiments.put(
+                queued, self._clock(), expected_status=current.status,
+                expected_manifest=current.manifest,
+            ):
+                current = self._experiments.get(experiment_id)
+                if current.status == ExperimentStatus.CANCELLED:
+                    job = self.queue.get_job(job_id)
+                    if job.status not in (JobStatus.CANCELLED, JobStatus.FAILED_FINAL):
+                        self.queue.cancel_job(
+                            job_id, reason="EXPERIMENT_CANCELLED", as_of=self._clock()
+                        )
+                    return None
+        return self.queue.get_job(job_id)
+
+    def run_backtest(self, experiment_id: str) -> JobRecord | None:
+        """Compatibility composition of durable submission and explicit execution."""
+        job = self.queue_backtest(experiment_id)
+        if job is None or job.status in (
+            JobStatus.SUCCESS, JobStatus.FAILED_FINAL, JobStatus.CANCELLED
+        ):
+            return job
+        return self.run_queued_backtest(experiment_id)
+
+    def run_queued_backtest(self, experiment_id: str) -> JobRecord | None:
+        """Execute the existing owned job; never create a job at this boundary."""
+        record = self._runnable_record(experiment_id)
+        job_id = f"rw3_{record.experiment_id}"
+        try:
+            job = self.queue.get_job(job_id)
+        except KeyError as exc:
+            raise ValueError("RUN_JOB_MISSING") from exc
+        self._check_job_identity(record, job)
+        if record.job_id != job_id:
+            raise ValueError("RUN_JOB_NOT_QUEUED")
+        if job.status == JobStatus.SUCCESS:
+            return self._recover_published(record, job)
+        if job.status in (JobStatus.FAILED_FINAL, JobStatus.CANCELLED):
+            return job
+        share = _equal_share(record.manifest.capital, len(record.manifest.pairs))
 
         # Claim only this experiment's job so a shared queue's other leases
         # are never taken. A live lease held elsewhere yields None.
@@ -820,7 +911,11 @@ class ExperimentService:
         for pair in manifest.pairs:
             child_id = f"{record.experiment_id}:{pair}"
             try:
-                events = self.event_source(pair) if self.event_source else None
+                events = (
+                    self._event_resolver(manifest, pair)
+                    if self._event_resolver is not None
+                    else self.event_source(pair) if self.event_source else None
+                )
                 if not events:
                     raise ValueError("TRIAL_NO_EVENTS")
                 attempt_dir.mkdir(parents=True, exist_ok=True)
@@ -877,7 +972,9 @@ class ExperimentService:
             "orders": orders,
             "receipts": receipts,
             "cash": str(snapshot.cash),
-            "positions": json.loads(json.dumps(dict(snapshot.positions), sort_keys=True, default=str)),
+            "positions": json.loads(
+                json.dumps(dict(snapshot.positions), sort_keys=True, default=str)
+            ),
         }
         path = attempt_dir / f"{child.child_id.replace(':', '_')}.evidence.json"
         path.write_bytes(_canon(evidence))
@@ -970,7 +1067,9 @@ class ExperimentService:
             artifact_sha256=artifact["sha256"],
             children=tuple(children),
         )
-        updated = _transition(record, ExperimentStatus[status], f"ARTIFACT_{status}", self._clock())
+        updated = _transition(
+            record, ExperimentStatus[status], f"ARTIFACT_{status}", self._clock()
+        )
         updated = updated.model_copy(
             update={
                 "result": result,
@@ -1003,43 +1102,44 @@ class ExperimentService:
         holder = self._experiments.claim_cancel_key(str(request_id), experiment_id)
         if holder is not None and holder != experiment_id:
             raise ValueError(f"REQUEST_ID_CONFLICT:{request_id}")
-        record = self._experiments.get(experiment_id)
-        if holder is not None:
-            return record
-        if record.status in _TERMINAL:
-            raise ValueError(f"TERMINAL_CANCEL_REJECTED:{record.status.value}")
-        if record.job_id is not None:
-            try:
-                job = self.queue.get_job(record.job_id)
-                if job.status == JobStatus.SUCCESS:
-                    # Result already published: cancel cannot undo it.
-                    raise ValueError("TERMINAL_CANCEL_REJECTED:JOB_SUCCESS_PUBLISHED")
-                if job.status not in (JobStatus.FAILED_FINAL, JobStatus.CANCELLED):
-                    self.queue.cancel_job(
-                        record.job_id,
-                        reason=f"EXPERIMENT_CANCELLED:{request_id}",
-                        as_of=self._clock(),
-                    )
-            except KeyError:
-                pass
-            except ValueError as exc:
-                if "TERMINAL_CANCEL_REJECTED" in str(exc) or "TERMINAL_JOB_CANNOT_CANCEL" in str(exc):
-                    raise ValueError(
-                        f"TERMINAL_CANCEL_REJECTED:{exc}"
-                    ) from exc
-                # Non-cancellable retry state (e.g. FAILED_RETRYABLE): the
-                # experiment record below is the authoritative cancel.
-        updated = _transition(
-            record, ExperimentStatus.CANCELLED, f"CANCELLED:{request_id}", self._clock()
-        )
-        if not self._experiments.put(
-            updated, self._clock(), expected_status=record.status
-        ):
-            current = self._experiments.get(experiment_id)
-            if current.status == ExperimentStatus.CANCELLED:
-                return current
-            raise ValueError(f"TERMINAL_CANCEL_REJECTED:{current.status.value}")
-        return updated
+        while True:
+            record = self._experiments.get(experiment_id)
+            if record.status == ExperimentStatus.CANCELLED:
+                return record
+            if record.status in _TERMINAL:
+                raise ValueError(f"TERMINAL_CANCEL_REJECTED:{record.status.value}")
+            job_id = record.job_id or f"rw3_{record.experiment_id}"
+            if record.job_id is not None or record.plan_digest is not None:
+                try:
+                    job = self.queue.get_job(job_id)
+                    self._check_job_identity(record, job)
+                    if job.status == JobStatus.SUCCESS:
+                        # Result already published: cancel cannot undo it.
+                        raise ValueError("TERMINAL_CANCEL_REJECTED:JOB_SUCCESS_PUBLISHED")
+                    if job.status not in (JobStatus.FAILED_FINAL, JobStatus.CANCELLED):
+                        self.queue.cancel_job(
+                            job_id, reason=f"EXPERIMENT_CANCELLED:{request_id}",
+                            as_of=self._clock(),
+                        )
+                except KeyError:
+                    pass
+                except ValueError as exc:
+                    if (
+                        "TERMINAL_CANCEL_REJECTED" in str(exc)
+                        or "TERMINAL_JOB_CANNOT_CANCEL" in str(exc)
+                    ):
+                        raise ValueError(f"TERMINAL_CANCEL_REJECTED:{exc}") from exc
+                    # Non-cancellable retry state: catalog cancel remains authoritative.
+            updated = _transition(
+                record, ExperimentStatus.CANCELLED, f"CANCELLED:{request_id}", self._clock()
+            )
+            if self._experiments.put(
+                updated, self._clock(), expected_status=record.status,
+                expected_manifest=record.manifest,
+            ):
+                return updated
+            # Submission/edit/claim won the CAS. Reload inputs and fence its job
+            # before retrying; a terminal publication still rejects cancellation.
 
     # -- compare / trade report / legacy ----------------------------------
 
@@ -1070,7 +1170,7 @@ class ExperimentService:
             reasons=tuple(reasons),
         )
 
-    def trade_report(self, experiment_id: str) -> "TradeReport":
+    def trade_report(self, experiment_id: str) -> TradeReport:
         from indodax_lab.evaluation.experiment_service_reports import build_trade_report
 
         result = self.result(experiment_id)

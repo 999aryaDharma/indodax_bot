@@ -1,0 +1,49 @@
+# APP-08 — Verified durable dataset partitions
+
+Status: DONE for scoped immutable-byte foundation. `/root/app08_independent_review` comprehensive SPEC/QUALITY PASS at `71f4307`,90 tests PASS4 explicit symlink skips plus both Windows junction negatives PASS. Joint exact `d2b2f25` independently PASS,2163 Python PASS6 explicit platform skips. Canonical decoding/runtime/fees are following units; no whole-app/deploy qualification. Earlier pending statements below are historical worker evidence.
+
+## Identity and scope
+
+- Owner: Codex `/root/app08_dataset_bytes`; independent reviewer assigned by coordinator.
+- Branch/worktree: `feat/app-08-dataset-bytes`, `D:/bot-trading/.worktrees/local-app-dataset-bytes`.
+- Base: `0561694268d0cef08908954dbaa010489745dfa0`.
+- Code/test source SHA: `c53469a32fb5f5b133177a153b7f55b926894d02`.
+- Authority: admitted APP-08 spec and task-6 brief under accepted CR-20260930 local application completion. Root manifest confirms RW1-01, DATA-07 and APP-01 DONE; APP-08 IN_PROGRESS at claim. No external market/data/runtime gate is established by these synthetic temporary fixtures.
+- Owned implementation: `src/indodax_lab/data/dataset_registry.py`, new `tests/integration/lab/test_dataset_partition_bytes.py`, this handoff. No fixture corrections were needed. No shared manifest/router/startup/frontend/collector/publication helper changes.
+- Environment: Windows PowerShell, `C:/Users/User/miniconda3/envs/ML/python.exe`, Python 3.12.13, pytest 9.0.3. Explicit worker `PYTHONPATH` and `OPENBLAS_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `OMP_NUM_THREADS=1`. Caveman/Ponytail/TDD and completion verification applied; RTK wraps supported commands.
+
+## Delivered behavior and evidence boundary
+
+Provider partitions require nonempty `bytes`. If a SHA field exists, its value must equal the actual lowercase SHA-256; an absent field computes the digest from bytes. Metadata, empty/text/bytearray content and invalid/false/null declarations cannot substitute for bytes. Existing `publish_immutable_bytes` publishes `root/partitions/<sha256>.bin` before catalog visibility, reusing identical objects and refusing conflicting objects without clobbering them.
+
+`read_partitions(ref) -> tuple[bytes, ...]` checks the exact requested kind/id/version/hash/schema against both stored identity and canonical reconstructed manifest identity, then verifies nonempty aligned partition refs/hashes, safe paths and every actual payload digest. All bytes are verified before any tuple returns. `validate` uses the same boundary and retains existing quality report/error types and zero-bar priority. Covered creation and extension verify existing objects before returning/reusing them; missing parent bytes reject before provider fetch. `get`/list remain metadata reads; missing legacy objects never prove readiness or trigger repair.
+
+Catalog fsync failure after replacement previously left a successful row visible on reopen while memory rolled back. Under the existing catalog writer lock, persistence now restores the prior catalog bytes or original absence and fsyncs recovery. A rollback failure raises the existing `IndeterminatePublicationError` and marks that catalog instance unavailable for further registration; no clean/absent recovery claim is made. Immutable objects survive catalog rollback and are reusable on retry. This does not add cross-process writer support or remove another writer's records.
+
+No new schema/registry/dependency/parser, source data rewrite, model execution, runtime qualification or authority. Windows file contents are fsynced, but portable directory fsync remains a documented no-op on Windows; failure injection exercises ordering/recovery, not physical Windows crash qualification. No network, keys, live account, Production state, host change, deployment, merge or push.
+
+## Fresh verification
+
+Let `P = C:/Users/User/miniconda3/envs/ML/python.exe`; all commands run in the worker worktree with the environment above. Final pre-commit gates ran the exact code/test bytes committed in `c53469a`; the committed focused gate independently reran that SHA.
+
+- Initial RED: `rtk test P -m pytest tests/integration/lab/test_dataset_partition_bytes.py -q -p no:cacheprovider --basetemp=D:/bot-trading/.worktrees/local-app-dataset-bytes/.test-tmp-app08-red`: exit 1, 28 failed, 4 passed, 4 platform skips. Missing object files, discarded bytes, metadata-only success and catalog recovery failures are observable defects; missing method checks are not the sole RED evidence.
+- Exact behavioral RED: `P -m pytest tests/integration/lab/test_dataset_partition_bytes.py -k 'catalog_fsync_failure or (actual_object_damage and validate)' -q -p no:cacheprovider --basetemp=D:/bot-trading/.worktrees/local-app-dataset-bytes/.test-tmp-app08-red-evidence`: exit 1, 5 failed, 31 deselected. Missing/corrupt/empty actual bytes each produced `DID NOT RAISE`; after-replace catalog fsync failures with and without a parent exposed an extra row in a fresh registry.
+- Additional RED on intermediate implementation: `P -m pytest tests/integration/lab/test_dataset_partition_bytes.py -k 'string_zero or matching_manifest or windows_junction' -q -p no:cacheprovider --basetemp=D:/bot-trading/.worktrees/local-app-dataset-bytes/.test-tmp-app08-extra-red`: exit 1, 2 failed, 6 passed, 36 deselected. A legacy string-zero count bypassed the raw zero check; normalized manifest guard fixes it. Both native Windows junction cases passed.
+- Strict declared-SHA RED: `P -m pytest tests/integration/lab/test_dataset_partition_bytes.py -k 'new_partitions' -q -p no:cacheprovider --basetemp=D:/bot-trading/.worktrees/local-app-dataset-bytes/.test-tmp-app08-null-red`: exit 1, 1 failed, 8 passed, 36 deselected. An explicitly present null digest was accepted; now only absence computes a digest.
+- Final affected gate: `rtk test P -m pytest tests/integration/lab/test_dataset_partition_bytes.py tests/integration/lab/test_dataset_registry_versions.py tests/integration/lab/test_selectable_collection.py tests/integration/lab/test_local_research_services.py tests/integration/lab/test_research_read_api.py tests/security/test_quantops_boundary.py tests/unit/lab/data/test_manifest.py -q -p no:cacheprovider --basetemp=D:/bot-trading/.worktrees/local-app-dataset-bytes/.test-tmp-app08-reviewed-affected`: exit 0, **90 passed, 4 skipped, 1 existing warning**, 7.03s.
+- Focused GREEN on committed `c53469a`: `P -m pytest tests/integration/lab/test_dataset_partition_bytes.py -q -p no:cacheprovider --basetemp=D:/bot-trading/.worktrees/local-app-dataset-bytes/.test-tmp-app08-committed-focused`: exit 0, **45 passed, 4 skipped**, 1.42s.
+- `rtk test P -m ruff check src/indodax_lab/data/dataset_registry.py tests/integration/lab/test_dataset_partition_bytes.py`: exit 0, all checks passed, including on committed source. `rtk git diff --check` and `rtk git diff --cached --check`: exit 0.
+
+Four skips are explicitly `WinError 1314` (symlink privilege denied): redirected object, partition directory, root, and redirected publication. They are not passing security evidence. Two actual Windows junction tests (root and partition directory) verify read/validate/publication refusal and unchanged target bytes without system privilege changes. On non-Windows those junction cases explicitly skip; symlink cases remain runnable there. The affected warning is the existing Starlette `python_multipart` pending deprecation warning.
+
+An intermediate focused run had 1 failed/31 passed/4 skips because a persistent injected directory-fsync failure correctly raised the publication helper's indeterminate rollback error, while the retry test expected an ordinary OSError. The retry test now injects one failure, allowing rollback durability; persistent catalog failure has a separate indeterminate assertion. Four initial Ruff findings (two line lengths and two unused test imports) were corrected. No failed check is counted as PASS.
+
+## Acceptance mapping and remaining gates
+
+- APP-08-AC0: binary payloads survive reopen; covered create does not refetch; both-sided extension returns pre/parent/post bytes in order, preserves parent identity/mtime and reads without a provider.
+- APP-08-AC1: actual missing/corrupt/empty objects, invalid input types/hashes, canonical identity/schema tampering, coherent but misaligned metadata, zero/string-zero bars and redirected symlink/junction paths refuse readiness. A bad second partition returns no partial tuple.
+- APP-08-AC2: immutable conflict does not clobber; object durability failure does not register a child; after-replace catalog failure restores old bytes/absence in both memory and a reopened registry; orphan/parent objects remain intact and retry reuses them; failed rollback is indeterminate and cannot continue registration.
+
+Compatibility is deliberately fail-closed: old metadata stays observable but cannot validate without original exact objects. Metadata-only external `--partitions-json` cannot publish; JSON text is not decoded or synthesized into market bytes. Existing CLI mock provider and SelectableCollector supply valid bytes and their affected tests pass. Dataset identities/schema and UI registration/eligibility flags are unchanged. Missing legacy datasets are not automatically refetched or repaired.
+
+Self-review inspected the full scoped diff, provider/caller flows, reference reconstruction, byte/path proof, shared object reuse and catalog recovery. Independent comprehensive review is still required; this owner cannot mark DONE. Root owns integration, planning/manifest projections and serialized repository/release checkpoint. Full suite and actual canonical historical runner integration are not run here; the root-owned runtime task consumes this reader. Test artifacts are private synthetic worktree temporary roots and are not staged. No self-approved review, qualification, runtime deployment or whole-app completion claim.
