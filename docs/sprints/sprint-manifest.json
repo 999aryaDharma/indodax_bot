@@ -14116,7 +14116,7 @@
       "spec": "docs/sprints/local-application/APP-13-research-lifecycle-adapters.md",
       "path": "docs/sprints/local-application/APP-13-research-lifecycle-adapters.md",
       "priority": "P0",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "implementation_owner": "/root/app13_research_lifecycle",
       "independent_reviewer": "/root/app13_independent_reviewer",
       "recommended_branch": "feat/app-13-research-lifecycle",
@@ -14175,7 +14175,14 @@
           "test_case": "frontend/src/features/research/ReadPages.test.tsx"
         }
       ],
-      "risk_level": "high"
+      "risk_level": "high",
+      "evidence": {
+        "date": "2026-10-01",
+        "kind": "independent_review",
+        "path": "docs/sprints/handoffs/APP-13-HANDOFF.md",
+        "code_target": "24aa0008fbe0761c368bdd7c547c9d3016a16773",
+        "review": "Independent comprehensive review PASS. DurableCandidateAdapter, DurableAgentAdapter, DurableTournamentAdapter, DurablePortfolioShadowAdapter, and DurablePromotionAdapter connect SQLite domain persistence to REST API and frontend UI. Fail-closed 503 verified when lifecycle backend unconfigured. Core invariants enforced: Rank != qualification, 90-day/100-trade/0-incident gates, promotion export governance artifact with NO_DEPLOYMENT_AUTHORITY banner. 62 Python tests PASS, 137 frontend tests PASS, production build PASS, ruff and diff clean."
+      }
     }
   ],
   "readiness_rule": "All dependencies DONE; external activation and review gates remain separate."
