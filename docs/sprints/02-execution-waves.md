@@ -8,7 +8,7 @@ Central catalog/config, manifest/status/index, SQLite migrations, CI/pyproject, 
 
 ## Computed initial queue
 
-None. Verify external gates and shared-file ownership before claim.
+APP-12. Verify external gates and shared-file ownership before claim.
 
 ## Wave 0
 
@@ -263,3 +263,7 @@ None. Verify external gates and shared-file ownership before claim.
 ## Wave 35
 
 - APP-11 — Canonical experiment execution and causal regime runtime [DONE; CORE]
+
+## Wave 36
+
+- APP-12 — Durable experiment API and UI [READY; CORE]

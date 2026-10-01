@@ -148,6 +148,7 @@ Full edge list; prerequisite → consumer. Manifest is authoritative.
 | APP-09 | APP-08, DATA-07 |
 | APP-10 | API-04, PM-09 |
 | APP-11 | APP-07, APP-08, APP-09 |
+| APP-12 | APP-07, APP-11 |
 
 ## Selected critical boundaries
 
@@ -167,4 +168,4 @@ flowchart TD
   EVAL_03["EVAL-03 sealed lifecycle"] --> SHADOW_03
 ```
 
-Nodes: 146. Edges: 306. Cycles must equal 0; enforced by validator. Counts do not certify missing historical evidence.
+Nodes: 147. Edges: 308. Cycles must equal 0; enforced by validator. Counts do not certify missing historical evidence.

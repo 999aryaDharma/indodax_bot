@@ -13737,7 +13737,8 @@
         "Foundation only: real immutable dataset/component/policy/event composition and durable HTTP/UI workflows still required; no live authority/new worker budgets/daemon."
       ],
       "unlocks": [
-        "APP-11"
+        "APP-11",
+        "APP-12"
       ],
       "requirements": [
         "FR-19"
@@ -13981,7 +13982,9 @@
       "external_gates": [
         "Local isolated implementation only; no live credentials, network, ASUS host modification, or deployment."
       ],
-      "unlocks": [],
+      "unlocks": [
+        "APP-12"
+      ],
       "requirements": [
         "FR-19"
       ],
@@ -14029,6 +14032,67 @@
         "code_target": "812d26c518aaad563d7679d63428fe5a03496667",
         "review": "Independent comprehensive SPEC/QUALITY PASS 26 focused tests PASS, 108 affected tests PASS, Ruff/diff 0. Causal regime contract enforced with UTC and temporal causality; missing regime strictly abstains; dependency bytes verified cryptographically; exact available_at preserved; non-empty orders produced in child backtests."
       }
+    },
+    {
+      "id": "APP-12",
+      "title": "Durable experiment API and UI",
+      "domain": "local-application",
+      "legacy_tasks": [],
+      "dependencies": [
+        "APP-07",
+        "APP-11"
+      ],
+      "goal": "Expose durable ExperimentService lifecycle, validation, execution, results, order traces, and downloads to HTTP API and frontend UI without memory-only stubs.",
+      "type": "integration",
+      "tier": "CORE",
+      "spec": "docs/sprints/local-application/APP-12-durable-experiment-api-and-ui.md",
+      "path": "docs/sprints/local-application/APP-12-durable-experiment-api-and-ui.md",
+      "priority": "P0",
+      "status": "READY",
+      "implementation_owner": "/root/app12_durable_experiment",
+      "independent_reviewer": "/root/app12_independent_review",
+      "recommended_branch": "feat/app-12-durable-experiment",
+      "external_gates": [
+        "Local isolated implementation only; no live credentials, network, ASUS host modification, or deployment."
+      ],
+      "unlocks": [],
+      "requirements": [
+        "FR-19",
+        "FR-20"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/production/research-workbench/README.md",
+        "docs/production/research-workbench/DOMAIN-AND-LIFECYCLE.md",
+        "docs/implementation/CONTRACTS.md",
+        "docs/decisions/ADR-002-temporal-and-accounting-semantics.md",
+        "docs/decisions/ADR-005-shared-runtime-kernel.md",
+        "docs/decisions/ADR-006-immutable-workbench-identity.md",
+        "docs/decisions/CR-20260930-local-application-completion.md",
+        "docs/sprints/handoffs/APP-07-HANDOFF.md",
+        "docs/sprints/handoffs/APP-11-HANDOFF.md",
+        "docs/specs/20-testing-strategy.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "APP-12-AC0",
+          "behavior": "Experiment CRUD and lifecycle operations interact with durable ExperimentService and SQLite storage; unconfigured service returns 503.",
+          "test_case": "test_durable_experiment_api.py::test_experiment_crud_and_lifecycle"
+        },
+        {
+          "criterion": "APP-12-AC1",
+          "behavior": "POST /research/experiments/{id}/run executes backtest via ExperimentService, producing SUCCESS status with real order traces.",
+          "test_case": "test_durable_experiment_api.py::test_experiment_run_produces_real_orders"
+        },
+        {
+          "criterion": "APP-12-AC2",
+          "behavior": "GET /research/experiments/{id}/results and download return verified result artifact and per-pair order traces.",
+          "test_case": "test_durable_experiment_api.py::test_experiment_results_and_download"
+        }
+      ],
+      "risk_level": "high",
+      "evidence": null
     }
   ],
   "readiness_rule": "All dependencies DONE; external activation and review gates remain separate."
