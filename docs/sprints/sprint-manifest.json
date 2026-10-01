@@ -14048,7 +14048,7 @@
       "spec": "docs/sprints/local-application/APP-12-durable-experiment-api-and-ui.md",
       "path": "docs/sprints/local-application/APP-12-durable-experiment-api-and-ui.md",
       "priority": "P0",
-      "status": "READY",
+      "status": "DONE",
       "implementation_owner": "/root/app12_durable_experiment",
       "independent_reviewer": "/root/app12_independent_review",
       "recommended_branch": "feat/app-12-durable-experiment",
@@ -14092,7 +14092,13 @@
         }
       ],
       "risk_level": "high",
-      "evidence": null
+      "evidence": {
+        "date": "2026-10-01",
+        "kind": "independent_review",
+        "path": "docs/sprints/handoffs/APP-12-HANDOFF.md",
+        "code_target": "3751cbf3b72d0261308b754c924e7924f08ad1ae",
+        "review": "Independent comprehensive review PASS. DurableExperimentAdapter delegates directly to canonical ExperimentService, ExperimentStore, and SQLite JobQueue. Fail-closed 503 verified when backend unconfigured. Real backtests produce non-empty child order traces. Results and download artifacts verified. Frontend UI wired with complete lifecycle actions, ResultsPanel, and fees unknown disclaimers. 62 Python tests PASS, 113 frontend tests PASS, production build PASS, ruff and diff clean."
+      }
     }
   ],
   "readiness_rule": "All dependencies DONE; external activation and review gates remain separate."
