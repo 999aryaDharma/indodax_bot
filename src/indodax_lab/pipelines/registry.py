@@ -92,6 +92,29 @@ class PipelineDraftStore:
                 raise
         return DraftRef(id=draft_id, revision=1, digest=digest)
 
+    def clone_draft(self, ref: DraftRef) -> DraftRef:
+        """Compare and clone the exact snapshot in one owning transaction."""
+        draft_id = uuid.uuid4().hex
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                current, manifest = self.get_draft(ref.id)
+                if current.digest != ref.digest:
+                    raise ValueError("PIPELINE_DRAFT_REF_MISMATCH")
+                if current.revision != ref.revision:
+                    raise ValueError("STALE_DRAFT_REVISION")
+                self._conn.execute(
+                    "INSERT INTO pipeline_drafts "
+                    "(draft_id, revision, digest, manifest_json, state) "
+                    "VALUES (?, 1, ?, ?, 'DRAFT')",
+                    (draft_id, current.digest, manifest.model_dump_json()),
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+        return DraftRef(id=draft_id, revision=1, digest=current.digest)
+
     def get_draft(self, draft_id: str) -> tuple[DraftRef, PipelineManifest]:
         with self._lock:
             row = self._conn.execute(
@@ -261,9 +284,7 @@ class PipelineService:
                 update={"version": f"{manifest.version}-clone-{uuid.uuid4().hex[:8]}"},
             )
         else:
-            current, manifest = self.store.get_draft(ref.id)
-            if current.digest != ref.digest:
-                raise ValueError("PIPELINE_DRAFT_REF_MISMATCH")
+            return self.store.clone_draft(ref)
         return self.store.create_draft(manifest)
 
     def import_yaml(self, text: str) -> PipelineManifest:

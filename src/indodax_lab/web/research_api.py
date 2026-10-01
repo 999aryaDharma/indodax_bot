@@ -9,7 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Generic, TypeVar
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from indodax_lab.contracts.identity import ArtifactRef, manifest_digest
@@ -614,6 +614,49 @@ def create_research_app(
 
 
     # Pipeline Draft Endpoints (RW8-02)
+    async def workbench_payload(request: Request):
+        try:
+            payload = await request.json()
+            if not isinstance(payload, dict):
+                raise ValueError("INVALID_MANIFEST")
+        except ValueError as error:
+            raise HTTPException(400, "PIPELINE_MANIFEST_INVALID") from error
+        return payload
+
+    workbench_body = Depends(workbench_payload)
+
+    def durable_adapter():
+        if draft_repo.adapter is None:
+            raise HTTPException(503, "RESEARCH_SOURCE_UNAVAILABLE")
+        return draft_repo.adapter
+
+    def revision(payload):
+        value = payload.get("expected_revision")
+        if set(payload) != {"expected_revision"} or type(value) is not int or value < 1:
+            raise HTTPException(400, "EXPECTED_REVISION_REQUIRED")
+        return value
+
+    @app.post("/research/pipelines/validate")
+    def validate_pipeline(payload: dict[str, Any] = workbench_body):
+        return {"status": "AVAILABLE", "data": durable_adapter().validate(payload)}
+
+    @app.get("/research/pipelines/drafts/{draft_id}/yaml")
+    def export_pipeline_yaml(draft_id: str):
+        return {"status": "AVAILABLE", "data":
+                durable_adapter().draft_operation(draft_id, "yaml")}
+
+    @app.post("/research/pipelines/drafts/{draft_id}/clone")
+    def clone_pipeline(draft_id: str, payload: dict[str, Any] = workbench_body):
+        adapter = durable_adapter()
+        return {"status": "AVAILABLE", "data":
+                adapter.draft_operation(draft_id, "clone", revision(payload))}
+
+    @app.post("/research/pipelines/drafts/{draft_id}/publish")
+    def publish_pipeline(draft_id: str, payload: dict[str, Any] = workbench_body):
+        adapter = durable_adapter()
+        return {"status": "AVAILABLE", "data":
+                adapter.draft_operation(draft_id, "publish", revision(payload))}
+
     def draft_manifest(payload: dict[str, Any]) -> dict[str, Any]:
         try:
             raw = payload.get("manifest", payload)
