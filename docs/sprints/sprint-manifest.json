@@ -12639,7 +12639,8 @@
       "current_context": "Dependencies PM-08, RP-02, RP-04, PM-04 are DONE. Unlocked and ready for implementation.",
       "unlocks": [
         "PM-06",
-        "API-04"
+        "API-04",
+        "APP-10"
       ],
       "requirements": [
         "FR-23"
@@ -12770,7 +12771,8 @@
       "current_context": "API-00 through API-03 are DONE read/control-plane foundations. Named command admission is new under ADR-010; reuse current auth and audit infrastructure without broadening read capabilities.",
       "unlocks": [
         "PM-06",
-        "UI-03"
+        "UI-03",
+        "APP-10"
       ],
       "requirements": [
         "FR-23"
@@ -13880,6 +13882,62 @@
           "criterion": "APP-09-AC2",
           "behavior": "Legacy immutable bytes and old consumers preserved; new retry does not fetch or mutate.",
           "test_case": "test_dataset_candles.py compatibility/retry and existing selectable collection."
+        }
+      ],
+      "risk_level": "high",
+      "evidence": null
+    },
+    {
+      "id": "APP-10",
+      "title": "Guarded command authority",
+      "domain": "local-application",
+      "legacy_tasks": [],
+      "dependencies": [
+        "API-04",
+        "PM-09"
+      ],
+      "goal": "Fail closed on missing malformed command authority in approved sandbox tests only.",
+      "type": "corrective",
+      "tier": "CORE",
+      "spec": "docs/sprints/local-application/APP-10-guarded-command-authority.md",
+      "path": "docs/sprints/local-application/APP-10-guarded-command-authority.md",
+      "priority": "P0",
+      "status": "IN_PROGRESS",
+      "implementation_owner": "/root/app10_guarded_authority",
+      "independent_reviewer": "independent required",
+      "recommended_branch": "fix/app-10-guarded-authority",
+      "external_gates": [
+        "Sandbox code/tests only; live keys accounts orders ledger host runtime deploy forbidden. Authority activation receipts durability and whole-app qualification separate."
+      ],
+      "unlocks": [],
+      "requirements": [
+        "FR-23"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/production/main/README.md",
+        "docs/decisions/ADR-010-multi-strategy-production-and-guarded-controls.md",
+        "docs/implementation/BOT-TRADE-PROGRAM.md",
+        "docs/implementation/CONTRACTS.md",
+        "docs/sprints/production-main/API-04-guarded-production-portfolio-and-lifecycle-commands.md",
+        "docs/decisions/CR-20260930-local-application-completion.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "APP-10-AC0",
+          "behavior": "Missing malformed stale or UNKNOWN evidence blocks resume without mutation.",
+          "test_case": "test_production_command_missing_authority.py and corrected explicit test_production_commands.py fixtures."
+        },
+        {
+          "criterion": "APP-10-AC1",
+          "behavior": "Renewal cannot bypass owning lifecycle and authoritative state guards.",
+          "test_case": "test_production_command_missing_authority.py and corrected explicit test_production_commands.py fixtures."
+        },
+        {
+          "criterion": "APP-10-AC2",
+          "behavior": "Explicit valid sandbox authorities preserve intended success and existing capability/revision/idempotency contracts.",
+          "test_case": "test_production_command_missing_authority.py and corrected explicit test_production_commands.py fixtures."
         }
       ],
       "risk_level": "high",
