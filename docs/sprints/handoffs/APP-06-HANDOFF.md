@@ -1,7 +1,7 @@
 # APP-06 Workbench HTTP handoff
 
 Base: `0561694268d0cef08908954dbaa010489745dfa0`.
-Owner: `/root/app06_workbench_api`. Independent code delta review PASS at ac1c7a8923133d734ba839a9aa8dbba80b6cf0aa; joint browser and root release checkpoint pending. Not sprint DONE.
+Status: DONE for scoped draft operations. Owner: `/root/app06_workbench_api`; independent `/root/app06_independent_review` delta PASS at `ac1c7a8923133d734ba839a9aa8dbba80b6cf0aa`. Joint `d2b2f25` independently PASS,131 frontend/2163 Python PASS6 explicit platform skips,typecheck/build PASS and actual browser persistence/YAML/conflict/clone/publication/process-recovery. No runtime/whole-app/deploy qualification. Earlier pending statements below are historical worker evidence.
 
 Coordinator integration: all five owned files copied from exact accepted ac1c7a8, canonical Git blob equality verified before this coordinator note. Root affected64 tests passed, zero skips, one existing multipart warning, exit0 in9.57s. Root preserves unrelated frontend/user WIP. Independent reviewer /root/app06_independent_review verified23 new regression cases; F1/F2 resolved in one batch, Minor operation fallback backlog. No whole-app/runtime/deploy qualification.
 

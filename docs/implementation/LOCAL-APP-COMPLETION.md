@@ -76,6 +76,12 @@ Initial medium-confidence Research-only effort: catalog/pipeline composition 2�
 
 ## Acceptance ledger
 
+2026-10-01 checkpoint (supersedes initial gaps only where proven): APP01–04 previously independently accepted; APP05–08 now DONE after independent leaf/joint integration PASS at `d2b2f25`. Exact source131 frontend PASS,2163 Python PASS/6 explicit platform skips,typecheck/build PASS,510KB bundle warning. Actual MCP editor save/YAML/409/latest-revision clone/publish/outage/restart/reload/navigation and16px100% light/dark/mobile metrics exercised. Root foundation commit `27d265a`; shared user shell WIP remains preserved. Editor/dispatch/byte foundation only, not whole Research execution.
+
+APP09 IN_PROGRESS: correct collector source-event/availability loss and decode complete verified candle evidence. Dedicated worktree/owner; no runtime changes. Canonical composition still needs exact policy/runtime references and versioned causal C07 regime evidence; numeric features alone cannot be called runnable C07. Guarded-control localization runs independently under existing sandbox-only approval. Candidate/agent/tournament/portfolio/promotion, Production detail/control integration, QuantOps transport and whole-app acceptance remain open.
+
+Planning validator still reports seven legacy DONE-evidence gaps: RW6-01,RW7-02,RW8-01,RW8-02,PM-09,API-04,UI-03. New admission/DAG diagnostics clear; legacy gaps not hidden PASS. Forecast30–60minutes for next decoder/review batch only, not whole application.
+
 - [x] Expanded owner goal recorded; two inventories combined; no completed work repeated.
 - [x] API-08 code and fix independent PASS; coordinator records scoped DONE and affected projections, not overall app completion.
 - [x] First-wave APP-01/02/03 CR/spec/DAG admission recorded; worktree claims follow. Remaining workflow slices require their own admission before implementation.

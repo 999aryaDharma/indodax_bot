@@ -50,13 +50,32 @@ No live keys, real account calls, real-money orders, live ledger/database/runtim
 - [ ] Implement minimal explicit readonly sources and pages using design primitives; no fabricated health/counts/timestamps or platform inference.
 - [ ] GREEN focused backend/frontend/typecheck/build/lint/diff; owned commit/handoff; independent PASS. Report which host/feed scenarios are external.
 
-## Task 4: APP-04 — Isolated stack and shell integration (after Tasks1–3 DONE)
+## Task 4: APP-04 — Isolated stack and shell integration (after consumed slice code PASS)
+
+Admission correction: Tasks1–3 explicitly defer whole-stack browser/proxy acceptance here, so requiring their final DONE before this integration creates a circular verification gate. APP-04 depends on the already-DONE shared shell/API contracts; each consumed slice must have independent code PASS before its implementation is copied. No slice is marked DONE early. Cross-stack and repository acceptance close together after integration and review.
 
 **Coordinator-owned:** frontend/src/app/App.tsx, context.ts, frontend/vite.config.ts; scripts/dev_research_server.py, scripts/dev_system_server.py and local run docs/tests. Preserve user WIP in these paths. Keep Production preview read-only and separate. Proxy API prefixes only, not /research browser URLs. Stitch reviewed feature components, direct routes/nav/back/forward, meaningful run scripts/ports and local user checklist. Test processes/state/authority separation, deep links, failed service recovery and route smoke. No fake real-account fixtures.
 
 ## Task 5: Research canonical mutable workflows (subplans/admission after Task1)
 
 Reuse durable ExperimentService/job runner/results rather than RUNNING relabel; bind Workbench form/YAML/graph to exact registries and coverage; real create/run/cancel/fail/recover/restart/clone/compare/per-pair results and immutable downloads. Domain report extensions prove exact chronology/costs once; unknown costs remain unknown. No training/sweeps or resource admission without policy. Admit independently reviewable backend/UI units after actual interfaces read; not a placeholder task accepted as DONE.
+
+### Task 5d: APP-08 — Verified dataset byte foundation
+
+**Spec:** docs/sprints/local-application/APP-08-verified-dataset-partitions.md. Corrective admission under accepted CR, unchanged identity/schema/source/authority. Existing goal approval and explicit parallel execution retained; no repeated permission request.
+
+**Files:** DatasetRegistry only; new test_dataset_partition_bytes.py, minimal justified dataset/collector fixture updates; APP08 handoff. Owner app08_dataset_bytes in isolated local-app-dataset-bytes base0561694; root owns shared admission, next composition and release gate.
+
+**Interfaces:** consumes existing publish_immutable_bytes, DatasetManifest/ArtifactRef/catalog. Produces read_partitions(ref: ArtifactRef)->tuple[bytes,...] and actual-byte validate, existing return/error types. root/partitions/<sha256>.bin; bytes before catalog, no clobber/shared-content deletion, no automatic repair/refetch. Historical metadata remains visible but missing objects cannot pass readiness.
+
+- [ ] RED: reopen loses supplied bytes; metadata-only validate falsely passes; missing/mismatched bytes and interrupted publication cannot authorize dataset readiness.
+- [ ] Implement minimal persistence/verified reader using existing helper and existing single writer. Verify exact manifest ref/hash/schema, hash-count alignment, every object byte hash and safe nonredirected path.
+- [ ] GREEN: targeted new test plus dataset registry versions, selectable collector and Research read-adapter suites; ML Python BLAS1. Cover extension parent preservation, object/catalog failure retry, orphan reuse, missing/corrupt/false hash and symlink escape; explicitly report platform skip.
+- [ ] Ruff owned paths and git diff --check exit0; commit scoped source/handoff and independent comprehensive spec/quality review. Root full checkpoint later, no premature DONE.
+
+### Task 5e: APP-09 — Causal dataset reader
+
+Spec `docs/sprints/local-application/APP-09-causal-dataset-reader.md`; APP08/DATA07 DONE. Owner `/root/app09_causal_dataset`, isolated local-app-causal-dataset base `d2b2f25`; exclusive collector/newdecoder/newtests; root owns shared runtime/contracts/manifest. Expand-only new rows retain complete actual candles and source-event identity, preserving old array keys and immutable bytes. Strict all-or-nothing decoder; missing legacy availability unavailable, no fake close-time availability/quote volume/regime. Behavior RED lost evidence, focused/affected GREEN and independent committed review; no execution/qualification claim. Migration skill requires compatibility/preservation evidence, no destructive contraction.
 
 ## Task 6: Candidate / paper / promotion request application flows
 

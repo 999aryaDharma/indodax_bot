@@ -4919,7 +4919,8 @@
         "JOB-02",
         "RW2-02",
         "RW3-01",
-        "DATA-07"
+        "DATA-07",
+        "APP-07"
       ]
     },
     {
@@ -9073,7 +9074,13 @@
         "No production activation; verify source/license/cost/resource evidence before real-data or host runs."
       ],
       "current_context": "Backfill/snapshot/quality/publication and inventory exist; aggregate identity contains root paths.",
-      "unlocks": ["RW3-01","RW7-01","DATA-07","APP-01"],
+      "unlocks": [
+        "RW3-01",
+        "RW7-01",
+        "DATA-07",
+        "APP-01",
+        "APP-08"
+      ],
       "requirements": [
         "FR-19"
       ],
@@ -9168,7 +9175,10 @@
         "No production activation; verify source/license/cost/resource evidence before real-data or host runs."
       ],
       "current_context": "StrategyRegistry is in-memory; built-in strategies and YAML specifications already work.",
-      "unlocks": ["RW2-03","APP-01"],
+      "unlocks": [
+        "RW2-03",
+        "APP-01"
+      ],
       "requirements": [
         "FR-19"
       ],
@@ -9266,7 +9276,10 @@
         "No production activation; verify source/license/cost/resource evidence before real-data or host runs."
       ],
       "current_context": "M01 portable bundles, M02/optional DL trainers and raw artifact files exist.",
-      "unlocks": ["RW2-03","APP-01"],
+      "unlocks": [
+        "RW2-03",
+        "APP-01"
+      ],
       "requirements": [
         "FR-19"
       ],
@@ -9366,7 +9379,14 @@
         "No production activation; verify source/license/cost/resource evidence before real-data or host runs."
       ],
       "current_context": "Callbacks and pair branches compose strategies ad hoc.",
-      "unlocks": ["RP-02","RW3-01","RW7-01","RW8-02","APP-01"],
+      "unlocks": [
+        "RP-02",
+        "RW3-01",
+        "RW7-01",
+        "RW8-02",
+        "APP-01",
+        "APP-06"
+      ],
       "requirements": [
         "FR-19"
       ],
@@ -10086,7 +10106,8 @@
       "unlocks": [
         "RP-05",
         "RW3-01",
-        "PM-09"
+        "PM-09",
+        "APP-07"
       ],
       "requirements": [
         "FR-20"
@@ -10311,7 +10332,8 @@
       "current_context": "Run registry, replay engine and leased queue exist independently.",
       "unlocks": [
         "RW4-01",
-        "RW8-02"
+        "RW8-02",
+        "APP-07"
       ],
       "requirements": [
         "FR-19"
@@ -11074,7 +11096,12 @@
         "No production activation; verify source/license/cost/resource evidence before real-data or host runs."
       ],
       "current_context": "Console dashboard and design artifact exist; Workbench web app absent.",
-      "unlocks": ["RW8-02","APP-01","APP-02"],
+      "unlocks": [
+        "RW8-02",
+        "APP-01",
+        "APP-02",
+        "APP-04"
+      ],
       "requirements": [
         "FR-19",
         "FR-22"
@@ -11171,7 +11198,11 @@
         "No production activation; verify source/license/cost/resource evidence before real-data or host runs."
       ],
       "current_context": "No manifest-backed UI editor exists.",
-      "unlocks": ["APP-01"],
+      "unlocks": [
+        "APP-01",
+        "APP-05",
+        "APP-06"
+      ],
       "requirements": [
         "FR-19",
         "FR-22"
@@ -11578,7 +11609,12 @@
         "No real-money activation, exchange credentials, remote host change or Production deployment in this sprint."
       ],
       "current_context": "Implementation independently reviewed PASS on exact source SHA 3bb7e0a89fb268c06de279f140e9004455a526b1. Production read models/routes remain later work.",
-      "unlocks": ["API-01","API-03","APP-03"],
+      "unlocks": [
+        "API-01",
+        "API-03",
+        "APP-03",
+        "APP-04"
+      ],
       "requirements": [
         "FR-23"
       ],
@@ -11937,7 +11973,12 @@
         "No real-money activation, exchange credentials, remote host change or Production deployment in this sprint."
       ],
       "current_context": "Implementation independently reviewed PASS on exact source SHA 3bb7e0a89fb268c06de279f140e9004455a526b1. Production read models/routes remain later work.",
-      "unlocks": ["UI-01","APP-02","APP-03"],
+      "unlocks": [
+        "UI-01",
+        "APP-02",
+        "APP-03",
+        "APP-04"
+      ],
       "requirements": [
         "FR-23"
       ],
@@ -12022,7 +12063,12 @@
         "No real-money activation, exchange credentials, remote host change or Production deployment in this sprint."
       ],
       "current_context": "Production, Research and System route contexts and capability boundaries are implemented and independently reviewed. All active-context routes are available in smartphone navigation.",
-      "unlocks": ["UI-02","APP-02","APP-03"],
+      "unlocks": [
+        "UI-02",
+        "APP-02",
+        "APP-03",
+        "APP-04"
+      ],
       "requirements": [
         "FR-23"
       ],
@@ -12112,7 +12158,13 @@
         "No real-money activation, exchange credentials, remote host change or Production deployment in this sprint."
       ],
       "current_context": "Read-only Production operational pages implemented and independently reviewed PASS at code SHA b813a86415503471668e2ee3dc8a0ad8b2431333. Live API connectivity and rendered smartphone screenshots remain unverified; no live account or host access occurred.",
-      "unlocks": ["UI-03","UI-09","APP-02","APP-03"],
+      "unlocks": [
+        "UI-03",
+        "UI-09",
+        "APP-02",
+        "APP-03",
+        "APP-04"
+      ],
       "requirements": [
         "FR-23"
       ],
@@ -12205,7 +12257,10 @@
       "current_context": "Collector input already includes pair, interval, start and end. Current source mapping is three pairs and six timeframes; current provider reachability and retention are unverified.",
       "unlocks": [
         "RW3-01",
-        "RW7-01"
+        "RW7-01",
+        "APP-07",
+        "APP-08",
+        "APP-09"
       ],
       "requirements": [
         "FR-19"
@@ -13097,17 +13152,28 @@
         "code_target": "7a7ff2b4a30e5664fbc23c01617e42a1b0bcb353",
         "review": "PASS on exact batch SHA 51cc55d1eb4720c318bd0594fc02c2b0bad4fff5 by /root/api03_security; owner reports 19 tests, typecheck and build pass on unchanged UI source. Reviewer typecheck/build pass; its test runner was blocked by spawn EPERM."
       }
-    }
-    ,{
+    },
+    {
       "id": "API-08",
       "title": "Production operational read composition",
       "domain": "production-main",
       "legacy_tasks": [],
-      "dependencies": ["API-07"],
+      "dependencies": [
+        "API-07"
+      ],
       "goal": "Inject Production-owned operational readers without granting trading authority.",
       "contract": "Existing owners and typed views feed the existing snapshot; invalid evidence fails closed; SQLite reads never initialize or configure writers.",
-      "checks": ["Owner isolation", "Evidence freshness", "Read-only recovery"],
-      "files": ["src/indodax_lab/runtimes/production/control_plane.py", "src/indodax_lab/api/app.py", "src/indodax_lab/api/services/production_read.py", "src/indodax_lab/execution/state_store.py"],
+      "checks": [
+        "Owner isolation",
+        "Evidence freshness",
+        "Read-only recovery"
+      ],
+      "files": [
+        "src/indodax_lab/runtimes/production/control_plane.py",
+        "src/indodax_lab/api/app.py",
+        "src/indodax_lab/api/services/production_read.py",
+        "src/indodax_lab/execution/state_store.py"
+      ],
       "type": "security",
       "tier": "CORE",
       "spec": "docs/implementation/CONTRACTS.md",
@@ -13117,15 +13183,37 @@
       "implementation_owner": "/root",
       "independent_reviewer": "/root/operational_read_reviewer",
       "recommended_branch": "dev",
-      "external_gates": ["Actual ASUS owner wiring and isolation qualification; no live access or activation authorized."],
+      "external_gates": [
+        "Actual ASUS owner wiring and isolation qualification; no live access or activation authorized."
+      ],
       "current_context": "Owner approved CR-20260930; API-07 dependencies DONE. Local typed composition only, no evidence of actual live operational provider wiring.",
       "unlocks": [],
-      "requirements": ["FR-23"],
-      "required_reading": ["AGENTS.md", "docs/production/FROZEN-SYSTEMS.md", "docs/production/main/README.md", "docs/implementation/CONTRACTS.md", "docs/decisions/CR-20260930-production-operational-read-composition.md"],
+      "requirements": [
+        "FR-23"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/production/main/README.md",
+        "docs/implementation/CONTRACTS.md",
+        "docs/decisions/CR-20260930-production-operational-read-composition.md"
+      ],
       "acceptance_test_mapping": [
-        {"criterion": "API-08-AC0", "test_case": "test_runtime_forwards_existing_owners_and_typed_readers_without_starting_writers", "behavior": "Existing owners and typed readers reach the authenticated snapshot"},
-        {"criterion": "API-08-AC1", "test_case": "test_operational_reader_invalid_evidence_is_unavailable", "behavior": "Invalid source or timestamp fails closed without hiding other sources"},
-        {"criterion": "API-08-AC2", "test_case": "test_dashboard_read_does_not_configure_wal_or_initialize_database", "behavior": "Database reads never initialize missing state or configure WAL"}
+        {
+          "criterion": "API-08-AC0",
+          "test_case": "test_runtime_forwards_existing_owners_and_typed_readers_without_starting_writers",
+          "behavior": "Existing owners and typed readers reach the authenticated snapshot"
+        },
+        {
+          "criterion": "API-08-AC1",
+          "test_case": "test_operational_reader_invalid_evidence_is_unavailable",
+          "behavior": "Invalid source or timestamp fails closed without hiding other sources"
+        },
+        {
+          "criterion": "API-08-AC2",
+          "test_case": "test_dashboard_read_does_not_configure_wal_or_initialize_database",
+          "behavior": "Database reads never initialize missing state or configure WAL"
+        }
       ],
       "risk_level": "high",
       "context_complexity": "medium",
@@ -13138,8 +13226,7 @@
         "code_target": "147197fb77386ddddaeb3ba63267b714cda8bd69",
         "review": "Comprehensive c664822 CHANGES_REQUESTED with one Important F1; single batch fix147197f delta PASS by /root/operational_read_reviewer, 31 independent tests and diff check exit0; owner70 API/architecture tests. Broader app and external gates not certified."
       }
-    }
-    ,
+    },
     {
       "id": "APP-01",
       "title": "Research catalog and durable pipeline API",
@@ -13159,14 +13246,18 @@
       "spec": "docs/superpowers/specs/2026-09-30-local-application-integration-design.md",
       "path": "docs/sprints/local-application/APP-01-research-catalog-durable-api.md",
       "priority": "P1",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "implementation_owner": "/root/app01_research_services",
-      "independent_reviewer": "independent reviewer required",
+      "independent_reviewer": "/root/app01_independent_review",
       "recommended_branch": "feat/app-01-research-services",
       "external_gates": [
         "Local isolated implementation only; no live credentials account calls trading state ASUS changes or deployment. Real source fee license host feed security and backup qualification remain external; whole-app routing acceptance deferred to integration."
       ],
-      "unlocks": [],
+      "unlocks": [
+        "APP-05",
+        "APP-06",
+        "APP-08"
+      ],
       "requirements": [
         "FR-19",
         "FR-22"
@@ -13228,7 +13319,12 @@
         }
       ],
       "risk_level": "high",
-      "evidence": null
+      "evidence": {
+        "kind": "independent_review",
+        "path": "docs/sprints/handoffs/APP-01-HANDOFF.md",
+        "code_target": "f6ac383626d75b0ad15267e477c8c70b8ccb5248",
+        "review": "Independent comprehensive review and single batched fix delta PASS; immutable-domain safe gate2038pass2explicit platform skips at33eb8d88; integration7776789 PASS,0561694 test compatibility delta PASS and root98frontend/type/build pass. Catalog/draft scope only; mutable workflows and external qualification remain pending."
+      }
     },
     {
       "id": "APP-02",
@@ -13247,14 +13343,16 @@
       "spec": "docs/superpowers/specs/2026-09-30-local-application-integration-design.md",
       "path": "docs/sprints/local-application/APP-02-research-read-pages.md",
       "priority": "P1",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "implementation_owner": "/root/app02_research_ui",
-      "independent_reviewer": "independent reviewer required",
+      "independent_reviewer": "/root/app02_independent_review",
       "recommended_branch": "feat/app-02-research-read-pages",
       "external_gates": [
         "Local isolated implementation only; no live credentials account calls trading state ASUS changes or deployment. Real source fee license host feed security and backup qualification remain external; whole-app routing acceptance deferred to integration."
       ],
-      "unlocks": [],
+      "unlocks": [
+        "APP-05"
+      ],
       "requirements": [
         "FR-19",
         "FR-22"
@@ -13314,7 +13412,12 @@
         }
       ],
       "risk_level": "medium",
-      "evidence": null
+      "evidence": {
+        "kind": "independent_review",
+        "path": "docs/sprints/handoffs/APP-02-HANDOFF.md",
+        "code_target": "9c125719bf862b93786aa2be891254bbf79ee25f",
+        "review": "Independent comprehensive review and single batched fix delta PASS; integrated routing/recovery/light-dark/mobile evidence in APP04,7776789 comprehensive PASS and0561694 delta PASS; root98frontend/type/build pass. Read pages only; canonical mutations not claimed."
+      }
     },
     {
       "id": "APP-03",
@@ -13333,10 +13436,10 @@
       "spec": "docs/superpowers/specs/2026-09-30-local-application-integration-design.md",
       "path": "docs/sprints/local-application/APP-03-local-system-read.md",
       "priority": "P1",
-      "status": "READY",
-      "implementation_owner": "unclaimed",
-      "independent_reviewer": "independent reviewer required",
-      "recommended_branch": "feat/app-03",
+      "status": "DONE",
+      "implementation_owner": "/root/app03_system_reads",
+      "independent_reviewer": "/root/app03_independent_review",
+      "recommended_branch": "feat/app-03-local-system-read",
       "external_gates": [
         "Local isolated implementation only; no live credentials account calls trading state ASUS changes or deployment. Real source fee license host feed security and backup qualification remain external; whole-app routing acceptance deferred to integration."
       ],
@@ -13402,6 +13505,381 @@
           "behavior": "System evidence stays text-safe accessible and legible in both themes",
           "test_case": "ReadPages.test.ts checks labels/focus/escaped content; isolated browser inspection checks themes and mobile widths.",
           "status": "PLANNED_BEHAVIOR_MAPPING"
+        }
+      ],
+      "risk_level": "high",
+      "evidence": {
+        "kind": "independent_review",
+        "path": "docs/sprints/handoffs/APP-03-HANDOFF.md",
+        "code_target": "f437c59f88835829d18f57dc28cf2b008645ebcb",
+        "review": "Independent comprehensive review and single security/redaction/recovery fix delta PASS; local actual process browser proof, prior-source offline2038pass2explicit skips,7776789 integration PASS and0561694 delta PASS; root98frontend/type/build pass. Unknown external host/feed sources remain unavailable."
+      }
+    },
+    {
+      "id": "APP-04",
+      "title": "Isolated local stack and shell integration",
+      "domain": "local-application",
+      "legacy_tasks": [],
+      "dependencies": [
+        "API-00",
+        "UI-00",
+        "UI-01",
+        "UI-02",
+        "RW8-01"
+      ],
+      "goal": "Connect independently reviewed Research and System slices to a separate-process local stack and working shell navigation.",
+      "type": "integration",
+      "tier": "CORE",
+      "spec": "docs/superpowers/specs/2026-09-30-local-application-integration-design.md",
+      "path": "docs/sprints/local-application/APP-04-isolated-local-stack.md",
+      "priority": "P1",
+      "status": "DONE",
+      "implementation_owner": "/root",
+      "independent_reviewer": "/root/app04_independent_review",
+      "recommended_branch": "feat/app-04-local-stack",
+      "external_gates": [
+        "Consumed APP slice code must independently PASS before copying; cross-stack and repository gates remain pending. No early slice DONE.",
+        "Local isolated processes only; no live keys/account calls/trading state/host changes/merge/push/deploy."
+      ],
+      "unlocks": [
+        "APP-05",
+        "APP-06"
+      ],
+      "requirements": [
+        "FR-19",
+        "FR-22",
+        "FR-23"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/superpowers/specs/2026-09-30-local-application-integration-design.md",
+        "docs/sprints/handoffs/APP-01-HANDOFF.md",
+        "docs/sprints/handoffs/APP-02-HANDOFF.md",
+        "docs/sprints/handoffs/APP-03-HANDOFF.md",
+        "DESIGN.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "APP-04-AC0",
+          "behavior": "Separate roots and API-only proxies preserve authority and deep links.",
+          "test_case": "test_local_stack.py and local-stack.test.ts, actual HTTP smoke.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-04-AC1",
+          "behavior": "Direct routes navigation back and forward reach all Research and System read pages.",
+          "test_case": "App.integration.test.tsx executes controls and records namespace requests.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        },
+        {
+          "criterion": "APP-04-AC2",
+          "behavior": "Failure recovery themes and mobile views retain truthful state.",
+          "test_case": "Interactive tests and integrated browser capture.",
+          "status": "PLANNED_BEHAVIOR_MAPPING"
+        }
+      ],
+      "risk_level": "high",
+      "evidence": {
+        "kind": "independent_review",
+        "path": "docs/sprints/handoffs/APP-04-HANDOFF.md",
+        "code_target": "0561694",
+        "review": "7776789 comprehensive spec/quality PASS by /root/app04_independent_review; test-only root compatibility delta0561694 PASS. Reviewed paths copied with canonical Git blob checks and user metadata preserved. Root98frontend/type/build PASS; startup3PASS; browser actual stop/restart/Retry PASS. Prior-source2038Python2skips explicitly qualified. Complete local app and deployment not certified."
+      }
+    },
+    {
+      "id": "APP-05",
+      "title": "Active Workbench editor",
+      "domain": "local-application",
+      "legacy_tasks": [],
+      "dependencies": [
+        "APP-01",
+        "APP-02",
+        "APP-04",
+        "RW8-02"
+      ],
+      "goal": "Activate truthful form YAML and typed graph editing over durable pipeline owners.",
+      "type": "integration",
+      "tier": "CORE",
+      "spec": "docs/superpowers/specs/2026-10-01-workbench-integration-contract.md",
+      "path": "docs/sprints/local-application/APP-05-active-workbench-editor.md",
+      "priority": "P1",
+      "status": "DONE",
+      "implementation_owner": "/root/app05_workbench_editor",
+      "independent_reviewer": "/root/app05_independent_review",
+      "recommended_branch": "feat/app-05-active-workbench",
+      "external_gates": [
+        "Final editor browser acceptance waits for APP06 independent code PASS and joint root integration; no early DONE or experiment/live execution claim."
+      ],
+      "unlocks": [],
+      "requirements": [
+        "FR-19",
+        "FR-22"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/production/research-workbench/DOMAIN-AND-LIFECYCLE.md",
+        "docs/implementation/CONTRACTS.md",
+        "docs/superpowers/specs/2026-10-01-workbench-integration-contract.md",
+        "DESIGN.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "APP-05-AC0",
+          "behavior": "Real registry and coverage evidence never becomes fabricated defaults.",
+          "test_case": "Workbench.test.tsx and researchWorkbench.test.ts actual component/client boundaries."
+        },
+        {
+          "criterion": "APP-05-AC1",
+          "behavior": "Form YAML graph and save use one canonical manifest without layout fields.",
+          "test_case": "Workbench.test.tsx form/YAML/graph edits and mutation payload/returned state."
+        },
+        {
+          "criterion": "APP-05-AC2",
+          "behavior": "Conflict failure and late responses preserve edits and require explicit recovery.",
+          "test_case": "Workbench.test.tsx deferred calls/revision409/reload/clone."
+        }
+      ],
+      "risk_level": "high",
+      "evidence": {
+        "kind": "independent_review",
+        "path": "docs/sprints/handoffs/APP-05-HANDOFF.md",
+        "code_target": "a94f713b9af655bc3079f8a2aafd2a2749e924d9",
+        "review": "I1/I2 delta PASS; actual browser save/YAML/conflict/clone/publish/restart/recovery/themes. Editor scope only. Exact joint d2b2f25 independently PASS,131 frontend,2163 Python6 explicit platform skips,typecheck/build PASS."
+      }
+    },
+    {
+      "id": "APP-06",
+      "title": "Workbench draft operations",
+      "domain": "local-application",
+      "legacy_tasks": [],
+      "dependencies": [
+        "APP-01",
+        "APP-04",
+        "RW2-03",
+        "RW8-02"
+      ],
+      "goal": "Expose existing validation YAML clone and publication owners without duplicate persistence or execution.",
+      "type": "integration",
+      "tier": "CORE",
+      "spec": "docs/superpowers/specs/2026-10-01-workbench-integration-contract.md",
+      "path": "docs/sprints/local-application/APP-06-workbench-draft-operations.md",
+      "priority": "P1",
+      "status": "DONE",
+      "implementation_owner": "/root/app06_workbench_api",
+      "independent_reviewer": "/root/app06_independent_review",
+      "recommended_branch": "feat/app-06-workbench-api",
+      "external_gates": [
+        "Joint editor browser gate closes after independent code PASS for both parts; no new runtime engine Production authority or qualification."
+      ],
+      "unlocks": [],
+      "requirements": [
+        "FR-19",
+        "FR-22"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/production/research-workbench/DOMAIN-AND-LIFECYCLE.md",
+        "docs/implementation/CONTRACTS.md",
+        "docs/superpowers/specs/2026-10-01-workbench-integration-contract.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "APP-06-AC0",
+          "behavior": "Validation and YAML preserve semantic identity without saving or executing.",
+          "test_case": "test_active_workbench_api.py validate/YAML/digest/no-side-effects."
+        },
+        {
+          "criterion": "APP-06-AC1",
+          "behavior": "Exact revision clone and immutable publication survive reopen and reject stale conflicts.",
+          "test_case": "test_active_workbench_api.py races/immutable bytes/temp reopen."
+        },
+        {
+          "criterion": "APP-06-AC2",
+          "behavior": "Missing owners malformed inputs and owner failures fail closed without private exception text.",
+          "test_case": "test_active_workbench_api.py absence/negative/throwing-source HTTP boundaries."
+        }
+      ],
+      "risk_level": "high",
+      "evidence": {
+        "kind": "independent_review",
+        "path": "docs/sprints/handoffs/APP-06-HANDOFF.md",
+        "code_target": "ac1c7a8923133d734ba839a9aa8dbba80b6cf0aa",
+        "review": "F1/F2 delta PASS; actual HTTP/browser persistence/validation/recovery. No Production authority. Exact joint d2b2f25 independently PASS,131 frontend,2163 Python6 explicit platform skips,typecheck/build PASS."
+      }
+    },
+    {
+      "id": "APP-07",
+      "title": "Durable experiment dispatch seams",
+      "domain": "local-application",
+      "legacy_tasks": [],
+      "dependencies": [
+        "RW3-01",
+        "JOB-01",
+        "RP-04",
+        "DATA-07"
+      ],
+      "goal": "Separate durable experiment queue and execution over existing owners with immutable event binding and validated mutation fences.",
+      "type": "corrective",
+      "tier": "CORE",
+      "spec": "docs/sprints/local-application/APP-07-durable-experiment-dispatch.md",
+      "path": "docs/sprints/local-application/APP-07-durable-experiment-dispatch.md",
+      "priority": "P1",
+      "status": "DONE",
+      "implementation_owner": "/root/app07_experiment_dispatch",
+      "independent_reviewer": "/root/app07_independent_review",
+      "recommended_branch": "feat/app-07-experiment-dispatch",
+      "external_gates": [
+        "Foundation only: real immutable dataset/component/policy/event composition and durable HTTP/UI workflows still required; no live authority/new worker budgets/daemon."
+      ],
+      "unlocks": [],
+      "requirements": [
+        "FR-19"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/production/research-workbench/DOMAIN-AND-LIFECYCLE.md",
+        "docs/implementation/CONTRACTS.md",
+        "docs/decisions/CR-20260930-local-application-completion.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "APP-07-AC0",
+          "behavior": "Queue submission persists one owned QUEUED job without execution and survives reopen.",
+          "test_case": "test_experiment_dispatch.py queue-only/no-execute/dedup/reopen."
+        },
+        {
+          "criterion": "APP-07-AC1",
+          "behavior": "Explicit runner and cancellation lease fences preserve real terminal publication and child identity.",
+          "test_case": "test_experiment_dispatch.py execute/recovery/cancel/failure/lease."
+        },
+        {
+          "criterion": "APP-07-AC2",
+          "behavior": "Immutable experiment event binding and validated edits cannot cross dataset or resurrect cancelled state.",
+          "test_case": "test_experiment_dispatch.py distinct dataset/same pair/invalid edits/validate-cancel race."
+        }
+      ],
+      "risk_level": "high",
+      "evidence": {
+        "kind": "independent_review",
+        "path": "docs/sprints/handoffs/APP-07-HANDOFF.md",
+        "code_target": "e2bb25743de3d0866f65c26717fe42099ec3cf4b",
+        "review": "R1 delta PASS12 targeted,95 affected. Queue/event-binding foundation only; canonical runtime/HTTP/UI following units. Exact joint d2b2f25 independently PASS,131 frontend,2163 Python6 explicit platform skips,typecheck/build PASS."
+      }
+    },
+    {
+      "id": "APP-08",
+      "title": "Verified durable dataset partitions",
+      "domain": "local-application",
+      "legacy_tasks": [],
+      "dependencies": [
+        "RW1-01",
+        "DATA-07",
+        "APP-01"
+      ],
+      "goal": "Persist and reopen exact immutable dataset bytes with fail-closed readiness proof.",
+      "type": "corrective",
+      "tier": "CORE",
+      "spec": "docs/sprints/local-application/APP-08-verified-dataset-partitions.md",
+      "path": "docs/sprints/local-application/APP-08-verified-dataset-partitions.md",
+      "priority": "P1",
+      "status": "DONE",
+      "implementation_owner": "/root/app08_dataset_bytes",
+      "independent_reviewer": "/root/app08_independent_review",
+      "recommended_branch": "feat/app-08-dataset-bytes",
+      "external_gates": [
+        "Byte-integrity foundation only; HTTP/runtime/policy/fees/market qualification remain separate."
+      ],
+      "unlocks": [
+        "APP-09"
+      ],
+      "requirements": [
+        "FR-19"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/production/research-workbench/DOMAIN-AND-LIFECYCLE.md",
+        "docs/implementation/CONTRACTS.md",
+        "docs/decisions/CR-20260930-local-application-completion.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "APP-08-AC0",
+          "behavior": "Exact partition bytes survive reopen and extension without refetch or parent mutation.",
+          "test_case": "test_dataset_partition_bytes.py reopen/extension/immutable reuse."
+        },
+        {
+          "criterion": "APP-08-AC1",
+          "behavior": "Corrupt missing redirected and false-hash partitions never validate as ready.",
+          "test_case": "test_dataset_partition_bytes.py actual bytes/manifest/path/legacy rejection."
+        },
+        {
+          "criterion": "APP-08-AC2",
+          "behavior": "Publication failure preserves catalog truth and immutable bytes across retry.",
+          "test_case": "test_dataset_partition_bytes.py publication ordering/failure/retry."
+        }
+      ],
+      "risk_level": "high",
+      "evidence": {
+        "kind": "independent_review",
+        "path": "docs/sprints/handoffs/APP-08-HANDOFF.md",
+        "code_target": "71f4307e00605e0f8524e7e5cd5e987c5d675dbb",
+        "review": "Comprehensive PASS90 tests4 symlink skips,both Windows junction negatives PASS. Byte foundation only; runtime/fees qualification following units. Exact joint d2b2f25 independently PASS,131 frontend,2163 Python6 explicit platform skips,typecheck/build PASS."
+      }
+    },
+    {
+      "id": "APP-09",
+      "title": "Causal dataset reader",
+      "domain": "local-application",
+      "legacy_tasks": [],
+      "dependencies": [
+        "APP-08",
+        "DATA-07"
+      ],
+      "goal": "Retain actual source-event availability and decode immutable collected candles without invented replay inputs.",
+      "type": "corrective",
+      "tier": "CORE",
+      "spec": "docs/sprints/local-application/APP-09-causal-dataset-reader.md",
+      "path": "docs/sprints/local-application/APP-09-causal-dataset-reader.md",
+      "priority": "P1",
+      "status": "IN_PROGRESS",
+      "implementation_owner": "/root/app09_causal_dataset",
+      "independent_reviewer": "independent required",
+      "recommended_branch": "feat/app-09-causal-dataset",
+      "external_gates": [
+        "Local temp/fake transport only; no live credentials or real fetch invocation; no historical availability assumptions, canonical execution or qualification."
+      ],
+      "unlocks": [],
+      "requirements": [
+        "FR-19"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/production/research-workbench/DOMAIN-AND-LIFECYCLE.md",
+        "docs/implementation/CONTRACTS.md",
+        "docs/decisions/CR-20260930-local-application-completion.md",
+        "docs/sprints/handoffs/APP-08-HANDOFF.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "APP-09-AC0",
+          "behavior": "Actual collector source identity and availability survive immutable reopen.",
+          "test_case": "test_dataset_candles.py collector/reopen exact values."
+        },
+        {
+          "criterion": "APP-09-AC1",
+          "behavior": "Legacy malformed incorrect or future-to-close altered evidence cannot produce replay records.",
+          "test_case": "test_dataset_candles.py all-or-nothing negative boundaries."
+        },
+        {
+          "criterion": "APP-09-AC2",
+          "behavior": "Legacy immutable bytes and old consumers preserved; new retry does not fetch or mutate.",
+          "test_case": "test_dataset_candles.py compatibility/retry and existing selectable collection."
         }
       ],
       "risk_level": "high",
