@@ -14099,6 +14099,83 @@
         "code_target": "3751cbf3b72d0261308b754c924e7924f08ad1ae",
         "review": "Independent comprehensive review PASS. DurableExperimentAdapter delegates directly to canonical ExperimentService, ExperimentStore, and SQLite JobQueue. Fail-closed 503 verified when backend unconfigured. Real backtests produce non-empty child order traces. Results and download artifacts verified. Frontend UI wired with complete lifecycle actions, ResultsPanel, and fees unknown disclaimers. 62 Python tests PASS, 113 frontend tests PASS, production build PASS, ruff and diff clean."
       }
+    },
+    {
+      "id": "APP-13",
+      "title": "Research lifecycle adapters and UI",
+      "domain": "local-application",
+      "legacy_tasks": [],
+      "dependencies": [
+        "APP-01",
+        "APP-02",
+        "APP-12"
+      ],
+      "goal": "Wire durable domain owners (CandidateRegistry, AgentFactory, TournamentService, PortfolioShadowService, PromotionService) to HTTP API and frontend read/action pages without memory-only stubs, fake qualification, or live authority.",
+      "type": "integration",
+      "tier": "CORE",
+      "spec": "docs/sprints/local-application/APP-13-research-lifecycle-adapters.md",
+      "path": "docs/sprints/local-application/APP-13-research-lifecycle-adapters.md",
+      "priority": "P0",
+      "status": "IN_PROGRESS",
+      "implementation_owner": "/root/app13_research_lifecycle",
+      "independent_reviewer": "/root/app13_independent_reviewer",
+      "recommended_branch": "feat/app-13-research-lifecycle",
+      "external_gates": [
+        "Local isolated implementation only; no live credentials, network, ASUS host modification, or deployment."
+      ],
+      "unlocks": [],
+      "requirements": [
+        "FR-19",
+        "FR-20"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/production/research-workbench/README.md",
+        "docs/production/research-workbench/DOMAIN-AND-LIFECYCLE.md",
+        "docs/implementation/CONTRACTS.md",
+        "docs/decisions/ADR-002-temporal-and-accounting-semantics.md",
+        "docs/decisions/ADR-005-shared-runtime-kernel.md",
+        "docs/decisions/ADR-006-immutable-workbench-identity.md",
+        "docs/decisions/CR-20260930-local-application-completion.md",
+        "docs/sprints/handoffs/APP-01-HANDOFF.md",
+        "docs/sprints/handoffs/APP-02-HANDOFF.md",
+        "docs/sprints/handoffs/APP-12-HANDOFF.md",
+        "docs/specs/20-testing-strategy.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "APP-13-AC0",
+          "behavior": "Candidate package, get, list, and lifecycle transitions interact with durable CandidateRegistry; unconfigured service returns 503.",
+          "test_case": "test_durable_research_lifecycle_api.py::test_candidate_lifecycle"
+        },
+        {
+          "criterion": "APP-13-AC1",
+          "behavior": "Forward-shadow agents interact with durable AgentFactory (start, pause, recover, retire) over per-namespace stores; unconfigured service returns 503.",
+          "test_case": "test_durable_research_lifecycle_api.py::test_agent_lifecycle"
+        },
+        {
+          "criterion": "APP-13-AC2",
+          "behavior": "Tournament cohorts and leaderboards enforce Top 10 drawdown filtering; rank does NOT imply qualification (unresolved incidents or missing 90-day/100-trade gate fail closed).",
+          "test_case": "test_durable_research_lifecycle_api.py::test_tournament_cohort_and_qualification"
+        },
+        {
+          "criterion": "APP-13-AC3",
+          "behavior": "Portfolio Shadow operates over shared simulated capital and separate reservation ledger; overlapping pair owners reject; independent tournament evidence cannot qualify shared-capital proof.",
+          "test_case": "test_durable_research_lifecycle_api.py::test_portfolio_shadow_lifecycle"
+        },
+        {
+          "criterion": "APP-13-AC4",
+          "behavior": "Promotion requests produce candidate-bound ExportArtifact packages with deterministic SHA-256 checksums, with strict zero-deployment-authority disclaimers and no live mode mutations.",
+          "test_case": "test_durable_research_lifecycle_api.py::test_promotion_request_and_export"
+        },
+        {
+          "criterion": "APP-13-AC5",
+          "behavior": "Frontend UI exposes candidate packaging & transitions, agent controls with recovery, tournament leaderboard & exclusions, portfolio shadow positions & reconciliation, and promotion export without live execution leaks.",
+          "test_case": "frontend/src/features/research/ReadPages.test.tsx"
+        }
+      ],
+      "risk_level": "high"
     }
   ],
   "readiness_rule": "All dependencies DONE; external activation and review gates remain separate."
