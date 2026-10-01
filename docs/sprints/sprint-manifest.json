@@ -13907,9 +13907,9 @@
       "spec": "docs/sprints/local-application/APP-10-guarded-command-authority.md",
       "path": "docs/sprints/local-application/APP-10-guarded-command-authority.md",
       "priority": "P0",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "implementation_owner": "/root/app10_guarded_authority",
-      "independent_reviewer": "independent required",
+      "independent_reviewer": "/root/app10_independent_review",
       "recommended_branch": "fix/app-10-guarded-authority",
       "external_gates": [
         "Sandbox code/tests only; live keys accounts orders ledger host runtime deploy forbidden. Authority activation receipts durability and whole-app qualification separate."
@@ -13946,7 +13946,12 @@
         }
       ],
       "risk_level": "high",
-      "evidence": null
+      "evidence": {
+        "kind": "independent_review",
+        "path": "docs/sprints/handoffs/APP-10-HANDOFF.md",
+        "code_target": "94291d27ca77d7a8ae1b293d21e4437c5b77259e",
+        "review": "Independent comprehensive SPEC/QUALITY PASS 67 focused tests PASS, 257 affected tests PASS, Ruff/diff 0. Fail closed on missing authority; resume blocks with RISK_VALUATION_AUTHORITY_UNAVAILABLE; renewal binds real lifecycle owner. Sandbox only; live controls not qualified."
+      }
     }
   ],
   "readiness_rule": "All dependencies DONE; external activation and review gates remain separate."

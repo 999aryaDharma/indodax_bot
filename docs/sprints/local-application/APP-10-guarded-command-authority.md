@@ -2,8 +2,8 @@
 
 ## Metadata
 
-Status: IN_PROGRESS
-Owner: /root/app10_guarded_authority | Reviewer: independent required | Branch: fix/app-10-guarded-authority
+Status: DONE
+Owner: /root/app10_guarded_authority | Reviewer: /root/app10_independent_review | Branch: fix/app-10-guarded-authority
 Domain: local-application | Tier: CORE | Priority: P0 | Type: corrective
 
 ## Goal

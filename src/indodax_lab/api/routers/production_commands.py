@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Any
 
@@ -20,15 +20,21 @@ from indodax_lab.api.contracts.production import (
     DrainCommandRequest,
     KillSwitchRequest,
     PauseEntryRequest,
+    ReconciliationView,
+    ReleaseView,
     ResumeRequest,
 )
 from indodax_lab.api.dependencies import require_production_control
-from indodax_lab.control.mode import ExecutionMode
+from indodax_lab.api.services.production_read import ProductionReadService
+from indodax_lab.backtest.ledger import Position
+from indodax_lab.control.mode import ExecutionMode, validate_mode_transition
+from indodax_lab.execution.oms import TERMINAL_STATES, OmsOrderState
 from indodax_lab.execution.reconciliation import ReconciliationReport, ReconciliationStatus
+from indodax_lab.execution.state_store import ExecutionSnapshot
+from indodax_lab.portfolio.allocation import AllocationPolicy, RiskPeriod
 from indodax_lab.portfolio.lifecycle import (
-    LifecycleError,
-    LifecycleRevisionError,
-    RiskPeriodRenewalError,
+    MAX_RECONCILIATION_AGE_SECONDS,
+    StrategyLifecycleManager,
 )
 
 router = APIRouter(prefix="/api/v1/production/commands", tags=["production_commands"])
@@ -70,6 +76,10 @@ class ProductionCommandStore:
         return self._entries_paused
 
 
+class CommandAuthorityError(ValueError):
+    """Sanitized router-owned reason; upstream exception payloads stay private."""
+
+
 def _get_command_store(request: Request) -> ProductionCommandStore:
     store = getattr(request.app.state, "command_store", None)
     if store is None:
@@ -81,6 +91,97 @@ def _get_command_store(request: Request) -> ProductionCommandStore:
 def _compute_hash(data: Any) -> str:
     serialized = json.dumps(data, sort_keys=True, default=str)
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def _production_authority(request: Request) -> ProductionReadService:
+    resolver = request.app.state.resolve_production_service
+    if not callable(resolver):
+        raise CommandAuthorityError("PRODUCTION_AUTHORITY_UNAVAILABLE")
+    service = resolver()
+    if not isinstance(service, ProductionReadService):
+        raise CommandAuthorityError("PRODUCTION_AUTHORITY_UNAVAILABLE")
+    return service
+
+
+def _fresh_utc(timestamp: datetime, now: datetime) -> bool:
+    return (
+        isinstance(timestamp, datetime)
+        and timestamp.tzinfo is not None
+        and timestamp.utcoffset() == timedelta(0)
+        and 0 <= (now - timestamp).total_seconds() <= MAX_RECONCILIATION_AGE_SECONDS
+    )
+
+
+def _fresh_view(view: Any, source: str, now: datetime) -> bool:
+    evidence = view.evidence
+    return (
+        evidence.status == "AVAILABLE"
+        and evidence.source == source
+        and bool(evidence.source_revision)
+        and evidence.freshness == "FRESH"
+        and _fresh_utc(evidence.as_of, now)
+        and _fresh_utc(evidence.source_updated_at, now)
+    )
+
+
+def _release_authority(service: ProductionReadService) -> ReleaseView:
+    if not callable(service.release_reader):
+        raise CommandAuthorityError("RELEASE_AUTHORITY_UNAVAILABLE")
+    view = service.release_reader()
+    now = datetime.now(UTC)
+    if (
+        not isinstance(view, ReleaseView)
+        or not _fresh_view(view, "production.release_registry", now)
+        or view.status != "AVAILABLE"
+        or view.verified is not True
+        or not view.release_id
+    ):
+        raise CommandAuthorityError("RELEASE_AUTHORITY_UNAVAILABLE")
+    return view
+
+
+def _reconciliation_authority(service: ProductionReadService) -> ReconciliationReport:
+    if not callable(service.reconciliation_reader):
+        raise CommandAuthorityError("RECONCILIATION_AUTHORITY_UNAVAILABLE")
+    view = service.reconciliation_reader()
+    now = datetime.now(UTC)
+    if (
+        not isinstance(view, ReconciliationView)
+        or not _fresh_view(view, "production.reconciliation", now)
+        or view.healthy is not True
+        or type(view.mismatch_count) is not int
+        or view.mismatch_count != 0
+    ):
+        raise CommandAuthorityError("RECONCILIATION_AUTHORITY_UNAVAILABLE")
+    # Translate the published canonical result, preserving the source's time.
+    # Zero issues is established by the explicit healthy/zero-mismatch evidence.
+    return ReconciliationReport(
+        status=ReconciliationStatus.HEALTHY,
+        evaluated_at=view.evidence.source_updated_at,
+        issues=(),
+    )
+
+
+def _execution_authority(service: ProductionReadService) -> ExecutionSnapshot:
+    restore = getattr(service.execution_store, "restore", None)
+    if not callable(restore):
+        raise CommandAuthorityError("EXECUTION_AUTHORITY_UNAVAILABLE")
+    snapshot = restore(read_only=True)
+    if (
+        not isinstance(snapshot, ExecutionSnapshot)
+        or snapshot.namespace != service.production_namespace
+        or snapshot.halted is not False
+        or not isinstance(snapshot.positions, dict)
+        or not isinstance(snapshot.orders, dict)
+        or not isinstance(snapshot.reservations, dict)
+    ):
+        raise CommandAuthorityError("EXECUTION_AUTHORITY_UNAVAILABLE")
+    # Validate every order state; absent/unknown states cannot mean terminal.
+    if any(
+        OmsOrderState(order["state"]) == OmsOrderState.UNKNOWN for order in snapshot.orders.values()
+    ):
+        raise CommandAuthorityError("UNKNOWN_ORDERS_EXIST")
+    return snapshot
 
 
 def _check_idempotency_or_cached(
@@ -219,80 +320,57 @@ def resume(
             },
         )
 
-    # AC4: Revalidate recovery, risk, release, and reconciliation gates
     failed_gates: list[str] = []
-
-    # 1. Recovery gate
     mode_store = getattr(request.app.state, "mode_store", None)
-    if mode_store is not None and hasattr(mode_store, "verify_journal_integrity"):
-        if not mode_store.verify_journal_integrity():
+    try:
+        if (
+            not callable(getattr(mode_store, "verify_journal_integrity", None))
+            or not callable(getattr(mode_store, "get_effective_mode", None))
+            or not callable(getattr(mode_store, "transition_to", None))
+            or mode_store.verify_journal_integrity() is not True
+            or not isinstance(mode_store.get_effective_mode(), ExecutionMode)
+            or not validate_mode_transition(
+                mode_store.get_effective_mode(), ExecutionMode.MANUAL_APPROVAL
+            )
+        ):
             failed_gates.append("RECOVERY_GATE_FAILED")
+    except Exception:
+        failed_gates.append("RECOVERY_GATE_FAILED")
 
-    # 2. Risk gate
     risk_engine = getattr(request.app.state, "risk_engine", None)
-    if risk_engine is not None:
-        if (hasattr(risk_engine, "is_halted") and risk_engine.is_halted()) or getattr(
-            risk_engine, "kill_switch_active", False
+    try:
+        if (
+            not callable(getattr(risk_engine, "verify_risk_state_integrity", None))
+            or risk_engine.verify_risk_state_integrity() is not True
+            or risk_engine.is_kill_switch_active is not False
         ):
             failed_gates.append("RISK_GATE_FAILED")
+    except Exception:
+        failed_gates.append("RISK_GATE_FAILED")
 
-    # 3. Release gate
-    release_manager = getattr(request.app.state, "release_manager", None)
-    if release_manager is not None:
-        if getattr(release_manager, "status", "") != "AVAILABLE" or not getattr(
-            release_manager, "verified", False
-        ):
-            failed_gates.append("RELEASE_GATE_FAILED")
+    try:
+        _release_authority(_production_authority(request))
+    except Exception:
+        failed_gates.append("RELEASE_GATE_FAILED")
+    try:
+        service = _production_authority(request)
+        _reconciliation_authority(service)
+        _execution_authority(service)
+    except Exception:
+        failed_gates.append("RECONCILIATION_GATE_FAILED")
 
-    # 4. Reconciliation gate
-    reconciliation_service = getattr(request.app.state, "reconciliation_service", None)
-    if reconciliation_service is not None and hasattr(reconciliation_service, "get_latest_report"):
-        report = reconciliation_service.get_latest_report()
-        if not getattr(report, "healthy", True) or getattr(report, "mismatch_count", 0) > 0:
-            failed_gates.append("RECONCILIATION_GATE_FAILED")
-
-    if failed_gates:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "code": "RESUME_GATES_FAILED",
-                "request_id": body.request_id,
-                "failed_gates": failed_gates,
-            },
-        )
-
-    # All gates passed: apply resume
-    store.set_entries_paused(False)
-    if mode_store is not None and hasattr(mode_store, "transition_to"):
-        mode_store.transition_to(ExecutionMode.MANUAL_APPROVAL)
-
-    new_rev = store.increment_revision()
-    event_id = _record_audit(
-        request,
-        policy,
-        command_type="resume",
-        status="APPLIED",
-        reason=body.reason,
-        expected_revision=body.expected_revision,
-        effective_revision=new_rev,
-        payload_hash=payload_hash,
-        details={"mode": "MANUAL_APPROVAL", "resumed": True},
+    # Current public bindings cannot provide fresh floor/daily-loss valuation.
+    # Kill-switch integrity alone never authorizes entry. The owning risk reader
+    # must be integrated before this command can transition mode or unpause.
+    failed_gates.append("RISK_VALUATION_AUTHORITY_UNAVAILABLE")
+    raise HTTPException(
+        status_code=409,
+        detail={
+            "code": "RESUME_GATES_FAILED",
+            "request_id": body.request_id,
+            "failed_gates": failed_gates,
+        },
     )
-
-    receipt = CommandReceipt(
-        request_id=body.request_id,
-        command_type="resume",
-        status="APPLIED",
-        actor=policy.actor_class.value,
-        reason=body.reason,
-        expected_revision=body.expected_revision,
-        effective_revision=new_rev,
-        created_at_utc=datetime.now(UTC),
-        data={"mode": "MANUAL_APPROVAL", "resumed": True},
-        audit_event_id=event_id,
-    )
-    store.save_idempotency(body.request_id, payload_hash, receipt)
-    return receipt
 
 
 @router.post("/kill-switch", response_model=CommandReceipt)
@@ -564,71 +642,113 @@ def decide_allocation(
     allocation_store = getattr(request.app.state, "allocation_store", None)
 
     if stored_proposal["purpose"] == "NEW_RISK_PERIOD":
-        # Renew risk period via lifecycle_manager if present
-        if lifecycle_manager is not None:
-            now_utc = datetime.now(UTC)
-            # Find prior period id from alloc store
-            prior_id = "period-01"
-            if allocation_store is not None and hasattr(allocation_store, "get_active_risk_period"):
-                active = allocation_store.get_active_risk_period()
-                if active:
-                    prior_id = active.period_id
-
-            recon_svc = getattr(request.app.state, "reconciliation_service", None)
-            recon_report = (
-                recon_svc.get_latest_report()
-                if recon_svc and hasattr(recon_svc, "get_latest_report")
-                else None
-            )
-            if recon_report is None or not isinstance(recon_report, ReconciliationReport):
-                recon_report = ReconciliationReport(
-                    status=ReconciliationStatus.HEALTHY,
-                    evaluated_at=now_utc,
-                    issues=(),
+        now_utc = datetime.now(UTC)
+        try:
+            if (
+                not isinstance(lifecycle_manager, StrategyLifecycleManager)
+                or not callable(getattr(lifecycle_manager, "renew_risk_period", None))
+                or allocation_store is None
+                or lifecycle_manager.allocation_store is not allocation_store
+                or not callable(getattr(allocation_store, "get_active_risk_period", None))
+                or not callable(getattr(allocation_store, "get_active_policy", None))
+            ):
+                raise CommandAuthorityError("RISK_PERIOD_AUTHORITY_UNAVAILABLE")
+            service = _production_authority(request)
+            release = _release_authority(service)
+            recon_report = _reconciliation_authority(service)
+            snapshot = _execution_authority(service)
+            active = allocation_store.get_active_risk_period()
+            active_policy = allocation_store.get_active_policy()
+            if (
+                not isinstance(active, RiskPeriod)
+                or not isinstance(active_policy, AllocationPolicy)
+                or active_policy.is_qualified is not True
+                or active_policy.cash_flow_rule_reviewed is not True
+                or active_policy.policy_id != active.policy_id
+                or release.release_id != stored_proposal["release_ref"]
+            ):
+                raise CommandAuthorityError("QUALIFIED_PERIOD_POLICY_RELEASE_REQUIRED")
+            if (
+                AllocationPolicy.model_validate(
+                    {
+                        **active_policy.model_dump(),
+                        **stored_proposal["draft"],
+                    }
                 )
-
-            try:
-                prior_terminal, new_period = lifecycle_manager.renew_risk_period(
-                    prior_period_id=prior_id,
-                    incident_review_ref=stored_proposal["incident_review_ref"],
-                    new_initial_equity=Decimal(stored_proposal["new_initial_equity"]),
-                    new_policy_id="policy-01",
-                    release_ref=stored_proposal["release_ref"],
-                    actor=policy.actor_class.value,
-                    reason=body.reason,
-                    request_id=body.request_id,
-                    expected_revision=body.expected_revision,
-                    current_positions={},
-                    nonterminal_orders=(),
-                    reservations=(),
-                    reconciliation_report=recon_report,
-                    now=now_utc,
-                )
-                data["new_period_id"] = new_period.period_id
-                data["prior_terminal_id"] = prior_terminal.period_id
-            except (RiskPeriodRenewalError, LifecycleRevisionError, LifecycleError) as e:
-                raise HTTPException(
-                    status_code=409,
-                    detail={
-                        "code": "RISK_PERIOD_RENEWAL_FAILED",
-                        "request_id": body.request_id,
-                        "message": str(e),
-                    },
-                ) from e
-        elif allocation_store is not None:
-            new_period = allocation_store.create_risk_period(
-                initial_equity=Decimal(stored_proposal.get("new_initial_equity") or "1250000"),
-                policy_id="policy-01",
-                release_ref=stored_proposal.get("release_ref"),
-                predecessor_period_id=None,
+                != active_policy
+            ):
+                raise CommandAuthorityError("QUALIFIED_POLICY_DRAFT_MISMATCH")
+            positions = {}
+            for pair, position in snapshot.positions.items():
+                qty = position["base_qty"]
+                cost = position["cost_basis"]
+                if (
+                    not isinstance(qty, Decimal)
+                    or not qty.is_finite()
+                    or qty < 0
+                    or not isinstance(cost, Decimal)
+                    or not cost.is_finite()
+                    or cost < 0
+                ):
+                    raise CommandAuthorityError("POSITION_AUTHORITY_INVALID")
+                positions[pair] = Position(pair=pair, base_qty=qty, cost_basis=cost)
+            # The owning snapshot is complete. Residual orders/reservations block
+            # before renewal; only its verified empty sets reach the lifecycle owner.
+            if any(
+                OmsOrderState(order["state"]) not in TERMINAL_STATES
+                for order in snapshot.orders.values()
+            ):
+                raise CommandAuthorityError("NONTERMINAL_ORDERS_EXIST")
+            if snapshot.reservations:
+                raise CommandAuthorityError("RESERVATIONS_EXIST")
+            new_equity = Decimal(stored_proposal["new_initial_equity"])
+            if (
+                not isinstance(snapshot.cash, Decimal)
+                or not snapshot.cash.is_finite()
+                or not new_equity.is_finite()
+                or new_equity <= 0
+                or new_equity != snapshot.cash
+            ):
+                raise CommandAuthorityError("NEW_EQUITY_NOT_RECONCILED")
+            prior_terminal, new_period = lifecycle_manager.renew_risk_period(
+                prior_period_id=active.period_id,
+                incident_review_ref=stored_proposal["incident_review_ref"],
+                new_initial_equity=new_equity,
+                new_policy_id=active_policy.policy_id,
+                release_ref=stored_proposal["release_ref"],
                 actor=policy.actor_class.value,
                 reason=body.reason,
                 request_id=body.request_id,
-                revision=body.expected_revision,
+                expected_revision=body.expected_revision,
+                current_positions=positions,
+                nonterminal_orders=(),
+                reservations=(),
+                reconciliation_report=recon_report,
+                now=datetime.now(UTC),
             )
-            data["new_period_id"] = new_period.period_id
+        except Exception as exc:
+            issue = (
+                str(exc)
+                if isinstance(exc, CommandAuthorityError)
+                else "RISK_PERIOD_AUTHORITY_OR_STATE_INVALID"
+            )
+            receipt = CommandReceipt(
+                request_id=body.request_id,
+                command_type="allocation/decide",
+                status="BLOCKED",
+                actor=policy.actor_class.value,
+                reason="RISK_PERIOD_RENEWAL_FAILED",
+                expected_revision=body.expected_revision,
+                effective_revision=current_rev,
+                created_at_utc=now_utc,
+                data=data,
+                validation_issues=(issue,),
+            )
+            store.save_idempotency(body.request_id, payload_hash, receipt)
+            return receipt
         else:
-            data["new_period_id"] = f"period-{uuid.uuid4().hex[:12]}"
+            data["new_period_id"] = new_period.period_id
+            data["prior_terminal_id"] = prior_terminal.period_id
 
     new_rev = store.increment_revision()
     event_id = _record_audit(

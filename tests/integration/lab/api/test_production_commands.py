@@ -12,9 +12,12 @@ from indodax_lab.api.app import create_app
 from indodax_lab.api.audit import CommandAuditError
 from indodax_lab.api.auth import ActorClass, Principal
 from indodax_lab.api.capabilities import Capability
+from indodax_lab.api.contracts.production import ReconciliationView, ReleaseView, ResourceEvidence
 from indodax_lab.control.mode import ExecutionMode
 from indodax_lab.execution.indodax_readonly import VenueAccountSnapshot, VenueBalance
+from indodax_lab.execution.state_store import ExecutionStateStore
 from indodax_lab.portfolio.allocation import (
+    AllocationPolicy,
     AllocationStore,
     FloorBreachIntent,
 )
@@ -68,6 +71,13 @@ class FakeRiskEngine:
     def is_halted(self) -> bool:
         return self._halted
 
+    @property
+    def is_kill_switch_active(self) -> bool:
+        return self._halted or self.kill_switch_active
+
+    def verify_risk_state_integrity(self) -> bool:
+        return True
+
     def trigger_kill_switch(self) -> None:
         self.kill_switch_active = True
         self._halted = True
@@ -97,6 +107,25 @@ class FakeReconciliationService:
             discrepancies=() if self.healthy else ("mismatch-1",),
         )
 
+    def view(self):
+        return ReconciliationView(
+            evidence=sandbox_evidence("production.reconciliation"),
+            healthy=self.healthy,
+            mismatch_count=self.mismatch_count,
+        )
+
+
+def sandbox_evidence(source):
+    now = datetime.now(UTC)
+    return ResourceEvidence(
+        status="AVAILABLE",
+        source=source,
+        source_revision="sandbox-1",
+        as_of=now,
+        source_updated_at=now,
+        freshness="FRESH",
+    )
+
 
 def make_client(
     principal: Principal | None = None,
@@ -109,6 +138,7 @@ def make_client(
     lifecycle_manager: Any = None,
     allocation_store: Any = None,
     adoption_store: Any = None,
+    execution_store: Any = None,
 ) -> TestClient:
     state_root = tmp_path or Path("D:/var/lib/indodax")
     app = create_app(
@@ -117,6 +147,20 @@ def make_client(
         venue_account_source=FakeReadOnlyIndodaxClient(),
         mode_store=mode_store or FakeModeStore(),
         risk_engine=risk_engine or FakeRiskEngine(),
+        execution_store=execution_store,
+        release_reader=(
+            lambda: ReleaseView(
+                evidence=sandbox_evidence("production.release_registry"),
+                status=release_manager.status,
+                verified=release_manager.verified,
+                release_id=release_manager.release_id,
+            )
+        )
+        if release_manager is not None
+        else None,
+        reconciliation_reader=(
+            reconciliation_service.view if reconciliation_service is not None else None
+        ),
         enable_commands=True,
         allocation_store=allocation_store,
         adoption_store=adoption_store,
@@ -343,9 +387,9 @@ def test_api_04_4(tmp_path: Path):
     assert r4.status_code == 409
     assert "RECONCILIATION_GATE_FAILED" in r4.json()["detail"]["failed_gates"]
 
-    # Subcase 5: All gates healthy -> succeeds
+    # Subcase 5: Operational checks alone lack canonical floor/daily valuation.
     healthy_recon = FakeReconciliationService(healthy=True, mismatch_count=0)
-    clean_mode_store = FakeModeStore(corrupt=False)
+    clean_mode_store = FakeModeStore(mode=ExecutionMode.SHADOW, corrupt=False)
     c5 = make_client(
         operator,
         tmp_path=tmp_path,
@@ -353,6 +397,7 @@ def test_api_04_4(tmp_path: Path):
         risk_engine=FakeRiskEngine(halted=False),
         release_manager=FakeReleaseManager(verified=True),
         reconciliation_service=healthy_recon,
+        execution_store=ExecutionStateStore(tmp_path / "resume.db", namespace="production_main"),
     )
     r5 = c5.post(
         "/api/v1/production/commands/resume",
@@ -362,8 +407,8 @@ def test_api_04_4(tmp_path: Path):
             "expected_revision": 1,
         },
     )
-    assert r5.status_code == 200
-    assert r5.json()["status"] == "APPLIED"
+    assert r5.status_code == 409
+    assert "RISK_VALUATION_AUTHORITY_UNAVAILABLE" in r5.json()["detail"]["failed_gates"]
 
 
 def test_api_04_5():
@@ -490,6 +535,18 @@ def test_api_04_8(tmp_path: Path):
     db_path = tmp_path / "lifecycle.db"
     store = StrategyLifecycleStore(db_path)
     alloc_store = AllocationStore(tmp_path / "alloc.db")
+    alloc_store.activate_policy(
+        AllocationPolicy(
+            policy_id="policy-01",
+            version="1",
+            is_qualified=True,
+            cash_flow_rule_reviewed=True,
+            capital_ceiling=Decimal("1145000"),
+        ),
+        actor="operator-1",
+        reason="Qualified sandbox policy",
+        request_id="policy-init",
+    )
     mgr = StrategyLifecycleManager(store=store, allocation_store=alloc_store)
 
     # Setup initial risk period
@@ -537,6 +594,11 @@ def test_api_04_8(tmp_path: Path):
         tmp_path=tmp_path,
         lifecycle_manager=mgr,
         allocation_store=alloc_store,
+        release_manager=FakeReleaseManager(release_id="release-qualified-v2"),
+        reconciliation_service=FakeReconciliationService(),
+        execution_store=ExecutionStateStore(
+            tmp_path / "renew.db", namespace="production_main", initial_cash=Decimal("1145000")
+        ),
     )
 
     # 1. Propose NEW_RISK_PERIOD binding incident review ref and qualified release
@@ -551,8 +613,8 @@ def test_api_04_8(tmp_path: Path):
             "release_ref": "release-qualified-v2",
             "new_initial_equity": "1145000",
             "policy_draft": {
-                "max_risk_per_trade": "0.01",
-                "max_daily_loss": "0.05",
+                "max_risk_per_trade": "4000",
+                "max_daily_loss": "15000",
                 "absolute_drawdown_allowance": "100000",
                 "capital_ceiling": "1145000",
                 "is_qualified": True,
