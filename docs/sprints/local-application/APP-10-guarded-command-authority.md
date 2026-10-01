@@ -38,6 +38,8 @@ No mandatory dependent sprint.
 
 Reuse existing canonical mode/risk/release/reconciliation interfaces and LifecycleManager.renew_risk_period guards. Default local wiring remains disabled; no live activation.
 
+Trace-confirmed correction: no public canonical fresh risk/valuation source exists for resume (RiskEngine integrity/kill-switch alone cannot certify floor/daily-risk state; stored risk state lacks freshness, and allocation evaluation mutates state). Resume must return RISK_VALUATION_AUTHORITY_UNAVAILABLE without mutation, not invent a reader or positive authority fixture. Canonical resume source integration is a following active unit. AC2 positive proof covers real-owner renewal and preserved capability/revision/idempotency; this safety slice does not claim usable resume.
+
 ## In Scope
 
 Only fail-closed resume and NEW_RISK_PERIOD approval owning router boundaries. Require recognized/callable explicit authorities and actual canonical fresh UTC reconciliation including zero UNKNOWN. Renewal uses actual authoritative positions/orders/reservations and current period/policy through existing owners; if binding is absent return blocked without mutation. Remove fabricated report/empty-state/default/direct-create/synthetic-success fallbacks. Correct affected fake success fixtures with explicit evidence, not weakened tests.

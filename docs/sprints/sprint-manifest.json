@@ -13848,9 +13848,9 @@
       "spec": "docs/sprints/local-application/APP-09-causal-dataset-reader.md",
       "path": "docs/sprints/local-application/APP-09-causal-dataset-reader.md",
       "priority": "P1",
-      "status": "IN_PROGRESS",
+      "status": "DONE",
       "implementation_owner": "/root/app09_causal_dataset",
-      "independent_reviewer": "independent required",
+      "independent_reviewer": "/root/app09_independent_review",
       "recommended_branch": "feat/app-09-causal-dataset",
       "external_gates": [
         "Local temp/fake transport only; no live credentials or real fetch invocation; no historical availability assumptions, canonical execution or qualification."
@@ -13885,7 +13885,12 @@
         }
       ],
       "risk_level": "high",
-      "evidence": null
+      "evidence": {
+        "kind": "independent_review",
+        "path": "docs/sprints/handoffs/APP-09-HANDOFF.md",
+        "code_target": "d4ee8f984d182ce3c169f55ba43b324e12f92ebc",
+        "review": "Independent comprehensive SPEC/QUALITY PASS111tests4explicit Windows symlink skips; root canonical blobs match,117affectedPASS4skips; exact integration30f33d1 full2213PASS6explicitplatformskips20warnings exit0. Reader only; historical assumptions/runtime/fees not qualified."
+      }
     },
     {
       "id": "APP-10",

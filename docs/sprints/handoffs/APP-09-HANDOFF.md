@@ -1,6 +1,8 @@
 # APP-09 — Causal dataset reader handoff
 
-Status: REVIEW. Independent comprehensive review is pending; the implementation owner does not approve this sprint.
+Status: DONE for scoped causal reader. Independent `/root/app09_independent_review` comprehensive SPEC/QUALITY PASS at `d4ee8f984d182ce3c169f55ba43b324e12f92ebc`,111 tests4 explicit Windows symlink skips,Ruff/diff0. Coordinator canonical source/test matches and affected117PASS4skips1existing warning; exact integrated `30f33d1` full safe repository gate2213PASS6explicitplatformskips20warnings123.17s,exit0. Root implementation `5acedb7` preserves shared user WIP. This closes reader scope only, not runtime/fees/whole-app readiness. Earlier pending statements below are historical worker evidence.
+
+Coordinator full command: ML Python3.12.13 `-m pytest -q -ra -p no:cacheprovider -p reviewed_slice_socket_deny --basetemp D:/bot-trading/.worktrees/local-app-integration/.pytest-causal-30f33d1-temp`,cwd isolated integration,PYTHONPATH isolatedsrc+ignored evidence workspace,BLAS/OMP/MKL/NUMEXPR1 and test-only credential placeholders. Fresh basetemp absence checked. No excluded tests or ordinary socket connections. Six skips: four byte-reader symlink cases and snapshot loop require unavailable Windows privilege1314; VmHWM smoke needs Linux/proc. Twenty warnings:1multipart,13sklearniprint,6intentionally malformed-input Pydantic serializer warnings. Exact raw log is retained in ignored evidence workspace `causal-30f33d1-pytest.log`; source unchanged during gate. Frontend unchanged since d2b2f25 131PASS/type/build, not claimed freshly rerun here.
 
 Owner: `/root/app09_causal_dataset`. Branch: `feat/app-09-causal-dataset`.
 Worktree: `D:/bot-trading/.worktrees/local-app-causal-dataset`.
