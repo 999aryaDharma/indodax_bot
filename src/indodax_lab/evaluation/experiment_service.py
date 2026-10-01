@@ -489,6 +489,9 @@ class ExperimentService:
         policy_versions: set[str] | None = None,
         experiment_registry: Any | None = None,
         event_resolver: Callable[[ExperimentManifest, str], list] | None = None,
+        dataset_registry: Any | None = None,
+        byte_verifier: Callable[[VerifiedRuntimePlan], None] | None = None,
+        artifact_lookup: Any | None = None,
     ) -> None:
         self._root = Path(run_root)
         self._root.mkdir(parents=True, exist_ok=True)
@@ -501,6 +504,15 @@ class ExperimentService:
         self._policies = set(policy_versions or set())
         self._legacy = experiment_registry
         self._event_resolver = event_resolver
+        self._dataset_registry = dataset_registry
+        if byte_verifier is not None:
+            self._byte_verifier = byte_verifier
+        elif artifact_lookup is not None:
+            from indodax_lab.contracts.workbench import verify_runtime_plan_bytes
+
+            self._byte_verifier = lambda p: verify_runtime_plan_bytes(p, artifact_lookup)
+        else:
+            self._byte_verifier = None
         self.event_source: Callable[[str], list] | None = None
 
     # -- CRUD ----------------------------------------------------------
@@ -902,6 +914,8 @@ class ExperimentService:
 
         manifest = record.manifest
         plan = self._pipeline_resolver(manifest.pipeline_ref)
+        if self._byte_verifier is not None:
+            self._byte_verifier(plan)
         children: list[ChildResult] = []
         evidence_by_child: dict[str, dict[str, Any]] = {}
         # Each attempt replays from a fresh child store, so a resumed run can
@@ -916,6 +930,14 @@ class ExperimentService:
                     if self._event_resolver is not None
                     else self.event_source(pair) if self.event_source else None
                 )
+                if not events and self._dataset_registry is not None:
+                    from indodax_lab.data.dataset_candles import read_dataset_events
+
+                    events = list(
+                        read_dataset_events(
+                            self._dataset_registry, manifest.dataset_ref, pair
+                        )
+                    )
                 if not events:
                     raise ValueError("TRIAL_NO_EVENTS")
                 attempt_dir.mkdir(parents=True, exist_ok=True)

@@ -147,4 +147,4 @@ Derived from manifest. Historical DONE does not imply fresh test execution.
 | APP-08 | Verified durable dataset partitions | local-application | P1 | corrective | RW1-01, DATA-07, APP-01 | DONE | [Spec](local-application\APP-08-verified-dataset-partitions.md) |
 | APP-09 | Causal dataset reader | local-application | P1 | corrective | APP-08, DATA-07 | DONE | [Spec](local-application\APP-09-causal-dataset-reader.md) |
 | APP-10 | Guarded command authority | local-application | P0 | corrective | API-04, PM-09 | DONE | [Spec](local-application\APP-10-guarded-command-authority.md) |
-| APP-11 | Canonical experiment execution and causal regime runtime | local-application | P0 | integration | APP-07, APP-08, APP-09 | READY | [Spec](local-application\APP-11-canonical-experiment-execution.md) |
+| APP-11 | Canonical experiment execution and causal regime runtime | local-application | P0 | integration | APP-07, APP-08, APP-09 | DONE | [Spec](local-application\APP-11-canonical-experiment-execution.md) |

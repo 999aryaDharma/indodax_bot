@@ -2,7 +2,7 @@
 
 ## Metadata
 
-Status: READY
+Status: DONE
 Owner: /root/app11_canonical_experiment | Reviewer: /root/app11_independent_review | Branch: feat/app-11-canonical-experiment
 Domain: local-application | Tier: CORE | Priority: P0 | Type: integration
 

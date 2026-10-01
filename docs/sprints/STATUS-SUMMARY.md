@@ -2,6 +2,6 @@
 
 Derived from manifest; historical baseline is retained separately.
 
-{'DONE': 142, 'REVIEW': 2, 'PLANNED': 1, 'READY': 1}
+{'DONE': 143, 'REVIEW': 2, 'PLANNED': 1}
 
-READY: APP-11.
+READY: None.

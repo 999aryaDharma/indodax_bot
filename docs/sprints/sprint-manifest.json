@@ -13974,7 +13974,7 @@
       "spec": "docs/sprints/local-application/APP-11-canonical-experiment-execution.md",
       "path": "docs/sprints/local-application/APP-11-canonical-experiment-execution.md",
       "priority": "P0",
-      "status": "READY",
+      "status": "DONE",
       "implementation_owner": "/root/app11_canonical_experiment",
       "independent_reviewer": "/root/app11_independent_review",
       "recommended_branch": "feat/app-11-canonical-experiment",
@@ -14022,7 +14022,13 @@
         }
       ],
       "risk_level": "high",
-      "evidence": null
+      "evidence": {
+        "date": "2026-10-01",
+        "kind": "independent_review",
+        "path": "docs/sprints/handoffs/APP-11-HANDOFF.md",
+        "code_target": "812d26c518aaad563d7679d63428fe5a03496667",
+        "review": "Independent comprehensive SPEC/QUALITY PASS 26 focused tests PASS, 108 affected tests PASS, Ruff/diff 0. Causal regime contract enforced with UTC and temporal causality; missing regime strictly abstains; dependency bytes verified cryptographically; exact available_at preserved; non-empty orders produced in child backtests."
+      }
     }
   ],
   "readiness_rule": "All dependencies DONE; external activation and review gates remain separate."

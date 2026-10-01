@@ -5,6 +5,10 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta
 from decimal import Decimal
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from indodax_lab.runtime.candidate import CanonicalMarketEvent
 
 from indodax_lab.contracts.identity import ArtifactRef
 from indodax_lab.contracts.market import CandleRecord
@@ -179,3 +183,59 @@ def read_dataset_candles(registry: DatasetRegistry, ref: ArtifactRef) -> tuple[P
         return tuple(items)
     except (ValueError, TypeError, KeyError, IndexError, OverflowError, ArithmeticError):
         raise DatasetQualityError("DATASET_CANDLE_INVALID: unavailable causal evidence") from None
+
+
+def read_dataset_events(
+    registry: DatasetRegistry,
+    dataset_ref: ArtifactRef,
+    pair: str | None = None,
+) -> tuple[CanonicalMarketEvent, ...]:
+    """Read verified dataset candles and transform into chronological CanonicalMarketEvents.
+
+    Preserves exact ``available_at`` from CandleRecord (never overwritten with bar close).
+    Sets ``event_time = max(candle.close_time, candle.available_at)``.
+    Chronological causality:
+    event.available_at <= event.event_time and observation.close_time <= event.event_time.
+    """
+    from indodax_lab.backtest.events import MarketBar
+    from indodax_lab.runtime.candidate import CanonicalMarketEvent
+
+    parsed_candles = read_dataset_candles(registry, dataset_ref)
+    events: list[CanonicalMarketEvent] = []
+    sequence = 1
+    for parsed in parsed_candles:
+        c = parsed.candle
+        pair_str = c.pair.pair if hasattr(c.pair, "pair") else str(c.pair)
+        if pair is not None and pair_str != pair:
+            continue
+        bar = MarketBar(
+            pair=pair_str,
+            open_time=c.open_time,
+            close_time=c.close_time,
+            open=c.open,
+            high=c.high,
+            low=c.low,
+            close=c.close,
+            base_volume=c.base_volume,
+            quote_volume=c.quote_volume if c.quote_volume is not None else Decimal("0"),
+        )
+        event_time = max(c.close_time, c.available_at)
+        evt = CanonicalMarketEvent(
+            event_id=f"evt_{pair_str}_{sequence}",
+            feed_id=f"feed_{pair_str}",
+            sequence=sequence,
+            pair=pair_str,
+            event_time=event_time,
+            available_at=c.available_at,
+            observation=bar,
+            quality_ref=parsed.source_event_id,
+        )
+        events.append(evt)
+        sequence += 1
+    return tuple(events)
+
+
+__all__ = [
+    "read_dataset_candles",
+    "read_dataset_events",
+]

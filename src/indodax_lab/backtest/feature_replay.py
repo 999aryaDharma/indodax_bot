@@ -13,10 +13,11 @@ to the ReplayBacktestEngine interface.  All temporal invariants are enforced:
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Sequence
+from typing import Any
 
 import pandas as pd
 
@@ -24,7 +25,7 @@ from indodax_lab.backtest.events import MarketBar
 from indodax_lab.strategies.base import DecisionFrame, create_decision_frame
 from indodax_lab.strategies.multitimeframe import align_closed_context
 
-UTC = timezone.utc
+UTC = UTC
 
 # C02 feature columns computed by ``build_c02_feature_rows`` (RP-02).
 C02_FEATURE_COLUMNS = ("ema_fast", "ema_slow", "atr_14")
@@ -36,7 +37,7 @@ def _ensure_utc(dt: datetime, field_name: str) -> datetime:
     return dt
 
 
-def _check_naive_timestamps(series: "pd.Series", col_name: str) -> None:
+def _check_naive_timestamps(series: pd.Series, col_name: str) -> None:
     """Reject native datetime objects that have no tzinfo (naive)."""
     if hasattr(series, "dt"):
         # Proper DatetimeTZDtype — check it is UTC
@@ -375,7 +376,7 @@ def load_bars_from_parquet_dir(
     list[MarketBar]
         Sorted ascending by open_time, deduplicated.
     """
-    pair_dir = bronze_dir / f"dataset=candles" / "schema=v1" / f"interval={interval}" / f"pair={pair}"
+    pair_dir = bronze_dir / "dataset=candles" / "schema=v1" / f"interval={interval}" / f"pair={pair}"
     if not pair_dir.exists():
         raise FileNotFoundError(
             f"PARQUET_DIR_NOT_FOUND: {pair_dir}. "
@@ -477,11 +478,153 @@ def build_c02_feature_rows(
     return pd.DataFrame(rows, columns=columns)
 
 
+def build_c07_feature_rows(
+    bars: Sequence[MarketBar],
+    *,
+    regimes: Sequence[Any] | None = None,
+    bb_period: int = 20,
+    bb_std: float = 2.0,
+    rsi_period: int = 14,
+    adx_period: int = 14,
+    atr_period: int = 14,
+    max_regime_age: timedelta | None = None,
+) -> pd.DataFrame:
+    """Compute causal C07 feature rows from closed bars and causal regimes.
+
+    Columns include:
+    - pair, decision_ts, row_ready_at, eligible
+    - close, high, low
+    - bb_width, bb_z (Bollinger bands)
+    - rsi_14 (Wilder RSI)
+    - adx_14, di_spread_14 (ADX / DI family)
+    - regime (causal regime string or None)
+    - atr_14 (Wilder ATR)
+    """
+    import math
+
+    from indodax_lab.features.technical import (
+        adx_di,
+        bollinger_features,
+    )
+    from indodax_lab.features.technical import (
+        atr as atr_transform,
+    )
+    from indodax_lab.features.technical import (
+        rsi as rsi_transform,
+    )
+
+    columns = [
+        "pair",
+        "decision_ts",
+        "row_ready_at",
+        "eligible",
+        "close",
+        "high",
+        "low",
+        "bb_width",
+        "bb_z",
+        "rsi_14",
+        "adx_14",
+        "di_spread_14",
+        "regime",
+        "atr_14",
+    ]
+    if not bars:
+        return pd.DataFrame(columns=columns)
+
+    closes = pd.Series([float(bar.close) for bar in bars], dtype="float64")
+    highs = pd.Series([float(bar.high) for bar in bars], dtype="float64")
+    lows = pd.Series([float(bar.low) for bar in bars], dtype="float64")
+
+    bb_df = bollinger_features(closes, period=bb_period, stddev=bb_std)
+    rsi_values = rsi_transform(closes, rsi_period)
+    adx_df = adx_di(highs, lows, closes, period=adx_period)
+    atr_values = atr_transform(highs, lows, closes, atr_period)
+
+    rows = []
+    for index, bar in enumerate(bars):
+        bb_width_val = bb_df["bb_width"].iloc[index]
+        bb_z_val = bb_df["bb_z"].iloc[index]
+        rsi_val = rsi_values.iloc[index]
+        adx_val = adx_df["adx"].iloc[index]
+        di_spread_val = adx_df["di_spread"].iloc[index]
+        atr_val = atr_values.iloc[index]
+
+        # Match causal regime observation at or before bar.close_time
+        regime_val: str | None = None
+        if regimes:
+            bar_close = bar.close_time
+            eligible_regimes = [
+                r
+                for r in regimes
+                if getattr(r, "pair", None) == bar.pair
+                and (
+                    r.is_causally_available(bar_close)
+                    if hasattr(r, "is_causally_available")
+                    else r.available_at <= bar_close
+                )
+                and (max_regime_age is None or (bar_close - r.as_of) <= max_regime_age)
+                and getattr(r, "freshness", "FRESH").upper() == "FRESH"
+            ]
+            if eligible_regimes:
+                latest = max(eligible_regimes, key=lambda r: (r.as_of, r.available_at))
+                raw_state = latest.regime
+                regime_val = (
+                    raw_state.value if hasattr(raw_state, "value") else str(raw_state).lower()
+                )
+
+        eligible = (
+            math.isfinite(bb_width_val)
+            and math.isfinite(bb_z_val)
+            and math.isfinite(rsi_val)
+            and math.isfinite(adx_val)
+            and math.isfinite(di_spread_val)
+            and math.isfinite(atr_val)
+            and bb_width_val > 0
+            and atr_val > 0
+        )
+
+        rows.append(
+            {
+                "pair": bar.pair,
+                "decision_ts": bar.close_time,
+                "row_ready_at": bar.close_time,
+                "eligible": eligible,
+                "close": bar.close,
+                "high": bar.high,
+                "low": bar.low,
+                "bb_width": bb_width_val,
+                "bb_z": bb_z_val,
+                "rsi_14": rsi_val,
+                "adx_14": adx_val,
+                "di_spread_14": di_spread_val,
+                "regime": regime_val,
+                "atr_14": atr_val,
+            }
+        )
+
+    return pd.DataFrame(rows, columns=columns)
+
+
+C07_FEATURE_COLUMNS = (
+    "close",
+    "bb_width",
+    "bb_z",
+    "rsi_14",
+    "adx_14",
+    "di_spread_14",
+    "regime",
+    "atr_14",
+)
+
+
 __all__ = [
     "C02_FEATURE_COLUMNS",
+    "C07_FEATURE_COLUMNS",
     "FeatureReplayAdapter",
     "FeatureReplayConfig",
     "build_c02_feature_rows",
+    "build_c07_feature_rows",
     "load_bars_from_parquet",
     "load_bars_from_parquet_dir",
     "validate_no_future_leakage",

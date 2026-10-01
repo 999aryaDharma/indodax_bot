@@ -140,6 +140,7 @@ class FeatureState(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     bars: tuple[Any, ...] = ()
+    regimes: tuple[Any, ...] = ()
     digest: str = ""
 
 
@@ -190,8 +191,18 @@ def feature_state_digest(bars: Sequence[Any]) -> str:
     return hashlib.sha256(canonical_bytes(tuple(bars))).hexdigest()
 
 
-# C02 feature columns produced by the feature replay extension.
+# C02 and C07 feature columns produced by the feature replay extension.
 _C02_FEATURE_COLUMNS = ("ema_fast", "ema_slow", "atr_14")
+_C07_FEATURE_COLUMNS = (
+    "close",
+    "bb_width",
+    "bb_z",
+    "rsi_14",
+    "adx_14",
+    "di_spread_14",
+    "regime",
+    "atr_14",
+)
 
 
 # ---------------------------------------------------------------------------
@@ -215,11 +226,13 @@ class CandidateRuntime:
         pipeline: PipelineManifest | None = None,
         strategy_resolver: Callable[[ArtifactRef], RegisteredStrategy] | None = None,
         models: ModelRegistry | None = None,
+        regimes: Sequence[Any] | None = None,
     ) -> None:
         self._plan = plan
         self._candidate = candidate
         self._pipeline = pipeline
         self._models = models
+        self._regimes = tuple(regimes) if regimes is not None else ()
 
         # Verify candidate/package linkage before any evaluation.
         if candidate is not None:
@@ -401,7 +414,7 @@ class CandidateRuntime:
         if self._strategy is not None and feature_frame is not None:
             frame = create_decision_frame(
                 features=feature_frame,
-                as_of=event.event_time,
+                as_of=observation.close_time,
             )
             for ordinal, raw in enumerate(self._strategy.decide(frame)):
                 intents.append(self._assemble_entry_intent(event, raw, ordinal))
@@ -450,20 +463,48 @@ class CandidateRuntime:
                         "after the event observation"
                     )
 
-    @staticmethod
-    def _build_feature_frame(event: CanonicalMarketEvent, state: RuntimeState) -> Any:
-        from indodax_lab.backtest.feature_replay import build_c02_feature_rows
+    def _build_feature_frame(self, event: CanonicalMarketEvent, state: RuntimeState) -> Any:
+        from indodax_lab.backtest.feature_replay import (
+            build_c02_feature_rows,
+            build_c07_feature_rows,
+        )
 
         window = state.feature_state
         bars = list(window.bars) if window is not None else []
         bars.append(event.observation)
+
+        expected = tuple(self._plan.plan.ordered_feature_names)
+        is_c07 = any(
+            col in expected
+            for col in ("bb_width", "bb_z", "rsi_14", "adx_14", "di_spread_14", "regime")
+        ) or (
+            self._strategy is not None
+            and getattr(getattr(self._strategy, "specification", None), "strategy_id", "") == "C07"
+        )
+
+        if is_c07:
+            all_regimes = list(self._regimes)
+            if window is not None and getattr(window, "regimes", None):
+                all_regimes.extend(window.regimes)
+            if hasattr(event.observation, "regime") and event.observation.regime is not None:
+                all_regimes.append(event.observation.regime)
+            return build_c07_feature_rows(bars, regimes=all_regimes)
+
         return build_c02_feature_rows(bars)
 
     def _verify_feature_identity(self, feature_frame: Any) -> None:
-        computed = tuple(
-            column for column in feature_frame.columns if column in _C02_FEATURE_COLUMNS
-        )
         expected = tuple(self._plan.plan.ordered_feature_names)
+        is_c07 = any(
+            col in expected
+            for col in ("bb_width", "bb_z", "rsi_14", "adx_14", "di_spread_14", "regime")
+        ) or (
+            self._strategy is not None
+            and getattr(getattr(self._strategy, "specification", None), "strategy_id", "") == "C07"
+        )
+        feature_family = _C07_FEATURE_COLUMNS if is_c07 else _C02_FEATURE_COLUMNS
+        computed = tuple(
+            column for column in feature_frame.columns if column in feature_family
+        )
         if computed != expected:
             raise CandidateRuntimeError(
                 f"RUNTIME_FEATURE_SCHEMA_MISMATCH: computed feature schema {computed} does "

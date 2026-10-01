@@ -9,6 +9,7 @@ Guarantees:
 
 from __future__ import annotations
 
+import hashlib
 import math
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -401,8 +402,78 @@ class VerifiedRuntimePlan(BaseModel):
         return _ensure_utc(value, "verified_at_utc")
 
 
+def verify_runtime_plan_bytes(
+    plan: RuntimePlan | VerifiedRuntimePlan,
+    registry_lookup: Any,
+) -> VerifiedRuntimePlan:
+    """Cryptographically verify all component dependency bytes of a runtime plan.
+
+    Raises ValueError with code DEPENDENCY_BYTE_MISSING or DEPENDENCY_BYTE_HASH_MISMATCH
+    if any referenced component bytes cannot be found or do not match their declared sha256.
+    """
+    raw_plan = plan.plan if isinstance(plan, VerifiedRuntimePlan) else plan
+
+    refs: list[ArtifactRef] = [
+        raw_plan.pipeline_ref,
+        *raw_plan.dataset_refs,
+        raw_plan.sizing_policy_ref,
+        raw_plan.exit_policy_ref,
+        raw_plan.risk_policy_ref,
+        raw_plan.cost_policy_ref,
+        raw_plan.execution_policy_ref,
+    ]
+
+    lookup_fn = (
+        registry_lookup
+        if callable(registry_lookup)
+        else getattr(registry_lookup, "get", None)
+    )
+    if lookup_fn is None and isinstance(registry_lookup, dict):
+        lookup_fn = registry_lookup.get
+
+    for ref in refs:
+        if not ref.id:
+            continue
+        content: Any = None
+        if lookup_fn is not None:
+            try:
+                content = lookup_fn(ref)
+            except Exception as exc:
+                raise ValueError(
+                    f"DEPENDENCY_BYTE_MISSING:{ref.kind}:{ref.id}:{ref.version}"
+                ) from exc
+        if content is None:
+            raise ValueError(f"DEPENDENCY_BYTE_MISSING:{ref.kind}:{ref.id}:{ref.version}")
+
+        # Normalize to bytes
+        if isinstance(content, str):
+            b = content.encode("utf-8")
+        elif isinstance(content, (bytes, bytearray)):
+            b = bytes(content)
+        elif hasattr(content, "model_dump_json"):
+            b = content.model_dump_json().encode("utf-8")
+        else:
+            b = bytes(content)
+
+        actual_hash = hashlib.sha256(b).hexdigest()
+        if actual_hash != ref.sha256:
+            raise ValueError(
+                f"DEPENDENCY_BYTE_HASH_MISMATCH:{ref.kind}:{ref.id}:{ref.version}: "
+                f"expected {ref.sha256}, got {actual_hash}"
+            )
+
+    digest = manifest_digest(raw_plan)
+    return VerifiedRuntimePlan(
+        plan=raw_plan,
+        plan_digest=digest,
+        verified_at_utc=datetime.now(UTC),
+    )
+
+
 def verify_runtime_plan(plan: RuntimePlan, resolver: Any = None) -> VerifiedRuntimePlan:
     """Verify runtime plan component dependencies and compute authoritative digest."""
+    if resolver is not None:
+        return verify_runtime_plan_bytes(plan, resolver)
     digest = manifest_digest(plan)
     return VerifiedRuntimePlan(
         plan=plan,
