@@ -2,7 +2,7 @@
 
 ## Metadata
 
-Status: PLANNED
+Status: DONE
 
 Priority: P1 | Type: integration | Domain: market-data | Requirements: FR-19
 
@@ -28,7 +28,7 @@ Collector input already includes pair, interval, start and end. Current source m
 
 ## Unlocks
 
-RW3-01, RW7-01
+RW3-01, RW7-01, APP-07, APP-08, APP-09
 
 ## Required Reading
 

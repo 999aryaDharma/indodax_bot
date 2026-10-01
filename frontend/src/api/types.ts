@@ -17,7 +17,11 @@ export type ApiError = {
 };
 
 export type ServiceState = "HEALTHY" | "WARNING" | "CRITICAL" | "UNKNOWN";
-export type ResourceStatus = "AVAILABLE" | "PARTIAL" | "UNAVAILABLE" | "UNKNOWN";
+export type ResourceStatus =
+  | "AVAILABLE"
+  | "PARTIAL"
+  | "UNAVAILABLE"
+  | "UNKNOWN";
 export type Freshness = "FRESH" | "STALE" | "UNKNOWN";
 
 export type ResourceEvidence = {
@@ -57,7 +61,11 @@ export type PortfolioView = {
   balance_authority: "AVAILABLE" | "UNAVAILABLE";
 };
 
-export type PositionView = { pair: string; base_qty: string; cost_basis: string };
+export type PositionView = {
+  pair: string;
+  base_qty: string;
+  cost_basis: string;
+};
 export type PositionsView = {
   evidence: ResourceEvidence;
   data: PositionView[];
@@ -81,7 +89,11 @@ export type OrdersView = {
   limit?: number;
 };
 
-export type ReconciliationView = { evidence: ResourceEvidence; healthy: boolean | null; mismatch_count: number | null };
+export type ReconciliationView = {
+  evidence: ResourceEvidence;
+  healthy: boolean | null;
+  mismatch_count: number | null;
+};
 export type RiskView = {
   evidence: ResourceEvidence;
   status: "HALTED" | "UNKNOWN";
@@ -95,7 +107,20 @@ export type ReleaseView = {
   release_id: string | null;
   verified: boolean | null;
 };
-export type AuditView = { evidence: ResourceEvidence; last_event: Record<string, unknown> | null };
+export type AuditView = {
+  evidence: ResourceEvidence;
+  last_event: Record<string, unknown> | null;
+};
+
+export type ProductionSnapshot = {
+  overview: ProductionOverview;
+  portfolio: PortfolioView;
+  positions: PositionsView;
+  orders: OrdersView;
+  risk: RiskView;
+  reconciliation: ReconciliationView;
+  audit: AuditView;
+};
 
 export type CommandStatus = "ACCEPTED" | "APPLIED" | "REJECTED" | "BLOCKED";
 

@@ -1,11 +1,17 @@
-import { useEffect, useState } from "react";
-import { Pulse, ArrowClockwise, Circle, Compass, Gauge, ListBullets, ShieldCheck } from "@phosphor-icons/react";
+import { useEffect, useRef, useState } from "react";
+import { Pulse, ArrowClockwise, Circle, Compass, Gauge, ListBullets, ShieldCheck, CaretRight, CaretDown, ChartBar, SidebarSimple, Sun, Moon } from "@phosphor-icons/react";
 import { Button } from "@cloudflare/kumo";
-import { ControlPlaneError, getProductionOverview, overviewDataForDisplay } from "../api/client";
+import { ControlPlaneError, getProductionSnapshot, overviewDataForDisplay, snapshotResource } from "../api/client";
 import type { ApiEnvelope, ProductionOverview } from "../api/types";
 import { canReadProduction, capabilityState, mobileRoutes, routeForPath, routes } from "./context";
 import { formatAge, formatWitaClock, formatWitaTimestamp } from "./time";
 import { ProductionReadPage } from "../features/production/route";
+import { DashboardContent, type DashboardResources } from "../features/production/Dashboard";
+import { ResearchReadPage } from "../features/research/ReadPages";
+import { WorkbenchPage } from "../features/research/Workbench";
+import { SystemReadPage } from "../features/system/ReadPages";
+import type { ResearchCollection } from "../api/research";
+import type { SystemPage } from "../api/system";
 
 type ViewState = "loading" | "ready" | "unavailable" | "error" | "empty" | "denied";
 const icons: Record<string, typeof Gauge> = {
@@ -18,7 +24,7 @@ const icons: Record<string, typeof Gauge> = {
 function Status({ label, value }: { label: string; value: string | number | null }) {
   const text = value === null ? "UNAVAILABLE" : label === "Unknown orders" && typeof value === "number" && value > 0 ? `${value} UNKNOWN` : String(value);
   const tone = text === "HEALTHY" ? "good" : text === "CRITICAL" || text === "HALTED" || text === "MISMATCH" ? "critical" : text === "WARNING" || text === "STALE" || text === "PARTIAL" ? "warning" : text === "RECOVERY" ? "recovery" : text === "UNAVAILABLE" || text === "UNKNOWN" || text.endsWith(" UNKNOWN") ? "unknown" : "neutral";
-  return <div className="status-cell"><span className="status-label">{label}</span><span className={`status-value ${tone}`}><i aria-hidden="true" />{text}</span></div>;
+  return <div className="status-cell"><span className="status-label">{label}</span><span className={`status-value ${tone}`} title={text}><i aria-hidden="true" />{text}</span></div>;
 }
 
 function hasCriticalState(data: ProductionOverview | undefined): boolean {
@@ -27,57 +33,48 @@ function hasCriticalState(data: ProductionOverview | undefined): boolean {
     || (data.unknown_orders_count !== null && data.unknown_orders_count > 0));
 }
 
-function ProductionOverviewPage({ snapshot, reload, state, message, now }: {
-  snapshot: ApiEnvelope<ProductionOverview> | null; reload: () => void; state: ViewState; message: string | null; now: Date;
+export function ProductionOverviewPage({ snapshot, reload, state, message, now, scope, resources = {} }: {
+  snapshot: ApiEnvelope<ProductionOverview> | null; reload: () => void; state: ViewState; message: string | null; now: Date; scope: string; resources?: DashboardResources;
 }) {
   const data = snapshot ? overviewDataForDisplay(snapshot) : undefined;
   const critical = hasCriticalState(data);
   return <main className="workspace">
-    <div className="page-heading"><div><h1>System Overview</h1><p>Production Main · live runtime status · read-only view</p></div>
-      {state !== "denied" && <Button variant="secondary" size="sm" onClick={reload}><ArrowClockwise size={15} /> Refresh</Button>}
+    <div className="overview-heading"><h1 className="visually-hidden">System Overview</h1><span>Production Main · read-only · account-wide metrics</span>
+      {state !== "denied" && <button className="console-button" onClick={reload} disabled={state === "loading"}><ArrowClockwise size={14} /> Refresh</button>}
     </div>
-    <section className="safety-line" aria-live="polite">
+    {critical && <section className="safety-line" aria-live="polite">
       <span className={`safety-symbol ${critical ? "critical" : ""}`}><ShieldCheck size={17} /></span>
       <div><strong className={critical ? "critical" : ""}>{critical ? "Critical Production state detected" : state === "ready" || state === "empty" ? "Live Production · read-only control plane" : "Production account state unavailable"}</strong>
         <p>{critical ? "Review the affected service state. Order authority remains controlled by the live backend safeguards." : state === "ready" || state === "empty" ? "Operational truth comes from Production services. This surface cannot submit or modify orders." : "No account or operational values are shown without an authoritative Production snapshot."}</p>
       </div>
-    </section>
+    </section>}
     <section className="status-strip" aria-label="Production service status">
       <Status label="Execution mode" value={data?.mode ?? null} /><Status label="Venue" value={data?.venue_health ?? null} />
       <Status label="Market data" value={data?.market_health ?? null} /><Status label="Reconciliation" value={data?.reconciliation_status ?? null} />
       <Status label="Unknown orders" value={data?.unknown_orders_count ?? null} /><Status label="Risk" value={data?.risk_status ?? null} />
       <Status label="Release" value={data?.release_id ?? null} />
+      <Status label="Last backup" value={null} />
     </section>
-    {state === "loading" && <p className="notice" role="status">Loading authoritative Production state…</p>}
+    {state === "loading" && <p className="notice" role="status">{snapshot ? "Refreshing Production state · Last reported service snapshot remains visible." : "Loading authoritative Production state…"}</p>}
     {state === "unavailable" && <section className="empty-state" role="status"><h2>Production read service unavailable</h2><p>Live account and service values remain hidden until the authoritative backend responds.</p></section>}
     {state === "empty" && <section className="empty-state" role="status"><h2>Production snapshot is empty</h2><p>The API explicitly reported an empty snapshot. No live account values were inferred.</p></section>}
     {state === "denied" && <section className="empty-state error-state" role="alert"><h2>Production read access denied</h2><p>The backend denied this identity. No account values or controls are available.</p></section>}
     {state === "error" && <section className="empty-state error-state" role="alert"><h2>Could not load Production state</h2><p>{message}</p><Button variant="secondary" onClick={reload}>Try again</Button></section>}
+    {state !== "denied" && <DashboardContent resources={state === "ready" || (state === "loading" && data !== undefined) ? resources : {}} now={now} scope={scope} refreshing={state === "loading" && data !== undefined} />}
     <section className="evidence-line"><span>Snapshot · WITA</span><span>{snapshot?.as_of ? `${formatWitaTimestamp(snapshot.as_of)} (age ${formatAge(snapshot.as_of, now)})` : "—"}</span><span>Source revision</span><span>{snapshot?.source_revision ?? "—"}</span><span>Request</span><span>{snapshot?.request_id ?? "—"}</span></section>
     <footer className="workspace-foot">Production backend owns live balances, orders, risk and reconciliation. This UI is read-only.</footer>
   </main>;
 }
 
-function ContextPage({ context, label }: { context: string; label: string }) {
-  const research = context === "Research Workbench";
-  const production = context === "Production Main";
-  const title = research ? "Research data service unavailable" : production ? "Production read view not implemented" : "System page not available in this build";
-  const description = research
-    ? "The Research read API is not connected. Production balances, orders and health are never used as Research data. Shadow agents and tournament portfolios remain isolated."
-    : production
-      ? "This Production read page is not part of this build. Live account values are not inferred or copied from another page; use the existing Production system as the authority."
-      : "This System view has not been implemented yet. No Production account or Research runtime data is substituted.";
-  return <main className="workspace">
-    <div className="page-heading"><div><span className={`context-kicker ${research ? "research" : ""}`}>{context}</span><h1>{label}</h1><p>{research ? "Isolated research runtime · no Production account access" : production ? "Live Production account · read-only control plane" : "System observability · separate from Production account authority"}</p></div></div>
-    <section className={`empty-state boundary-state ${research ? "research-boundary" : ""}`} role="status">
-      <h2>{title}</h2>
-      <p>{description}</p>
-      {research && <span className="boundary-label">PRODUCTION ACCOUNT DATA · NOT AVAILABLE IN RESEARCH</span>}
-    </section>
-  </main>;
-}
-
-const byGroup = (group: string) => routes.filter((route) => route.group === group);
+const navigationGroups = [
+  { name: "Overview", labels: ["System Overview"] },
+  { name: "Trading", labels: ["Portfolio", "Positions", "Orders"] },
+  { name: "Risk", labels: ["Risk"] },
+  { name: "Venue", labels: ["Reconciliation", "Market Data"] },
+  { name: "Research", labels: ["Workbench", "Datasets", "Pipelines", "Strategies", "Models", "Experiments", "Backtests", "Candidates", "Tournament", "Agents", "Portfolio Shadow"] },
+  { name: "Operations", labels: ["Operations", "Releases", "Audit Trail"] },
+  { name: "System", labels: ["System Diagnostics", "Infrastructure", "Logs", "System Audit", "Settings"] },
+];
 const mobileLabels: Record<string, string> = {
   "System Overview": "Overview", Operations: "Ops", Reconciliation: "Recon",
   "Market Data": "Market", Infrastructure: "Infra",
@@ -86,9 +83,16 @@ const mobileLabels: Record<string, string> = {
 export function App() {
   const [path, setPath] = useState(() => routeForPath(window.location.pathname).path);
   const [snapshot, setSnapshot] = useState<ApiEnvelope<ProductionOverview> | null>(null);
+  const [resources, setResources] = useState<DashboardResources>({});
   const [state, setState] = useState<ViewState>("loading");
   const [message, setMessage] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    try { return window.localStorage.getItem("indodax-theme") === "dark" ? "dark" : "light"; } catch { return "light"; }
+  });
+  const [collapsed, setCollapsed] = useState(false);
+  const [scope, setScope] = useState("all");
+  const overviewRequest = useRef<AbortController | null>(null);
   const active = routeForPath(path);
 
   function navigate(nextPath: string) {
@@ -99,12 +103,19 @@ export function App() {
 
   async function reload() {
     if (!canReadProduction(active)) return;
-    setSnapshot(null); setState("loading"); setMessage(null);
+    overviewRequest.current?.abort();
+    const controller = new AbortController();
+    overviewRequest.current = controller;
+    setState("loading"); setMessage(null);
     try {
-      const result = await getProductionOverview();
-      setSnapshot(result);
+      const result = await getProductionSnapshot(controller.signal);
+      if (controller.signal.aborted) return;
+      setSnapshot({ ...result, data: result.data.overview });
+      setResources({ portfolio: snapshotResource(result, result.data.portfolio), positions: snapshotResource(result, result.data.positions), orders: snapshotResource(result, { ...result.data.orders, data: result.data.orders.data.slice(0, 6) }), risk: snapshotResource(result, result.data.risk), reconciliation: snapshotResource(result, result.data.reconciliation), audit: snapshotResource(result, result.data.audit) });
       setState(result.status === "UNAVAILABLE" ? "unavailable" : result.status === "EMPTY" ? "empty" : "ready");
     } catch (error) {
+      if (controller.signal.aborted) return;
+      setSnapshot(null); setResources({});
       const code = error instanceof ControlPlaneError ? error.code : null;
       if (capabilityState(code) === "denied") setState("denied");
       else {
@@ -122,24 +133,33 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    setSnapshot(null); setMessage(null);
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    try { window.localStorage.setItem("indodax-theme", theme); } catch { /* Storage may be disabled. */ }
+  }, [theme]);
+
+  useEffect(() => {
+    overviewRequest.current?.abort();
+    setSnapshot(null); setResources({}); setMessage(null);
     if (active.label === "System Overview") void reload();
     else setState("unavailable");
+    return () => overviewRequest.current?.abort();
   }, [path]);
 
   const quickRoutes = mobileRoutes(active.context);
 
-  return <div className="app-shell">
+  return <div className={`app-shell ${collapsed ? "sidebar-collapsed" : ""}`} data-theme={theme}>
+    <a className="skip-link" href="#main-content">Skip to content</a>
     <aside className="sidebar">
-      <div className="brand"><span className="brand-mark">IS</span><span>Indodax Systematic<small>Control Plane</small></span></div>
-      <div className={`context-switch ${active.group === "Research" ? "research-context" : ""}`}><span className="context-dot" aria-hidden="true" />{active.context}</div>
-      <nav aria-label="Main navigation">{["Overview", "Production", "Research", "System"].map((group) => <section className="nav-group" key={group}>
-        <h2>{group}</h2>{byGroup(group).map(({ label, path: target }) => {
+      <div className="brand"><span className="brand-mark"><ChartBar size={17} /></span><span>INDODAX SYSTEMATIC<small>{active.context === "Research Workbench" ? "Research Workbench" : active.context === "System" ? "System Console" : "Production Console"}</small></span></div>
+      <div className={`context-switch ${active.group === "Research" ? "research-context" : ""}`}><span>Environment</span><span className="environment-badge">{active.context === "Production Main" ? "PRODUCTION" : active.context === "Research Workbench" ? "RESEARCH" : "SYSTEM"}</span></div>
+      <nav aria-label="Main navigation">{navigationGroups.map(({ name, labels }) => <details className="nav-group" key={`${name}-${active.path}`} open={labels.includes(active.label)}>
+        <summary><span>{name}</span><CaretRight className="group-closed" size={12} /><CaretDown className="group-open" size={12} /></summary>{routes.filter(route => labels.includes(route.label)).map(({ label, path: target }) => {
           const Icon = icons[label] ?? Gauge;
-          return <button key={label} className={`nav-item ${active.label === label ? "selected" : ""}`} onClick={() => navigate(target)} type="button" aria-current={active.label === label ? "page" : undefined}><Icon size={16} weight="regular" /><span>{label}</span></button>;
+          return <button key={label} title={label} className={`nav-item ${active.label === label ? "selected" : ""}`} onClick={() => navigate(target)} type="button" aria-current={active.label === label ? "page" : undefined}><Icon size={14} weight="regular" /><span>{label}</span></button>;
         })}
-      </section>)}</nav>
-      <div className="operator"><span className="operator-avatar">OP</span><span>Operator<small>Read-only session</small></span><span className="operator-state" aria-hidden="true" /></div>
+      </details>)}</nav>
+      <div className="sidebar-footer"><strong>{active.context}</strong><span>{active.label === "Workbench" ? "Isolated pipeline editing · WITA" : "Read-only monitoring · WITA"}</span><button className="collapse-control" type="button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed(!collapsed)}><SidebarSimple size={15} /><span>{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span></button></div>
     </aside>
     <nav className="mobile-nav" aria-label={`${active.context} quick navigation`}>
       {quickRoutes.map(({ label, path: target }) => {
@@ -147,13 +167,20 @@ export function App() {
         return <button type="button" key={label} className={active.label === label ? "active" : ""} onClick={() => navigate(target)} aria-current={active.label === label ? "page" : undefined}><Icon size={18} /><span>{mobileLabels[label] ?? label}</span></button>;
       })}
     </nav>
-    <div className="main-column">
-      <header className="global-bar"><div className="crumb"><span>{active.group}</span><span>/</span><strong>{active.label}</strong></div><div className="global-states"><span><i className="live-dot" />{active.group === "Research" ? "RESEARCH · ISOLATED" : active.group === "System" ? "SYSTEM" : "PRODUCTION · LIVE"}</span><time aria-label={`WITA (UTC+8), ${formatWitaClock(now)}`} title="Asia/Makassar (UTC+8)">WITA {formatWitaClock(now)}</time></div></header>
+    <div className="main-column" id="main-content" tabIndex={-1}>
+      <header className="global-bar"><div className="crumb"><span>{active.context === "Production Main" ? "Production Console" : active.context}</span><CaretRight size={12} /><strong>{active.label}</strong></div>
+        <select className="mobile-context" aria-label="Workspace" value={active.context} onChange={event => navigate(event.target.value === "Research Workbench" ? "/research/workbench" : event.target.value === "System" ? "/system/infrastructure" : "/production/overview")}><option>Production Main</option><option>Research Workbench</option><option>System</option></select>
+        {active.label === "System Overview" && <div className="scope-control" role="group" aria-label="Positions and orders pair scope">{[["all", "All pairs"], ["btc_idr", "BTC/IDR"], ["eth_idr", "ETH/IDR"]].map(([value, label]) => <button key={value} type="button" aria-pressed={scope === value} onClick={() => setScope(value)}>{label}</button>)}</div>}
+        <div className="global-states"><time aria-label={`WITA (UTC+8), ${formatWitaClock(now)}`} title="Asia/Makassar (UTC+8)">WITA {formatWitaClock(now)}</time><span className="environment-badge">{active.context === "Research Workbench" ? "ISOLATED" : active.context === "System" ? "SYSTEM" : "READ ONLY"}</span><button className="icon-button" type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`} title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}>{theme === "light" ? <Moon size={16} /> : <Sun size={16} />}</button><span className="operator-avatar" title={active.label === "Workbench" ? "Research draft editing; no Production authority" : "Read-only surface"}>{active.label === "Workbench" ? "LAB" : "RO"}</span></div></header>
       {canReadProduction(active)
         ? active.label === "System Overview"
-          ? <ProductionOverviewPage snapshot={snapshot} reload={() => void reload()} state={state} message={message} now={now} />
+          ? <ProductionOverviewPage snapshot={snapshot} reload={() => void reload()} state={state} message={message} now={now} scope={scope} resources={resources} />
           : <ProductionReadPage label={active.label} now={now} />
-        : <ContextPage context={active.context} label={active.label} />}
+        : active.context === "Research Workbench"
+          ? active.label === "Workbench"
+            ? <WorkbenchPage />
+            : <ResearchReadPage collection={active.path.split("/").at(-1) as ResearchCollection} />
+          : <SystemReadPage page={active.path.split("/").at(-1) as SystemPage} />}
     </div>
   </div>;
 }

@@ -313,7 +313,8 @@ class ReleaseCandidateManager:
                 self._undo_partial_restore(active_path, list(verified), previous)
                 raise RollbackIntegrityError(
                     f"ROLLBACK_RESTORE_FAILED: Artifact '{filename}' is absent from the active "
-                    f"directory after restore; rollback to '{target_version}' was undone (REL-01-AC1)."
+                    f"directory after restore; rollback to '{target_version}' was undone "
+                    "(REL-01-AC1)."
                 )
             actual = hashlib.sha256(active_file.read_bytes()).hexdigest()
             if actual != expected_checksum:

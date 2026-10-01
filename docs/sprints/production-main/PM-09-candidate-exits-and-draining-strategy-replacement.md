@@ -2,7 +2,7 @@
 
 ## Metadata
 
-Status: PLANNED
+Status: DONE
 
 Priority: P1 | Type: integration | Domain: production-main | Requirements: FR-23
 
@@ -27,7 +27,7 @@ Candidate exit semantics are owned by RP-02; OMS and fill recovery exist. This t
 
 ## Unlocks
 
-PM-06, API-04
+PM-06, API-04, APP-10
 
 ## Required Reading
 

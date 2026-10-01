@@ -40,7 +40,7 @@ None. This capability can establish its own offline acceptance fixture.
 
 ## Unlocks
 
-UI-01
+UI-01, APP-02, APP-03, APP-04
 
 ## Required Reading
 

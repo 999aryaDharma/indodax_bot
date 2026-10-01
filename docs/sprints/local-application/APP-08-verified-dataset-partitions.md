@@ -22,7 +22,7 @@ DatasetRegistry discards supplied bytes and validate compares catalog hashes, no
 
 ## Unlocks
 
-APP-09
+APP-09, APP-11
 
 ## Required Reading
 

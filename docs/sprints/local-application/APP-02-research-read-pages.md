@@ -2,8 +2,8 @@
 
 ## Metadata
 
-Status: IN_PROGRESS
-Owner: /root/app02_research_ui | Reviewer: independent reviewer required | Branch: feat/app-02-research-read-pages
+Status: DONE
+Owner: /root/app02_research_ui | Reviewer: /root/app02_independent_review | Branch: feat/app-02-research-read-pages
 Domain: local-application | Tier: CORE | Priority: P1 | Type: integration
 Admission requires coordinator manifest entry; READY is local implementation eligibility only.
 
@@ -17,14 +17,14 @@ The active shell still needs working Research reads. Existing RW8 contracts perm
 
 ## Depends On
 
-- RW8-01 — Research read models and dashboard navigation; DONE in manifest.
-- UI-00 — Kumo and Geist shell foundation with typed API client; DONE in manifest.
-- UI-01 — Production and Research context navigation with capability boundary; DONE in manifest.
-- UI-02 — Read-only Production operational pages; DONE in manifest.
+- RW8-01 — Research read models and dashboard navigation
+- UI-00 — Kumo and Geist shell foundation with typed API client
+- UI-01 — Production and Research context navigation with capability boundary
+- UI-02 — Read-only Production operational pages
 
 ## Unlocks
 
-No mandatory dependent sprint admitted yet. Planned shell/stack integration consumes this exported component after independent PASS; APP-01 is not a prerequisite for implementing the existing read contract.
+APP-05
 
 ## Required Reading
 

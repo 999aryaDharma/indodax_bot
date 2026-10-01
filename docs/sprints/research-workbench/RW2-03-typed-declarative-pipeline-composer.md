@@ -59,7 +59,7 @@ Purpose: Typed declarative pipeline composer. Gap: One validated graph for TA-on
 
 ## Unlocks
 
-RP-02, RW3-01, RW7-01, RW8-02
+RP-02, RW3-01, RW7-01, RW8-02, APP-01, APP-06
 
 ## Required Reading
 

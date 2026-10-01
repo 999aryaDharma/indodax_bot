@@ -16,6 +16,34 @@ const click = async (name: string) => {
   expect(button, name).toBeTruthy(); await act(async () => button!.click());
 };
 describe("Research interactive reads", () => {
+  it("keeps same-collection evidence explicitly last-known during pending and failed refresh", async () => {
+    let reject!: (error: Error) => void;
+    const fetcher = vi.fn().mockResolvedValueOnce(response(list(["last-known-id"])))
+      .mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
+    vi.stubGlobal("fetch", fetcher); await render(); await click("Refresh");
+    expect(container.textContent).toContain("last-known-id");
+    expect(container.textContent).toContain("Last known evidence · STALE");
+    await act(async () => reject(new Error("TEST ONLY unavailable")));
+    expect(container.textContent).toContain("last-known-id");
+    expect(container.textContent).toContain("Last known evidence · STALE");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("unreachable");
+    fetcher.mockResolvedValueOnce(response(list(["recovered-id"])));
+    await click("Retry"); expect(container.textContent).toContain("recovered-id");
+    expect(container.textContent).not.toContain("Last known evidence · STALE");
+    fetcher.mockResolvedValueOnce(response({ status: "EMPTY", data: { collection: "models", items: [], total_count: 0, next_cursor: null } }));
+    await render("models"); expect(container.textContent).not.toContain("last-known-id");
+  });
+  it("never borrows the previous cursor page while the next page is pending or fails", async () => {
+    let reject!: (error: Error) => void;
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(response(list(["first-page-id"], "next-page")))
+      .mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; })));
+    await render(); await click("Next page");
+    expect(container.textContent).not.toContain("first-page-id");
+    await act(async () => reject(new Error("TEST ONLY unavailable")));
+    expect(container.textContent).not.toContain("first-page-id");
+    expect(container.textContent).not.toContain("Last known evidence · STALE");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("unreachable");
+  });
   it("aborts on unmount and ignores a late read without DOM writes", async () => {
     let resolve!: (value: Response) => void; let signal!: AbortSignal;
     vi.stubGlobal("fetch", vi.fn((_url, options) => { signal = options.signal; return new Promise(r => { resolve = r; }); }));

@@ -5,26 +5,28 @@ import type { ResearchCollection, ResearchCoverage, ResearchEnvelope, ResearchIt
 import "./ReadPages.css";
 
 type Snapshot<T> = { response: ResearchEnvelope<T> | null; error: string | null; loading: boolean };
-function useRead<T>(load: (signal: AbortSignal) => Promise<ResearchEnvelope<T>>, dependencies: unknown[], enabled = true): Snapshot<T> {
-  const [state, setState] = useState<Snapshot<T>>({ response: null, error: null, loading: true });
+function useRead<T>(load: (signal: AbortSignal) => Promise<ResearchEnvelope<T>>, identity: unknown[], revision: number, enabled = true): Snapshot<T> {
+  const key = JSON.stringify(identity);
+  const [state, setState] = useState<Snapshot<T> & { key: string }>({ key, response: null, error: null, loading: true });
   useEffect(() => {
-    if (!enabled) { setState({ response: null, error: null, loading: false }); return; }
+    if (!enabled) { setState({ key, response: null, error: null, loading: false }); return; }
     const controller = new AbortController(); let current = true;
-    setState({ response: null, error: null, loading: true });
-    load(controller.signal).then(response => { if (current) setState({ response, error: null, loading: false }); }, error => {
-      if (current) setState({ response: null, error: error instanceof ResearchError ? error.message : "Research read failed.", loading: false });
+    setState(previous => ({ key, response: previous.key === key ? previous.response : null, error: null, loading: true }));
+    load(controller.signal).then(response => { if (current) setState({ key, response, error: null, loading: false }); }, error => {
+      if (current) setState(previous => ({ key, response: previous.key === key ? previous.response : null, error: error instanceof ResearchError ? error.message : "Research read failed.", loading: false }));
     });
     return () => { current = false; controller.abort(); };
     // The request identity is supplied explicitly; callbacks intentionally remain inline.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...dependencies, enabled]);
-  return state;
+  }, [key, revision, enabled]);
+  return enabled && state.key === key ? state : { response: null, error: null, loading: enabled };
 }
 function Notice<T>({ state, retry }: { state: Snapshot<T>; retry: () => void }) {
-  if (state.loading) return <div className="read-notice" role="status">Loading Research data…</div>;
   const status = state.response?.status;
   const message = state.error ?? (status === "UNAVAILABLE" ? "Research source unavailable" : status === "UNKNOWN" ? "Research source state UNKNOWN" : status === "EMPTY" ? "No records returned" : null);
-  return message ? <div className={`read-notice ${state.error ? "is-critical" : ""}`} role={state.error ? "alert" : "status"}><p>{message}</p><Button variant="secondary" onClick={retry}>Retry</Button></div> : null;
+  const lastKnown = state.response !== null && (state.loading || state.error !== null);
+  return <>{lastKnown && <p className="read-notice" role="status">Last known evidence · STALE. {state.loading ? "Refreshing…" : "Refresh failed."} Values are not current readiness.</p>}
+    {state.loading ? <div className="read-notice" role="status">Loading Research data…</div> : message ? <div className={`read-notice ${state.error ? "is-critical" : ""}`} role={state.error ? "alert" : "status"}><p>{message}</p><Button variant="secondary" onClick={retry}>Retry</Button></div> : null}</>;
 }
 function Facts({ item }: { item: ResearchItem }) {
   const metadata = item.metadata as ResearchItem | undefined;
@@ -57,9 +59,9 @@ function CollectionPage({ collection }: { collection: ResearchCollection }) {
   const [detailRevision, setDetailRevision] = useState(0);
   const [coverageRevision, setCoverageRevision] = useState(0);
   const cursor = cursors[cursors.length - 1];
-  const list = useRead<ResearchList>(signal => getResearchCollection(collection, cursor, signal), [collection, cursor, listRevision]);
-  const detail = useRead<ResearchItem>(signal => getResearchDetail(collection, selected!, signal), [collection, selected, detailRevision], selected !== null);
-  const coverage = useRead<ResearchCoverage>(signal => getResearchCoverage(selected!, signal), [selected, coverageRevision], selected !== null && coverageOpen);
+  const list = useRead<ResearchList>(signal => getResearchCollection(collection, cursor, signal), [collection, cursor], listRevision);
+  const detail = useRead<ResearchItem>(signal => getResearchDetail(collection, selected!, signal), [collection, selected], detailRevision, selected !== null);
+  const coverage = useRead<ResearchCoverage>(signal => getResearchCoverage(selected!, signal), [collection, selected], coverageRevision, selected !== null && coverageOpen);
   const retry = () => selected === null ? setListRevision(v => v + 1) : coverageOpen ? setCoverageRevision(v => v + 1) : setDetailRevision(v => v + 1);
   const active = coverageOpen ? coverage : selected === null ? list : detail;
   const rows = list.response?.data?.items.filter(item => `${researchIdentity(item)} ${item.name ?? ""} ${item.status ?? ""}`.toLowerCase().includes(filter.toLowerCase())) ?? [];

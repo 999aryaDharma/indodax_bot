@@ -30,7 +30,7 @@ Apply these to the task-owned boundaries; test rows below pin concrete relevant 
 
 ## Metadata
 
-Status: PLANNED
+Status: DONE
 
 Priority: P1 | Type: integration | Domain: research-workbench | Portfolio: CORE
 
@@ -59,7 +59,7 @@ Purpose: Research read models and dashboard navigation. Gap: Service-derived vie
 
 ## Unlocks
 
-RW8-02
+RW8-02, APP-01, APP-02, APP-04
 
 ## Required Reading
 

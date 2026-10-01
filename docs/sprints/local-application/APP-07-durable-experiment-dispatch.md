@@ -23,7 +23,7 @@ Concrete adapter preparation found run_backtest submits and claims its own job s
 
 ## Unlocks
 
-No mandatory dependent sprint.
+APP-11, APP-12
 
 ## Required Reading
 

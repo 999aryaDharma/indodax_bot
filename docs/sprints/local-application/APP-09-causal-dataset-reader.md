@@ -21,7 +21,7 @@ SelectableCollector drops availability/source/ingestion/quality and writes empty
 
 ## Unlocks
 
-No mandatory dependent sprint.
+APP-11
 
 ## Required Reading
 

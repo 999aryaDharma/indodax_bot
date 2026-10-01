@@ -59,7 +59,7 @@ Purpose: Durable versioned strategy registry. Gap: Draft revisions, stable code 
 
 ## Unlocks
 
-RW2-03
+RW2-03, APP-01
 
 ## Required Reading
 

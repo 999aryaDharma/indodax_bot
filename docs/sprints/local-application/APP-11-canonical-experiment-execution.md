@@ -22,7 +22,7 @@ Prior experiment execution relied on stub event sources, empty trials, or hardco
 
 ## Unlocks
 
-No mandatory dependent sprint.
+APP-12
 
 ## Required Reading
 

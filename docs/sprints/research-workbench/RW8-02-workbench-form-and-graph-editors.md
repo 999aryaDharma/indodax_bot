@@ -60,7 +60,7 @@ Purpose: Workbench form and graph editors. Gap: Synchronized form/visual editing
 
 ## Unlocks
 
-No mandatory dependent sprint.
+APP-01, APP-05, APP-06
 
 ## Required Reading
 

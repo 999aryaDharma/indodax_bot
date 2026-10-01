@@ -60,7 +60,7 @@ Purpose: Model registry and offline training services. Gap: One model identity/l
 
 ## Unlocks
 
-RW2-03
+RW2-03, APP-01
 
 ## Required Reading
 

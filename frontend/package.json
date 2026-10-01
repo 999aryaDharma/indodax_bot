@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
+    "dev": "vite --config vite.config.ts",
+    "build": "tsc -b && vite build --config vite.config.ts",
     "typecheck": "tsc -b --pretty false",
     "test": "vitest run"
   },
@@ -17,6 +17,8 @@
     "react-dom": "^19.1.1"
   },
   "devDependencies": {
+    "jsdom": "27.4.0",
+    "@types/node": "^26.6.3",
     "@types/react": "^19.1.10",
     "@types/react-dom": "^19.1.7",
     "@vitejs/plugin-react": "^5.0.2",

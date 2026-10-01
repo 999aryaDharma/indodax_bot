@@ -10,11 +10,11 @@ export const routes: AppRoute[] = [
     ["Releases", "releases"], ["Audit Trail", "audit"],
   ].map(([label, slug]) => ({ path: `/production/${slug}`, label, group: "Production", context: "Production Main" }) as AppRoute),
   ...[
-    ["Workbench", "workbench"], ["Strategies", "strategies"], ["Models", "models"],
-    ["Experiments", "experiments"], ["Candidates", "candidates"], ["Tournament", "tournament"],
+    ["Workbench", "workbench"], ["Datasets", "datasets"], ["Pipelines", "pipelines"], ["Strategies", "strategies"], ["Models", "models"],
+    ["Experiments", "experiments"], ["Backtests", "backtests"], ["Candidates", "candidates"], ["Tournament", "tournament"], ["Agents", "agents"], ["Portfolio Shadow", "portfolio-shadow"],
   ].map(([label, slug]) => ({ path: `/research/${slug}`, label, group: "Research", context: "Research Workbench" }) as AppRoute),
   ...[
-    ["Market Data", "market-data"], ["Infrastructure", "infrastructure"], ["Logs", "logs"], ["System Audit", "audit"],
+    ["System Diagnostics", "overview"], ["Market Data", "market-data"], ["Infrastructure", "infrastructure"], ["Logs", "logs"], ["System Audit", "audit"], ["Settings", "settings"],
   ].map(([label, slug]) => ({ path: `/system/${slug}`, label, group: "System", context: "System" }) as AppRoute),
 ];
 

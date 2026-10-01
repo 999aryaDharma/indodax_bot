@@ -39,8 +39,8 @@ function fields(v: ResearchItem): boolean {
 }
 function validItem(v: unknown): v is ResearchItem {
   return record(v) && (text(v.id) || text(v.experiment_id)) && fields(v)
-    && researchArtifactFields.every(key => v[key] === undefined || artifact(v[key]))
-    && ["metadata", "metrics"].every(key => { const nested = v[key]; return nested === undefined || (record(nested) && fields(nested) && researchArtifactFields.every(field => nested[field] === undefined || artifact(nested[field]))); });
+    && researchArtifactFields.every(key => v[key] == null || artifact(v[key]))
+    && ["metadata", "metrics"].every(key => { const nested = v[key]; return nested === undefined || (record(nested) && fields(nested) && researchArtifactFields.every(field => nested[field] == null || artifact(nested[field]))); });
 }
 function checkCollection(collection: string) {
   if (!isResearchCollection(collection)) throw new ResearchError("UNKNOWN_COLLECTION", "Unknown Research collection.");

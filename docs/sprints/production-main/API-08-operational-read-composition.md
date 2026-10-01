@@ -15,7 +15,7 @@ The runtime previously injected only the account provider, leaving operational s
 
 ## Depends On
 
-API-07 — Tailscale-authenticated Production read composition; DONE in manifest.
+- API-07 — Tailscale-authenticated Production read composition
 
 ## Unlocks
 

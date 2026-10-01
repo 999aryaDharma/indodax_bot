@@ -2,7 +2,7 @@
 
 ## Metadata
 
-Status: PLANNED
+Status: DONE
 
 Priority: P1 | Type: integration | Domain: production-main | Requirements: FR-23
 
@@ -27,7 +27,7 @@ API-00 through API-03 are DONE read/control-plane foundations. Named command adm
 
 ## Unlocks
 
-PM-06, UI-03
+PM-06, UI-03, APP-10
 
 ## Required Reading
 

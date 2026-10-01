@@ -41,7 +41,7 @@ This sprint is part of the read-only Production MVP admitted by CR-2026-09-23 an
 
 ## Unlocks
 
-UI-02
+UI-02, APP-02, APP-03, APP-04
 
 ## Required Reading
 

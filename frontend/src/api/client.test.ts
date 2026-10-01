@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ControlPlaneError, getProductionOrdersPage, getProductionOverview, getProductionPortfolio, overviewDataForDisplay } from "./client";
+import { ControlPlaneError, getProductionOrdersPage, getProductionOverview, getProductionPortfolio, getProductionSnapshot, snapshotResource, overviewDataForDisplay } from "./client";
 import type { ApiEnvelope, PortfolioView, ProductionOverview } from "./types";
-import viteConfig from "../../vite.config";
+import viteConfig from "../../vite.config.ts";
 
 const overview: ProductionOverview = {
   mode: "SHADOW",
@@ -16,6 +16,33 @@ const overview: ProductionOverview = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Production overview client", () => {
+  it("uses one validated snapshot and keeps per-resource unavailability", async () => {
+    const evidence = { status: "UNAVAILABLE", source: "production", source_revision: null, as_of: null, source_updated_at: null, freshness: "UNKNOWN", reason: "NOT_CONFIGURED" };
+    const data = {
+      overview,
+      portfolio: { evidence, balances: [], quote_available: null, quote_hold: null, quote_currency: null, equity: null, balance_authority: "UNAVAILABLE" },
+      positions: { evidence, data: [], financial_authority: "UNAVAILABLE" },
+      orders: { evidence, data: [], total: null },
+      risk: { evidence, status: "UNKNOWN", kill_switch_active: null, utilization: null, drawdown: null },
+      reconciliation: { evidence, healthy: null, mismatch_count: null },
+      audit: { evidence, last_event: null },
+    };
+    const body = { request_id: "snapshot-one", as_of: "2026-09-30T12:00:00Z", source_revision: "r1", status: "PARTIAL", provenance: { source: "production", revision: "r1" }, data };
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body)));
+    vi.stubGlobal("fetch", fetchMock);
+    const snapshot = await getProductionSnapshot();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/production/snapshot");
+    expect(snapshotResource(snapshot, snapshot.data.portfolio)).toMatchObject({ status: "UNAVAILABLE", request_id: "snapshot-one" });
+    const reconciliation = { evidence: { ...evidence, status: "AVAILABLE", source: "production.reconciliation", source_revision: "recon-r2", source_updated_at: body.as_of, as_of: body.as_of, freshness: "FRESH", reason: null }, healthy: true, mismatch_count: 0 };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...body, source_revision: "aggregate-r2", data: { ...data, reconciliation } }))));
+    const operational = await getProductionSnapshot();
+    expect(snapshotResource(operational, operational.data.reconciliation)).toMatchObject({ status: "AVAILABLE", source_revision: "aggregate-r2", data: { healthy: true, evidence: { source_revision: "recon-r2", source_updated_at: body.as_of } } });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...body, data: { ...data, reconciliation: { ...reconciliation, evidence: { ...reconciliation.evidence, source_updated_at: "2026-09-30T12:00:00" } } } }))));
+    await expect(getProductionSnapshot()).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...body, data: { ...data, risk: { ...data.risk, utilization: 3.14 } } }))));
+    await expect(getProductionSnapshot()).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+  });
   it("does not display operational values from EMPTY snapshots", () => {
     const empty: ApiEnvelope<ProductionOverview> = {
       request_id: "request-empty",
@@ -150,7 +177,7 @@ describe("Production overview client", () => {
 
   it("proxies the same-origin API path to the local backend in development", () => {
     expect(viteConfig.server?.proxy?.["/api/v1"]).toMatchObject({
-      target: "http://127.0.0.1:8000",
+      target: `http://127.0.0.1:${process.env.BACKEND_PORT || process.env.PRODUCTION_API_PORT || "8001"}`,
     });
   });
 

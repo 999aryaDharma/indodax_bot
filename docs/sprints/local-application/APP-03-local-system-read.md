@@ -2,8 +2,8 @@
 
 ## Metadata
 
-Status: READY
-Owner: unclaimed | Reviewer: independent reviewer required | Branch: feat/app-03-local-system-read
+Status: DONE
+Owner: /root/app03_system_reads | Reviewer: /root/app03_independent_review | Branch: feat/app-03-local-system-read
 Domain: local-application | Tier: CORE | Priority: P1 | Type: integration
 Admission requires coordinator manifest entry; READY is not host or venue qualification.
 
@@ -17,14 +17,14 @@ System routes need actual source evidence instead of placeholder monitors. A loc
 
 ## Depends On
 
-- API-00 — Shared API envelope, error, provenance and capability contracts; DONE in manifest.
-- UI-00 — Kumo and Geist shell foundation with typed API client; DONE in manifest.
-- UI-01 — Production and Research context navigation with capability boundary; DONE in manifest.
-- UI-02 — Read-only Production operational pages; DONE in manifest.
+- API-00 — Shared API envelope, error, provenance and capability contracts
+- UI-00 — Kumo and Geist shell foundation with typed API client
+- UI-01 — Production and Research context navigation with capability boundary
+- UI-02 — Read-only Production operational pages
 
 ## Unlocks
 
-No mandatory dependent sprint admitted yet. Planned isolated stack/shell integration consumes this factory and page export after independent PASS; real owned-source qualification remains separately gated.
+No mandatory dependent sprint.
 
 ## Required Reading
 

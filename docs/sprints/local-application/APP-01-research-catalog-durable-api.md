@@ -2,7 +2,7 @@
 
 ## Metadata
 
-Status: IN_PROGRESS
+Status: DONE
 Owner: /root/app01_research_services | Reviewer: independent reviewer required | Branch: feat/app-01-research-services
 Domain: local-application | Tier: CORE | Priority: P1 | Type: integration
 Admission requires coordinator manifest entry; READY means local implementation prerequisites, not real-data readiness.
@@ -17,16 +17,16 @@ RW8 HTTP interfaces exist, but catalog and draft defaults use in-memory reposito
 
 ## Depends On
 
-- RW1-01 — Reusable immutable dataset registry; DONE in manifest.
-- RW2-01 — Durable versioned strategy registry; DONE in manifest.
-- RW2-02 — Model registry and offline training services; DONE in manifest.
-- RW2-03 — Typed declarative pipeline composer; DONE in manifest.
-- RW8-01 — Research read models and dashboard navigation; DONE in manifest.
-- RW8-02 — Workbench form and graph editors; DONE in manifest.
+- RW1-01 — Reusable immutable dataset registry
+- RW2-01 — Durable versioned strategy registry
+- RW2-02 — Model registry and offline training services
+- RW2-03 — Typed declarative pipeline composer
+- RW8-01 — Research read models and dashboard navigation
+- RW8-02 — Workbench form and graph editors
 
 ## Unlocks
 
-No mandatory dependent sprint admitted yet. Planned isolated stack composition and canonical Workbench workflows consume this adapter after independent PASS.
+APP-05, APP-06, APP-08
 
 ## Required Reading
 

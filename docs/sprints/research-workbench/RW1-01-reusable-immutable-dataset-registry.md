@@ -59,7 +59,7 @@ Purpose: Reusable immutable dataset registry. Gap: Range-aware reusable versions
 
 ## Unlocks
 
-RW3-01, RW7-01, DATA-07
+RW3-01, RW7-01, DATA-07, APP-01, APP-08
 
 ## Required Reading
 

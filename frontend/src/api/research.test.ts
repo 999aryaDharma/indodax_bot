@@ -5,6 +5,13 @@ const item = { id: "id/a ?", status: "ACTIVE", digest: "a".repeat(64), metrics: 
 const respond = (data: unknown, status = "AVAILABLE") => vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ status, data }))));
 afterEach(() => vi.unstubAllGlobals());
 describe("Research reads", () => {
+  it.each(["models", "pipelines"] as const)("accepts explicit absent artifact identity for unregistered %s rows", async collection => {
+    const row = { id: "draft@local", status: "DRAFT", artifact_ref: null, verified: null };
+    respond({ collection, items: [row], next_cursor: null, total_count: 1 });
+    expect((await getResearchCollection(collection)).data?.items[0]).toEqual(row);
+    respond({ ...row, artifact_ref: { sha256: "bad" } });
+    await expect(getResearchDetail(collection, row.id)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+  });
   it.each(["1E-8", "0E-8", "-1.2300e+12", "+.125E-3", "1E+9999"])("preserves finite Decimal syntax %s", async equity => {
     respond({ ...item, metrics: { equity } }); expect((await getResearchDetail("datasets", item.id)).data?.metrics).toEqual({ equity });
   });

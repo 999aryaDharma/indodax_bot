@@ -30,7 +30,7 @@ Apply these to the task-owned boundaries; test rows below pin concrete relevant 
 
 ## Metadata
 
-Status: READY
+Status: DONE
 
 Priority: P0 | Type: integration | Domain: runtime-parity | Portfolio: CORE
 
@@ -60,7 +60,7 @@ Purpose: Canonical feed and environment runtime adapters. Gap: One production-sh
 
 ## Unlocks
 
-RP-05, RW3-01, PM-09
+RP-05, RW3-01, PM-09, APP-07
 
 ## Required Reading
 

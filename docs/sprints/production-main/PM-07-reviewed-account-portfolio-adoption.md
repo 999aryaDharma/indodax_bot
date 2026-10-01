@@ -2,7 +2,7 @@
 
 ## Metadata
 
-Status: PLANNED
+Status: DONE
 
 Priority: P1 | Type: integration | Domain: production-main | Requirements: FR-23
 

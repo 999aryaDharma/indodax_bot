@@ -30,7 +30,7 @@ Apply these to the task-owned boundaries; test rows below pin concrete relevant 
 
 ## Metadata
 
-Status: PLANNED
+Status: DONE
 
 Priority: P1 | Type: integration | Domain: research-workbench | Portfolio: CORE
 
@@ -63,7 +63,7 @@ Purpose: Experiment lifecycle and backtest orchestration. Gap: Immutable experim
 
 ## Unlocks
 
-RW4-01, RW8-02
+RW4-01, RW8-02, APP-07
 
 ## Required Reading
 

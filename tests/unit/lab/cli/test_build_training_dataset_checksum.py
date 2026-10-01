@@ -5,8 +5,6 @@ Actor: opencode/muse-spark-1.3-contributor-free (Muse Spark 1.3 Free)
 
 from __future__ import annotations
 
-import json
-import tempfile
 from pathlib import Path
 
 import pandas as pd
@@ -18,7 +16,6 @@ from indodax_lab.labels.materializer import (
     materialize_training_dataset,
 )
 from indodax_lab.labels.splits import FoldAssignment, SampleRole, SplitManifest
-
 
 # Skip all tests in this module if pyarrow/fastparquet is not available
 parquet = pytest.importorskip(
@@ -166,7 +163,6 @@ def test_checksum_mismatch_rejected(tmp_path: Path) -> None:
     correct_label = _parquet_sha256(labels_df)
 
     # Pass wrong checksums
-    from indodax_lab.labels.materializer import ArtifactIntegrityError
     with pytest.raises(ArtifactIntegrityError, match="CHECKSUM_MISMATCH:features"):
         materialize_training_dataset(
             features_df=features_df,
