@@ -201,10 +201,17 @@ CORE is initial paper/research scope; EXTENSION/EXPERIMENTAL require owner activ
 - [UI-03 — Guarded portfolio and strategy operator workflows](production-main\UI-03-guarded-portfolio-and-strategy-operator-workflows.md) — CORE; Guarded portfolio and strategy operator workflows
 - [API-07 — Tailscale-authenticated Production read composition](production-main\API-07-tailscale-authenticated-production-read-composition.md) — CORE; Authenticate allow-listed Tailscale operators and compose the real Indodax view-only provider for Production reads.
 - [UI-09 — Same-origin Production API access](production-main\UI-09-same-origin-production-api.md) — CORE; Route Production dashboard requests through same-origin /api/v1 and configure a local Vite development proxy.
-- [API-08 — Production operational read composition](production-main/API-08-operational-read-composition.md) — CORE; Inject Production-owned operational readers without granting trading authority. Local code PASS does not certify actual host wiring.
+- [API-08 — Production operational read composition](production-main\API-08-operational-read-composition.md) — CORE; Inject Production-owned operational readers without granting trading authority.
 
 ## local-application
 
-- [APP-01 — Research catalog and durable pipeline API](local-application/APP-01-research-catalog-durable-api.md) — CORE; Reuse durable registries and pipeline validation through HTTP adapters.
-- [APP-02 — Active Research read pages](local-application/APP-02-research-read-pages.md) — CORE; Working collection/detail/coverage reads; editors and shell integration remain separate.
-- [APP-03 — Local System read vertical slice](local-application/APP-03-local-system-read.md) — CORE; Isolated local GET-only evidence; no host/trading qualification.
+- [APP-01 — Research catalog and durable pipeline API](local-application\APP-01-research-catalog-durable-api.md) — CORE; Bind Research catalog reads and pipeline drafts to existing durable domain services with truthful identity and validation.
+- [APP-02 — Active Research read pages](local-application\APP-02-research-read-pages.md) — CORE; Provide reusable Research collection, selected detail and dataset coverage views through a dedicated validated client.
+- [APP-03 — Local System read vertical slice](local-application\APP-03-local-system-read.md) — CORE; Expose truthful GET-only local System reads and reusable frontend pages with explicit unavailable external sources.
+- [APP-04 — Isolated local stack and shell integration](local-application\APP-04-isolated-local-stack.md) — CORE; Connect independently reviewed Research and System slices to a separate-process local stack and working shell navigation.
+- [APP-05 — Active Workbench editor](local-application\APP-05-active-workbench-editor.md) — CORE; Activate truthful form YAML and typed graph editing over durable pipeline owners.
+- [APP-06 — Workbench draft operations](local-application\APP-06-workbench-draft-operations.md) — CORE; Expose existing validation YAML clone and publication owners without duplicate persistence or execution.
+- [APP-07 — Durable experiment dispatch seams](local-application\APP-07-durable-experiment-dispatch.md) — CORE; Separate durable experiment queue and execution over existing owners with immutable event binding and validated mutation fences.
+- [APP-08 — Verified durable dataset partitions](local-application\APP-08-verified-dataset-partitions.md) — CORE; Persist and reopen exact immutable dataset bytes with fail-closed readiness proof.
+- [APP-09 — Causal dataset reader](local-application\APP-09-causal-dataset-reader.md) — CORE; Retain actual source-event availability and decode immutable collected candles without invented replay inputs.
+- [APP-10 — Guarded command authority](local-application\APP-10-guarded-command-authority.md) — CORE; Fail closed on missing malformed command authority in approved sandbox tests only.

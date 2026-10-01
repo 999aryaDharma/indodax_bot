@@ -82,6 +82,7 @@ None. Verify external gates and shared-file ownership before claim.
 - SIM-04 — Net-cost risk and capacity metrics [DONE; CORE]
 - UI-09 — Same-origin Production API access [DONE; CORE]
 - API-08 — Production operational read composition [DONE; CORE]
+- APP-03 — Local System read vertical slice [DONE; CORE]
 
 ## Wave 10
 
@@ -97,153 +98,164 @@ None. Verify external gates and shared-file ownership before claim.
 - JOB-01 — Durable leased jobs [DONE; CORE]
 - C01-01 — Donchian breakout [DONE; CORE]
 - C02-01 — EMA pullback [DONE; CORE]
-- C03-01 — Time series momentum [REVIEW; CORE]
-- C04-01 — Cross sectional momentum [REVIEW; CORE]
+- C03-01 — Time series momentum [DONE; CORE]
+- C04-01 — Cross sectional momentum [DONE; CORE]
 - C05-01 — Volatility breakout [DONE; EXTENSION]
 - C06-01 — Directional trend strength [DONE; EXTENSION]
-- C07-01 — Bollinger RSI reversion [REVIEW; CORE]
+- C07-01 — Bollinger RSI reversion [DONE; CORE]
 - C08-01 — Multi timeframe confirmation [DONE; EXTENSION]
 - C09-01 — VWAP deviation reversion [DONE; EXTENSION]
 - C11-01 — Volatility allocation [DONE; EXTENSION]
-- S01-01 — Liquidity screened breakout [REVIEW; CORE]
-- S02-01 — Squeeze expansion [REVIEW; CORE]
+- S01-01 — Liquidity screened breakout [DONE; CORE]
+- S02-01 — Squeeze expansion [DONE; CORE]
 - S03-01 — Abnormal volume continuation [DONE; EXTENSION]
 - S04-01 — Order flow imbalance [DONE; EXPERIMENTAL]
 - S05-01 — Micro pullback [DONE; EXTENSION]
 - S06-01 — Post listing maturation [DONE; EXTENSION]
-- S08-01 — Passive mean reversion [IN_PROGRESS; EXPERIMENTAL]
-- S09-01 — Research tail-risk gate and breach history [IN_PROGRESS; EXTENSION]
+- S08-01 — Passive mean reversion [DONE; EXPERIMENTAL]
+- S09-01 — Research tail-risk gate and breach history [DONE; EXTENSION]
 - RW2-01 — Durable versioned strategy registry [DONE; CORE]
 
 ## Wave 12
 
 - SPLIT-01 — Sealed purged chronological folds [DONE; CORE]
 - OPS-02 — Snapshot transfer and restore [DONE; CORE]
-- JOB-02 — Resource-aware idle admission [REVIEW; CORE]
-- C10-01 — Regime ensemble [REVIEW; CORE]
-- C12-01 — Relative strength rotation [PLANNED; EXTENSION]
-- S07-01 — Small cap rotation [PLANNED; EXTENSION]
+- JOB-02 — Resource-aware idle admission [DONE; CORE]
+- C10-01 — Regime ensemble [DONE; CORE]
+- C12-01 — Relative strength rotation [DONE; EXTENSION]
+- S07-01 — Small cap rotation [DONE; EXTENSION]
 
 ## Wave 13
 
-- EVAL-03 — Sealed candidate lifecycle [REVIEW; CORE]
-- TRAIN-01 — Verified training dataset assembly [REVIEW; CORE]
-- OPS-03 — Storage retention and integrity maintenance [REVIEW; CORE]
-- DATA-07 — Selectable public collection and coverage workflow [PLANNED; CORE]
+- EVAL-03 — Sealed candidate lifecycle [DONE; CORE]
+- TRAIN-01 — Verified training dataset assembly [DONE; CORE]
+- OPS-03 — Storage retention and integrity maintenance [DONE; CORE]
+- DATA-07 — Selectable public collection and coverage workflow [DONE; CORE]
 
 ## Wave 14
 
-- ML-01 — Train-only preprocessing [REVIEW; CORE]
-- REPORT-01 — Compact experiment reports [REVIEW; CORE]
+- ML-01 — Train-only preprocessing [DONE; CORE]
+- REPORT-01 — Compact experiment reports [DONE; CORE]
 
 ## Wave 15
 
-- ML-02 — Held-out calibration and cost mapper [REVIEW; CORE]
+- ML-02 — Held-out calibration and cost mapper [DONE; CORE]
 
 ## Wave 16
 
-- ML-03 — Bounded trial search [REVIEW; CORE]
+- ML-03 — Bounded trial search [DONE; CORE]
 
 ## Wave 17
 
-- M01-01 — Calibrated logistic baseline [REVIEW; CORE]
+- M01-01 — Calibrated logistic baseline [DONE; CORE]
 
 ## Wave 18
 
-- M02-01 — XGBoost challenger [REVIEW; CORE]
+- M02-01 — XGBoost challenger [DONE; CORE]
 
 ## Wave 19
 
-- ML-04 — Portable model bundles and replay [REVIEW; CORE]
+- ML-04 — Portable model bundles and replay [DONE; CORE]
 
 ## Wave 20
 
-- M03-01 — Random forest regime gate [REVIEW; EXTENSION]
-- M04-01 — Quantile risk regression [REVIEW; EXTENSION]
-- M05-01 — Meta-label signal filter [REVIEW; EXTENSION]
-- M06-01 — Market anomaly risk gate [REVIEW; EXTENSION]
-- JOB-03 — Evaluator-controlled research DAG [REVIEW; CORE]
-- SHADOW-01 — Auditable forward paper decisions [REVIEW; CORE]
-- RW2-02 — Model registry and offline training services [PLANNED; CORE]
+- M03-01 — Random forest regime gate [DONE; EXTENSION]
+- M04-01 — Quantile risk regression [DONE; EXTENSION]
+- M05-01 — Meta-label signal filter [DONE; EXTENSION]
+- M06-01 — Market anomaly risk gate [DONE; EXTENSION]
+- JOB-03 — Evaluator-controlled research DAG [DONE; CORE]
+- SHADOW-01 — Auditable forward paper decisions [DONE; CORE]
+- RW2-02 — Model registry and offline training services [DONE; CORE]
 
 ## Wave 21
 
-- AGENT-01 — Governed research curator [REVIEW; CORE]
-- SHADOW-02 — Shared capital reconciliation [REVIEW; CORE]
-- RW2-03 — Typed declarative pipeline composer [PLANNED; CORE]
+- AGENT-01 — Governed research curator [DONE; CORE]
+- SHADOW-02 — Shared capital reconciliation [DONE; CORE]
+- RW2-03 — Typed declarative pipeline composer [DONE; CORE]
 
 ## Wave 22
 
-- OPS-01 — Host profiles and service lifecycle [REVIEW; CORE]
-- REPORT-02 — Read-only Telegram research status [REVIEW; CORE]
-- SHADOW-03 — Champion replacement gate [REVIEW; CORE]
-- QA-01 — Wave 1 tournament checkpoint [REVIEW; CORE]
-- RP-02 — Shared candidate feature and exit evaluation [PLANNED; CORE]
+- OPS-01 — Host profiles and service lifecycle [DONE; CORE]
+- REPORT-02 — Read-only Telegram research status [DONE; CORE]
+- SHADOW-03 — Champion replacement gate [DONE; CORE]
+- QA-01 — Wave 1 tournament checkpoint [DONE; CORE]
+- RP-02 — Shared candidate feature and exit evaluation [DONE; CORE]
 
 ## Wave 23
 
-- DL-01 — Isolated resumable neural training [REVIEW; EXTENSION]
-- R01-01 — Constrained allocation feasibility [REVIEW; EXPERIMENTAL]
-- QA-02 — Boundary security verification [REVIEW; CORE]
+- DL-01 — Isolated resumable neural training [DONE; EXTENSION]
+- R01-01 — Constrained allocation feasibility [DONE; EXPERIMENTAL]
+- QA-02 — Boundary security verification [DONE; CORE]
 - QA-03 — Capacity and crash recovery qualification [REVIEW; CORE]
-- RP-04 — Canonical feed and environment runtime adapters [PLANNED; CORE]
+- RP-04 — Canonical feed and environment runtime adapters [DONE; CORE]
 
 ## Wave 24
 
-- D01-01 — Tabular MLP baseline [REVIEW; EXTENSION]
-- DL-02 — Causal sequence datasets [REVIEW; EXTENSION]
-- F01-01 — Foundation provenance gate [REVIEW; EXPERIMENTAL]
+- D01-01 — Tabular MLP baseline [DONE; EXTENSION]
+- DL-02 — Causal sequence datasets [DONE; EXTENSION]
+- F01-01 — Foundation provenance gate [DONE; EXPERIMENTAL]
 - REL-01 — Paper research release candidate [REVIEW; CORE]
-- RP-05 — Runtime parity qualification fixtures [PLANNED; CORE]
-- RW3-01 — Experiment lifecycle and backtest orchestration [PLANNED; CORE]
+- RP-05 — Runtime parity qualification fixtures [DONE; CORE]
+- RW3-01 — Experiment lifecycle and backtest orchestration [DONE; CORE]
 
 ## Wave 25
 
-- D02-01 — Causal TCN baseline [REVIEW; EXPERIMENTAL]
-- F01-02 — Staged foundation adaptation [REVIEW; EXPERIMENTAL]
-- G01-01 — Point-in-time graph challenger [REVIEW; EXPERIMENTAL]
-- L01-01 — DeepLOB baseline [REVIEW; EXPERIMENTAL]
-- RW4-01 — Immutable candidate packaging and lifecycle [PLANNED; CORE]
+- D02-01 — Causal TCN baseline [DONE; EXPERIMENTAL]
+- F01-02 — Staged foundation adaptation [DONE; EXPERIMENTAL]
+- G01-01 — Point-in-time graph challenger [DONE; EXPERIMENTAL]
+- L01-01 — DeepLOB baseline [DONE; EXPERIMENTAL]
+- RW4-01 — Immutable candidate packaging and lifecycle [DONE; CORE]
+- APP-07 — Durable experiment dispatch seams [DONE; CORE]
 
 ## Wave 26
 
-- D03-01 — ResNet LSTM challenger [REVIEW; EXPERIMENTAL]
-- D04-01 — Compact iTransformer challenger [REVIEW; EXPERIMENTAL]
-- L02-01 — TLOB style challenger [REVIEW; EXPERIMENTAL]
-- RW5-01 — Isolated durable forward-shadow agents [PLANNED; CORE]
-- RW7-01 — Read-only QuantOps MCP boundary [PLANNED; CORE]
-- PM-05 — Candidate-bound release provenance [PLANNED; CORE]
+- D03-01 — ResNet LSTM challenger [DONE; EXPERIMENTAL]
+- D04-01 — Compact iTransformer challenger [DONE; EXPERIMENTAL]
+- L02-01 — TLOB style challenger [DONE; EXPERIMENTAL]
+- RW5-01 — Isolated durable forward-shadow agents [DONE; CORE]
+- RW7-01 — Read-only QuantOps MCP boundary [DONE; CORE]
+- PM-05 — Candidate-bound release provenance [DONE; CORE]
 
 ## Wave 27
 
-- RW5-02 — Tournament cohorts leaderboard and qualification [PLANNED; CORE]
-- PM-07 — Reviewed account portfolio adoption [PLANNED; CORE]
+- RW5-02 — Tournament cohorts leaderboard and qualification [DONE; CORE]
+- PM-07 — Reviewed account portfolio adoption [DONE; CORE]
 
 ## Wave 28
 
-- RW9-01 — Promotion request and production export bridge [PLANNED; CORE]
-- PM-08 — Shared capital allocation and stop risk sizing [PLANNED; CORE]
+- RW9-01 — Promotion request and production export bridge [DONE; CORE]
+- PM-08 — Shared capital allocation and stop risk sizing [DONE; CORE]
 
 ## Wave 29
 
-- RW6-01 — Separate shared-capital Portfolio Shadow [PLANNED; CORE]
-- PM-09 — Candidate exits and draining strategy replacement [PLANNED; CORE]
+- RW6-01 — Separate shared-capital Portfolio Shadow [DONE; CORE]
+- PM-09 — Candidate exits and draining strategy replacement [DONE; CORE]
 
 ## Wave 30
 
-- RW7-02 — Audited QuantOps research mutations [PLANNED; CORE]
-- RW8-01 — Research read models and dashboard navigation [PLANNED; CORE]
-- API-04 — Guarded Production portfolio and lifecycle commands [PLANNED; CORE]
+- RW7-02 — Audited QuantOps research mutations [DONE; CORE]
+- RW8-01 — Research read models and dashboard navigation [DONE; CORE]
+- API-04 — Guarded Production portfolio and lifecycle commands [DONE; CORE]
 
 ## Wave 31
 
-- RW8-02 — Workbench form and graph editors [PLANNED; CORE]
-- UI-03 — Guarded portfolio and strategy operator workflows [PLANNED; CORE]
+- RW8-02 — Workbench form and graph editors [DONE; CORE]
+- UI-03 — Guarded portfolio and strategy operator workflows [DONE; CORE]
+- APP-02 — Active Research read pages [DONE; CORE]
+- APP-04 — Isolated local stack and shell integration [DONE; CORE]
+- APP-10 — Guarded command authority [DONE; CORE]
 
 ## Wave 32
 
 - PM-06 — CI security and operational release evidence [PLANNED; CORE]
+- APP-01 — Research catalog and durable pipeline API [DONE; CORE]
 
-## Local application admission checkpoint — 2026-09-30
+## Wave 33
 
-APP-01 and APP-02 are IN_PROGRESS in distinct worktrees; APP-03 is READY and waits for an agent slot. All declared prerequisites are DONE in the manifest. They are parallel integration units, not a replacement historical wave ordering. See their exact dependency rows in the manifest; old wave/status projections above retain qualified historical provenance.
+- APP-05 — Active Workbench editor [DONE; CORE]
+- APP-06 — Workbench draft operations [DONE; CORE]
+- APP-08 — Verified durable dataset partitions [DONE; CORE]
+
+## Wave 34
+
+- APP-09 — Causal dataset reader [DONE; CORE]
