@@ -13736,7 +13736,9 @@
       "external_gates": [
         "Foundation only: real immutable dataset/component/policy/event composition and durable HTTP/UI workflows still required; no live authority/new worker budgets/daemon."
       ],
-      "unlocks": [],
+      "unlocks": [
+        "APP-11"
+      ],
       "requirements": [
         "FR-19"
       ],
@@ -13796,7 +13798,8 @@
         "Byte-integrity foundation only; HTTP/runtime/policy/fees/market qualification remain separate."
       ],
       "unlocks": [
-        "APP-09"
+        "APP-09",
+        "APP-11"
       ],
       "requirements": [
         "FR-19"
@@ -13855,7 +13858,9 @@
       "external_gates": [
         "Local temp/fake transport only; no live credentials or real fetch invocation; no historical availability assumptions, canonical execution or qualification."
       ],
-      "unlocks": [],
+      "unlocks": [
+        "APP-11"
+      ],
       "requirements": [
         "FR-19"
       ],
@@ -13952,6 +13957,72 @@
         "code_target": "94291d27ca77d7a8ae1b293d21e4437c5b77259e",
         "review": "Independent comprehensive SPEC/QUALITY PASS 67 focused tests PASS, 257 affected tests PASS, Ruff/diff 0. Fail closed on missing authority; resume blocks with RISK_VALUATION_AUTHORITY_UNAVAILABLE; renewal binds real lifecycle owner. Sandbox only; live controls not qualified."
       }
+    },
+    {
+      "id": "APP-11",
+      "title": "Canonical experiment execution and causal regime runtime",
+      "domain": "local-application",
+      "legacy_tasks": [],
+      "dependencies": [
+        "APP-07",
+        "APP-08",
+        "APP-09"
+      ],
+      "goal": "Execute canonical backtest experiments from verified dataset candles and dependency bytes through ExperimentService and CandidateRuntime, with causal C07 regime contract and missing-regime abstention.",
+      "type": "integration",
+      "tier": "CORE",
+      "spec": "docs/sprints/local-application/APP-11-canonical-experiment-execution.md",
+      "path": "docs/sprints/local-application/APP-11-canonical-experiment-execution.md",
+      "priority": "P0",
+      "status": "READY",
+      "implementation_owner": "/root/app11_canonical_experiment",
+      "independent_reviewer": "/root/app11_independent_review",
+      "recommended_branch": "feat/app-11-canonical-experiment",
+      "external_gates": [
+        "Local isolated implementation only; no live credentials, network, ASUS host modification, or deployment."
+      ],
+      "unlocks": [],
+      "requirements": [
+        "FR-19"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/production/research-workbench/README.md",
+        "docs/production/research-workbench/DOMAIN-AND-LIFECYCLE.md",
+        "docs/implementation/CONTRACTS.md",
+        "docs/decisions/ADR-002-temporal-and-accounting-semantics.md",
+        "docs/decisions/ADR-005-shared-runtime-kernel.md",
+        "docs/decisions/ADR-006-immutable-workbench-identity.md",
+        "docs/decisions/CR-20260930-local-application-completion.md",
+        "docs/sprints/handoffs/APP-07-HANDOFF.md",
+        "docs/sprints/handoffs/APP-09-HANDOFF.md",
+        "docs/specs/20-testing-strategy.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "APP-11-AC0",
+          "behavior": "Verified dataset candles transform into chronological causal market events preserving true available_at and rejecting unverified/corrupted partitions.",
+          "test_case": "test_canonical_experiment_execution.py::test_dataset_candles_to_chronological_events"
+        },
+        {
+          "criterion": "APP-11-AC1",
+          "behavior": "Runtime plan resolution cryptographically verifies all dependency artifact bytes; mismatched or missing bytes fail closed.",
+          "test_case": "test_canonical_experiment_execution.py::test_dependency_bytes_verification"
+        },
+        {
+          "criterion": "APP-11-AC2",
+          "behavior": "CandidateRuntime supports C07 features and enforces the causal regime contract: missing, stale, or invalid regime forces abstention.",
+          "test_case": "test_c07_runtime_regime.py::test_missing_regime_abstains"
+        },
+        {
+          "criterion": "APP-11-AC3",
+          "behavior": "ExperimentService executes canonical runs end-to-end, producing deterministic non-empty child results, order traces, and fills.",
+          "test_case": "test_canonical_experiment_execution.py::test_experiment_service_canonical_run"
+        }
+      ],
+      "risk_level": "high",
+      "evidence": null
     }
   ],
   "readiness_rule": "All dependencies DONE; external activation and review gates remain separate."
