@@ -211,7 +211,11 @@ class SelectableCollector:
         identities = sorted(
             (
                 {
-                    "event": c.source_event_id if hasattr(c, "source_event_id") else "",
+                    "encoding": "selectable-candle-v2",
+                    "event": item.source_event_id,
+                    "candle": c.model_dump(mode="json"),
+                    "wire_metadata": dict(item.wire_metadata),
+                    "row_index": item.row_index,
                     "open": c.open_time.isoformat(),
                     "close": c.close_time.isoformat(),
                     "o": str(c.open),
@@ -220,7 +224,8 @@ class SelectableCollector:
                     "c": str(c.close),
                     "v": str(c.base_volume),
                 }
-                for c in records
+                for item in fetch.batch.items
+                for c in (item.candle,)
             ),
             key=lambda d: (d["open"], d["event"]),
         )
