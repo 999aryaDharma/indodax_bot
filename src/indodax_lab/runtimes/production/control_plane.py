@@ -21,6 +21,7 @@ from indodax_lab.api.contracts.production import (
     ReleaseView,
 )
 from indodax_lab.api.services.observation import EquityHistoryStore, PublicTickerMarks
+from indodax_lab.api.services.observed_reconciliation import ObservedReconciler, ReconRunStore
 from indodax_lab.api.services.venue_fills import VenueFillsReader
 from indodax_lab.api.services.venue_health import InstrumentedVenueClient, VenueHealthRecorder
 from indodax_lab.execution.indodax_readonly import IndodaxReadOnlyClient, VenueAccountSnapshot
@@ -111,7 +112,9 @@ def create_production_app_from_env(
     client = InstrumentedVenueClient(client_factory(api_key=api_key, secret_key=secret_key), health)
     if fills_reader is None and callable(getattr(client._inner, "get_trade_fills", None)):
         fills_reader = VenueFillsReader(client)
+    account_provider = ProductionIndodaxAccountProvider(client)
     equity_store = None
+    reconciler = None
     observation_root = (env.get("OBSERVATION_STATE_ROOT") or "").strip()
     if observation_root:
         obs = Path(observation_root).resolve()
@@ -119,7 +122,12 @@ def create_production_app_from_env(
         if obs == prod or prod in obs.parents or obs in prod.parents:
             raise ValueError("OBSERVATION_ROOT_MUST_BE_SEPARATE_FROM_PRODUCTION_STATE")
         equity_store = EquityHistoryStore(obs / "equity.sqlite3")
-    account_provider = ProductionIndodaxAccountProvider(client)
+        reconciler = ObservedReconciler(
+            venue=account_provider,
+            execution_store=execution_store,
+            store=ReconRunStore(obs / "reconciliation.sqlite3"),
+            quote_currency="idr",
+        )
     return create_app(
         production_namespace=namespace,
         production_state_root=configured_root,
@@ -134,21 +142,27 @@ def create_production_app_from_env(
         venue_health=health,
         mark_source=mark_source if mark_source is not None else PublicTickerMarks(),
         equity_store=equity_store,
+        reconciler=reconciler,
         risk_policy_reader=risk_policy_reader(configured_root),
         principal_resolver=tailscale_principal_resolver(allowlist),
     )
 
 
-def start_equity_sampler(service: Any, interval_seconds: float | None = None) -> threading.Thread:
-    """Daemon thread recording an observed equity point per interval; never raises."""
+def start_observation_sampler(app: Any, interval_seconds: float | None = None) -> threading.Thread:
+    """Daemon thread: observed equity point and reconciliation run per interval; never raises."""
     seconds = interval_seconds
     if seconds is None:
-        seconds = float(os.environ.get("OBSERVATION_SAMPLE_SECONDS", "60"))
+        seconds = float(os.environ.get("OBSERVATION_SAMPLE_SECONDS", "10"))
 
     def loop() -> None:
+        tick = 0
         while True:
             try:
-                service.sample()
+                if app.state.reconciler is not None:
+                    app.state.reconciler.run_once()
+                if tick % 6 == 0:  # equity is throttled to one point a minute anyway
+                    app.state.insight_service.sample()
+                tick += 1
             except Exception:  # noqa: BLE001 - observation must never take the console down
                 logging.getLogger(__name__).warning("equity sample failed", exc_info=True)
             time.sleep(seconds)
@@ -171,7 +185,7 @@ def main() -> None:
     import uvicorn
 
     app = create_production_app_from_env()
-    start_equity_sampler(app.state.insight_service)
+    start_observation_sampler(app)
     uvicorn.run(
         app,
         host="127.0.0.1",

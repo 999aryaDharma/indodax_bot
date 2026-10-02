@@ -29,12 +29,15 @@ from indodax_lab.api.contracts.production import (  # noqa: E402  # noqa: E402
     AgentView,
     AuditView,
     FillsView,
-    ReconciliationView,
     ReleaseView,
     ResourceEvidence,
 )
 from indodax_lab.api.services.agents_approvals import make_approval_gate  # noqa: E402
 from indodax_lab.api.services.observation import EquityHistoryStore  # noqa: E402
+from indodax_lab.api.services.observed_reconciliation import (  # noqa: E402
+    ObservedReconciler,
+    ReconRunStore,
+)
 from indodax_lab.backtest.costs import OrderSide  # noqa: E402
 from indodax_lab.backtest.risk import RiskPolicy  # noqa: E402
 from indodax_lab.control.approval import ManualApprovalStore, TradePlan  # noqa: E402
@@ -42,6 +45,7 @@ from indodax_lab.control.mode import ExecutionMode  # noqa: E402
 from indodax_lab.execution.indodax_readonly import (  # noqa: E402
     VenueAccountSnapshot,
     VenueBalance,
+    VenueOrder,
 )
 from indodax_lab.execution.oms import OmsStateMachine  # noqa: E402
 from indodax_lab.execution.state_store import ExecutionSnapshot  # noqa: E402
@@ -49,6 +53,7 @@ from indodax_lab.portfolio.adoption import AdoptionStore  # noqa: E402
 from scripts.local_observation import (  # noqa: E402
     DemoMarks,
     seed_demo_history,
+    seed_demo_reconciliation,
     start_sampler_on_startup,
 )
 
@@ -91,7 +96,30 @@ class DemoVenue:
         return VenueAccountSnapshot(server_time=datetime.now(UTC), balances=self.balances)
 
     def get_open_orders(self, pair: str) -> tuple[Any, ...]:
-        return ()
+        """Working demo orders (eth only, so the BTC adoption flow stays unblocked)."""
+        if pair != "eth_idr":
+            return ()
+        now = datetime.now(UTC)
+
+        def order(order_id, client_id, price, original, executed):
+            return VenueOrder(
+                order_id=order_id,
+                client_order_id=client_id,
+                pair="eth_idr",
+                side=OrderSide.BUY,
+                order_type="limit",
+                status="OPEN",
+                price=Decimal(price),
+                original_qty=Decimal(original),
+                executed_qty=Decimal(executed),
+                remaining_qty=Decimal(original) - Decimal(executed),
+                submitted_at=now,
+            )
+
+        return (
+            order("v-29314", "cl_7f3a91c2", "51000000", "0.0078", "0"),
+            order("v-29313", "cl_5be0d417", "51200000", "0.159", "0.062"),
+        )
 
 
 class DemoModeStore:
@@ -198,13 +226,13 @@ def _demo_orders() -> dict[str, dict[str, Any]]:
             "cl_demo_0001",
         ),
         "ord_29314": row(
-            None,
-            "btc_idr",
+            "v-29314",
+            "eth_idr",
             "buy",
             "0.00780",
             "0",
             "ACKNOWLEDGED",
-            "1020000000",
+            "51000000",
             None,
             2,
             "cl_7f3a91c2",
@@ -366,16 +394,21 @@ def create_demo_app(
     approvals = _demo_approvals()
     equity_store = EquityHistoryStore(root / "observations" / "equity.sqlite3")
     seed_demo_history(equity_store, Decimal("102232000"), Decimal("94110000"))
+    venue = DemoVenue()
+    reconciler = ObservedReconciler(
+        venue=venue,
+        execution_store=DemoExecutionStore(root),
+        store=ReconRunStore(root / "observations" / "reconciliation.sqlite3"),
+        cadence=timedelta(seconds=10),
+    )
+    seed_demo_reconciliation(reconciler)
     app = create_app(
         production_namespace=DEMO_NAMESPACE,
         production_state_root=root,
-        venue_account_source=DemoVenue(),
+        venue_account_source=venue,
         mode_store=DemoModeStore(),
         execution_store=DemoExecutionStore(root),
         risk_engine=DemoRiskEngine(),
-        reconciliation_reader=lambda: ReconciliationView(
-            evidence=_evidence("production.reconciliation"), healthy=True, mismatch_count=0
-        ),
         release_reader=lambda: ReleaseView(
             evidence=_evidence("production.release_registry"),
             status="AVAILABLE",
@@ -394,6 +427,7 @@ def create_demo_app(
         principal_resolver=demo_principal_resolver,
         mark_source=DemoMarks(),
         equity_store=equity_store,
+        reconciler=reconciler,
         risk_policy_reader=lambda: DEMO_POLICY,
     )
     if observe:

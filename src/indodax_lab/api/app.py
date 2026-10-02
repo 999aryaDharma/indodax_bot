@@ -55,6 +55,7 @@ def create_app(
     mark_source: Any = None,
     equity_store: Any = None,
     risk_policy_reader: Callable[[], Any] | None = None,
+    reconciler: Any = None,
 ) -> FastAPI:
     """Build Production reads from explicit Production-owned configuration.
 
@@ -84,6 +85,8 @@ def create_app(
     ):
         raise ValueError("PRODUCTION_ACCOUNT_PROVIDER_REQUIRED")
 
+    if reconciler is not None and reconciliation_reader is None:
+        reconciliation_reader = reconciler.as_reader()
     service = ProductionReadService(
         mode_store=mode_store,
         execution_store=execution_store,
@@ -117,6 +120,7 @@ def create_app(
     app.state.approval_store = approval_store
     app.state.agent_reader = agent_reader
     app.state.venue_health = venue_health
+    app.state.reconciler = reconciler
     app.state.insight_service = ProductionInsightService(
         service,
         mark_source=mark_source,

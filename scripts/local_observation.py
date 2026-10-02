@@ -16,6 +16,7 @@ from indodax_lab.api.services.observation import (
     EquityPoint,
     MarkSnapshot,
 )
+from indodax_lab.api.services.observed_reconciliation import ReconRun
 from indodax_lab.backtest.risk import RiskPolicy
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -51,14 +52,40 @@ def seed_demo_history(store: EquityHistoryStore, equity_now: Decimal, cash: Deci
         store.record(EquityPoint(at, equity, cash, max(equity - cash, Decimal("0"))))
 
 
-def start_sampler_on_startup(app: Any, interval_seconds: float = 60.0) -> None:
+def seed_demo_reconciliation(reconciler: Any, runs: int = 60) -> None:
+    """Fake run history (all MATCH, jittered duration) so the page has a log to show."""
+    if reconciler.store.recent(1):
+        return
+    template = reconciler.observe()
+    now = datetime.now(UTC)
+    for i in range(runs - 1, 0, -1):
+        duration = 170 + (i * 37) % 60
+        reconciler.store.append(
+            ReconRun(
+                0,
+                now - reconciler.cadence * i,
+                duration,
+                template.result,
+                template.checks,
+                template.reason,
+            )
+        )
+    reconciler.run_once()
+
+
+def start_sampler_on_startup(app: Any, interval_seconds: float = 10.0) -> None:
     """Record observed equity while the local app runs; stops with the app."""
     stop = threading.Event()
 
     def loop() -> None:
+        tick = 0
         while not stop.is_set():
             try:
-                app.state.insight_service.sample()
+                if app.state.reconciler is not None:
+                    app.state.reconciler.run_once()
+                if tick % 6 == 0:  # equity is throttled to one point a minute anyway
+                    app.state.insight_service.sample()
+                tick += 1
             except Exception:  # noqa: BLE001 - observation must not take the local app down
                 logging.getLogger(__name__).warning("equity sample failed", exc_info=True)
             stop.wait(interval_seconds)

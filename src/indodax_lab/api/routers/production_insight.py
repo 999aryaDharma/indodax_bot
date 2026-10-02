@@ -9,7 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from indodax_lab.api.auth import ensure_request_id
 from indodax_lab.api.contracts.common import ApiEnvelope, Provenance
+from indodax_lab.api.contracts.production import ReconDetailView, ResourceEvidence
 from indodax_lab.api.dependencies import require_production_read
+from indodax_lab.api.services.observed_reconciliation import build_detail
 from indodax_lab.api.services.production_insight import RANGES, ProductionInsightService
 
 router = APIRouter(prefix="/api/v1/production", tags=["production"])
@@ -34,6 +36,22 @@ def _envelope(request: Request, data: Any, source: str) -> dict[str, Any]:
         data=data,
         provenance=Provenance(source=source, revision=revision),
     ).model_dump(mode="json")
+
+
+@router.get("/reconciliation/detail")
+def read_reconciliation_detail(request: Request, _policy: Policy) -> dict[str, Any]:
+    reconciler = getattr(request.app.state, "reconciler", None)
+    if reconciler is None:
+        data = ReconDetailView(
+            evidence=ResourceEvidence(
+                status="UNAVAILABLE",
+                source="console.observed_reconciliation",
+                reason="RECONCILIATION_OBSERVER_NOT_CONFIGURED",
+            )
+        )
+    else:
+        data = build_detail(reconciler)
+    return _envelope(request, data, "console.observed_reconciliation")
 
 
 @router.get("/valuation")

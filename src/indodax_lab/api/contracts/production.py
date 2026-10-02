@@ -460,3 +460,37 @@ class RiskLimitsView(ReadModel):
     policy_version: str | None = None
     warn_at: Decimal = Decimal("0.7")
     items: tuple[RiskLimitItemView, ...] = ()
+
+
+class ReconCheckView(ReadModel):
+    key: str
+    label: str
+    internal: str | None = None
+    venue: str | None = None
+    delta: str | None = None
+    result: Literal["MATCH", "MISMATCH", "UNAVAILABLE"]
+
+
+class ReconRunView(ReadModel):
+    revision: int
+    at: datetime
+    duration_ms: int
+    result: Literal["MATCH", "MISMATCH", "UNAVAILABLE"]
+    deltas: tuple[str, ...] = ()
+    reason: str | None = None
+
+
+class ReconDetailView(ReadModel):
+    evidence: ResourceEvidence
+    cadence_seconds: int | None = None
+    result: Literal["MATCH", "MISMATCH", "UNAVAILABLE"] | None = None
+    action_taken: str | None = None
+    last_run_at: datetime | None = None
+    revision: int | None = None
+    duration_ms: int | None = None
+    consecutive_ok: int | None = None
+    last_healthy_at: datetime | None = None
+    checks: tuple[ReconCheckView, ...] = ()
+    runs: tuple[ReconRunView, ...] = ()
+    duration_p95_ms: int | None = None
+    duration_max_ms: int | None = None
