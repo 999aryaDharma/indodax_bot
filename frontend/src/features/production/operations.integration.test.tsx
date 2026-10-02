@@ -124,6 +124,7 @@ describe("Operations control state comes from the backend", () => {
   it("does not read control state on other Production pages", async () => {
     routes["/api/v1/production/portfolio"] = json(fx("portfolio"));
     await act(async () => root.render(<ProductionReadPage label="Portfolio" now={new Date()} />));
-    expect(urls()).toEqual(["/api/v1/production/portfolio"]);
+    expect(urls().some((url) => url.includes("command-state"))).toBe(false);
+    expect(urls()).toContain("/api/v1/production/portfolio");
   });
 });

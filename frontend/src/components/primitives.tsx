@@ -195,4 +195,24 @@ export function GridTable<T>({
   );
 }
 
+
+export type MetricItem = { label: string; value: ReactNode; note?: ReactNode; tone?: "good" | "crit" };
+
+/** Row of plain labelled values (DESIGN.md §16): not cards, so a page never becomes a KPI wall. */
+export function MetricStrip({ items, label }: { items: MetricItem[]; label: string }) {
+  return (
+    <section className="metric-strip" aria-label={label}>
+      {items.map((item) => (
+        <div key={item.label}>
+          <span>{item.label}</span>
+          <strong className={item.tone === "good" ? "good-text" : item.tone === "crit" ? "critical-text" : undefined}>
+            {item.value}
+          </strong>
+          {item.note && <small>{item.note}</small>}
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export { ORDER_STATES };

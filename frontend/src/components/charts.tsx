@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { formatWitaClock } from "../app/time";
 
 export type SeriesPoint = { at: string; equity: string; cash: string; exposure: string };
@@ -29,14 +29,31 @@ export function Sparkline({ values, label }: { values: number[]; label: string }
   );
 }
 
-const W = 720;
+const DEFAULT_W = 720;
 const H = 230;
 const PAD = { l: 62, r: 10, t: 10, b: 22 };
 const DD_H = 46;
 
+/** Width of the element in CSS pixels, so SVG text keeps its real size at any container width. */
+function useMeasuredWidth(): [React.RefObject<HTMLDivElement | null>, number] {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(DEFAULT_W);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const update = () => setWidth(Math.max(320, Math.round(element.getBoundingClientRect().width)) || DEFAULT_W);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width];
+}
+
 /** Equity line with a running-peak drawdown strip. Values are tabular text in the tooltip. */
 export function EquityChart({ points, now }: { points: SeriesPoint[]; now: Date }) {
   const [hover, setHover] = useState<number | null>(null);
+  const [wrapRef, W] = useMeasuredWidth();
   const clipId = useId();
   const model = useMemo(() => {
     const t = points.map((p) => Date.parse(p.at));
@@ -57,7 +74,7 @@ export function EquityChart({ points, now }: { points: SeriesPoint[]; now: Date 
     });
     const maxDd = Math.max(...dd, 0.01);
     return { t, v, x, y, dd, maxDd, lo, hi, t0, t1 };
-  }, [points]);
+  }, [points, W]);
 
   if (points.length < 2) {
     return (
@@ -86,8 +103,10 @@ export function EquityChart({ points, now }: { points: SeriesPoint[]; now: Date 
   }
 
   return (
-    <div className="equity-chart">
+    <div className="equity-chart" ref={wrapRef}>
       <svg
+        width={W}
+        height={H}
         viewBox={`0 0 ${W} ${H}`}
         role="img"
         aria-label={`Equity from ${compactIdr(model.v[0])} to ${compactIdr(model.v[model.v.length - 1])} over ${points.length} observations`}
@@ -121,7 +140,7 @@ export function EquityChart({ points, now }: { points: SeriesPoint[]; now: Date 
           </g>
         )}
       </svg>
-      <svg viewBox={`0 0 ${W} ${DD_H}`} className="drawdown-strip" role="img" aria-label={`Drawdown up to ${(model.maxDd * 100).toFixed(2)} percent below the running peak`}>
+      <svg width={W} height={DD_H} viewBox={`0 0 ${W} ${DD_H}`} className="drawdown-strip" role="img" aria-label={`Drawdown up to ${(model.maxDd * 100).toFixed(2)} percent below the running peak`}>
         <line x1={PAD.l} x2={W - PAD.r} y1="2" y2="2" className="chart-grid" />
         <polyline points={ddLine} className="chart-dd" />
         <text x={PAD.l - 8} y="8" textAnchor="end" className="chart-axis">0%</text>
@@ -163,6 +182,7 @@ export function DrawdownChart({
   hardLimit: number | null;
   warnAt: number;
 }) {
+  const [wrapRef, W] = useMeasuredWidth();
   if (points.length < 2) {
     return <p className="chart-empty" role="status">Not enough observations to draw drawdown.</p>;
   }
@@ -181,8 +201,8 @@ export function DrawdownChart({
   const ticks = [0, 1, 2, 3].map((i) => (top * i) / 3);
   const xTicks = [0, 1, 2, 3, 4].map((i) => t0 + ((t1 - t0) * i) / 4);
   return (
-    <div className="equity-chart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Drawdown from 0 to ${(Math.max(...dd) * 100).toFixed(2)} percent`}>
+    <div className="equity-chart" ref={wrapRef}>
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Drawdown from 0 to ${(Math.max(...dd) * 100).toFixed(2)} percent`}>
         {ticks.map((tick) => (
           <g key={tick}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(tick)} y2={y(tick)} className="chart-grid" />
