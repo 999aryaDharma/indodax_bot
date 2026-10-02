@@ -1,0 +1,61 @@
+# Phase 1 runbook: read-only console on the homelab
+
+Status: **UNVERIFIED.** The files in `deploy/phase1/` were written and statically checked
+(`tests/architecture/test_phase1_deploy_artifacts.py`, `test_production_api_requirements.py`) but never
+built or run, because the author's machine has no Docker engine. Treat the first run as a test, on the
+host, with the rollback below at hand. Nothing here places an order; the API has no command routes,
+nginx forwards GET/HEAD only, and the state mount is read-only.
+
+## What Phase 1 shows
+
+Portfolio (real balances through a **view-only** key), Overview, Fills, Indodax request health, and
+every other page as `UNAVAILABLE` until its source exists. Orders/Positions/Risk appear only if an
+execution store, mode journal or kill-switch sentinel already exists in the state directory. Research,
+System, Approvals and Telegram are not deployed (the Research toggle will show errors by design).
+
+## Decisions only the owner can make (blockers)
+
+1. Confirm `asus-server` is the intended target and that a Production key may live on a shared host
+   (other tenants: bimbel, nextcloud, ...). Observed 2026-10-01: ~1.9 GB RAM free, swap in use, Python
+   3.10, Node 12, no trading process found.
+2. Create an Indodax **view-only** key for this API. Never the trading key.
+3. Name the allowed Tailscale logins.
+4. Understand that `.github/workflows/deploy.yml` auto-deploys the **legacy bot** to a GCP VM on every
+   push to `main`. This runbook never pushes; do not merge `dev` to `main` without deciding what that
+   workflow should do.
+
+## Steps (each is a gate; stop at the first failure)
+
+1. **Build the UI on the dev machine** (the host's Node is too old): `cd frontend && npm ci && npm run build`.
+   Record `git rev-parse HEAD`. Copy `frontend/dist/` to `<repo>/frontend/dist` on the host.
+2. **Secret file** (root-owned, outside the repo and any backup that leaves the host):
+   ```
+   sudo install -d -m 700 /etc/indodax
+   sudo sh -c 'umask 177; cat > /etc/indodax/production-api.env' <<'EOF'
+   PRODUCTION_OPERATOR_ALLOWLIST=you@example.com
+   INDODAX_VIEW_API_KEY=...
+   INDODAX_VIEW_SECRET_KEY=...
+   EOF
+   ```
+   Do not put `INDODAX_API_KEY` / `INDODAX_SECRET_KEY` there; the process refuses to start if they are set.
+3. **State directory** (may be empty): `sudo install -d /var/lib/indodax/production`. The API only reads it.
+4. **Start**: `cd deploy/phase1 && docker compose build && docker compose up -d`.
+5. **Verify on the host** (before any network exposure):
+   - `curl -s -H 'Tailscale-User-Login: you@example.com' 127.0.0.1:8449/api/v1/production/portfolio` returns real balances.
+   - the same without the header returns 401/403; `curl -X POST ...` to any `/api/v1/production/...` returns 405/403.
+   - `curl 127.0.0.1:8449/api/v1/production/venue-health` shows requests and `permission_scope: UNAVAILABLE`.
+   - `docker stats --no-stream` stays under the limits (api 512 MB, web 64 MB). Measured locally: ~216 MB RSS.
+6. **Expose through Tailscale Serve** on a free HTTPS port (check `tailscale serve status` first; 443 and
+   8443-8448 are taken): proxy to `127.0.0.1:8449`. Confirm only allow-listed logins get through.
+7. **Observe 24-48 h**: memory, swap growth, load, and that neighbouring services are unaffected.
+
+## Rollback
+
+`docker compose down` in `deploy/phase1`, remove the Tailscale Serve entry, delete
+`/etc/indodax/production-api.env`. Nothing else on the host was modified, and no Production state was written.
+
+## Not in Phase 1
+
+Shadow feed (`deploy/lab-shadow.service`) needs a research root and a behavior-composed agent set;
+guarded commands need a durable command store and audit; approvals/Telegram need an agent runtime
+producing proposals. See `docs/implementation/PRODUCTION-READINESS.md`.

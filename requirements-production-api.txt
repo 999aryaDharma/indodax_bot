@@ -1,4 +1,17 @@
-# Read-only Production control-plane process.
+# Read-only Production control-plane process (python -m indodax_lab.runtimes.production.control_plane).
+# Complete runtime set for that import chain; tests/architecture/test_production_api_requirements.py
+# keeps this list honest. Version bounds match requirements-research.txt so one pip run resolves both.
 -r requirements.txt
 fastapi>=0.115,<1
 uvicorn>=0.30,<1
+pydantic>=2.8,<3
+numpy>=1.26
+pyarrow>=17,<25
+scipy>=1.13,<2
+scikit-learn>=1.5,<2
+xgboost>=2.1,<4
+joblib>=1.3
+psutil>=6,<8
+PyYAML>=6,<7
+cloudpickle>=3.0
+python-multipart>=0.0.9

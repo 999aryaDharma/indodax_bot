@@ -1,0 +1,55 @@
+# Phase 1 (read-only console). UNVERIFIED: written without a local Docker engine; see
+# docs/runbooks/PHASE1-HOMELAB-RUNBOOK.md before running. Nothing here places an order.
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/phase1/Dockerfile
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 1.0
+    # Root-owned, chmod 600, outside the repo: PRODUCTION_OPERATOR_ALLOWLIST, INDODAX_VIEW_API_KEY,
+    # INDODAX_VIEW_SECRET_KEY. Never a trading key.
+    env_file: /etc/indodax/production-api.env
+    environment:
+      PRODUCTION_NAMESPACE: production
+      PRODUCTION_STATE_ROOT: /state
+      PRODUCTION_API_PORT: "8120"
+    volumes:
+      - ${INDODAX_STATE_DIR:-/var/lib/indodax/production}:/state:ro
+    # nginx shares this network namespace, so the API stays bound to loopback; the only host port
+    # is nginx's, on 127.0.0.1, for Tailscale Serve.
+    ports:
+      - "127.0.0.1:8449:8449"
+
+  web:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    network_mode: "service:api"
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    volumes:
+      - ../../frontend/dist:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api

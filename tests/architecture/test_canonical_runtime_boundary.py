@@ -5,7 +5,6 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-
 CANONICAL_ROOT = Path("src/indodax_lab")
 LEGACY_MODULES = {
     "config",
