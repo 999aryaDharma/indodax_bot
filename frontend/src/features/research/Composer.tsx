@@ -20,6 +20,30 @@ import { buildManifest, emptySelection, layersOf, type ComposerSelection } from 
 import { Facts, Shell, day, list, obj, str, useCollection } from "./Registries";
 
 type Mode = "form" | "graph";
+type InspectorKey = "experiment" | "dataset" | "strategy" | "ml" | "dl" | "ensemble" | "policies";
+const PALETTE_FOCUS: Record<string, InspectorKey> = {
+  EXPERIMENT: "experiment",
+  DATASET: "dataset",
+  TECHNICAL: "strategy",
+  FUNDAMENTAL: "strategy",
+  "ML MODEL": "ml",
+  "DL MODEL": "dl",
+  ENSEMBLE: "ensemble",
+  RISK: "policies",
+  EXECUTION: "policies",
+  "FILTER / GATE": "policies",
+  "EXIT POLICY": "policies",
+};
+const NODE_FOCUS: Record<string, InspectorKey> = { dataset_input: "dataset", ta: "strategy", ml: "ml", dl: "dl", ensemble: "ensemble" };
+const INSPECTOR_TITLE: Record<InspectorKey, string> = {
+  experiment: "Experiment name, seed and cash",
+  dataset: "Dataset input",
+  strategy: "Technical strategy",
+  ml: "ML model",
+  dl: "DL model",
+  ensemble: "Ensemble",
+  policies: "Gate, sizing, exits, risk, execution",
+};
 const asRef = (value: unknown): ArtifactRef | null => (isArtifactRef(value) ? value : null);
 
 function Field({ label, children, note }: { label: string; children: ReactNode; note?: ReactNode }) {
@@ -92,6 +116,7 @@ export function ComposerPage({ onNavigate }: { onNavigate?: (path: string) => vo
     });
   };
 
+  const [focus, setFocus] = useState<InspectorKey>("experiment");
   const built = useMemo(() => buildManifest(selection), [selection]);
   const manifest: PipelineManifest | null = built.manifest;
   const chips: { label: string; tone: "good" | "crit" | "warn" }[] = [
@@ -275,9 +300,19 @@ export function ComposerPage({ onNavigate }: { onNavigate?: (path: string) => vo
         <div className="composer-graph">
           <Panel title="Components" meta="Versioned, typed inputs">
             <ul className="palette">
-              {["DATASET", "TECHNICAL", "FUNDAMENTAL", "ML MODEL", "DL MODEL", "ENSEMBLE", "RISK", "EXECUTION", "FILTER / GATE", "EXIT POLICY"].map((label) => (
-                <li key={label} className={["FUNDAMENTAL"].includes(label) ? "is-off" : undefined} title={label === "FUNDAMENTAL" ? "No factor registry yet" : undefined}>
-                  {label}
+              {["EXPERIMENT", "DATASET", "TECHNICAL", "FUNDAMENTAL", "ML MODEL", "DL MODEL", "ENSEMBLE", "RISK", "EXECUTION", "FILTER / GATE", "EXIT POLICY"].map((label) => (
+                <li key={label} className={["FUNDAMENTAL"].includes(label) ? "is-off" : undefined}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="palette__item"
+                    disabled={label === "FUNDAMENTAL"}
+                    aria-pressed={PALETTE_FOCUS[label] === focus}
+                    title={label === "FUNDAMENTAL" ? "No fundamental factor registry exists yet (UNAVAILABLE)" : `Configure ${label.toLowerCase()}`}
+                    onClick={() => setFocus(PALETTE_FOCUS[label])}
+                  >
+                    {label}
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -286,7 +321,14 @@ export function ComposerPage({ onNavigate }: { onNavigate?: (path: string) => vo
             {layers.length === 0 ? (
               <div className="panel-body">
                 <h3>Nothing to draw yet</h3>
-                <p>{built.missing.join(" · ")}. Switch to Form to make the choices; the graph is derived from them.</p>
+                <p>The graph is drawn from your choices. Open each missing part in the inspector:</p>
+                <div className="chip-row">
+                  {built.missing.map((item) => (
+                    <Button key={item} variant="secondary" size="sm" onClick={() => setFocus(item.startsWith("Name") ? "experiment" : item.includes("dataset") ? "dataset" : item.includes("strategy") ? "strategy" : "policies")}>
+                      {item}
+                    </Button>
+                  ))}
+                </div>
               </div>
             ) : (
               <div className="graph-canvas" role="group" aria-label="Pipeline graph">
@@ -299,17 +341,57 @@ export function ComposerPage({ onNavigate }: { onNavigate?: (path: string) => vo
                     )}
                     <div className="graph-row">
                       {layer.nodes.map((node) => (
-                        <div className="graph-node" key={node.id}>
+                        <button
+                          type="button"
+                          className="graph-node"
+                          key={node.id}
+                          aria-pressed={(NODE_FOCUS[node.kind] ?? "policies") === focus}
+                          title={`Configure ${node.id}`}
+                          onClick={() => setFocus(NODE_FOCUS[node.kind] ?? "policies")}
+                        >
                           <span>{node.kind.replaceAll("_", " ").toUpperCase()}</span>
                           <strong>{node.id}</strong>
                           <small>{node.detail}</small>
-                        </div>
+                        </button>
                       ))}
                     </div>
                   </div>
                 ))}
               </div>
             )}
+          </Panel>
+          <div className="graph-side">
+          <Panel title="Inspector" meta={INSPECTOR_TITLE[focus]}>
+            <div className="composer-fields">
+              {focus === "experiment" && (
+                <>
+                  <Input label="Experiment name" value={selection.name} placeholder="e.g. BTC C07 baseline" onChange={(event) => change({ name: event.target.value })} />
+                  <Input label="Seed" type="number" value={seed} onChange={(event) => setSeed(Number(event.target.value))} />
+                  <Input label="Virtual cash (IDR)" inputMode="numeric" value={capital} onChange={(event) => setCapital(event.target.value.replace(/[^0-9]/g, ""))} />
+                </>
+              )}
+              {focus === "dataset" && (
+                <SelectField label="Dataset" value={datasetId} placeholder={datasetItems.length ? "Select a dataset" : "No datasets registered"} onChange={pickDataset} options={datasetItems.map((item) => ({ value: researchIdentity(item), label: `${str(obj(item.manifest).dataset_id)} ${str(item.version)}` }))} />
+              )}
+              {focus === "strategy" && (
+                <SelectField label="Technical strategy" value={strategyItem ? researchIdentity(strategyItem) : ""} placeholder={strategyItems.length ? "Select a strategy" : "No strategies registered"} onChange={pickStrategy} options={strategyItems.map((item) => ({ value: researchIdentity(item), label: `${str(obj(item.manifest).strategy_id)} v${str(item.version)}` }))} />
+              )}
+              {(focus === "ml" || focus === "dl") && (
+                <>
+                  <SelectField label={focus === "ml" ? "ML model" : "DL model"} value={selection[focus] ? "set" : ""} placeholder={modelItems.length ? "None" : "No models registered"} disabled={modelItems.length === 0} onChange={(next) => pickModel(focus, next)} options={modelItems.map((item) => ({ value: researchIdentity(item), label: `${str(obj(item.manifest).model_id ?? item.artifact_id)} v${str(item.version)}` }))} />
+                  <p className="panel-note">{modelItems.length === 0 ? "No governed model is registered." : "Model components are validated here, but the Research runtime cannot execute them yet: Run will refuse with the reason."}</p>
+                </>
+              )}
+              {focus === "ensemble" && (
+                <>
+                  <SelectField label="Combiner" value={selection.ensemble} disabled={!selection.ml && !selection.dl} onChange={(next) => change({ ensemble: next as ComposerSelection["ensemble"] })} options={[{ value: "soft_vote", label: "Soft voting" }, { value: "none", label: "None (single model)" }]} />
+                  <Input label="Decision threshold" type="number" min="0" max="1" step="0.01" value={selection.threshold} onChange={(event) => change({ threshold: Number(event.target.value) })} disabled={!selection.ml && !selection.dl} />
+                </>
+              )}
+              {focus === "policies" && (
+                <SelectField label="Policy set (gate, sizing, exits, risk, execution)" value={policySetId} placeholder={policySets.length ? "Select a policy set" : "No published pipeline to take policies from"} onChange={pickPolicies} options={policySets.map((item) => ({ value: researchIdentity(item), label: `from ${str(obj(item.manifest).pipeline_id)}` }))} />
+              )}
+            </div>
           </Panel>
           <Panel title="Validation" meta="Schema, chronology and cost policy">
             <Facts
@@ -322,6 +404,7 @@ export function ComposerPage({ onNavigate }: { onNavigate?: (path: string) => vo
             />
             <p className="panel-note panel-note--pad">A mismatch shows its source and the expected port or schema before Run Experiment.</p>
           </Panel>
+          </div>
         </div>
       )}
 

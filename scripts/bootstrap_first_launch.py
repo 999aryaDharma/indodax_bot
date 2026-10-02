@@ -1,0 +1,219 @@
+"""First-launch bootstrap for the Research Workbench, from what already exists on this machine.
+
+Registers, idempotently and into one Research state root:
+
+* every real dataset that is on disk (`lab-data-*` candle partitions), published through the real
+  collector/registry path, so wire records, quality reports and hashes are genuine;
+* every strategy the Research runtime can execute (components C02 and C07 on each pair);
+* one published, runnable technical pipeline per registered strategy.
+
+Nothing here touches Production state, credentials or the network. The raw partitions are only
+read, never modified. Models and S08 are NOT registered here: see `catalog_reader` for the exact
+reason each one cannot be (no governed weights bundle, no approved parameter model).
+
+    python scripts/bootstrap_first_launch.py --state-root .local-app/research
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT))
+
+import pandas as pd  # noqa: E402
+
+from indodax_lab.data.dataset_registry import DatasetRequest  # noqa: E402
+from indodax_lab.data.indodax_candles import (  # noqa: E402
+    HttpResponse,
+    PAIR_TO_VENUE_SYMBOL,
+)
+from indodax_lab.data.selectable_collection import SelectableCollector  # noqa: E402
+from indodax_lab.models.registry import ModelRegistry  # noqa: E402
+from indodax_lab.pipelines.registry import PipelineService  # noqa: E402
+from indodax_lab.strategies.store import StrategyService, StrategyStore  # noqa: E402
+from scripts.seed_local_research import _build_ta_pipeline  # noqa: E402
+
+# (root, interval, pair, start, end): bounded so first launch stays fast; widen with --full.
+DATA_ROOTS = {
+    ("btc_idr", "1h"): "lab-data-fetch2",
+    ("eth_idr", "1h"): "lab-data-fetch2",
+    ("btc_idr", "5m"): "lab-data-5m",
+    ("eth_idr", "5m"): "lab-data-5m",
+    ("sol_idr", "5m"): "lab-data-5m-sol",
+}
+# Experiments replay every bar through the candidate runtime (about 60 ms per 1h bar), so the
+# registered default is a recent window that runs in minutes. `--full` registers the whole history
+# on the same dataset identity (the registry extends ranges); training reads the partitions itself.
+WINDOWS = {
+    "1h": (datetime(2025, 10, 1, tzinfo=UTC), datetime(2026, 1, 1, tzinfo=UTC)),
+    "5m": (datetime(2025, 12, 1, tzinfo=UTC), datetime(2026, 1, 1, tzinfo=UTC)),
+}
+FULL_WINDOWS = {
+    "1h": (datetime(2021, 1, 1, tzinfo=UTC), datetime(2026, 1, 1, tzinfo=UTC)),
+    "5m": (datetime(2021, 1, 1, tzinfo=UTC), datetime(2026, 1, 1, tzinfo=UTC)),
+}
+STRATEGY_COMPONENTS = ("C07", "C02")
+STRATEGY_PAIRS = ("btc_idr", "eth_idr", "sol_idr")
+SYMBOL_TO_PAIR = {symbol: pair for pair, symbol in PAIR_TO_VENUE_SYMBOL.items()}
+
+
+class LocalParquetTransport:
+    """Serves candles from the on-disk partitions as the history endpoint would.
+
+    The collector still writes its own wire record, parses and quality-checks every row, so a
+    corrupt or gapped partition is rejected exactly as a live fetch would be.
+    """
+
+    def __init__(self, repo_root: Path) -> None:
+        self._root = repo_root
+
+    def get(
+        self, _url: str, *, params: dict[str, Any] | None = None, timeout: Any = None
+    ) -> HttpResponse:
+        assert params is not None
+        pair = SYMBOL_TO_PAIR[str(params["symbol"])]
+        interval = {"60": "1h", "5": "5m"}[str(params["tf"])]
+        start, end = int(params["from"]), int(params["to"])
+        base = (
+            self._root
+            / DATA_ROOTS[(pair, interval)]
+            / "bronze"
+            / "dataset=candles"
+            / "schema=v1"
+            / f"interval={interval}"
+            / f"pair={pair}"
+        )
+        frames = []
+        first, last = datetime.fromtimestamp(start, UTC), datetime.fromtimestamp(end, UTC)
+        for year in range(first.year, last.year + 1):
+            for month_dir in sorted((base / f"year={year}").glob("month=*")):
+                frames.extend(pd.read_parquet(path) for path in sorted(month_dir.glob("*.parquet")))
+        if not frames:
+            return HttpResponse(404, {}, b"{}")
+        frame = pd.concat(frames, ignore_index=True)
+        frame["epoch"] = (
+            frame["open_time"].astype("int64") // 10**9
+            if str(frame["open_time"].dtype).endswith("[ns]")
+            else frame["open_time"].map(lambda value: int(value.timestamp()))
+        )
+        frame = (
+            frame[(frame["epoch"] >= start) & (frame["epoch"] < end)]
+            .drop_duplicates("epoch")
+            .sort_values("epoch")
+        )
+
+        def column(name: str) -> list[str]:
+            return [format(Decimal(str(value)).normalize(), "f") for value in frame[name]]
+
+        body = json.dumps(
+            {
+                "t": [int(value) for value in frame["epoch"]],
+                "o": column("open"),
+                "h": column("high"),
+                "l": column("low"),
+                "c": column("close"),
+                "v": column("base_volume"),
+            }
+        ).encode()
+        return HttpResponse(200, {}, body)
+
+
+def bootstrap(state_root: Path, *, full: bool = False, repo_root: Path = ROOT) -> dict[str, Any]:
+    root = Path(state_root).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    report: dict[str, Any] = {"datasets": [], "strategies": [], "pipelines": [], "skipped": []}
+    clock = lambda: datetime.now(UTC)  # noqa: E731
+
+    strategy_service = StrategyService(StrategyStore(root / "strategies.sqlite"))
+    existing = {ref.id: ref for ref in strategy_service.store.list_published()}
+    for ref in strategy_service.seed_manifests():
+        existing[ref.id] = ref
+    for component in STRATEGY_COMPONENTS:
+        for pair in STRATEGY_PAIRS:
+            strategy_id = f"{pair.split('_')[0].upper()}-{component}"
+            if strategy_id in existing:
+                continue
+            manifest = StrategyService.builtin_manifest(strategy_id, version="1.0.0", pair=pair)
+            draft = strategy_service.create_draft(manifest)
+            existing[strategy_id] = strategy_service.publish(draft.id, draft.revision)
+    report["strategies"] = sorted(existing)
+
+    collector = SelectableCollector(
+        data_root=root / "wire",
+        registry_root=root / "datasets",
+        queue_path=root / "jobs.sqlite",
+        transport=LocalParquetTransport(repo_root),
+        clock=clock,
+    )
+    windows = FULL_WINDOWS if full else WINDOWS
+    for (pair, interval), source in DATA_ROOTS.items():
+        start, end = windows[interval]
+        request = DatasetRequest(
+            venue="indodax",
+            pair=pair,
+            timeframe=interval,
+            start=start,
+            end=end,
+            source_id="indodax-history-v2",
+            source_version="v1",
+        )
+        result = collector.collect(request, f"first-launch-{pair}-{interval}")
+        label = f"{pair}/{interval} from {source}"
+        if result.dataset_ref is None:
+            report["skipped"].append(f"{label}: {result.status} {result.reason}")
+        else:
+            report["datasets"].append(f"{label}: {result.status} {result.dataset_ref.id}")
+
+    pipeline_service = PipelineService(
+        root / "pipelines.sqlite", strategy_service, ModelRegistry(root / "models")
+    )
+    published = {
+        item["manifest"]["pipeline_id"] for item in _published_pipeline_ids(pipeline_service)
+    }
+    for strategy_id, ref in sorted(existing.items()):
+        pipeline_id = f"pipe_{strategy_id.lower().replace('-', '_')}"
+        if pipeline_id in published:
+            continue
+        draft = pipeline_service.create(_build_ta_pipeline(ref, pipeline_id, "1.0.0"))
+        pipeline_service.publish(draft.id, 1)
+        report["pipelines"].append(pipeline_id)
+    return report
+
+
+def _published_pipeline_ids(service: PipelineService) -> list[dict[str, Any]]:
+    rows = []
+    for ref in service.store.list_published():
+        manifest = service.store.get_published(ref)
+        rows.append({"manifest": {"pipeline_id": manifest.pipeline_id}})
+    return rows
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--state-root", type=Path, default=ROOT / ".local-app" / "research")
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="register the full history (experiments then take far longer)",
+    )
+    args = parser.parse_args(argv)
+    report = bootstrap(args.state_root, full=args.full)
+    for key in ("strategies", "datasets", "pipelines", "skipped"):
+        print(f"{key}:")
+        for line in report[key]:
+            print(f"  {line}")
+    return 1 if report["skipped"] and not report["datasets"] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

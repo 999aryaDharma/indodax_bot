@@ -82,6 +82,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Read Indodax credentials from here for --production live (names only are used).",
     )
     parser.add_argument("--no-seed", action="store_true", help="Never seed sample research data.")
+    parser.add_argument(
+        "--synthetic-seed",
+        action="store_true",
+        help="Seed the old synthetic demo lifecycle instead of the real first-launch content.",
+    )
     parser.add_argument("--python", default=sys.executable, help="Interpreter for the backends.")
     return parser
 
@@ -282,7 +287,36 @@ def _tail(path: Path, lines: int = 12) -> str:
         return "(no log)"
 
 
+def ensure_first_launch(state_root: Path) -> None:
+    """Register what exists on this machine (real datasets, strategies, pipelines, first models).
+
+    Idempotent: a second launch finds everything registered and does nothing. A failure is
+    reported and never blocks the stack; the pages then show what is genuinely missing.
+    """
+    sys.path.insert(0, str(ROOT))
+    try:
+        from scripts.bootstrap_first_launch import bootstrap
+
+        report = bootstrap(state_root)
+        print(
+            f"  first launch: {len(report['strategies'])} strategies, "
+            f"{len(report['datasets'])} dataset windows, {len(report['pipelines'])} new pipelines"
+        )
+        for line in report["skipped"]:
+            print(f"  note    dataset skipped: {line}")
+        from indodax_lab.models.registry import ModelRegistry
+
+        if not any(entry.registered for entry in ModelRegistry(state_root / "models").list_models()):
+            from scripts.train_first_models import main as train
+
+            train(["--state-root", str(state_root)])
+    except Exception as exc:  # noqa: BLE001 - never block the stack on bootstrap
+        print(f"  note    first-launch bootstrap incomplete: {type(exc).__name__}: {exc}")
+
+
 def run(args: argparse.Namespace) -> int:
+    if not args.no_seed and not args.synthetic_seed:
+        ensure_first_launch(Path(args.state_root))
     services = build_plan(args)
     ports = {service.name: service.port for service in services}
     ensure_ports_valid(ports)
