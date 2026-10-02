@@ -191,8 +191,8 @@ def _event(index: int, bar: MarketBar) -> CanonicalMarketEvent:
     )
 
 
-def _state(plan, bars, exit_state=None) -> RuntimeState:
-    window = bars[-GATE_WINDOW_BARS:]
+def _state(plan, bars, exit_state=None, window: int = GATE_WINDOW_BARS) -> RuntimeState:
+    window = bars[-window:]
     return RuntimeState(
         runtime_plan_digest=plan.plan_digest,
         feature_state=FeatureState(bars=tuple(window), digest=feature_state_digest(window)),

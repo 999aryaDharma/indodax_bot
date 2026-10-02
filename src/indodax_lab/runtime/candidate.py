@@ -45,7 +45,6 @@ from indodax_lab.runtime.exits import (
     exit_decisions,
 )
 from indodax_lab.runtime.model_gate import (
-    GATE_WINDOW_BARS,
     TA_WINDOW_BARS,
     GateAudit,
     ModelGate,
@@ -506,6 +505,20 @@ class CandidateRuntime:
                         "after the event observation"
                     )
 
+    def _is_c07(self, expected: tuple[str, ...]) -> bool:
+        """Which technical feature family the plan asks for.
+
+        With a model gate the plan's names also carry the models' features, some of which share
+        a name with C07 columns (`bb_z`, `rsi_14`...), so only the strategy identity decides.
+        """
+        strategy_id = getattr(getattr(self._strategy, "specification", None), "strategy_id", "")
+        if self._gate is not None:
+            return strategy_id == "C07"
+        return strategy_id == "C07" or any(
+            col in expected
+            for col in ("bb_width", "bb_z", "rsi_14", "adx_14", "di_spread_14", "regime")
+        )
+
     def _build_feature_frame(self, event: CanonicalMarketEvent, state: RuntimeState) -> Any:
         from indodax_lab.backtest.feature_replay import (
             build_c02_feature_rows,
@@ -520,13 +533,7 @@ class CandidateRuntime:
             bars = bars[-TA_WINDOW_BARS:]
 
         expected = tuple(self._plan.plan.ordered_feature_names)
-        is_c07 = any(
-            col in expected
-            for col in ("bb_width", "bb_z", "rsi_14", "adx_14", "di_spread_14", "regime")
-        ) or (
-            self._strategy is not None
-            and getattr(getattr(self._strategy, "specification", None), "strategy_id", "") == "C07"
-        )
+        is_c07 = self._is_c07(expected)
 
         if is_c07:
             all_regimes = list(self._regimes)
@@ -540,13 +547,7 @@ class CandidateRuntime:
 
     def _verify_feature_identity(self, feature_frame: Any) -> None:
         expected = tuple(self._plan.plan.ordered_feature_names)
-        is_c07 = any(
-            col in expected
-            for col in ("bb_width", "bb_z", "rsi_14", "adx_14", "di_spread_14", "regime")
-        ) or (
-            self._strategy is not None
-            and getattr(getattr(self._strategy, "specification", None), "strategy_id", "") == "C07"
-        )
+        is_c07 = self._is_c07(expected)
         feature_family = _C07_FEATURE_COLUMNS if is_c07 else _C02_FEATURE_COLUMNS
         if self._gate is not None:
             expected = tuple(name for name in expected if name in feature_family)
@@ -602,7 +603,7 @@ class CandidateRuntime:
     @property
     def required_window(self) -> int | None:
         """Closed bars the evaluator needs in its feature state; ``None`` keeps the kernel default."""
-        return GATE_WINDOW_BARS if self._gate is not None else None
+        return self._gate.window if self._gate is not None else None
 
     @property
     def plan_digest(self) -> str:

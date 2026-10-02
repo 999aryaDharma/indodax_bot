@@ -1,0 +1,242 @@
+"""ADR-015: model feature sets the runtime reproduces, and a legacy-feature XGBoost model gated end to end."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+import xgboost as xgb
+
+from indodax_lab.backtest.costs import OrderSide
+from indodax_lab.contracts.identity import ArtifactRef
+from indodax_lab.contracts.workbench import ModelManifest, PipelineManifest, PipelineNode
+from indodax_lab.models.registry import (
+    RUNNABLE_FEATURE_SETS,
+    ModelRegistry,
+    RuntimeBlockedError,
+)
+from indodax_lab.models.xgb_bundle import build_xgboost_bundle
+from indodax_lab.runtime import CandidateRuntime, CandidateRuntimeError
+from indodax_lab.runtime.feature_providers import (
+    LEGACY,
+    LEGACY_FEATURES,
+    LEGACY_MIN_BARS,
+    LEGACY_WINDOW,
+    compute_legacy_features,
+    supported_feature_sets,
+)
+from .test_model_gate import (
+    FEATURES,
+    PAIR,
+    _always_buy_strategy,
+    _edge,
+    _entries,
+    _event,
+    _model,
+    _plan,
+    _policy,
+    _series,
+    _state,
+)
+
+
+def _ohlcv_frame(n: int = 300, seed: int = 2) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    close = 1000 * np.exp(np.cumsum(rng.normal(0, 0.01, n)))
+    return pd.DataFrame(
+        {
+            "high": close * (1 + rng.uniform(0.0, 0.01, n)),
+            "low": close * (1 - rng.uniform(0.0, 0.01, n)),
+            "close": close,
+            "base_volume": rng.uniform(5, 50, n),
+        }
+    )
+
+
+def test_the_legacy_feature_set_reproduces_the_shadow_engine_exactly() -> None:
+    from indodax_lab.paper.live_shadow_engine import FEATURE_COLS, LiveShadowEngine
+
+    assert tuple(FEATURE_COLS) == LEGACY_FEATURES
+    frame = _ohlcv_frame()
+    theirs = LiveShadowEngine.compute_features(frame.copy())
+    ours = compute_legacy_features(frame.copy())
+    for name in LEGACY_FEATURES:
+        assert np.array_equal(ours[name].to_numpy(), theirs[name].to_numpy()), name
+
+
+def test_the_registry_and_the_runtime_agree_on_the_runnable_feature_sets() -> None:
+    assert RUNNABLE_FEATURE_SETS == frozenset(supported_feature_sets())
+
+
+def _xgb_model(tmp_path, registry: ModelRegistry, *, feature_set: str = LEGACY, model_id: str = "M02_legacy"):
+    rng = np.random.default_rng(8)
+    names = list(LEGACY_FEATURES)
+    x = rng.normal(size=(400, len(names)))
+    y = (x[:, 0] + rng.normal(scale=0.7, size=400) > 0).astype(int)
+    means, stds = x.mean(axis=0), x.std(axis=0)
+    booster = xgb.train(
+        {"objective": "binary:logistic", "max_depth": 3, "eta": 0.2, "seed": 1, "nthread": 1},
+        xgb.DMatrix(((x - means) / stds).astype(np.float32), label=y),
+        num_boost_round=20,
+    )
+    data = build_xgboost_bundle(
+        model_id=model_id, version="1.0.0", feature_names=names, feature_set=feature_set,
+        ubj_bytes=bytes(booster.save_raw(raw_format="ubj")),
+        feature_means=dict(zip(names, map(float, means), strict=True)),
+        feature_stds=dict(zip(names, map(float, stds), strict=True)),
+        calibration={"method": "platt", "a": 0.9, "b": 0.05}, parity_rows=x[:5].tolist(),
+        provenance={"source": "unit test"},
+    )
+    ref = registry.put_bytes(data, kind="model", artifact_id=f"{model_id}_bundle", version="1.0.0")
+    return registry.register(
+        ModelManifest(
+            model_id=model_id, architecture="m02_xgboost", version="1.0.0", artifact_refs=(ref,),
+            ordered_feature_schema=tuple(names), universe=(PAIR,),
+            runtime_requirements={"xgboost": "2", "feature_set": feature_set},
+        )
+    )
+
+
+def _pipeline(model_refs: list[ArtifactRef], params: dict, *, ensemble: bool = False) -> PipelineManifest:
+    nodes = [
+        PipelineNode(node_id="ds_1", kind="dataset_input", output_port="MarketObservation"),
+        PipelineNode(node_id="feats", kind="indicators_features", output_port="FeatureFrame"),
+        PipelineNode(node_id="C02", kind="ta", output_port="DecisionProposal"),
+        PipelineNode(node_id="gate", kind="gate_veto", output_port="SignalIntent"),
+        PipelineNode(node_id="sizing", kind="sizing", output_port="SignalIntent"),
+        PipelineNode(node_id="exits", kind="exits", output_port="SignalIntent"),
+    ]
+    edges = [
+        _edge("ds_1", "MarketObservation", "feats", "MarketObservation"),
+        _edge("ds_1", "MarketObservation", "C02", "MarketObservation"),
+        _edge("C02", "DecisionProposal", "gate", "DecisionProposal"),
+        _edge("gate", "SignalIntent", "sizing", "SignalIntent"),
+        _edge("sizing", "SignalIntent", "exits", "SignalIntent"),
+    ]
+    for ref in model_refs:
+        nodes.append(PipelineNode(node_id=ref.id, kind="ml", output_port="ProbabilityVector"))
+        edges.append(_edge("feats", "FeatureFrame", ref.id, "FeatureFrame"))
+    if ensemble:
+        nodes.append(PipelineNode(node_id="ens", kind="ensemble", output_port="ProbabilityVector"))
+        edges += [_edge(ref.id, "ProbabilityVector", "ens", "ProbabilityVector") for ref in model_refs]
+        edges.append(_edge("ens", "ProbabilityVector", "gate", "ProbabilityVector"))
+    else:
+        edges.append(_edge(model_refs[0].id, "ProbabilityVector", "gate", "ProbabilityVector"))
+    strategy_ref = ArtifactRef(kind="strategy_manifest", id="C02", version="1.0.0", sha256="0" * 64)
+    return PipelineManifest(
+        pipeline_id="pipe_mixed", version="1.0.0", nodes=tuple(nodes), edges=tuple(edges),
+        component_refs=(strategy_ref, *model_refs), dataset_timeframe_constraints={PAIR: ("1h",)},
+        ensemble_parameters=params, sizing_policy_ref=_policy("sizing_policy"),
+        exit_policy_ref=_policy("exit_policy"), risk_policy_ref=_policy("risk_policy"),
+        cost_policy_ref=_policy("cost_policy"), execution_policy_ref=_policy("execution_policy"),
+    )
+
+
+def _plan_with(names: tuple[str, ...]):
+    from indodax_lab.contracts.workbench import RuntimePlan, verify_runtime_plan
+
+    base = _plan().plan
+    return verify_runtime_plan(RuntimePlan(**{**base.model_dump(), "ordered_feature_names": names}))
+
+
+def test_a_legacy_feature_xgboost_model_gates_with_its_own_features_and_window(tmp_path) -> None:
+    registry = ModelRegistry(tmp_path / "models")
+    ref = _xgb_model(tmp_path, registry)
+    plan = _plan_with(("ema_fast", "ema_slow", "atr_14", *LEGACY_FEATURES))
+    runtime = CandidateRuntime.load_plan(
+        plan, pipeline=_pipeline([ref], {"veto_threshold": 0.01}),
+        strategy_resolver=_always_buy_strategy, models=registry,
+    )
+    assert runtime.required_window == LEGACY_WINDOW
+
+    bars = _series(LEGACY_WINDOW + 30)
+    intents, audit = runtime.evaluate_with_audit(
+        _event(len(bars) - 1, bars[-1]), _state(plan, bars[:-1], window=LEGACY_WINDOW)
+    )
+    assert audit[0].passed and len(_entries(intents)) == 1
+
+    frame = pd.DataFrame(
+        {
+            "high": [float(b.high) for b in bars][-LEGACY_WINDOW:],
+            "low": [float(b.low) for b in bars][-LEGACY_WINDOW:],
+            "close": [float(b.close) for b in bars][-LEGACY_WINDOW:],
+            "base_volume": [float(b.base_volume) for b in bars][-LEGACY_WINDOW:],
+        }
+    )
+    row = compute_legacy_features(frame).iloc[[-1]][list(LEGACY_FEATURES)]
+    expected = registry.load_verified(ref)._bundle.predict_proba(row)[0]  # noqa: SLF001
+    assert audit[0].probability == pytest.approx(expected, abs=1e-12)
+
+    short = _series(LEGACY_MIN_BARS - 5)
+    _, audit = runtime.evaluate_with_audit(
+        _event(len(short) - 1, short[-1]), _state(plan, short[:-1], window=LEGACY_WINDOW)
+    )
+    assert audit[0].reason == "MODEL_FEATURES_WARMUP"
+
+
+def test_a_tabular_and_a_legacy_model_vote_together_on_their_own_features(tmp_path) -> None:
+    registry, m01 = _model(tmp_path)
+    m02 = _xgb_model(tmp_path, registry)
+    names = ("ema_fast", "ema_slow", "atr_14", *FEATURES, *LEGACY_FEATURES)
+    plan = _plan_with(tuple(dict.fromkeys(names)))
+    params = {
+        "mode": "soft_vote", "inputs": [m01.id, m02.id],
+        "weights": {m01.id: 0.5, m02.id: 0.5}, "threshold": 0.01,
+    }
+    runtime = CandidateRuntime.load_plan(
+        plan, pipeline=_pipeline([m01, m02], params, ensemble=True),
+        strategy_resolver=_always_buy_strategy, models=registry,
+    )
+    assert runtime.required_window == LEGACY_WINDOW
+    bars = _series(LEGACY_WINDOW + 10)
+    _, audit = runtime.evaluate_with_audit(
+        _event(len(bars) - 1, bars[-1]), _state(plan, bars[:-1], window=LEGACY_WINDOW)
+    )
+    assert audit[0].passed
+    members = {model_id: p for model_id, _version, p in audit[0].models}
+    assert set(members) == {m01.id, m02.id}
+    assert audit[0].probability == pytest.approx(sum(members.values()) / 2)
+
+
+def test_an_unsupported_feature_set_is_listed_as_not_runnable_and_blocks_loading(tmp_path) -> None:
+    registry = ModelRegistry(tmp_path / "models")
+    ref = _xgb_model(tmp_path, registry, feature_set="made_up_features_v9", model_id="M02_odd")
+    entry = next(e for e in registry.list_models() if e.model_id == "M02_odd")
+    assert entry.registered and not entry.runtime_eligible
+    assert "FEATURE_SET_UNSUPPORTED" in entry.reason
+    with pytest.raises(RuntimeBlockedError, match="FEATURE_SET_UNSUPPORTED"):
+        registry.load_verified(ref)
+
+
+def test_a_model_whose_features_the_legacy_set_cannot_make_is_refused_at_load(tmp_path) -> None:
+    registry = ModelRegistry(tmp_path / "models")
+    rng = np.random.default_rng(1)
+    names = ["not_a_legacy_feature", "log_ret_1"]
+    x = rng.normal(size=(200, 2))
+    booster = xgb.train(
+        {"objective": "binary:logistic", "nthread": 1},
+        xgb.DMatrix(x.astype(np.float32), label=(x[:, 0] > 0).astype(int)),
+        num_boost_round=5,
+    )
+    data = build_xgboost_bundle(
+        model_id="M02_bad_names", version="1.0.0", feature_names=names, feature_set=LEGACY,
+        ubj_bytes=bytes(booster.save_raw(raw_format="ubj")),
+        feature_means={n: 0.0 for n in names}, feature_stds={n: 1.0 for n in names},
+        calibration={"method": "platt", "a": 1.0, "b": 0.0}, parity_rows=x[:3].tolist(),
+        provenance={},
+    )
+    ref = registry.put_bytes(data, kind="model", artifact_id="M02_bad_names_bundle", version="1.0.0")
+    mref = registry.register(
+        ModelManifest(
+            model_id="M02_bad_names", architecture="m02_xgboost", version="1.0.0",
+            artifact_refs=(ref,), ordered_feature_schema=tuple(names), universe=(PAIR,),
+            runtime_requirements={"xgboost": "2", "feature_set": LEGACY},
+        )
+    )
+    plan = _plan_with(("ema_fast", "ema_slow", "atr_14", *names))
+    with pytest.raises(CandidateRuntimeError, match="RUNTIME_MODEL_FEATURE_UNAVAILABLE"):
+        CandidateRuntime.load_plan(
+            plan, pipeline=_pipeline([mref], {"veto_threshold": 0.5}),
+            strategy_resolver=_always_buy_strategy, models=registry,
+        )
+    assert OrderSide.BUY  # keep the import used

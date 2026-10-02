@@ -34,6 +34,11 @@ from indodax_lab.contracts.identity import ArtifactRef, canonical_bytes
 from indodax_lab.contracts.workbench import ModelManifest
 from indodax_lab.models.artifacts import PortableBundle, PortableBundleLoader
 from indodax_lab.models.dl.checkpoint import check_torch_availability
+from indodax_lab.models.xgb_bundle import (
+    XgboostUbjBundle,
+    XgboostUbjLoader,
+    check_xgboost_availability,
+)
 from indodax_lab.orchestration.resources import ResourceProbe
 
 # ---------------------------------------------------------------------------
@@ -92,11 +97,17 @@ class RuntimeBlockedError(ModelRegistryError):
 
 _LOADER_FUNCTIONS: dict[str, Callable[[bytes], Any]] = {
     "portable_bundle_json_v2": PortableBundleLoader().load_from_bytes,
+    "xgboost_ubj_v1": XgboostUbjLoader().load_from_bytes,
 }
 LOADER_ALLOWLIST: Mapping[str, Callable[[bytes], Any]] = MappingProxyType(_LOADER_FUNCTIONS)
 ARCHITECTURE_LOADERS: Mapping[str, str] = MappingProxyType(
-    {"m01_logistic": "portable_bundle_json_v2"}
+    {"m01_logistic": "portable_bundle_json_v2", "m02_xgboost": "xgboost_ubj_v1"}
 )
+
+
+# Feature sets the runtime can reproduce for a model (runtime/feature_providers.py holds the
+# implementation; a test keeps the two lists equal).
+RUNNABLE_FEATURE_SETS = frozenset({"tabular_bar_v1", "legacy_shadow_v2"})
 
 
 def resolve_loader(loader_id: str) -> Callable[[bytes], Any]:
@@ -139,6 +150,12 @@ def unmet_runtime_requirements(
         elif normalized_key in ("torch", "pytorch"):
             if not check_torch_availability():
                 reasons.append("TORCH_UNAVAILABLE")
+        elif normalized_key == "xgboost":
+            if not check_xgboost_availability():
+                reasons.append("XGBOOST_UNAVAILABLE")
+        elif normalized_key == "feature_set":
+            if value not in RUNNABLE_FEATURE_SETS:
+                reasons.append(f"FEATURE_SET_UNSUPPORTED:{value}")
         else:
             reasons.append(f"RUNTIME_REQUIREMENT_UNSUPPORTED:{key}")
     return tuple(reasons)
@@ -228,7 +245,7 @@ class ModelPredictor:
         *,
         manifest: ModelManifest,
         model_ref: ArtifactRef,
-        bundle: PortableBundle,
+        bundle: PortableBundle | XgboostUbjBundle,
         loader_id: str,
     ) -> None:
         self._manifest = manifest
@@ -491,9 +508,9 @@ class ModelRegistry:
             )
         # Exactly one verified artifact, enforced above — no first-ref convention.
         bundle = resolve_loader(loader_id)(artifact_bytes[0])
-        if not isinstance(bundle, PortableBundle):
+        if not isinstance(bundle, (PortableBundle, XgboostUbjBundle)):
             raise ModelManifestInvalidError(
-                f"loader {loader_id!r} did not produce a PortableBundle"
+                f"loader {loader_id!r} did not produce a verified model bundle"
             )
         if tuple(bundle.feature_names) != tuple(manifest.ordered_feature_schema):
             raise FeatureSchemaMismatchError(

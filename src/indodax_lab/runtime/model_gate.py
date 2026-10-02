@@ -9,30 +9,36 @@ never degrades to a technical-only entry. Exits are not handled here and are nev
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-import pandas as pd
-
 from indodax_lab.contracts.identity import ArtifactRef
 from indodax_lab.contracts.workbench import PipelineManifest
-from indodax_lab.features.builder import build_feature_frame
 from indodax_lab.features.registry import FeatureRegistry, load_feature_registry
 from indodax_lab.models.registry import FeatureFrame, ModelPredictor, ModelRegistry
+from indodax_lab.runtime.feature_providers import (
+    DEFAULT_FEATURE_SET,
+    TABULAR_WINDOW,
+    FeatureProvider,
+    FeatureSetUnavailableError,
+    provider_for,
+)
 
-# Recursive indicators (EMA, ADX, ATR) reach the full-history training values only with a long
-# window: measured max feature error 5e-2 at 60 bars, 7e-6 at 200, 2e-9 at 400.
-GATE_WINDOW_BARS = 400
+# Default (tabular) causal window. Recursive indicators (EMA, ADX, ATR) reach the full-history
+# training values only with a long window: measured max feature error 5e-2 at 60 bars, 7e-6 at 200,
+# 2e-9 at 400. A model on a longer-memory feature set raises `ModelGate.window` itself.
+GATE_WINDOW_BARS = TABULAR_WINDOW
 # Technical strategies keep the window they were written for, so a gated run decides the same
 # entries as the technical-only run and differs only by the veto.
 TA_WINDOW_BARS = 50
 VETO_THRESHOLD_KEY = "veto_threshold"
 
-_DEFAULT_REGISTRY_PATH = Path(__file__).resolve().parents[3] / "configs" / "features" / "tabular_bar_v1.yaml"
+_DEFAULT_REGISTRY_PATH = (
+    Path(__file__).resolve().parents[3] / "configs" / "features" / "tabular_bar_v1.yaml"
+)
 
 
 class ModelGateError(Exception):
@@ -60,24 +66,8 @@ class GateAudit:
     models: tuple[tuple[str, str, float], ...] = ()
 
 
-def _bars_frame(bars: Sequence[Any]) -> pd.DataFrame:
-    # Availability is enforced by the runtime before the gate runs, so every window bar is
-    # presented as available at its close; the feature builder then judges only the history.
-    return pd.DataFrame(
-        {
-            "pair": [bar.pair for bar in bars],
-            "open_time": [bar.open_time for bar in bars],
-            "close_time": [bar.close_time for bar in bars],
-            "open": [float(bar.open) for bar in bars],
-            "high": [float(bar.high) for bar in bars],
-            "low": [float(bar.low) for bar in bars],
-            "close": [float(bar.close) for bar in bars],
-            "base_volume": [float(bar.base_volume) for bar in bars],
-            "quote_volume": [float(bar.quote_volume) for bar in bars],
-            "is_closed": [True] * len(bars),
-            "available_at": [bar.close_time for bar in bars],
-        }
-    )
+def feature_set_of(predictor: ModelPredictor) -> str:
+    return predictor.manifest.runtime_requirements.get("feature_set", DEFAULT_FEATURE_SET)
 
 
 class ModelGate:
@@ -94,23 +84,26 @@ class ModelGate:
         self.predictors = dict(predictors)
         self._weights = dict(weights)
         self.threshold = float(threshold)
-        required: list[str] = []
+        names_by_set: dict[str, list[str]] = {}
         for predictor in self.predictors.values():
+            names = names_by_set.setdefault(feature_set_of(predictor), [])
             for name in predictor.manifest.ordered_feature_schema:
+                if name not in names:
+                    names.append(name)
+        try:
+            self._providers: dict[str, FeatureProvider] = {
+                feature_set: provider_for(feature_set, names, feature_registry)
+                for feature_set, names in names_by_set.items()
+            }
+        except FeatureSetUnavailableError as exc:
+            raise ModelGateError(exc.code, str(exc)) from exc
+        required: list[str] = []
+        for names in names_by_set.values():
+            for name in names:
                 if name not in required:
                     required.append(name)
         self.required_features = tuple(required)
-        known = {feature.name: feature for feature in feature_registry.features}
-        missing = [name for name in self.required_features if name not in known]
-        if missing:
-            raise ModelGateError(
-                "RUNTIME_MODEL_FEATURE_UNAVAILABLE",
-                f"the feature registry cannot produce {missing} required by the declared models",
-            )
-        # Only the features the models read are computed: the gate runs on every candidate entry.
-        self._registry = feature_registry.model_copy(
-            update={"features": tuple(known[name] for name in self.required_features)}
-        )
+        self.window = max(provider.window for provider in self._providers.values())
 
     @classmethod
     def build(
@@ -129,7 +122,8 @@ class ModelGate:
         if len(gates) != 1:
             raise ModelGateError(
                 "RUNTIME_MODEL_GATE_MISSING",
-                f"models are declared but the pipeline has {len(gates)} gate_veto nodes (exactly one required)",
+                f"models are declared but the pipeline has {len(gates)} gate_veto nodes "
+                "(exactly one required)",
             )
         gate = gates[0]
         sources = [
@@ -139,7 +133,8 @@ class ModelGate:
         ]
         params = dict(pipeline.ensemble_parameters)
         ref_by_node = {
-            node.node_id: next((r for r in refs if r.id == node.node_id), None) for node in model_nodes
+            node.node_id: next((r for r in refs if r.id == node.node_id), None)
+            for node in model_nodes
         }
         if len(sources) != 1:
             raise ModelGateError(
@@ -158,9 +153,14 @@ class ModelGate:
         if set(members) != set(ref_by_node):
             raise ModelGateError(
                 "RUNTIME_MODEL_GATE_MISSING",
-                f"declared models {sorted(ref_by_node)} are not all feeding the gate ({sorted(members)})",
+                f"declared models {sorted(ref_by_node)} are not all feeding the gate "
+                f"({sorted(members)})",
             )
-        if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not 0 < threshold < 1:
+        if (
+            isinstance(threshold, bool)
+            or not isinstance(threshold, (int, float))
+            or not 0 < threshold < 1
+        ):
             raise ModelGateError(
                 "RUNTIME_VETO_THRESHOLD_REQUIRED",
                 f"gate {gate.node_id!r} needs a threshold in (0, 1) in the manifest",
@@ -175,47 +175,48 @@ class ModelGate:
             feature_registry=feature_registry or default_feature_registry(),
         )
 
-    def _features(self, bars: Sequence[Any]) -> tuple[dict[str, float] | None, str | None]:
-        window = list(bars)[-GATE_WINDOW_BARS:]
-        frame = build_feature_frame(
-            _bars_frame(window), registry=self._registry, dataset_snapshot_id="runtime"
-        )
-        row = frame.iloc[-1]
-        values = {name: float(row[name]) for name in self.required_features}
-        if all(math.isfinite(v) for v in values.values()):
-            return values, None
-        codes = tuple(row["reason_codes"])
-        if "INSUFFICIENT_LOOKBACK" in codes or "MISSING_REQUIRED_FEATURE" in codes:
-            return None, "MODEL_FEATURES_WARMUP"
-        return None, f"MODEL_FEATURES_UNAVAILABLE:{','.join(codes) or 'NON_FINITE'}"
-
     def evaluate(self, bars: Sequence[Any]) -> GateAudit:
         def veto(reason: str, probability: float | None = None, models: tuple = ()) -> GateAudit:
             return GateAudit(self.node_id, False, probability, self.threshold, reason, models)
 
-        try:
-            values, reason = self._features(bars)
-        except Exception as exc:  # a failing feature path blocks the entry, never lets it through
-            return veto(f"MODEL_GATE_BLOCKED:{type(exc).__name__}")
-        if values is None:
-            return veto(reason or "MODEL_FEATURES_UNAVAILABLE")
+        values: dict[str, dict[str, float]] = {}
+        for feature_set, provider in self._providers.items():
+            try:
+                computed, reason = provider.compute(bars)
+            except Exception as exc:  # a failing feature path blocks the entry, never passes it
+                return veto(f"MODEL_GATE_BLOCKED:{type(exc).__name__}")
+            if computed is None:
+                return veto(reason or "MODEL_FEATURES_UNAVAILABLE")
+            values[feature_set] = computed
         per_model: list[tuple[str, str, float]] = []
         try:
             for predictor in self.predictors.values():
                 schema = tuple(predictor.manifest.ordered_feature_schema)
-                frame = FeatureFrame(
-                    feature_names=schema, rows=(tuple(values[n] for n in schema),)
-                )
+                own = values[feature_set_of(predictor)]
+                frame = FeatureFrame(feature_names=schema, rows=(tuple(own[n] for n in schema),))
                 per_model.append(
-                    (predictor.model_id, predictor.manifest.version, predictor.predict_proba(frame).probabilities[0])
+                    (
+                        predictor.model_id,
+                        predictor.manifest.version,
+                        predictor.predict_proba(frame).probabilities[0],
+                    )
                 )
         except Exception as exc:
             return veto(f"MODEL_GATE_BLOCKED:{type(exc).__name__}", models=tuple(per_model))
         total = sum(self._weights[name] for name in self.predictors)
-        probability = sum(
-            self._weights[name] * p for name, (_, _, p) in zip(self.predictors, per_model, strict=True)
-        ) / total
+        probability = (
+            sum(
+                self._weights[name] * p
+                for name, (_, _, p) in zip(self.predictors, per_model, strict=True)
+            )
+            / total
+        )
         passed = probability >= self.threshold
         return GateAudit(
-            self.node_id, passed, probability, self.threshold, None if passed else "VETOED", tuple(per_model)
+            self.node_id,
+            passed,
+            probability,
+            self.threshold,
+            None if passed else "VETOED",
+            tuple(per_model),
         )
