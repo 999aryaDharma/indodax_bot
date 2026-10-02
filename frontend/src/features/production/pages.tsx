@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Notice } from "../../components/Notice";
 import { Input } from "@cloudflare/kumo";
 import { ArrowClockwise, MagnifyingGlass } from "@phosphor-icons/react";
 import { FilterSelect, OrderStateBadge, ORDER_STATES, Segmented, StateChip } from "../../components/primitives";
@@ -106,44 +107,44 @@ export function PageLayout({
         )}
       </header>
       {state === "loading" && (
-        <div className="read-notice" role="status">
+        <Notice tone="info" role="status">
           Loading authoritative Production data…
-        </div>
+        </Notice>
       )}
       {state === "unavailable" && (
-        <div className="read-notice" role="status">
+        <Notice tone="info" role="status">
           <strong>Production source unavailable</strong>
           <p>
             Values remain hidden until the owning Production service provides
             current evidence.
           </p>
-        </div>
+        </Notice>
       )}
       {state === "empty" && (
-        <div className="read-notice" role="status">
+        <Notice tone="info" role="status">
           <strong>No Production snapshot</strong>
           <p>
             The API reported an empty result. No account values were inferred.
           </p>
-        </div>
+        </Notice>
       )}
       {state === "denied" && (
-        <div className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Production read access denied</strong>
           <p>
             The backend denied this identity. No account values or controls are
             available.
           </p>
-        </div>
+        </Notice>
       )}
       {state === "error" && (
-        <div className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Could not load Production data</strong>
           <p>{message}</p>
           <Button variant="secondary" onClick={reload}>
             Try again
           </Button>
-        </div>
+        </Notice>
       )}
       {state === "ready" && children}
       <footer className="workspace-foot">
@@ -181,13 +182,13 @@ export function Evidence({
         </header>
       )}
       {evidence.freshness === "STALE" && (
-        <div className="read-notice stale-evidence" role="alert">
+        <Notice tone="warn" role="alert">
           <strong>STALE PRODUCTION SNAPSHOT</strong>
           <p>
             Values below are the last reported snapshot and may not reflect
             current live account or service state.
           </p>
-        </div>
+        </Notice>
       )}
       {!available && (
         <p className="resource-reason">
@@ -458,26 +459,26 @@ export function OperationsPage({
             <StatusValue label="Release" value={data.release_id} />
           </section>
           {control?.status === "loading" && (
-            <div className="read-notice" role="status">
+            <Notice tone="info" role="status">
               Loading operator control state…
-            </div>
+            </Notice>
           )}
           {control?.status === "error" && (
-            <div className="read-notice is-critical" role="alert">
+            <Notice tone="critical" role="alert">
               <strong>Could not load operator control state</strong>
               <p>{control.message}</p>
               <Button variant="secondary" onClick={reloadControl}>
                 Try again
               </Button>
-            </div>
+            </Notice>
           )}
           {control?.status === "ready" && (
             <>
               {control.adoptionError && (
-                <div className="read-notice is-critical" role="alert">
+                <Notice tone="critical" role="alert">
                   <strong>Adoption data could not be loaded</strong>
                   <p>{control.adoptionError} Adoption workflows stay hidden until it loads.</p>
-                </div>
+                </Notice>
               )}
               <GuardedCommandPanel
                 context="Production Main"
@@ -798,9 +799,9 @@ export function OrdersPage({
               )}
             </div>
             {message && (
-              <div className="read-notice is-critical" role="alert">
+              <Notice tone="critical" role="alert">
                 {message}
-              </div>
+              </Notice>
             )}
           </Evidence>
         </>
@@ -896,9 +897,9 @@ export function FillsPage({
             )}
           </div>
           {message && (
-            <div className="read-notice is-critical" role="alert">
+            <Notice tone="critical" role="alert">
               {message}
-            </div>
+            </Notice>
           )}
         </Evidence>
       )}

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Checkbox, Radio } from "@cloudflare/kumo";
+import { Notice } from "../../components/Notice";
 import { ControlPlaneError, getProductionSession } from "../../api/client";
 import { SelectField, TabStrip } from "../../components/primitives";
 import type { SessionView } from "../../api/types";
@@ -80,14 +82,14 @@ function OperatorProfile() {
       </p>
       {state.status === "loading" && <p className="muted">Resolving identity…</p>}
       {state.status === "error" && (
-        <p className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Identity could not be read</strong> · {state.message}
-        </p>
+        </Notice>
       )}
       {state.status === "ready" && !known && (
-        <p className="read-notice" role="status">
+        <Notice tone="info" role="status">
           <strong>Identity unavailable</strong> · {session?.evidence.reason ?? "no reason reported"}
-        </p>
+        </Notice>
       )}
       {session && (
         <dl className="kv">
@@ -110,9 +112,9 @@ function Notifications() {
   return (
     <section className="settings-section" aria-label="Notifications">
       <h2>Notifications</h2>
-      <p className="read-notice" role="status">
+      <Notice tone="info" role="status">
         <strong>No notification service is configured on this console.</strong> Delivery channels and escalation rules appear here once a backend source provides them.
-      </p>
+      </Notice>
       <dl className="kv">
         <Fact label="Telegram" value={null} note="no delivery source" />
         <Fact label="Email" value={null} note="no delivery source" />
@@ -189,47 +191,35 @@ function ConsolePreferences({
         Presentation preferences for this console. These values affect what is rendered here and never what is stored, exchanged, or recorded. They are stored in this browser only.
       </p>
       {!saved && (
-        <p className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           Preferences could not be saved in this browser; they apply to this session only.
-        </p>
+        </Notice>
       )}
       <h3>Display</h3>
       <dl className="kv">
         <Fact label="Time zone" value="Asia/Makassar · WITA (UTC+8), fixed" />
       </dl>
-      <fieldset className="field-row">
-        <legend>Table density</legend>
+      <Radio.Group
+        legend="Table density"
+        value={preferences.density}
+        onValueChange={(next) => onChange({ ...preferences, density: next as Preferences["density"] })}
+      >
         {(["comfortable", "compact"] as const).map((density) => (
-          <label key={density}>
-            <input
-              type="radio"
-              name="density"
-              aria-label={`Table density: ${density === "compact" ? "Compact" : "Comfortable"}`}
-              checked={preferences.density === density}
-              onChange={() => onChange({ ...preferences, density })}
-            />{" "}
-            {density === "compact" ? "Compact" : "Comfortable"}
-          </label>
+          <Radio.Item key={density} value={density} label={density === "compact" ? "Compact" : "Comfortable"} />
         ))}
-      </fieldset>
-      <label className="field-row">
-        <input
-          type="checkbox"
-          aria-label="Reduce motion"
-          checked={preferences.reduceMotion}
-          onChange={(event) => onChange({ ...preferences, reduceMotion: event.target.checked })}
-        />{" "}
-        Reduce motion
-      </label>
-      <label className="field-row">
-        <input
-          type="checkbox"
-          aria-label="Collapse sidebar on load"
-          checked={preferences.collapseSidebar}
-          onChange={(event) => onChange({ ...preferences, collapseSidebar: event.target.checked })}
-        />{" "}
-        Collapse sidebar on load
-      </label>
+      </Radio.Group>
+      <Checkbox
+        label="Reduce motion"
+        aria-label="Reduce motion"
+        checked={preferences.reduceMotion}
+        onCheckedChange={(checked) => onChange({ ...preferences, reduceMotion: checked })}
+      />
+      <Checkbox
+        label="Collapse sidebar on load"
+        aria-label="Collapse sidebar on load"
+        checked={preferences.collapseSidebar}
+        onCheckedChange={(checked) => onChange({ ...preferences, collapseSidebar: checked })}
+      />
       <h3>Defaults</h3>
       <SelectField
         label="Landing page"

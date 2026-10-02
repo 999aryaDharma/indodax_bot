@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Notice } from "../../components/Notice";
 import { ArrowClockwise, CheckCircle, Clock, GitCommit, Timer, WarningCircle } from "@phosphor-icons/react";
 import { getProductionReconciliationDetail } from "../../api/client";
 import type { ReconCheckView, ReconDetailView } from "../../api/types";
@@ -115,18 +116,18 @@ export function ReconciliationMonitor({ now }: { now: Date }) {
       </header>
 
       {detailState.error && (
-        <div className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Could not read reconciliation</strong>
           <p>{detailState.error}</p>
-        </div>
+        </Notice>
       )}
       {detail && detail.evidence.status === "UNAVAILABLE" && (
-        <div className="read-notice" role="status">
+        <Notice tone="info" role="status">
           <strong>No comparison available</strong>
           <p>
             {(detail.evidence.reason ?? "UNKNOWN").replaceAll("_", " ")}. UNAVAILABLE is not a match: nothing is shown as reconciled until a ledger and the venue were compared.
           </p>
-        </div>
+        </Notice>
       )}
       {detail && detail.revision != null && <Summary detail={detail} now={now} />}
 

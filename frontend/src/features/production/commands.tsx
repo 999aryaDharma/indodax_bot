@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Notice } from "../../components/Notice";
 import { Input, InputArea } from "@cloudflare/kumo";
 import { HandPalm, Pause, Play, ShieldWarning } from "@phosphor-icons/react";
 import { Button } from "../../components/Button";
@@ -261,30 +262,30 @@ export function GuardedCommandPanel({
   // AC0: Viewer and Research context cannot reach operator commands
   if (context !== "Production Main" || role === "viewer") {
     return (
-      <section className="read-notice is-critical" role="alert">
+      <Notice tone="critical" role="alert">
         <strong>Operator controls restricted</strong>
         <p>
           {context !== "Production Main"
             ? "Operator commands are not available in Research Workbench or System context."
             : "Read-only viewers cannot execute guarded production controls."}
         </p>
-      </section>
+      </Notice>
     );
   }
   if (!commandsAvailable) {
     return (
-      <section className="read-notice" role="status">
+      <Notice tone="info" role="status">
         <strong>Guarded commands are not enabled on this Production API</strong>
         <p>This console is read-only here; the API must be started with its command surface enabled.</p>
-      </section>
+      </Notice>
     );
   }
   if (!canControl) {
     return (
-      <section className="read-notice" role="status">
+      <Notice tone="info" role="status">
         <strong>Operator controls unavailable for this identity</strong>
         <p>The backend did not grant production.control to this identity. Reads remain available.</p>
-      </section>
+      </Notice>
     );
   }
 
@@ -438,9 +439,9 @@ export function GuardedCommandPanel({
       </header>
 
       {error && (
-        <div className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Action Blocked:</strong> {error}
-        </div>
+        </Notice>
       )}
 
       <section className="command-card">
@@ -663,7 +664,7 @@ export function GuardedCommandPanel({
 
       {/* AC8: Gate Failures & Candidate Versioning */}
       {blocked.length > 0 && (
-        <section className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Manual Resume Blocked by Backend Gate Failures:</strong>
           <ul className="issue-list">
             {blocked.map((failure, idx) => (
@@ -672,23 +673,23 @@ export function GuardedCommandPanel({
               </li>
             ))}
           </ul>
-        </section>
+        </Notice>
       )}
 
       {resetBlock.length > 0 && (
-        <section className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Kill-switch reset blocked by evidence gates:</strong>
           <ul className="issue-list">
             {resetBlock.map((issue) => (
               <li key={issue}>{issue}</li>
             ))}
           </ul>
-        </section>
+        </Notice>
       )}
       {receipt?.command_type === "kill-switch/reset" && receipt.status === "APPLIED" && (
-        <section className="read-notice" role="status">
+        <Notice tone="info" role="status">
           <strong>Kill switch disarmed.</strong> This does not resume trading: entries stay paused until Resume passes its own gates.
-        </section>
+        </Notice>
       )}
 
       {candidateVersion && (

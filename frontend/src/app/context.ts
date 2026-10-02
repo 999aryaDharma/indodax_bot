@@ -45,7 +45,8 @@ export type Environment = "Production Main" | "Research Workbench";
 
 export const environments: Environment[] = ["Production Main", "Research Workbench"];
 
-export type NavigationGroup = { name: string; labels: string[] };
+/** A group that is always open (no disclosure) when `collapsible` is false. */
+export type NavigationGroup = { name: string; labels: string[]; collapsible?: boolean };
 
 const productionGroups: NavigationGroup[] = [
   { name: "Overview", labels: ["System Overview"] },
@@ -56,13 +57,13 @@ const productionGroups: NavigationGroup[] = [
   { name: "Operations", labels: ["Operations", "Releases", "Incidents", "Readiness Gates", "Audit Trail"] },
 ];
 const researchGroups: NavigationGroup[] = [
-  { name: "Research", labels: ["Workbench", "Datasets", "Pipelines", "Strategies", "Models", "Experiments", "Backtests", "Candidates", "Tournament", "Agents", "Portfolio Shadow", "Promotions"] },
+  { collapsible: false, name: "Research", labels: ["Workbench", "Datasets", "Pipelines", "Strategies", "Models", "Experiments", "Backtests", "Candidates", "Tournament", "Agents", "Portfolio Shadow", "Promotions"] },
 ];
 const systemGroup: NavigationGroup = { name: "System", labels: ["System Diagnostics", "Infrastructure", "Logs", "System Audit", "Settings"] };
 
-/** The sidebar of one environment: its own groups plus the shared System console. */
+/** The sidebar of one environment. Production keeps the System console; Research is its own menu only. */
 export function navigationFor(environment: Environment): NavigationGroup[] {
-  return [...(environment === "Production Main" ? productionGroups : researchGroups), systemGroup];
+  return environment === "Production Main" ? [...productionGroups, systemGroup] : researchGroups;
 }
 
 /** System pages belong to no environment, so they keep whichever one the operator was in. */

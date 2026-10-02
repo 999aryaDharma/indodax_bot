@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Input } from "@cloudflare/kumo";
+import { Notice } from "../../components/Notice";
+import { Checkbox, Input } from "@cloudflare/kumo";
 import { CheckCircle, HandCoins, XCircle } from "@phosphor-icons/react";
 import { Button } from "../../components/Button";
 import { postAdoptionDecide, postAdoptionPropose } from "../../api/client";
@@ -105,9 +106,9 @@ function PendingProposal({
         <dd><code>{proposal.proposal_hash}</code></dd>
       </dl>
       {stale && (
-        <p className="read-notice stale-evidence" role="alert">
+        <Notice tone="warn" role="alert">
           <strong>STALE</strong> · the adoption revision moved after this proposal. Propose again before approving.
-        </p>
+        </Notice>
       )}
       <h4>Assets to adopt</h4>
       <AssetsTable assets={proposal.adopted_assets} caption="Assets to adopt" />
@@ -169,9 +170,9 @@ export function AdoptionWorkflow({
     return (
       <section className="command-card" aria-label="Portfolio adoption">
         <h3>Portfolio adoption</h3>
-        <p className="read-notice" role="status">
+        <Notice tone="info" role="status">
           <strong>Adoption authority unavailable</strong> · {adoption.evidence.reason ?? "no reason reported"}. Existing account assets cannot be assigned until it is configured.
-        </p>
+        </Notice>
       </section>
     );
   }
@@ -281,11 +282,10 @@ export function AdoptionWorkflow({
                   return (
                     <tr key={balance.currency}>
                       <td>
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           aria-label={`Adopt ${code}`}
                           checked={row.selected}
-                          onChange={(event) => patch(balance.currency, row, { selected: event.target.checked })}
+                          onCheckedChange={(checked) => patch(balance.currency, row, { selected: checked })}
                         />
                       </td>
                       <td>{code}</td>

@@ -1,4 +1,5 @@
 import { ArrowClockwise, CheckCircle, Copy, WarningCircle, XCircle } from "@phosphor-icons/react";
+import { Notice } from "../../components/Notice";
 import { getProductionReleaseDetail } from "../../api/client";
 import type { ReleaseCheckView } from "../../api/types";
 import { useApi } from "../../api/useApi";
@@ -57,16 +58,16 @@ export function ReleaseDetails({ now }: { now: Date }) {
         </div>
       </header>
       {state.error && (
-        <div className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Could not read the release</strong>
           <p>{state.error}</p>
-        </div>
+        </Notice>
       )}
       {view && !available && (
-        <div className="read-notice" role="status">
+        <Notice tone="info" role="status">
           <strong>No release identity</strong>
           <p>{(view.evidence.reason ?? "").replaceAll("_", " ")}. Nothing is shown as verified without a bundle to verify.</p>
-        </div>
+        </Notice>
       )}
       {view && available && (
         <>

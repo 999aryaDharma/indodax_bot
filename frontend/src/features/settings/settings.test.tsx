@@ -132,14 +132,14 @@ describe("SettingsPage", () => {
     expect(text()).toContain("Asia/Makassar");
     expect(text()).toContain("stored in this browser only");
 
-    const compact = container.querySelector<HTMLInputElement>('[aria-label="Table density: Compact"]')!;
+    const compact = [...container.querySelectorAll<HTMLElement>('[role="radio"]')].find((el) => (el.parentElement?.textContent ?? "").includes("Compact"))!;
     await act(async () => compact.click());
     expect(onPrefs).toHaveBeenLastCalledWith({ ...DEFAULT_PREFERENCES, density: "compact" });
 
-    await act(async () => container.querySelector<HTMLInputElement>('[aria-label="Reduce motion"]')!.click());
+    await act(async () => container.querySelector<HTMLElement>('[aria-label="Reduce motion"]')!.click());
     expect(onPrefs).toHaveBeenLastCalledWith({ ...DEFAULT_PREFERENCES, reduceMotion: true });
 
-    await act(async () => container.querySelector<HTMLInputElement>('[aria-label="Collapse sidebar on load"]')!.click());
+    await act(async () => container.querySelector<HTMLElement>('[aria-label="Collapse sidebar on load"]')!.click());
     expect(onPrefs).toHaveBeenLastCalledWith({ ...DEFAULT_PREFERENCES, collapseSidebar: true });
   });
 

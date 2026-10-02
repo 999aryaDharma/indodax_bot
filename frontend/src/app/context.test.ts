@@ -59,10 +59,10 @@ describe("environment toggle", () => {
     expect(research).not.toContain("Fills");
   });
 
-  it("keeps the shared System console reachable from both environments", () => {
-    for (const env of ["Production Main", "Research Workbench"] as const) {
-      expect(labelsOf(env)).toEqual(expect.arrayContaining(["Infrastructure", "Settings"]));
-    }
+  it("keeps the System console in Production Main only; Research has its own menu", () => {
+    expect(labelsOf("Production Main")).toEqual(expect.arrayContaining(["Infrastructure", "Settings"]));
+    expect(labelsOf("Research Workbench")).not.toContain("Settings");
+    expect(navigationFor("Research Workbench").every((group) => group.collapsible === false)).toBe(true);
   });
 
   it("lists every route exactly once across the two environments", () => {

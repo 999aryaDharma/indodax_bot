@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { Notice } from "../../components/Notice";
 import { ArrowClockwise } from "@phosphor-icons/react";
 import { Empty as KumoEmpty } from "@cloudflare/kumo";
 import {
@@ -130,10 +131,10 @@ export function Shell({
         </div>
       </header>
       {error && (
-        <div className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Could not read the Research API</strong>
           <p>{error}</p>
-        </div>
+        </Notice>
       )}
       {children}
       <footer className="workspace-foot">Research evidence only. Production authority remains isolated; nothing here is production-eligible.</footer>

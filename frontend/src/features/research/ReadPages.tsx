@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Input } from "@cloudflare/kumo";
+import { Notice as BannerNotice } from "../../components/Notice";
+import { Checkbox, Input } from "@cloudflare/kumo";
 import { Button } from "../../components/Button";
 import { ExperimentComparePanel } from "./ExperimentCompare";
 import { FirstRunGuide } from "./FirstRunGuide";
@@ -60,15 +61,15 @@ function Notice<T>({ state, retry }: { state: Snapshot<T>; retry: () => void }) 
   const status = state.response?.status;
   const message = state.error ?? (status === "UNAVAILABLE" ? "Research source unavailable" : status === "UNKNOWN" ? "Research source state UNKNOWN" : status === "EMPTY" ? "No records returned" : null);
   const lastKnown = state.response !== null && (state.loading || state.error !== null);
-  return <>{lastKnown && <p className="read-notice" role="status">Last known evidence · STALE. {state.loading ? "Refreshing…" : "Refresh failed."} Values are not current readiness.</p>}
-    {state.loading ? <div className="read-notice" role="status">Loading Research data…</div> : message ? <div className={`read-notice ${state.error ? "is-critical" : ""}`} role={state.error ? "alert" : "status"}><p>{message}</p><Button variant="secondary" onClick={retry}>Retry</Button></div> : null}</>;
+  return <>{lastKnown && <BannerNotice tone="info" role="status">Last known evidence · STALE. {state.loading ? "Refreshing…" : "Refresh failed."} Values are not current readiness.</BannerNotice>}
+    {state.loading ? <BannerNotice tone="info" role="status">Loading Research data…</BannerNotice> : message ? <BannerNotice tone={state.error ? "critical" : "info"} role={state.error ? "alert" : "status"}><p>{message}</p><Button variant="secondary" onClick={retry}>Retry</Button></BannerNotice> : null}</>;
 }
 function Facts({ item }: { item: ResearchItem }) {
   const metadata = item.metadata as ResearchItem | undefined;
   const metrics = item.metrics as ResearchItem | undefined;
   const keys = researchFields.filter(key => key in item || (metadata && key in metadata) || (metrics && key in metrics));
   const value = (key: string) => key in item ? item[key] : metadata && key in metadata ? metadata[key] : metrics?.[key];
-  return <><div>{value("freshness") === "STALE" && <p className="read-notice stale-evidence" role="alert">STALE · last reported Research evidence.</p>}</div><dl className="resource-facts research-facts">{keys.map(key => <div key={key}><dt>{key.replaceAll("_", " ")}</dt><dd>{value(key) === null || value(key) === undefined ? "UNKNOWN" : typeof value(key) === "boolean" ? (value(key) ? "YES" : "NO") : String(value(key))}</dd></div>)}
+  return <><div>{value("freshness") === "STALE" && <BannerNotice tone="warn" role="alert">STALE · last reported Research evidence.</BannerNotice>}</div><dl className="resource-facts research-facts">{keys.map(key => <div key={key}><dt>{key.replaceAll("_", " ")}</dt><dd>{value(key) === null || value(key) === undefined ? "UNKNOWN" : typeof value(key) === "boolean" ? (value(key) ? "YES" : "NO") : String(value(key))}</dd></div>)}
     {!keys.includes("source") && <div><dt>Source</dt><dd>UNKNOWN · not supplied</dd></div>}
     {!keys.includes("sharpe_ratio") && <div><dt>Sharpe ratio</dt><dd>UNKNOWN · not supplied</dd></div>}
     {researchArtifactFields.map(key => { const ref = value(key) as ResearchItem | undefined; return ref ? <div key={key}><dt>{key.replaceAll("_", " ")}</dt><dd>{["kind", "id", "version", "sha256", "schema_version"].map(field => <div key={field}>{field} · {String(ref[field])}</div>)}</dd></div> : null; })}
@@ -159,9 +160,9 @@ function LeaderboardPanel({
       <div className="panel-heading">
         <h2>Tournament Leaderboard · {data.cohort_id}</h2>
       </div>
-      <p className="read-notice">
+      <BannerNotice tone="info">
         Rank is not Production qualification. 90-day forward duration, 100 closed trades, and zero incidents are required.
-      </p>
+      </BannerNotice>
       <div className="table-scroll">
         <table className="read-table">
           <thead>
@@ -252,9 +253,9 @@ function ExportPanel({ artifact }: { artifact: Record<string, unknown> }) {
       <div className="panel-heading">
         <h2>Governance export artifact · {String(artifact.request_id ?? artifact.candidate_id)}</h2>
       </div>
-      <p className="read-notice stale-evidence" role="alert">
+      <BannerNotice tone="warn" role="alert">
         NO DEPLOYMENT AUTHORITY: Export generates governance artifact only; Production owns release approval and deployment.
-      </p>
+      </BannerNotice>
       <dl className="resource-facts">
         <div>
           <dt>Candidate</dt>
@@ -486,9 +487,9 @@ function CollectionPage({ collection }: { collection: ResearchCollection }) {
           Refresh
         </Button>
       </header>
-      {collection === "tournament" && <p className="read-notice">Rank is not Production qualification. 90-day forward duration, 100 closed trades, and zero incidents are required.</p>}
-      {collection === "portfolio-shadow" && <p className="read-notice">Shared simulated capital · separate from isolated tournament portfolios.</p>}
-      {collection === "promotions" && <p className="read-notice stale-evidence" role="alert">NO DEPLOYMENT AUTHORITY: Promotion exports governance artifact only; Production owns release approval and deployment.</p>}
+      {collection === "tournament" && <BannerNotice tone="info">Rank is not Production qualification. 90-day forward duration, 100 closed trades, and zero incidents are required.</BannerNotice>}
+      {collection === "portfolio-shadow" && <BannerNotice tone="info">Shared simulated capital · separate from isolated tournament portfolios.</BannerNotice>}
+      {collection === "promotions" && <BannerNotice tone="warn" role="alert">NO DEPLOYMENT AUTHORITY: Promotion exports governance artifact only; Production owns release approval and deployment.</BannerNotice>}
       {selected !== null && (
         <div className="research-controls">
           <Button
@@ -590,12 +591,12 @@ function CollectionPage({ collection }: { collection: ResearchCollection }) {
         </div>
       )}
       {actionMessage && (
-        <div className="read-notice" role="status">
+        <BannerNotice tone="info" role="status">
           <p>{actionMessage}</p>
-        </div>
+        </BannerNotice>
       )}
       <Notice state={active as Snapshot<unknown>} retry={retry} />
-      {active.response?.status === "PARTIAL" && <p className="read-notice" role="status">PARTIAL · evidence may be incomplete.</p>}
+      {active.response?.status === "PARTIAL" && <BannerNotice tone="info" role="status">PARTIAL · evidence may be incomplete.</BannerNotice>}
       {collection === "experiments" && selected === null && !list.loading && list.error === null && list.response?.status === "EMPTY" && <FirstRunGuide />}
       {selected === null && list.response?.data && (
         <section className="data-panel">
@@ -622,23 +623,23 @@ function CollectionPage({ collection }: { collection: ResearchCollection }) {
                   <tr key={researchIdentity(item)}>
                     {collection === "experiments" && (
                       <td>
-                        <input
-                          type="checkbox"
+                        <span title={["SUCCESS", "FAILED"].includes(String(item.status)) ? undefined : "Only finished experiments can be compared"}>
+                        <Checkbox
                           aria-label={`Select ${researchIdentity(item)} for comparison`}
-                          title={["SUCCESS", "FAILED"].includes(String(item.status)) ? undefined : "Only finished experiments can be compared"}
                           checked={compareIds.includes(researchIdentity(item))}
                           disabled={
                             !["SUCCESS", "FAILED"].includes(String(item.status)) ||
                             (!compareIds.includes(researchIdentity(item)) && compareIds.length >= 4)
                           }
-                          onChange={(event) => {
+                          onCheckedChange={(checked) => {
                             const id = researchIdentity(item);
                             setComparing(false);
                             setCompareIds((current) =>
-                              event.target.checked ? [...current, id] : current.filter((entry) => entry !== id),
+                              checked ? [...current, id] : current.filter((entry) => entry !== id),
                             );
                           }}
                         />
+                        </span>
                       </td>
                     )}
                     <td>

@@ -1,4 +1,5 @@
 import { IconButton } from "../../components/primitives";
+import { Notice } from "../../components/Notice";
 import { useEffect, useState } from "react";
 import { X } from "@phosphor-icons/react";
 import { ControlPlaneError, getProductionFillsPage } from "../../api/client";
@@ -94,14 +95,14 @@ export function OrderDetailDrawer({ order, onClose }: { order: OrderView; onClos
       <h3>Fills</h3>
       {fills.status === "loading" && <p className="muted">Loading fill history…</p>}
       {fills.status === "unavailable" && (
-        <p className="read-notice" role="status">
+        <Notice tone="info" role="status">
           <strong>Fill history unavailable</strong> · {fills.reason}
-        </p>
+        </Notice>
       )}
       {fills.status === "error" && (
-        <p className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Fill history could not be read</strong> · {fills.message}
-        </p>
+        </Notice>
       )}
       {fills.status === "ready" && fills.fills.length === 0 && (
         <p className="muted">No fills for this order in the current fill history.</p>

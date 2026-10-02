@@ -1,4 +1,5 @@
 import { TabStrip } from "../../components/primitives";
+import { Notice } from "../../components/Notice";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../components/Button";
 import { getResearchArenas, type ArenasData, type ExperimentBoard, type MetricValueData, type ShadowCohort } from "../../api/research";
@@ -157,14 +158,14 @@ export function TournamentArena({ onOpenCohort, onOpenRegistry }: { onOpenCohort
         </div>
       </header>
       <TabStrip label="Tournament arena" value={tab} options={[{ value: "shadow", label: "Live shadow" }, { value: "experiment", label: "Experiments" }]} onChange={(next) => setTab(next as typeof tab)} />
-      <p className="read-notice" role="note">Rank is not Production qualification. Promotion needs 90 days forward, 100 closed trades and clean operations, and goes through the Promotions workflow.</p>
-      {loading && !data && <div className="read-notice" role="status">Loading tournament boards…</div>}
+      <Notice tone="info" role="note">Rank is not Production qualification. Promotion needs 90 days forward, 100 closed trades and clean operations, and goes through the Promotions workflow.</Notice>
+      {loading && !data && <Notice tone="info" role="status">Loading tournament boards…</Notice>}
       {error && (
-        <div className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Could not load the tournament arenas</strong>
           <p>{error}</p>
           <Button variant="secondary" onClick={() => void load()}>Try again</Button>
-        </div>
+        </Notice>
       )}
       {data && tab === "shadow" && shadow && (shadow.status !== "AVAILABLE" ? <Unavailable reason={shadow.reason} /> : (
         <>
@@ -187,7 +188,7 @@ export function TournamentArena({ onOpenCohort, onOpenRegistry }: { onOpenCohort
       ))}
       {data && tab === "experiment" && experiment && (experiment.status !== "AVAILABLE" ? <Unavailable reason={experiment.reason} /> : (
         <>
-          <p className="read-notice" role="note">{experiment.notice} <strong>{words(experiment.fee_status)}</strong></p>
+          <Notice tone="info" role="note">{experiment.notice} <strong>{words(experiment.fee_status)}</strong></Notice>
           {experiment.boards.length === 0 && <p className="muted">No finished single-pair experiment has a readable result yet.</p>}
           {experiment.boards.map((board) => <ExperimentBoardView key={`${board.pair}-${board.dataset_ref?.sha256}`} board={board} />)}
           {experiment.excluded.length > 0 && (

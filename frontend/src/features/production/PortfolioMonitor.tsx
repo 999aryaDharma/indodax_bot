@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Notice } from "../../components/Notice";
 import { ArrowClockwise } from "@phosphor-icons/react";
 import { getProductionEquityHistory, getProductionPortfolio, getProductionValuation } from "../../api/client";
 import { useApi } from "../../api/useApi";
@@ -58,16 +59,16 @@ export function PortfolioMonitor({ now }: { now: Date }) {
         </div>
       </header>
       {portfolio.error && (
-        <div className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Could not read the portfolio</strong>
           <p>{portfolio.error}</p>
-        </div>
+        </Notice>
       )}
       {book && !authoritative && (
-        <div className="read-notice" role="status">
+        <Notice tone="info" role="status">
           <strong>Balance authority unavailable</strong>
           <p>{(book.evidence.reason ?? "The venue account was not readable").replaceAll("_", " ")}. No balance is shown unverified.</p>
-        </div>
+        </Notice>
       )}
       {book && authoritative && (
         <>

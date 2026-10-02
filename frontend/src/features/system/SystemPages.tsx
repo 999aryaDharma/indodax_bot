@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Notice } from "../../components/Notice";
 import { Input } from "@cloudflare/kumo";
 import { ArrowClockwise, CheckCircle, Warning, XCircle } from "@phosphor-icons/react";
 import { getSystemRead, type SystemItem, type SystemPage, type SystemView } from "../../api/system";
@@ -67,10 +68,10 @@ export function InfrastructurePage({ now }: { now: Date }) {
         </div>
       </header>
       {state.error && (
-        <div className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Could not read the System API</strong>
           <p>{state.error}</p>
-        </div>
+        </Notice>
       )}
       {view && (
         <>
@@ -170,10 +171,10 @@ export function MarketDataPage({ now }: { now: Date }) {
         </div>
       </header>
       {state.error && (
-        <div className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Could not read the System API</strong>
           <p>{state.error}</p>
-        </div>
+        </Notice>
       )}
       {view && (
         <>
@@ -253,9 +254,9 @@ export function LogsPage({ now }: { now: Date }) {
         <Button variant="secondary" size="sm" type="submit">Apply filter</Button>
       </form>
       {state.error && (
-        <div className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <p>{state.error}</p>
-        </div>
+        </Notice>
       )}
       <Panel title="Log lines" meta={entry?.evidence.status === "AVAILABLE" ? `${rows.length} shown` : undefined}>
         {entry?.evidence.status === "AVAILABLE" ? (

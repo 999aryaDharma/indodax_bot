@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Notice } from "../../components/Notice";
 import { InputArea } from "@cloudflare/kumo";
 import { submitPromotion, type ResearchItem } from "../../api/research";
 import { Button } from "../../components/Button";
@@ -86,14 +87,14 @@ export function PromotionRequestPanel({ onSubmitted }: { onSubmitted: () => void
         options={rows.map((row) => ({ value: str(row.id), label: `${str(row.candidate_id)} ${str(row.version)} — ${str(row.status).replaceAll("_", " ")}` }))}
       />
       {blockers.length > 0 && (
-        <div className="read-notice stale-evidence" role="alert">
+        <Notice tone="warn" role="alert">
           <strong>NOT SUBMITTABLE</strong>
           <ul>
             {blockers.map((text) => (
               <li key={text}>{text}</li>
             ))}
           </ul>
-        </div>
+        </Notice>
       )}
       <Facts
         rows={[
@@ -118,9 +119,9 @@ export function PromotionRequestPanel({ onSubmitted }: { onSubmitted: () => void
         </Button>
       </div>
       {message && (
-        <div className="read-notice" role="status">
+        <Notice tone="info" role="status">
           <p>{message}</p>
-        </div>
+        </Notice>
       )}
     </Panel>
   );

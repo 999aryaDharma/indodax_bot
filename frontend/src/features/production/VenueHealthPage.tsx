@@ -1,4 +1,5 @@
 import { ArrowClockwise, CheckCircle, MinusCircle, ProhibitInset, ShieldWarning } from "@phosphor-icons/react";
+import { Notice } from "../../components/Notice";
 import { getProductionOverview, getProductionReconciliation, getProductionVenueHealth } from "../../api/client";
 import { useApi } from "../../api/useApi";
 import { Button } from "../../components/Button";
@@ -54,16 +55,16 @@ export function VenueHealthPage({ now }: { now: Date }) {
         </div>
       </header>
       {venue.error && (
-        <div className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Could not read venue health</strong>
           <p>{venue.error}</p>
-        </div>
+        </Notice>
       )}
       {view && !observed && (
-        <div className="read-notice" role="status">
+        <Notice tone="info" role="status">
           <strong>No venue health source</strong>
           <p>{(view.evidence.reason ?? "").replaceAll("_", " ")}. Nothing is shown as healthy without observed requests.</p>
-        </div>
+        </Notice>
       )}
       {view && observed && (
         <>

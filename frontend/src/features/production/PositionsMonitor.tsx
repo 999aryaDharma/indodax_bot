@@ -1,4 +1,5 @@
 import { ArrowClockwise } from "@phosphor-icons/react";
+import { Notice } from "../../components/Notice";
 import { getProductionPositions, getProductionValuation } from "../../api/client";
 import { useApi } from "../../api/useApi";
 import { Button } from "../../components/Button";
@@ -76,18 +77,18 @@ export function PositionsMonitor({ now }: { now: Date }) {
         </div>
       </header>
       {positions.error && (
-        <div className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Could not read positions</strong>
           <p>{positions.error}</p>
-        </div>
+        </Notice>
       )}
       {view && !authoritative && (
-        <div className="read-notice" role="status">
+        <Notice tone="info" role="status">
           <strong>Position authority unavailable</strong>
           <p>
             {(view.evidence.reason ?? "The execution ledger is not corroborated by a healthy reconciliation").replaceAll("_", " ")}. Quantities are hidden rather than shown unverified.
           </p>
-        </div>
+        </Notice>
       )}
       {view && authoritative && (
         <>

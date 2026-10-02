@@ -134,7 +134,10 @@ describe("Experiments page selection", () => {
     await act(async () => root.render(<ResearchReadPage collection="experiments" />));
     await settle();
   };
-  const checkbox = (id: string) => container.querySelector<HTMLInputElement>(`[aria-label="Select ${id} for comparison"]`)!;
+  const checkbox = (id: string) => {
+    const el = container.querySelector<HTMLElement>(`[aria-label="Select ${id} for comparison"]`)!;
+    return { click: () => el.click(), get disabled() { return el.hasAttribute("data-disabled") || el.getAttribute("aria-disabled") === "true" || (el as HTMLButtonElement).disabled === true; } };
+  };
 
   it("only finished experiments can be selected and two are needed to compare", async () => {
     await renderPage();

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Notice } from "../../components/Notice";
 import { Input } from "@cloudflare/kumo";
 import { ArrowCounterClockwise, CheckCircle, PlusCircle, XCircle } from "@phosphor-icons/react";
 import { Button } from "../../components/Button";
@@ -208,7 +209,7 @@ export function AllocationWorkflow({
       </div>
 
       {stale && (
-        <div className="read-notice stale-evidence" role="alert">
+        <Notice tone="warn" role="alert">
           <strong>Stale proposal detected</strong>
           <p>The allocation proposal revision no longer matches current state. Refresh required before approval.</p>
           <Button
@@ -221,7 +222,7 @@ export function AllocationWorkflow({
           >
             <ArrowCounterClockwise size={14} /> Refresh Proposal
           </Button>
-        </div>
+        </Notice>
       )}
 
       {proposal && (

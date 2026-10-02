@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Notice } from "../../components/Notice";
 import { Input } from "@cloudflare/kumo";
 import { Button } from "../../components/Button";
 import { ControlPlaneError, getProductionApprovals, getProductionCommandState, postApprovalDecide } from "../../api/client";
@@ -77,9 +78,9 @@ function ProposalCard({
         <Fact label="Reward : Risk" value={formatRatio(proposal.reward_risk)} />
       </dl>
       {!proposal.plan_available && (
-        <p className="read-notice is-critical" role="note">
+        <Notice tone="critical" role="note">
           This agent attached no trade plan, so stop loss, target and risk are unknown. Approve only if you accept an exit-less order.
-        </p>
+        </Notice>
       )}
       {proposal.rationale.length > 0 && (
         <ul className="approval-rationale" aria-label="Signal rationale">
@@ -191,11 +192,11 @@ export function ApprovalsPage({ now }: { now: Date }) {
       {view && (
         <Evidence evidence={view.evidence} now={now}>
           {!canDecide && (
-            <p className="read-notice" role="note">
+            <Notice tone="info" role="note">
               {control === null
                 ? "Command state is unavailable, so this console is read-only."
                 : "This identity is read-only: it can review proposals but not decide them."}
-            </p>
+            </Notice>
           )}
           <label className="field approval-reason">
             <span>
@@ -204,15 +205,15 @@ export function ApprovalsPage({ now }: { now: Date }) {
             <Input aria-label="Operator reason" value={reason} autoComplete="off" onChange={(event) => setReason(event.target.value)} />
           </label>
           {receipt && (
-            <div className={`read-notice ${receipt.status === "BLOCKED" ? "is-critical" : ""}`} role="status">
+            <Notice tone={receipt.status === "BLOCKED" ? "critical" : "info"} role="status">
               <strong>{receipt.status}</strong> · {receipt.command_type}
               {receipt.validation_issues.length > 0 && <> · {receipt.validation_issues.join(", ")}</>}
-            </div>
+            </Notice>
           )}
           {actionError && (
-            <div className="read-notice is-critical" role="alert">
+            <Notice tone="critical" role="alert">
               {actionError}
-            </div>
+            </Notice>
           )}
           <section aria-label="Pending proposals" className="approval-list">
             {view.pending.length === 0 ? (

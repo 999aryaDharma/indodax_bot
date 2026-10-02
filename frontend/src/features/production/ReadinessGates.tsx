@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Notice } from "../../components/Notice";
 import { ArrowClockwise, CaretDown, CaretRight, CheckCircle, HourglassMedium, Lock, MagnifyingGlass, Prohibit, Hand, Eye, CircleNotch } from "@phosphor-icons/react";
 import { getProductionReadiness } from "../../api/client";
 import type { GateRequirementView, GateStatus, GateView } from "../../api/types";
@@ -100,18 +101,18 @@ export function ReadinessGates({ now }: { now: Date }) {
         </div>
       </header>
       {state.error && (
-        <div className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Could not read readiness</strong>
           <p>{state.error}</p>
-        </div>
+        </Notice>
       )}
       {view && !view.registry_present && (
-        <div className="read-notice" role="status">
+        <Notice tone="info" role="status">
           <strong>No sign-off registry</strong>
           <p>
             No gate has a recorded sign-off, so none is shown as passed. Requirement definitions come from the frozen SOP; recorded evidence is read from <code>readiness.json</code> in the Production state directory.
           </p>
-        </div>
+        </Notice>
       )}
       {view && (
         <>

@@ -1,4 +1,5 @@
 import { IconButton } from "../../components/primitives";
+import { Notice } from "../../components/Notice";
 import { useEffect, useState } from "react";
 import { X } from "@phosphor-icons/react";
 import {
@@ -70,9 +71,9 @@ export function ExperimentComparePanel({ ids, onClose }: { ids: string[]; onClos
       </header>
       {state.status === "loading" && <p className="muted">Comparing {ids.length} experiments…</p>}
       {state.status === "refused" && (
-        <p className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Comparison refused</strong> · {state.message}
-        </p>
+        </Notice>
       )}
       {state.status === "ready" && (
         <>
@@ -126,11 +127,11 @@ export function ExperimentComparePanel({ ids, onClose }: { ids: string[]; onClos
               ))}
             </ul>
           )}
-          <p className="read-notice" role="note">
+          <Notice tone="info" role="note">
             <strong>Performance metrics unavailable</strong> · experiment results carry order traces and
             digests only; return, drawdown and risk-adjusted ratios are not computed by the backend, so none are
             shown.
-          </p>
+          </Notice>
           <div className="sandbox-banner" role="note">
             <strong>NO AUTOMATIC WINNER</strong>
             <span>

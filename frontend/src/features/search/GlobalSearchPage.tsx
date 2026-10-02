@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Notice } from "../../components/Notice";
 import { Input } from "@cloudflare/kumo";
 import { MagnifyingGlass } from "@phosphor-icons/react";
 import {
@@ -74,20 +75,20 @@ export function GlobalSearchPage({
       </form>
 
       {tooShort && (
-        <div className="read-notice" role="status">
+        <Notice tone="info" role="status">
           Type at least {MIN_QUERY} characters to search.
-        </div>
+        </Notice>
       )}
       {!tooShort && groups === null && failure === null && (
-        <div className="read-notice" role="status">
+        <Notice tone="info" role="status">
           Searching…
-        </div>
+        </Notice>
       )}
       {failure !== null && (
-        <div className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Search failed</strong>
           <p>{failure}</p>
-        </div>
+        </Notice>
       )}
       {groups?.map((group) => (
         <section className="search-group" key={group.kind} aria-label={group.label}>

@@ -126,18 +126,20 @@ it("renders the Settings sections and keeps platform system evidence one tab awa
   expect(container.querySelector('[role="tablist"]')).not.toBeNull();
 });
 
+const compactRadio = () => [...container.querySelectorAll<HTMLElement>('[role="radio"]')].find((el) => (el.parentElement?.textContent ?? "").includes("Compact"))!;
+
 it("applies and persists console preferences, and restores them on the next load", async () => {
   window.history.replaceState({}, "", "/system/settings?section=console");
   offlineFetch(); await render();
   expect(document.documentElement.dataset.density).toBe("comfortable");
-  await act(async () => container.querySelector<HTMLInputElement>('[aria-label="Table density: Compact"]')!.click());
+  await act(async () => compactRadio().click());
   expect(document.documentElement.dataset.density).toBe("compact");
   expect(JSON.parse(window.localStorage.getItem("indodax-console-prefs")!)).toMatchObject({ density: "compact" });
   await act(async () => root.unmount());
   root = createRoot(container);
   await render();
   expect(document.documentElement.dataset.density).toBe("compact");
-  expect(container.querySelector<HTMLInputElement>('[aria-label="Table density: Compact"]')!.checked).toBe(true);
+  expect(compactRadio().getAttribute("aria-checked")).toBe("true");
 });
 
 it("opens the preferred landing page only when the app is opened at the root", async () => {
@@ -188,7 +190,8 @@ it("shows only the active environment in the sidebar and switches with the toggl
 it("keeps the environment while visiting shared System pages and search", async () => {
   window.history.replaceState({}, "", "/research/agents");
   offlineFetch(); await render();
-  await act(async () => button("Settings")!.click());
+  expect(button("Settings")).toBeUndefined();
+  await act(async () => { window.history.pushState({}, "", "/system/settings"); window.dispatchEvent(new PopStateEvent("popstate")); });
   expect(window.location.pathname).toBe("/system/settings");
   expect(toggle("Research").getAttribute("aria-pressed")).toBe("true");
   expect(navLabels()).toContain("Tournament");

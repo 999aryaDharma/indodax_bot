@@ -1,4 +1,5 @@
 import { Fragment, useState, type ReactNode } from "react";
+import { Notice } from "../../components/Notice";
 import { ArrowClockwise, CaretLeft, CaretRight, CheckCircle, Lock, ShieldCheck, Warning, WarningCircle, XCircle } from "@phosphor-icons/react";
 import { getProductionAuditLog } from "../../api/client";
 import type { AuditEntryView } from "../../api/types";
@@ -70,16 +71,16 @@ export function AuditExplorer({ now, onNavigate }: { now: Date; onNavigate?: (pa
       </header>
       <TabStrip label="Log type" value="audit" options={[{ value: "audit", label: "Audit events" }, { value: "logs", label: "Service logs" }]} onChange={(next) => { if (next === "logs") onNavigate?.("/system/logs"); }} />
       {state.error && (
-        <div className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Could not read the audit log</strong>
           <p>{state.error}</p>
-        </div>
+        </Notice>
       )}
       {view?.evidence.status === "UNAVAILABLE" && (
-        <div className="read-notice" role="status">
+        <Notice tone="info" role="status">
           <strong>No audit log</strong>
           <p>{(view.evidence.reason ?? "").replaceAll("_", " ")}. The console does not show an empty trail as a clean one.</p>
-        </div>
+        </Notice>
       )}
       {view && view.evidence.status !== "UNAVAILABLE" && (
         <>

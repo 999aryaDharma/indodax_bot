@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Notice } from "../../components/Notice";
 import { Input } from "@cloudflare/kumo";
 import { Button } from "../../components/Button";
 import { getSystemRead, type SystemPage, type SystemView } from "../../api/system";
@@ -39,9 +40,9 @@ export function SystemReadPage({ page }: { page: SystemPage }) {
       <Button type="submit" variant="primary" disabled={loading}>Apply filter</Button>
     </form>}
     {cursor !== "0" && <Button disabled={loading} onClick={() => setQuery({ page, filter, cursor: "0" })}>First page</Button>}
-    {loading && <p className="read-notice" role="status">Loading System evidence…</p>}
-    {error && <div className="read-notice" role="alert"><p>{error}</p><Button size="sm" onClick={refresh}>Try again</Button></div>}
-    {lastKnown && <p className="read-notice" role="status">Last known evidence · STALE. {loading ? "Refreshing…" : "Refresh failed."} Values are not current readiness.</p>}
+    {loading && <Notice tone="info" role="status">Loading System evidence…</Notice>}
+    {error && <Notice tone="info" role="alert"><p>{error}</p><Button size="sm" onClick={refresh}>Try again</Button></Notice>}
+    {lastKnown && <Notice tone="info" role="status">Last known evidence · STALE. {loading ? "Refreshing…" : "Refresh failed."} Values are not current readiness.</Notice>}
     {response && <>
       {response.data.process && <section className="data-panel"><h2>Local API process</h2><p>Observation describes this process only. Host, feeds, backups and clock qualification remain separate.</p><dl className="system-facts"><dt>PID</dt><dd>{response.data.process.pid}</dd><dt>Python version</dt><dd>{response.data.process.python_version}</dd><dt>Process uptime · seconds</dt><dd>{response.data.process.uptime_seconds.toFixed(1)}</dd></dl></section>}
       {response.data.sources.map(source => <section className="data-panel" key={source.evidence.source}>

@@ -1,4 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { Checkbox } from "@cloudflare/kumo";
+import { Notice } from "../../components/Notice";
 import {
   cancelExperiment,
   exportPromotion,
@@ -46,9 +48,9 @@ function ActionBar({ children, message }: { children: ReactNode; message: string
     <>
       <div className="action-bar">{children}</div>
       {message && (
-        <div className="read-notice" role="status">
+        <Notice tone="info" role="status">
           <p>{message}</p>
-        </div>
+        </Notice>
       )}
     </>
   );
@@ -343,10 +345,10 @@ export function PromotionsPage() {
 
   return (
     <Shell title="Promotion Requests" subtitle="Research can only request promotion. Production governance decides; this page cannot deploy anything." onRefresh={requests.reload} error={requests.error}>
-      <div className="read-notice stale-evidence" role="note">
+      <Notice tone="warn" role="note">
         <strong>A request is not an authorization.</strong>
         <p>Qualification gates G0 to G7 and an independent review sit between a request and Production. Exporting the governance artifact does not bypass them.</p>
-      </div>
+      </Notice>
       <PromotionRequestPanel onSubmitted={requests.reload} />
       <Panel title="Requests" meta={`${rows.length} shown`}>
         {rows.length === 0 ? (
@@ -445,18 +447,18 @@ export function ExperimentsPage() {
               {
                 label: "Compare",
                 cell: (row) => (
-                  <input
-                    type="checkbox"
+                  <span onClick={(event) => event.stopPropagation()}>
+                  <Checkbox
                     aria-label={`Compare ${str(row.experiment_id)}`}
                     disabled={row.status !== "SUCCESS" || (!compareIds.includes(str(row.experiment_id)) && compareIds.length >= 4)}
                     checked={compareIds.includes(str(row.experiment_id))}
-                    onClick={(event) => event.stopPropagation()}
-                    onChange={(event) => {
+                    onCheckedChange={(checked) => {
                       const key = str(row.experiment_id);
                       setComparing(false);
-                      setCompareIds((current) => (event.target.checked ? [...current, key] : current.filter((value) => value !== key)));
+                      setCompareIds((current) => (checked ? [...current, key] : current.filter((value) => value !== key)));
                     }}
                   />
+                  </span>
                 ),
               },
               { label: "Experiment", align: "mono", cell: (row) => str(row.experiment_id) },

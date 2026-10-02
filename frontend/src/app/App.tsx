@@ -248,13 +248,17 @@ export function App() {
       <div className="brand"><span className="brand-mark"><ChartBar size={17} /></span><span>INDODAX SYSTEMATIC<small>{active.context === "Research Workbench" ? "Research Workbench" : active.context === "System" ? "System Console" : "Production Console"}</small></span></div>
       <div className={`context-switch ${environment === "Research Workbench" ? "research-context" : ""}`}><span>Environment</span>
         <div className="environment-toggle" role="group" aria-label="Environment">{environments.map((env) => <button key={env} type="button" aria-pressed={environment === env} className={environment === env ? "selected" : ""} title={env === "Production Main" ? "Production Main: live agents, orders and account" : "Research Workbench: isolated experiments, shadow agents and tournaments"} onClick={() => switchEnvironment(env)}>{env === "Production Main" ? "Main" : "Research"}</button>)}</div></div>
-      <nav aria-label="Main navigation">{navigationFor(environment).map(({ name, labels }) => <details className="nav-group" key={`${name}-${active.path}`} open={labels.includes(active.label)}>
-        <summary><span>{name}</span><CaretRight className="group-closed" size={12} /><CaretDown className="group-open" size={12} /></summary>{routes.filter(route => labels.includes(route.label)).map(({ label, path: target }) => {
+      <nav aria-label="Main navigation">{navigationFor(environment).map(({ name, labels, collapsible = true }) => {
+        const items = routes.filter(route => labels.includes(route.label)).map(({ label, path: target }) => {
           const Icon = icons[label] ?? Gauge;
           const badge = label === "Approvals" && pendingApprovals !== null && pendingApprovals > 0 ? pendingApprovals : null;
           return <button key={label} title={label} className={`nav-item ${active.label === label ? "selected" : ""}`} onClick={() => navigate(target)} type="button" aria-current={active.label === label ? "page" : undefined} aria-label={badge === null ? undefined : `${label}, ${badge} pending`}><Icon size={14} weight="regular" /><span>{label}</span>{badge !== null && <span className="nav-badge">{badge}</span>}</button>;
-        })}
-      </details>)}</nav>
+        });
+        if (!collapsible) return <div className="nav-group nav-group--static" key={name}><div className="nav-group-title">{name}</div>{items}</div>;
+        return <details className="nav-group" key={`${name}-${active.path}`} open={labels.includes(active.label)}>
+          <summary><span>{name}</span><CaretRight className="group-closed" size={12} /><CaretDown className="group-open" size={12} /></summary>{items}
+        </details>;
+      })}</nav>
       <div className="sidebar-footer"><strong>{active.context}</strong><span>{active.label === "Workbench" ? "Isolated pipeline editing · WITA" : "Read-only monitoring · WITA"}</span><button className="collapse-control" type="button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed(!collapsed)}><SidebarSimple size={15} /><span>{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span></button></div>
     </aside>
     <nav className="mobile-nav" aria-label={`${active.context} quick navigation`}>

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Notice } from "../../components/Notice";
 import { Input } from "@cloudflare/kumo";
 import { ArrowClockwise, CaretDown, CaretRight, CheckCircle, Copy, Gear, Info, MagnifyingGlass, WarningCircle, Warning } from "@phosphor-icons/react";
 import { getProductionIncidents } from "../../api/client";
@@ -137,16 +138,16 @@ export function IncidentCenter({ now }: { now: Date }) {
         </label>
       </div>
       {state.error && (
-        <div className="read-notice is-critical" role="alert">
+        <Notice tone="critical" role="alert">
           <strong>Could not read incidents</strong>
           <p>{state.error}</p>
-        </div>
+        </Notice>
       )}
       {view?.evidence.status === "UNAVAILABLE" && (
-        <div className="read-notice" role="status">
+        <Notice tone="info" role="status">
           <strong>No incident source</strong>
           <p>{(view.evidence.reason ?? "").replaceAll("_", " ")}. Absence of incidents is not shown as "no incidents".</p>
-        </div>
+        </Notice>
       )}
       {view && view.evidence.status !== "UNAVAILABLE" && (
         <>
