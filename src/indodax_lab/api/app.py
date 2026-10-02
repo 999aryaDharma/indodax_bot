@@ -24,6 +24,7 @@ from indodax_lab.api.services.health_words import (
     risk_state_word,
     venue_health_word,
 )
+from indodax_lab.api.services.incidents import IncidentDetector
 from indodax_lab.api.services.production_insight import ProductionInsightService
 from indodax_lab.api.services.production_read import ProductionReadService, VenueAccountProvider
 
@@ -56,6 +57,7 @@ def create_app(
     equity_store: Any = None,
     risk_policy_reader: Callable[[], Any] | None = None,
     reconciler: Any = None,
+    incident_store: Any = None,
 ) -> FastAPI:
     """Build Production reads from explicit Production-owned configuration.
 
@@ -121,6 +123,10 @@ def create_app(
     app.state.agent_reader = agent_reader
     app.state.venue_health = venue_health
     app.state.reconciler = reconciler
+    app.state.incident_store = incident_store
+    app.state.incident_detector = (
+        IncidentDetector(incident_store) if incident_store is not None else None
+    )
     app.state.insight_service = ProductionInsightService(
         service,
         mark_source=mark_source,

@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-10-02T06:20:39.794477Z",
+  "as_of": "2026-10-02T07:00:26.221404Z",
   "data": {
     "data": [
       {
@@ -9,21 +9,21 @@
       }
     ],
     "evidence": {
-      "as_of": "2026-10-02T06:20:39.794477Z",
+      "as_of": "2026-10-02T07:00:26.221404Z",
       "freshness": "UNKNOWN",
-      "reason": "RECONCILIATION_AND_SOURCE_FRESHNESS_UNAVAILABLE",
+      "reason": "RECONCILIATION_CORROBORATES_LEDGER",
       "source": "production.execution_state",
       "source_revision": "9",
       "source_updated_at": null,
       "status": "PARTIAL"
     },
-    "financial_authority": "UNAVAILABLE"
+    "financial_authority": "AVAILABLE"
   },
   "provenance": {
-    "revision": "c36c8d61b46be5e46e88c2c3102167ec12517699a73e372c335dc2b42846b930",
+    "revision": "8536ccd375dd08a419498dba4b32be1e8c010d81dc67c5dbc2b241038a31c9e6",
     "source": "production-read-service"
   },
-  "request_id": "889c4565-4850-4a37-9941-960d58797b73",
-  "source_revision": "c36c8d61b46be5e46e88c2c3102167ec12517699a73e372c335dc2b42846b930",
+  "request_id": "9224be13-610a-40be-b975-31addf06eb26",
+  "source_revision": "8536ccd375dd08a419498dba4b32be1e8c010d81dc67c5dbc2b241038a31c9e6",
   "status": "PARTIAL"
 }

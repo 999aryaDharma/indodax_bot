@@ -1,11 +1,11 @@
 {
   "actor": "operator",
-  "audit_event_id": "audit-cmd-dde009c599a8",
+  "audit_event_id": "audit-cmd-21e1109b0af3",
   "command_type": "approvals/decide",
-  "created_at_utc": "2026-10-02T06:20:39.907331Z",
+  "created_at_utc": "2026-10-02T07:00:26.357133Z",
   "data": {
     "decision": "APPROVE",
-    "proposal_id": "prop_c6847f116771"
+    "proposal_id": "prop_3d00e3db4f36"
   },
   "effective_revision": 1,
   "expected_revision": 1,

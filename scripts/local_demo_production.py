@@ -33,6 +33,7 @@ from indodax_lab.api.contracts.production import (  # noqa: E402  # noqa: E402
     ResourceEvidence,
 )
 from indodax_lab.api.services.agents_approvals import make_approval_gate  # noqa: E402
+from indodax_lab.api.services.incidents import IncidentStore  # noqa: E402
 from indodax_lab.api.services.observation import EquityHistoryStore  # noqa: E402
 from indodax_lab.api.services.observed_reconciliation import (  # noqa: E402
     ObservedReconciler,
@@ -53,6 +54,7 @@ from indodax_lab.portfolio.adoption import AdoptionStore  # noqa: E402
 from scripts.local_observation import (  # noqa: E402
     DemoMarks,
     seed_demo_history,
+    seed_demo_incidents,
     seed_demo_reconciliation,
     start_sampler_on_startup,
 )
@@ -402,6 +404,8 @@ def create_demo_app(
         cadence=timedelta(seconds=10),
     )
     seed_demo_reconciliation(reconciler)
+    incident_store = IncidentStore(root / "observations" / "incidents.sqlite3")
+    seed_demo_incidents(incident_store)
     app = create_app(
         production_namespace=DEMO_NAMESPACE,
         production_state_root=root,
@@ -428,6 +432,7 @@ def create_demo_app(
         mark_source=DemoMarks(),
         equity_store=equity_store,
         reconciler=reconciler,
+        incident_store=incident_store,
         risk_policy_reader=lambda: DEMO_POLICY,
     )
     if observe:

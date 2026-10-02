@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-10-02T06:20:39.849580Z",
+  "as_of": "2026-10-02T07:00:26.291022Z",
   "data": {
     "actor_class": "operator",
     "capabilities": [
@@ -7,7 +7,7 @@
       "production.read"
     ],
     "evidence": {
-      "as_of": "2026-10-02T06:20:39.849580Z",
+      "as_of": "2026-10-02T07:00:26.291022Z",
       "freshness": "FRESH",
       "reason": null,
       "source": "production.identity",
@@ -21,7 +21,7 @@
     "revision": "operator-1",
     "source": "production.identity"
   },
-  "request_id": "72299fef-1e17-460a-bfe8-1d97062d2a12",
+  "request_id": "9f7d8b0f-23ff-4b4b-a5fc-beb532e3b9ca",
   "source_revision": "operator-1",
   "status": "AVAILABLE"
 }

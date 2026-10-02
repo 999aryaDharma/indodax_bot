@@ -1,23 +1,23 @@
 {
-  "as_of": "2026-10-02T06:20:39.757405Z",
+  "as_of": "2026-10-02T07:00:26.194117Z",
   "data": {
     "last_audit_event": {
       "event_id": "audit-1",
       "kind": "MODE_TRANSITION"
     },
-    "market_health": "UNKNOWN",
+    "market_health": "HEALTHY",
     "mode": "SHADOW",
     "reconciliation_status": "AVAILABLE",
     "release_id": "rel-prod-v1",
-    "risk_status": "UNKNOWN",
+    "risk_status": "CRITICAL",
     "unknown_orders_count": 0,
-    "venue_health": "UNKNOWN"
+    "venue_health": "WARNING"
   },
   "provenance": {
-    "revision": "377551ed2e3c1bc6a1dd3f13b42bb1d1d079ce617031e44d3cc2f7d0ef2ae7b9",
+    "revision": "b066117f1e21ecb1c5f13408c05e365fa4aac7cf277f9f1e5ddbaad980d30970",
     "source": "production-read-service"
   },
-  "request_id": "39e6bfc7-e343-4913-82ab-e81b48040a30",
-  "source_revision": "377551ed2e3c1bc6a1dd3f13b42bb1d1d079ce617031e44d3cc2f7d0ef2ae7b9",
+  "request_id": "a1a57268-e408-42ca-a7f3-8125ce181c4a",
+  "source_revision": "b066117f1e21ecb1c5f13408c05e365fa4aac7cf277f9f1e5ddbaad980d30970",
   "status": "PARTIAL"
 }

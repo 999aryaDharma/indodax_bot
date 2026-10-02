@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import logging
 import os
 import threading
-import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -20,7 +18,9 @@ from indodax_lab.api.contracts.production import (
     ReconciliationView,
     ReleaseView,
 )
+from indodax_lab.api.services.incidents import IncidentStore
 from indodax_lab.api.services.observation import EquityHistoryStore, PublicTickerMarks
+from indodax_lab.api.services.observation_cycle import start_observation_thread
 from indodax_lab.api.services.observed_reconciliation import ObservedReconciler, ReconRunStore
 from indodax_lab.api.services.venue_fills import VenueFillsReader
 from indodax_lab.api.services.venue_health import InstrumentedVenueClient, VenueHealthRecorder
@@ -114,6 +114,7 @@ def create_production_app_from_env(
         fills_reader = VenueFillsReader(client)
     account_provider = ProductionIndodaxAccountProvider(client)
     equity_store = None
+    incident_store = None
     reconciler = None
     observation_root = (env.get("OBSERVATION_STATE_ROOT") or "").strip()
     if observation_root:
@@ -122,6 +123,7 @@ def create_production_app_from_env(
         if obs == prod or prod in obs.parents or obs in prod.parents:
             raise ValueError("OBSERVATION_ROOT_MUST_BE_SEPARATE_FROM_PRODUCTION_STATE")
         equity_store = EquityHistoryStore(obs / "equity.sqlite3")
+        incident_store = IncidentStore(obs / "incidents.sqlite3")
         reconciler = ObservedReconciler(
             venue=account_provider,
             execution_store=execution_store,
@@ -143,32 +145,18 @@ def create_production_app_from_env(
         mark_source=mark_source if mark_source is not None else PublicTickerMarks(),
         equity_store=equity_store,
         reconciler=reconciler,
+        incident_store=incident_store,
         risk_policy_reader=risk_policy_reader(configured_root),
         principal_resolver=tailscale_principal_resolver(allowlist),
     )
 
 
 def start_observation_sampler(app: Any, interval_seconds: float | None = None) -> threading.Thread:
-    """Daemon thread: observed equity point and reconciliation run per interval; never raises."""
+    """Daemon thread: reconciliation, equity and incident observation per interval."""
     seconds = interval_seconds
     if seconds is None:
         seconds = float(os.environ.get("OBSERVATION_SAMPLE_SECONDS", "10"))
-
-    def loop() -> None:
-        tick = 0
-        while True:
-            try:
-                if app.state.reconciler is not None:
-                    app.state.reconciler.run_once()
-                if tick % 6 == 0:  # equity is throttled to one point a minute anyway
-                    app.state.insight_service.sample()
-                tick += 1
-            except Exception:  # noqa: BLE001 - observation must never take the console down
-                logging.getLogger(__name__).warning("equity sample failed", exc_info=True)
-            time.sleep(seconds)
-
-    thread = threading.Thread(target=loop, name="equity-sampler", daemon=True)
-    thread.start()
+    thread, _stop = start_observation_thread(app, seconds)
     return thread
 
 

@@ -1,0 +1,144 @@
+{
+  "as_of": "2026-10-02T07:00:26.348606Z",
+  "data": {
+    "days": 30,
+    "evidence": {
+      "as_of": "2026-10-02T07:00:26.345552Z",
+      "freshness": "FRESH",
+      "reason": "OBSERVED_BY_CONSOLE_SINCE_FIRST_SAMPLE",
+      "source": "console.observed_incidents",
+      "source_revision": null,
+      "source_updated_at": "2026-10-02T07:00:26.345552Z",
+      "status": "AVAILABLE"
+    },
+    "incidents": [
+      {
+        "duration_seconds": 39,
+        "events": [
+          {
+            "at": "2026-10-02T02:12:26.121840Z",
+            "message": "Venue latency exceeded p95 threshold \u00b7 observed",
+            "payload": {
+              "p95_ms": 1900,
+              "venue_health": "WARNING"
+            },
+            "severity": "WARN",
+            "subsystem": "venue"
+          },
+          {
+            "at": "2026-10-02T02:13:05.121840Z",
+            "message": "Venue latency exceeded p95 threshold \u00b7 condition cleared",
+            "payload": {
+              "demo": true
+            },
+            "severity": "INFO",
+            "subsystem": "venue"
+          }
+        ],
+        "id": "INC-0003",
+        "key": "venue_degraded",
+        "resolved_at": "2026-10-02T02:13:05.121840Z",
+        "severity": "WARN",
+        "started_at": "2026-10-02T02:12:26.121840Z",
+        "subsystem": "venue",
+        "title": "Venue latency exceeded p95 threshold"
+      },
+      {
+        "duration_seconds": 93,
+        "events": [
+          {
+            "at": "2026-10-01T09:24:26.121840Z",
+            "message": "Private API rate limit burst \u00b7 observed",
+            "payload": {
+              "status_429": 3,
+              "venue_health": "WARNING"
+            },
+            "severity": "WARN",
+            "subsystem": "venue"
+          },
+          {
+            "at": "2026-10-01T09:25:59.121840Z",
+            "message": "Private API rate limit burst \u00b7 condition cleared",
+            "payload": {
+              "demo": true
+            },
+            "severity": "INFO",
+            "subsystem": "venue"
+          }
+        ],
+        "id": "INC-0002",
+        "key": "venue_degraded",
+        "resolved_at": "2026-10-01T09:25:59.121840Z",
+        "severity": "WARN",
+        "started_at": "2026-10-01T09:24:26.121840Z",
+        "subsystem": "venue",
+        "title": "Private API rate limit burst"
+      },
+      {
+        "duration_seconds": 852,
+        "events": [
+          {
+            "at": "2026-09-20T07:00:26.121840Z",
+            "message": "Reconciliation mismatch: new orders halted \u00b7 observed",
+            "payload": {
+              "check": "idr_cash",
+              "internal": 78220000,
+              "venue": 78120000
+            },
+            "severity": "HALT",
+            "subsystem": "reconciler"
+          },
+          {
+            "at": "2026-09-20T07:00:41.121840Z",
+            "message": "Private API reconciliation failed \u00b7 idr_cash delta -100000",
+            "payload": {
+              "action": "HALT_NEW_ORDERS",
+              "check": "idr_cash",
+              "delta": -100000
+            },
+            "severity": "HALT",
+            "subsystem": "reconciler"
+          },
+          {
+            "at": "2026-09-20T07:00:44.121840Z",
+            "message": "Execution transitioned SHADOW \u2192 HALTED",
+            "payload": {
+              "to": "HALTED"
+            },
+            "severity": "CONTROL",
+            "subsystem": "control"
+          },
+          {
+            "at": "2026-09-20T07:14:38.121840Z",
+            "message": "Reconciliation mismatch: new orders halted \u00b7 condition cleared",
+            "payload": {
+              "demo": true
+            },
+            "severity": "INFO",
+            "subsystem": "reconciler"
+          }
+        ],
+        "id": "INC-0001",
+        "key": "reconciliation_mismatch",
+        "resolved_at": "2026-09-20T07:14:38.121840Z",
+        "severity": "HALT",
+        "started_at": "2026-09-20T07:00:26.121840Z",
+        "subsystem": "reconciler",
+        "title": "Reconciliation mismatch: new orders halted"
+      }
+    ],
+    "last_24h": 2,
+    "last_halt_at": "2026-09-20T07:00:26.121840Z",
+    "median_resolve_seconds": 93,
+    "observed_since": "2026-09-20T07:00:26.121840Z",
+    "open": 0,
+    "window_count": 3
+  },
+  "provenance": {
+    "revision": "unversioned",
+    "source": "console.observed_incidents"
+  },
+  "request_id": "48482d20-e689-422a-b6e1-5e8f6c137540",
+  "source_revision": "unversioned",
+  "status": "AVAILABLE"
+}

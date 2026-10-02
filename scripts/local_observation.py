@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import logging
 import math
 import os
-import threading
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -16,6 +14,7 @@ from indodax_lab.api.services.observation import (
     EquityPoint,
     MarkSnapshot,
 )
+from indodax_lab.api.services.observation_cycle import start_observation_thread
 from indodax_lab.api.services.observed_reconciliation import ReconRun
 from indodax_lab.backtest.risk import RiskPolicy
 
@@ -73,23 +72,42 @@ def seed_demo_reconciliation(reconciler: Any, runs: int = 60) -> None:
     reconciler.run_once()
 
 
+def seed_demo_incidents(store: Any) -> None:
+    """Fake incident history in the shape of a real month, so the console can be exercised."""
+    if store.first_observation() is not None:
+        return
+    now = datetime.now(UTC)
+
+    def at(days: float, minutes: float = 0.0) -> datetime:
+        return now - timedelta(days=days) + timedelta(minutes=minutes)
+
+    from indodax_lab.api.services.incidents import Condition
+
+    def run(days, key, severity, title, subsystem, seconds, detail, extra=()):
+        started = at(days)
+        incident_id = store.open_incident(Condition(key, severity, title, subsystem, detail), started)
+        for minutes, sev, sub, message, payload in extra:
+            store.add_event(started + timedelta(minutes=minutes), sev, sub, message, payload, incident_id)
+        store.close_incident(incident_id, started + timedelta(seconds=seconds), {"demo": True})
+
+    run(12, "reconciliation_mismatch", "HALT", "Reconciliation mismatch: new orders halted",
+        "reconciler", 852, {"check": "idr_cash", "internal": 78220000, "venue": 78120000},
+        [(0.25, "HALT", "reconciler", "Private API reconciliation failed · idr_cash delta -100000",
+          {"check": "idr_cash", "delta": -100000, "action": "HALT_NEW_ORDERS"}),
+         (0.3, "CONTROL", "control", "Execution transitioned SHADOW → HALTED", {"to": "HALTED"})])
+    run(0.9, "venue_degraded", "WARN", "Private API rate limit burst", "venue", 93,
+        {"venue_health": "WARNING", "status_429": 3})
+    run(0.2, "venue_degraded", "WARN", "Venue latency exceeded p95 threshold", "venue", 39,
+        {"venue_health": "WARNING", "p95_ms": 1900})
+
+
 def start_sampler_on_startup(app: Any, interval_seconds: float = 10.0) -> None:
-    """Record observed equity while the local app runs; stops with the app."""
-    stop = threading.Event()
+    """Observe while the local app runs; stops with the app."""
+    holder: dict[str, Any] = {}
 
-    def loop() -> None:
-        tick = 0
-        while not stop.is_set():
-            try:
-                if app.state.reconciler is not None:
-                    app.state.reconciler.run_once()
-                if tick % 6 == 0:  # equity is throttled to one point a minute anyway
-                    app.state.insight_service.sample()
-                tick += 1
-            except Exception:  # noqa: BLE001 - observation must not take the local app down
-                logging.getLogger(__name__).warning("equity sample failed", exc_info=True)
-            stop.wait(interval_seconds)
+    def start() -> None:
+        _thread, stop = start_observation_thread(app, interval_seconds)
+        holder["stop"] = stop
 
-    thread = threading.Thread(target=loop, name="equity-sampler", daemon=True)
-    app.add_event_handler("startup", thread.start)
-    app.add_event_handler("shutdown", stop.set)
+    app.add_event_handler("startup", start)
+    app.add_event_handler("shutdown", lambda: holder["stop"].set() if "stop" in holder else None)

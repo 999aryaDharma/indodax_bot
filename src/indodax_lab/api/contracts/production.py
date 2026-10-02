@@ -494,3 +494,35 @@ class ReconDetailView(ReadModel):
     runs: tuple[ReconRunView, ...] = ()
     duration_p95_ms: int | None = None
     duration_max_ms: int | None = None
+
+
+class IncidentEventView(ReadModel):
+    at: datetime
+    severity: Literal["INFO", "CONTROL", "WARN", "CRITICAL", "HALT"]
+    subsystem: str
+    message: str
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class IncidentView(ReadModel):
+    id: str
+    key: str
+    title: str
+    severity: Literal["INFO", "CONTROL", "WARN", "CRITICAL", "HALT"]
+    subsystem: str
+    started_at: datetime
+    resolved_at: datetime | None = None
+    duration_seconds: int | None = None
+    events: tuple[IncidentEventView, ...] = ()
+
+
+class IncidentsView(ReadModel):
+    evidence: ResourceEvidence
+    days: int
+    incidents: tuple[IncidentView, ...] = ()
+    open: int = 0
+    last_24h: int = 0
+    window_count: int = 0
+    median_resolve_seconds: int | None = None
+    last_halt_at: datetime | None = None
+    observed_since: datetime | None = None

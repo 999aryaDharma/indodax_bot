@@ -9,8 +9,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from indodax_lab.api.auth import ensure_request_id
 from indodax_lab.api.contracts.common import ApiEnvelope, Provenance
-from indodax_lab.api.contracts.production import ReconDetailView, ResourceEvidence
+from indodax_lab.api.contracts.production import IncidentsView, ReconDetailView, ResourceEvidence
 from indodax_lab.api.dependencies import require_production_read
+from indodax_lab.api.services.incidents import SOURCE as INCIDENT_SOURCE
+from indodax_lab.api.services.incidents import build_incidents_view
 from indodax_lab.api.services.observed_reconciliation import build_detail
 from indodax_lab.api.services.production_insight import RANGES, ProductionInsightService
 
@@ -52,6 +54,41 @@ def read_reconciliation_detail(request: Request, _policy: Policy) -> dict[str, A
     else:
         data = build_detail(reconciler)
     return _envelope(request, data, "console.observed_reconciliation")
+
+
+@router.get("/incidents")
+def read_incidents(
+    request: Request,
+    _policy: Policy,
+    days: Annotated[int, Query(ge=1, le=365)] = 30,
+) -> dict[str, Any]:
+    store = getattr(request.app.state, "incident_store", None)
+    now = datetime.now(UTC)
+    if store is None:
+        data = IncidentsView(
+            evidence=ResourceEvidence(
+                status="UNAVAILABLE",
+                source=INCIDENT_SOURCE,
+                as_of=now,
+                reason="INCIDENT_STORE_NOT_CONFIGURED",
+            ),
+            days=days,
+        )
+    else:
+        view = build_incidents_view(store, days, now)
+        data = IncidentsView(
+            evidence=ResourceEvidence(
+                status="AVAILABLE",
+                source=INCIDENT_SOURCE,
+                as_of=now,
+                source_updated_at=now,
+                freshness="FRESH",
+                reason="OBSERVED_BY_CONSOLE_SINCE_FIRST_SAMPLE",
+            ),
+            days=days,
+            **view,
+        )
+    return _envelope(request, data, INCIDENT_SOURCE)
 
 
 @router.get("/valuation")

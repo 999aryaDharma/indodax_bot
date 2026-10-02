@@ -1,12 +1,12 @@
 {
   "actor": "operator",
-  "audit_event_id": "audit-cmd-c3c79e2fec50",
+  "audit_event_id": "audit-cmd-04f1dc2d71ae",
   "command_type": "adoption/decide",
-  "created_at_utc": "2026-10-02T06:20:39.978407Z",
+  "created_at_utc": "2026-10-02T07:00:26.428366Z",
   "data": {
-    "adoption_id": "adopt-f5a9bf75303c",
+    "adoption_id": "adopt-5d78ca2425ed",
     "decision": "APPROVE",
-    "proposal_id": "prop-adopt-705724c13441"
+    "proposal_id": "prop-adopt-74469ae06ce4"
   },
   "effective_revision": 1,
   "expected_revision": 0,
