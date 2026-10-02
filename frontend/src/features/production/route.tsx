@@ -11,6 +11,7 @@ import { IncidentCenter } from "./IncidentCenter";
 import { ReleaseDetails } from "./ReleaseDetails";
 import { AuditExplorer } from "./AuditExplorer";
 import { ReadinessGates } from "./ReadinessGates";
+import { LiveOperations } from "./LiveOperations";
 import { AuditPage, FillsPage, OperationsPage, OrdersPage, PortfolioPage, PositionsPage, ReconciliationPage, ReleasesPage, RiskPage } from "./pages";
 import type { ReadState } from "./pages";
 
@@ -26,6 +27,7 @@ export function ProductionReadPage({ label, now, onNavigate }: { label: string; 
   if (label === "Releases") return <ReleaseDetails now={now} />;
   if (label === "Audit Trail") return <AuditExplorer now={now} onNavigate={onNavigate} />;
   if (label === "Readiness Gates") return <ReadinessGates now={now} />;
+  if (label === "Live Operations") return <LiveOperations now={now} />;
   return <ReadPageInner label={label} now={now} />;
 }
 

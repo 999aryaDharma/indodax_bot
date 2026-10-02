@@ -28,7 +28,7 @@ describe("environment route boundary", () => {
 
   it("keeps every context route reachable in smartphone navigation", () => {
     expect(mobileRoutes("Production Main").map((route) => route.path)).toEqual([
-      "/production/overview", "/production/operations", "/production/agents", "/production/approvals", "/production/portfolio",
+      "/production/overview", "/production/operations", "/production/live", "/production/agents", "/production/approvals", "/production/portfolio",
       "/production/positions", "/production/orders", "/production/fills", "/production/risk",
       "/production/reconciliation", "/production/indodax", "/production/releases", "/production/audit",
       "/production/incidents", "/production/readiness",
