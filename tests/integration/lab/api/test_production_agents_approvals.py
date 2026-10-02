@@ -68,7 +68,7 @@ def _body(proposal, request_id="d-1", decision="APPROVE", **extra):
     return {
         "request_id": request_id,
         "reason": "Reviewed plan and risk",
-        "expected_revision": 0,
+        "expected_revision": 1,
         "proposal_id": proposal.proposal_id,
         "decision": decision,
         "proposal_hash": approval_binding_hash(proposal),
@@ -242,7 +242,7 @@ def test_a_buy_cannot_be_approved_while_entries_are_paused(tmp_path: Path) -> No
         "/api/v1/production/commands/pause-entry",
         json={"request_id": "p", "reason": "pause", "expected_revision": 1},
     )
-    receipt = client.post(DECIDE, json=_body(proposal)).json()
+    receipt = client.post(DECIDE, json={**_body(proposal), "expected_revision": 2}).json()
     assert receipt["status"] == "BLOCKED"
     assert "ENTRIES_PAUSED" in receipt["validation_issues"]
     assert store.get(proposal.proposal_id).status == ProposalStatus.PENDING
@@ -348,3 +348,68 @@ def test_an_engaged_kill_switch_blocks_approval_on_the_dashboard(tmp_path: Path)
     assert store.get(proposal.proposal_id).status == ProposalStatus.PENDING
     rejected = client.post(DECIDE, json=_body(proposal, "d-r", decision="REJECT")).json()
     assert rejected["status"] == "REJECTED"
+
+
+# ---- review follow-ups: audit before acting, revision fence, audited refusals --------------------
+
+
+class Sink:
+    def __init__(self, fail_on: str | None = None) -> None:
+        self.events: list[tuple[str, str]] = []
+        self.fail_on = fail_on
+
+    def __call__(self, *, request_id: str, command_type: str, status: str, reason: str) -> None:
+        if self.fail_on == status:
+            raise RuntimeError("sink down")
+        self.events.append((command_type, status))
+
+
+def _pending(tmp_path: Path, sink=None):
+    store = ManualApprovalStore()
+    proposal = store.propose(_order(), at=datetime.now(UTC), plan=_plan(), ttl_seconds=600)
+    client = _client(tmp_path, approvals=store)
+    client.app.state.command_audit_sink = sink
+    return client, store, proposal
+
+
+def test_the_intent_is_audited_before_the_decision_takes_effect(tmp_path: Path) -> None:
+    sink = Sink()
+    client, store, proposal = _pending(tmp_path, sink)
+    receipt = client.post(DECIDE, json={**_body(proposal), "expected_revision": 1}).json()
+    assert receipt["status"] == "APPLIED"
+    assert sink.events == [("approvals/decide", "INTENT"), ("approvals/decide", "APPLIED")]
+
+
+def test_a_failing_audit_sink_blocks_the_decision_instead_of_losing_the_trail(
+    tmp_path: Path,
+) -> None:
+    client, store, proposal = _pending(tmp_path, Sink(fail_on="INTENT"))
+    response = client.post(DECIDE, json={**_body(proposal), "expected_revision": 1})
+    assert response.status_code == 500
+    assert response.json()["detail"]["code"] == "COMMAND_AUDIT_FAILURE"
+    assert store.get(proposal.proposal_id).status == ProposalStatus.PENDING
+
+
+def test_a_stale_revision_is_refused_for_decisions(tmp_path: Path) -> None:
+    client, store, proposal = _pending(tmp_path)
+    response = client.post(DECIDE, json={**_body(proposal), "expected_revision": 99})
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "STALE_REVISION"
+    assert store.get(proposal.proposal_id).status == ProposalStatus.PENDING
+
+
+def test_refused_attempts_leave_an_audit_trail(tmp_path: Path) -> None:
+    sink = Sink()
+    client, _, proposal = _pending(tmp_path, sink)
+    client.post(DECIDE, json={**_body(proposal), "expected_revision": 1, "proposal_hash": "0" * 64})
+    client.post(DECIDE, json={**_body(proposal, "d-2"), "expected_revision": 99})
+    ghost = proposal.model_copy(update={"proposal_id": "prop_missing"})
+    client.post(DECIDE, json={**_body(ghost, "d-3"), "expected_revision": 1})
+    assert [s for _, s in sink.events] == ["REFUSED", "REFUSED", "REFUSED"]
+
+
+def test_a_refusal_is_still_returned_when_the_audit_sink_is_down(tmp_path: Path) -> None:
+    client, _, proposal = _pending(tmp_path, Sink(fail_on="REFUSED"))
+    mutated = {**_body(proposal), "proposal_hash": "0" * 64, "expected_revision": 1}
+    response = client.post(DECIDE, json=mutated)
+    assert response.status_code == 409

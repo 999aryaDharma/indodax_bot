@@ -131,7 +131,7 @@ def test_demo_has_pending_approvals_with_plans_and_they_can_be_decided(demo: Tes
         json={
             "request_id": "demo-approve",
             "reason": "Reviewed the demo plan",
-            "expected_revision": 0,
+            "expected_revision": 1,
             "proposal_id": planned["proposal_id"],
             "decision": "APPROVE",
             "proposal_hash": planned["proposal_hash"],

@@ -202,3 +202,27 @@ def test_works_for_an_engine_without_a_signing_secret(tmp_path: Path) -> None:
     client, engine = build(tmp_path, secret=None)
     assert client.post(RESET, json=body()).json()["status"] == "APPLIED"
     assert not engine.is_kill_switch_active
+
+
+def test_reset_audits_its_intent_first_and_is_blocked_when_the_audit_sink_is_down(
+    tmp_path: Path,
+) -> None:
+    events: list[tuple[str, str]] = []
+
+    def good(*, request_id, command_type, status, reason):
+        events.append((command_type, status))
+
+    client, engine = build(tmp_path)
+    client.app.state.command_audit_sink = good
+    assert client.post(RESET, json=body()).json()["status"] == "APPLIED"
+    assert events == [("kill-switch/reset", "INTENT"), ("kill-switch/reset", "APPLIED")]
+
+    client2, engine2 = build(tmp_path / "b")
+
+    def down(*, request_id, command_type, status, reason):
+        raise RuntimeError("sink down")
+
+    client2.app.state.command_audit_sink = down
+    response = client2.post(RESET, json=body())
+    assert response.status_code == 500
+    assert engine2.is_kill_switch_active  # nothing was disarmed without a trail

@@ -296,3 +296,34 @@ def test_a_shared_gate_can_block_approval_from_telegram_but_never_a_rejection() 
 
     bridge.handle_update(_callback(f"apr:{proposal.proposal_id}:r", cid="cb-r"))
     assert store.get(proposal.proposal_id).status == ProposalStatus.REJECTED
+
+
+def test_a_restart_does_not_resend_proposals_already_delivered(tmp_path: Path) -> None:
+    store, transport = ManualApprovalStore(), FakeTransport()
+    store.propose(_order(), at=NOW, plan=_plan())
+    state = tmp_path / "telegram_state.json"
+    _bridge(store, transport, state_path=state).notify_pending()
+    assert len(transport.sent) == 1
+
+    restarted = _bridge(store, transport, state_path=state)
+    restarted.notify_pending()
+    assert len(transport.sent) == 1  # not re-sent after the restart
+
+
+def test_a_corrupt_state_file_resends_rather_than_hiding_a_pending_proposal(
+    tmp_path: Path,
+) -> None:
+    store, transport = ManualApprovalStore(), FakeTransport()
+    store.propose(_order(), at=NOW, plan=_plan())
+    state = tmp_path / "telegram_state.json"
+    state.write_text("{broken", encoding="utf-8")
+    _bridge(store, transport, state_path=state).notify_pending()
+    assert len(transport.sent) == 1
+
+
+def test_seen_callbacks_are_bounded() -> None:
+    store, transport = ManualApprovalStore(), FakeTransport()
+    bridge = _bridge(store, transport, max_seen_callbacks=3)
+    for n in range(10):
+        bridge.handle_update(_callback("apr:prop_x:a", cid=f"cb-{n}"))
+    assert len(bridge._seen_callbacks) <= 3

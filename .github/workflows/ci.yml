@@ -52,3 +52,27 @@ jobs:
           ruff check tests/unit/lab/cli
           ruff check src/indodax_lab/verification
           ruff check tests/unit/lab/verification
+          ruff check src/indodax_lab/api src/indodax_lab/runtimes
+          ruff check src/indodax_lab/paper/live_feed.py src/indodax_lab/paper/research_composition.py
+          ruff check src/indodax_lab/cli/shadow.py
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build

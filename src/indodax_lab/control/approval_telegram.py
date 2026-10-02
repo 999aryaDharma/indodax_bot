@@ -18,6 +18,7 @@ import urllib.request
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
 from typing import Any, Protocol
 
 from indodax_lab.control.approval import (
@@ -155,6 +156,8 @@ class ApprovalTelegramBridge:
         signing_secret: bytes | str | None = None,
         sandbox: bool = False,
         approval_gate: Callable[[PendingProposal], str | None] | None = None,
+        state_path: Path | None = None,
+        max_seen_callbacks: int = 1000,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.approval_gate = approval_gate
@@ -166,9 +169,28 @@ class ApprovalTelegramBridge:
         self.signing_secret = signing_secret
         self.sandbox = sandbox
         self.clock = clock
-        self._notified: set[tuple[str, str]] = set()
+        self._state_path = Path(state_path) if state_path is not None else None
+        self._notified: set[tuple[str, str]] = self._load_notified()
         self._sent: dict[tuple[str, str], int] = {}
-        self._seen_callbacks: set[str] = set()
+        self._seen_callbacks: dict[str, None] = {}
+        self._max_seen = max_seen_callbacks
+
+    def _load_notified(self) -> set[tuple[str, str]]:
+        if self._state_path is None or not self._state_path.exists():
+            return set()
+        try:
+            raw = json.loads(self._state_path.read_text(encoding="utf-8"))
+            return {(str(pid), str(chat)) for pid, chat in raw["notified"]}
+        except (OSError, ValueError, KeyError, TypeError):
+            return set()  # unreadable state: re-send rather than hide a pending proposal
+
+    def _save_notified(self) -> None:
+        if self._state_path is None:
+            return
+        self._state_path.parent.mkdir(parents=True, exist_ok=True)
+        temp = self._state_path.with_suffix(".tmp")
+        temp.write_text(json.dumps({"notified": sorted(self._notified)}), encoding="utf-8")
+        temp.replace(self._state_path)
 
     def _redact(self, text: str) -> str:
         return redact_secrets(text, extra_secrets=[self.bot_token]) if self.bot_token else text
@@ -194,6 +216,7 @@ class ApprovalTelegramBridge:
                 except Exception:
                     continue  # retried on the next pass; nothing was marked as sent
                 self._notified.add(key)
+                self._save_notified()
                 message_id = (
                     response.get("message_id") if isinstance(response, dict) else None
                 )
@@ -219,7 +242,9 @@ class ApprovalTelegramBridge:
         if callback_id in self._seen_callbacks:
             self.transport.answer_callback(callback_id, "Permintaan ini sudah diproses.")
             return
-        self._seen_callbacks.add(callback_id)
+        self._seen_callbacks[callback_id] = None
+        while len(self._seen_callbacks) > self._max_seen:
+            self._seen_callbacks.pop(next(iter(self._seen_callbacks)))
         now = self.clock()
         operator = f"telegram:{user_id}"
         verdict = self._decide(proposal_id, operator, approve, now, nonce=callback_id)

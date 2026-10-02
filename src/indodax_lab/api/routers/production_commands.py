@@ -267,6 +267,46 @@ def _record_audit(
         ) from e
 
 
+def _audit_intent(
+    request: Request, policy: PolicyContext, command_type: str, body: Any, payload_hash: str
+) -> None:
+    """Record that an irreversible decision is about to happen. Raises HTTP 500 if it cannot."""
+    _record_audit(
+        request,
+        policy,
+        command_type=command_type,
+        status="INTENT",
+        reason=body.reason,
+        expected_revision=body.expected_revision,
+        effective_revision=None,
+        payload_hash=payload_hash,
+    )
+
+
+def _audit_refusal(
+    request: Request,
+    policy: PolicyContext,
+    command_type: str,
+    body: Any,
+    payload_hash: str,
+    code: str,
+) -> None:
+    """Best effort: a refused or tampered attempt leaves a trail, but never masks the refusal."""
+    try:
+        _record_audit(
+            request,
+            policy,
+            command_type=command_type,
+            status="REFUSED",
+            reason=f"{code}: {body.reason}",
+            expected_revision=body.expected_revision,
+            effective_revision=None,
+            payload_hash=payload_hash,
+        )
+    except HTTPException:
+        pass
+
+
 @router.post("/pause-entry", response_model=CommandReceipt)
 def pause_entry(
     request: Request,
@@ -1217,13 +1257,23 @@ def decide_manual_approval(
     approvals = getattr(request.app.state, "approval_store", None)
     if not isinstance(approvals, ManualApprovalStore):
         return respond("BLOCKED", issues=("APPROVAL_AUTHORITY_UNAVAILABLE",))
+    current_rev = store.get_revision()
+    if body.expected_revision != current_rev:
+        _audit_refusal(request, policy, "approvals/decide", body, payload_hash, "STALE_REVISION")
+        raise _stale_revision(body.request_id, body.expected_revision, current_rev)
     proposal = approvals.get(body.proposal_id)
     if proposal is None:
+        _audit_refusal(
+            request, policy, "approvals/decide", body, payload_hash, "PROPOSAL_NOT_FOUND"
+        )
         raise HTTPException(
             status_code=404,
             detail={"code": "PROPOSAL_NOT_FOUND", "proposal_id": body.proposal_id},
         )
     if body.proposal_hash is None:
+        _audit_refusal(
+            request, policy, "approvals/decide", body, payload_hash, "PROPOSAL_HASH_REQUIRED"
+        )
         raise HTTPException(
             status_code=409,
             detail={
@@ -1233,6 +1283,7 @@ def decide_manual_approval(
             },
         )
     if body.proposal_hash != approval_binding_hash(proposal):
+        _audit_refusal(request, policy, "approvals/decide", body, payload_hash, "PROPOSAL_MUTATED")
         raise HTTPException(
             status_code=409,
             detail={
@@ -1242,6 +1293,8 @@ def decide_manual_approval(
             },
         )
 
+    # The trail must exist before the decision does: a down audit sink blocks it (HTTP 500).
+    _audit_intent(request, policy, "approvals/decide", body, payload_hash)
     data: dict[str, Any] = {"proposal_id": body.proposal_id, "decision": body.decision}
     now = datetime.now(UTC)
     principal = getattr(request.state, "principal", None)
@@ -1297,6 +1350,7 @@ def reset_kill_switch(
         return cached
     current_rev = store.get_revision()
     if body.expected_revision != current_rev:
+        _audit_refusal(request, policy, "kill-switch/reset", body, payload_hash, "STALE_REVISION")
         raise _stale_revision(body.request_id, body.expected_revision, current_rev)
 
     def respond(status: str, issues: tuple[str, ...] = (), data: dict[str, Any] | None = None):
@@ -1362,6 +1416,7 @@ def reset_kill_switch(
     principal = getattr(request.state, "principal", None)
     operator = f"dashboard:{getattr(principal, 'subject', 'unknown')}"
     now = datetime.now(UTC)
+    _audit_intent(request, policy, "kill-switch/reset", body, payload_hash)
     evidence = HealthEvidence(
         timestamp_utc=report.evaluated_at,
         reconciliation_healthy=True,

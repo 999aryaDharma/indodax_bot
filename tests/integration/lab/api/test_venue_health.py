@@ -167,3 +167,25 @@ def test_endpoint_with_no_traffic_is_partial_not_healthy(tmp_path) -> None:
     assert data["evidence"]["status"] == "PARTIAL"
     assert data["evidence"]["reason"] == "NO_REQUESTS_OBSERVED"
     assert data["requests_total"] == 0 and data["error_rate"] is None
+
+
+def test_old_observations_are_reported_stale_not_fresh(tmp_path) -> None:
+    clock, recorder, _, client = make(window_seconds=3600)
+    client.get_account_snapshot()
+    clock.tick(1200)  # twenty minutes without any request; still inside the window
+    app_clock_now = clock.now
+
+    import indodax_lab.api.routers.production as production
+
+    original = production.datetime
+    class _Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return app_clock_now
+
+    production.datetime = _Frozen
+    try:
+        data = _client(tmp_path, recorder).get(HEALTH).json()["data"]
+    finally:
+        production.datetime = original
+    assert data["evidence"]["freshness"] == "STALE"

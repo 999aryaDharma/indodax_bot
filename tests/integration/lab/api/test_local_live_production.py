@@ -297,7 +297,7 @@ def test_a_simulated_signal_becomes_a_pending_proposal_that_can_be_approved(clie
         json={
             "request_id": "live-approve",
             "reason": "Sandbox approval check",
-            "expected_revision": 0,
+            "expected_revision": 1,
             "proposal_id": item["proposal_id"],
             "decision": "APPROVE",
             "proposal_hash": item["proposal_hash"],

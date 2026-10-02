@@ -1,14 +1,14 @@
 {
   "actor": "operator",
-  "audit_event_id": "audit-cmd-c54fc49da54c",
+  "audit_event_id": "audit-cmd-781ea830326d",
   "command_type": "approvals/decide",
-  "created_at_utc": "2026-10-02T00:28:02.211821Z",
+  "created_at_utc": "2026-10-02T03:49:44.190913Z",
   "data": {
     "decision": "APPROVE",
-    "proposal_id": "prop_a38ec5794a43"
+    "proposal_id": "prop_075bad267788"
   },
   "effective_revision": 1,
-  "expected_revision": 0,
+  "expected_revision": 1,
   "reason": "contract",
   "request_id": "req-approve",
   "schema_version": "v1",

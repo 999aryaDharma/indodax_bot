@@ -1,8 +1,8 @@
 {
   "actor": "operator",
-  "audit_event_id": "audit-cmd-b1764aa4345f",
+  "audit_event_id": "audit-cmd-f2f52d58b596",
   "command_type": "adoption/propose",
-  "created_at_utc": "2026-10-02T00:28:02.236417Z",
+  "created_at_utc": "2026-10-02T03:49:44.220611Z",
   "data": {
     "adopted_assets": [
       {
@@ -33,15 +33,15 @@
     "cost_basis_validity": {
       "btc_idr": "UNKNOWN"
     },
-    "created_at_utc": "2026-10-02T00:28:02.226371Z",
-    "proposal_hash": "407c669ffc7dc72255eafdbdfb02e211d5619efbcbf6931b02562d597261b34e",
-    "proposal_id": "prop-adopt-c726cc95a1d4",
+    "created_at_utc": "2026-10-02T03:49:44.207893Z",
+    "proposal_hash": "36978a2e0812cec6094620cfaef996f47a26a61b3605f66a307f73f23cb15681",
+    "proposal_id": "prop-adopt-9ae1cb09c0ea",
     "reconciliation_evidence": null,
     "reconciliation_report": null,
     "rejection_reason": null,
-    "snapshot_ref": "snapshot-1790900882",
+    "snapshot_ref": "snapshot-1790912984",
     "snapshot_revision": 0,
-    "snapshot_server_time": "2026-10-02T00:28:02.226371Z",
+    "snapshot_server_time": "2026-10-02T03:49:44.207893Z",
     "status": "PROPOSED",
     "total_account_exposure": "50000000.00",
     "unadopted_assets": [

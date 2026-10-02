@@ -275,7 +275,7 @@ def build_contract_responses(root: Path) -> dict[str, Any]:
     decide_approval = {
         "request_id": "req-approve",
         "reason": "contract",
-        "expected_revision": 0,
+        "expected_revision": 1,
         "proposal_id": first["proposal_id"],
         "decision": "APPROVE",
         "proposal_hash": first["proposal_hash"],

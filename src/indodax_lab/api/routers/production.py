@@ -325,6 +325,7 @@ def read_approvals(request: Request, _policy: Policy) -> dict[str, Any]:
     return _local_envelope(request, view, source=view.evidence.source, revision=revision)
 
 
+VENUE_HEALTH_STALE_SECONDS = 300
 PERMISSION_SCOPE_REASON = (
     "Indodax does not expose an API key's permission scope through its API; verify it in the "
     "Indodax account settings."
@@ -346,6 +347,9 @@ def read_venue_health(request: Request, _policy: Policy) -> dict[str, Any]:
         evidence = evidence.model_copy(
             update={"status": "PARTIAL", "reason": "NO_REQUESTS_OBSERVED"}
         )
+    last = summary["last_success_at"] or summary["last_error_at"]
+    if last is not None and (datetime.now(UTC) - last).total_seconds() > VENUE_HEALTH_STALE_SECONDS:
+        evidence = evidence.model_copy(update={"freshness": "STALE"})
     view = VenueHealthView(
         evidence=evidence,
         permission_scope_reason=PERMISSION_SCOPE_REASON,
