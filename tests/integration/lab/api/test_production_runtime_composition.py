@@ -104,6 +104,8 @@ def test_api_07_3_invalid_runtime_configuration_fails_before_venue_request(overr
 
 
 def test_api_07_4_asgi_entrypoint_binds_loopback_without_proxy_header_rewrite(monkeypatch) -> None:
+    for name in ("INDODAX_API_KEY", "INDODAX_SECRET_KEY"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("INDODAX_VIEW_API_KEY", "test-api-key")
     monkeypatch.setenv("INDODAX_VIEW_SECRET_KEY", "test-secret-key")
     monkeypatch.setenv("PRODUCTION_NAMESPACE", "production")
@@ -295,3 +297,184 @@ def test_corrupt_optional_payload_does_not_break_authenticated_snapshot(resource
     assert result["orders"]["data"][0]["state"] == "UNKNOWN"
     assert result["overview"]["unknown_orders_count"] == 1
     assert calls == [True]
+
+
+# ---- read-only observation of Production state (consolidated from the former duplicate root) ---
+
+import hashlib  # noqa: E402
+
+from indodax_lab.control.mode import DurableModeStore, ExecutionMode  # noqa: E402
+from indodax_lab.execution.state_store import ExecutionStateStore  # noqa: E402
+
+BASE = "/api/v1/production"
+OPERATOR = {"Tailscale-User-Login": "arya@example.com"}
+
+
+class ReadOnlyFake(FakeReadOnlyClient):
+    def __init__(self, api_key: str = "k", secret_key: str = "s") -> None:
+        super().__init__(api_key, secret_key)
+        self.calls: list[str] = []
+
+    def get_account_snapshot(self) -> VenueAccountSnapshot:
+        self.calls.append("get_account_snapshot")
+        return super().get_account_snapshot()
+
+    def get_open_orders(self, pair: str):
+        self.calls.append("get_open_orders")
+        return ()
+
+    def get_trade_fills(self, pair: str, **kwargs):
+        self.calls.append("get_trade_fills")
+        return ()
+
+
+def _peer(app, host_port):
+    async def wrapped(scope, receive, send):
+        if scope["type"] == "http":
+            scope = {**scope, "client": host_port}
+        await app(scope, receive, send)
+
+    return wrapped
+
+
+def _served(root: Path, fake=None, peer=("127.0.0.1", 50000), **env):
+    client = fake or ReadOnlyFake()
+    app = create_production_app_from_env(
+        _environment(PRODUCTION_STATE_ROOT=str(root), **env), client_factory=lambda **kw: client
+    )
+    return TestClient(_peer(app, peer)), app
+
+
+def _digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _live_journal(path: Path) -> None:
+    store = DurableModeStore(path, initial_mode=ExecutionMode.SHADOW)
+    store.transition_to(ExecutionMode.MANUAL_APPROVAL, reason="operator", operator="owner")
+
+
+def test_reads_need_an_allow_listed_login_from_a_loopback_peer(tmp_path: Path) -> None:
+    api, _ = _served(tmp_path)
+    with api:
+        assert api.get(f"{BASE}/overview").status_code in {401, 403}
+        stranger = {"Tailscale-User-Login": "stranger@x.io"}
+        assert api.get(f"{BASE}/overview", headers=stranger).status_code in {401, 403}
+        assert api.get(f"{BASE}/overview", headers=OPERATOR).status_code == 200
+    remote, _ = _served(tmp_path, peer=("203.0.113.9", 4000))
+    with remote:
+        assert remote.get(f"{BASE}/overview", headers=OPERATOR).status_code in {401, 403}
+
+
+def test_no_command_or_sandbox_route_exists_in_the_composition(tmp_path: Path) -> None:
+    api, app = _served(tmp_path)
+    paths = [getattr(route, "path", "") for route in app.routes]
+    assert not any("/sandbox" in path or "/commands" in path for path in paths)
+    with api:
+        state = api.get(f"{BASE}/command-state", headers=OPERATOR).json()["data"]
+    assert state["can_control"] is False
+
+
+def test_nothing_under_src_imports_the_dev_scripts() -> None:
+    root = Path(__file__).resolve().parents[4] / "src"
+    offenders = [
+        str(path)
+        for path in root.rglob("*.py")
+        if any(
+            line.strip().startswith(("import scripts", "from scripts"))
+            for line in path.read_text(encoding="utf-8").splitlines()
+        )
+    ]
+    assert offenders == []
+
+
+def test_serving_never_creates_production_state_and_unwired_sources_stay_unavailable(
+    tmp_path: Path,
+) -> None:
+    api, _ = _served(tmp_path)
+    with api:
+        for path in ("overview", "orders/page", "positions", "risk", "fills/page", "audit"):
+            api.get(f"{BASE}/{path}", headers=OPERATOR)
+        for path in ("orders/page", "positions", "risk", "reconciliation", "release", "audit"):
+            data = api.get(f"{BASE}/{path}", headers=OPERATOR).json()["data"]
+            assert data["evidence"]["status"] == "UNAVAILABLE", path
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_reading_never_modifies_the_execution_db_or_the_mode_journal(tmp_path: Path) -> None:
+    db, journal = tmp_path / "execution_state.sqlite3", tmp_path / "mode.json"
+    ExecutionStateStore(db, namespace="production")
+    _live_journal(journal)
+    before = (_digest(db), _digest(journal))
+
+    api, _ = _served(tmp_path)
+    with api:
+        for path in ("overview", "mode", "orders/page", "positions", "risk"):
+            assert api.get(f"{BASE}/{path}", headers=OPERATOR).status_code == 200
+        orders = api.get(f"{BASE}/orders/page", headers=OPERATOR).json()["data"]
+    assert orders["evidence"]["status"] in {"AVAILABLE", "PARTIAL"}
+    assert (_digest(db), _digest(journal)) == before
+
+
+def test_a_db_of_another_namespace_fails_closed_without_inserting(tmp_path: Path) -> None:
+    db = tmp_path / "execution_state.sqlite3"
+    ExecutionStateStore(db, namespace="production_main")
+    before = _digest(db)
+    api, _ = _served(tmp_path)
+    with api:
+        data = api.get(f"{BASE}/orders/page", headers=OPERATOR).json()["data"]
+    assert data["evidence"]["status"] == "UNAVAILABLE"
+    assert _digest(db) == before
+
+
+def test_mode_reports_what_is_persisted_and_never_a_synthesized_effective_mode(
+    tmp_path: Path,
+) -> None:
+    _live_journal(tmp_path / "mode.json")
+    api, _ = _served(tmp_path)
+    with api:
+        data = api.get(f"{BASE}/mode", headers=OPERATOR).json()["data"]
+    assert data["evidence"]["status"] == "AVAILABLE"
+    assert data["requested_mode"] == "MANUAL_APPROVAL"
+    assert data["effective_mode"] is None
+
+
+def test_the_kill_switch_is_reported_only_when_its_sentinel_makes_it_knowable(
+    tmp_path: Path,
+) -> None:
+    ExecutionStateStore(tmp_path / "execution_state.sqlite3", namespace="production")
+    api, _ = _served(tmp_path)
+    with api:
+        absent = api.get(f"{BASE}/risk", headers=OPERATOR).json()["data"]
+    assert absent["evidence"]["status"] == "UNAVAILABLE"
+    (tmp_path / "kill_switch.sentinel").write_text("HALTED:test", encoding="utf-8")
+    api, _ = _served(tmp_path)
+    with api:
+        tripped = api.get(f"{BASE}/risk", headers=OPERATOR).json()["data"]
+    assert tripped["kill_switch_active"] is True
+
+
+def test_a_read_only_mode_store_refuses_every_write() -> None:
+    store = DurableModeStore(None, read_only=True)
+    with pytest.raises(RuntimeError, match="MODE_STORE_READ_ONLY"):
+        store.transition_to(ExecutionMode.SHADOW)
+
+
+@pytest.mark.parametrize("name", ["INDODAX_API_KEY", "INDODAX_SECRET_KEY"])
+def test_trading_credentials_in_the_environment_are_refused(tmp_path: Path, name: str) -> None:
+    with pytest.raises(ValueError, match="TRADING_CREDENTIALS_PRESENT"):
+        create_production_app_from_env(
+            _environment(PRODUCTION_STATE_ROOT=str(tmp_path), **{name: "x" * 12}),
+            client_factory=FakeReadOnlyClient,
+        )
+
+
+def test_venue_health_reflects_the_requests_the_composition_really_made(tmp_path: Path) -> None:
+    fake = ReadOnlyFake()
+    api, _ = _served(tmp_path, fake)
+    with api:
+        api.get(f"{BASE}/portfolio", headers=OPERATOR)
+        data = api.get(f"{BASE}/venue-health", headers=OPERATOR).json()["data"]
+    assert data["requests_total"] >= 1
+    assert data["permission_scope"] == "UNAVAILABLE"
+    assert set(fake.calls) <= {"get_account_snapshot", "get_open_orders", "get_trade_fills"}

@@ -173,3 +173,10 @@ A reviewer with no prior context read the safety-critical code (approvals, Teleg
 - Tailscale identity headers are trusted from any loopback client, so this assumes a single-user host. The sandbox principal has no Host/Origin check (DNS-rebinding on loopback).
 - `scripts/dev_server.py` still falls back to `INDODAX_API_KEY`/`SECRET_KEY` for local `--live` because the owner's `.env` uses those names; the client is read-only by construction. Prefer a view key.
 - Evidence freshness for agents/approvals/venue-health is hard-coded FRESH rather than derived from a TTL.
+
+
+---
+
+## Addendum (fifth pass): composition consolidation
+
+The "read-only composition root" built in the fourth pass duplicated the reviewed one that already existed (`runtimes/production/control_plane.py`, API-07/08). The duplicate (`api/production_runtime.py`, `cli/production_api.py`) is removed. Its useful parts moved into the reviewed root: read-only observation of the execution store, mode journal and kill-switch sentinel (`runtimes/production/read_sources.py`), the instrumented venue client for `/venue-health`, the default fills reader (only when the client can read trade history), and refusal of trading credentials (`TRADING_CREDENTIALS_PRESENT`). The tests moved into `test_production_runtime_composition.py`. Env names are therefore the original `PRODUCTION_*` ones. `docs/implementation/FEATURE-AUDIT.md` has the audit that found this.

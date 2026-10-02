@@ -37,7 +37,7 @@ Working set per backend process after serving all routes: two backends at about 
 
 | # | Gap | Evidence | Needed |
 |---|---|---|---|
-| B1 | Production composition root: **read-only version now exists** (`src/indodax_lab/api/production_runtime.py`, `python -m indodax_lab.cli.production_api`, tested with temp state and a fake venue; unreviewed). It wires account, open orders, fills, venue health and, when they already exist under the state root, the execution store, mode journal and kill-switch sentinel. Reconciliation, release and audit readers have no read model yet (UNAVAILABLE); commands, approvals and Telegram are not composed | code + tests | independent review; reconciliation/release/audit read models; then approvals/Telegram composition |
+| B1 | Production read composition: **exists and is reviewed** (`src/indodax_lab/runtimes/production/control_plane.py`, API-07/08). It now also observes the execution store, mode journal and kill-switch sentinel read-only when present, instruments the venue client for the Indodax health page, and refuses trading keys. Reconciliation, release and audit readers still have no read model (UNAVAILABLE); commands, approvals and Telegram are not composed | code + tests | independent review of the consolidation; reconciliation/release/audit read models |
 | B2 | Command store is in-memory, audit is a log line | `production_commands.py` | durable revision/idempotency/audit before enabling any command on a real host; until then commands stay **disabled** |
 | B3 | Python 3.10 on host | `python3 --version` | run in a container (`python:3.11-slim`) rather than altering the host interpreter |
 | B4 | Node 12 on host | `node --version` | build the UI on the dev machine (`npm run build`) and ship `frontend/dist`; no Node needed on the host |
@@ -63,7 +63,7 @@ Phase 1 — **read-only console on the homelab**, no commands:
 
 - One container `indodax-api` (`python:3.11-slim`, non-root, read-only root FS, `mem_limit` 512 MB initially, `restart: unless-stopped`) running the Production API **without** `enable_commands`, bound to `127.0.0.1:8120`, with `tailscale_principal_resolver` (read capability only; already implemented in `api/auth.py`).
 - Static UI: `frontend/dist` served by the existing nginx or a tiny `nginx:alpine` container (≈ 10 MB), same origin as the API through Tailscale Serve so the browser needs no CORS and no public exposure.
-- Entry point: `python -m indodax_lab.cli.production_api` with `INDODAX_PRODUCTION_STATE_ROOT`, `INDODAX_ALLOWED_LOGINS`, `INDODAX_VIEW_API_KEY`, `INDODAX_VIEW_SECRET_KEY` (loopback only; refuses a trading key and an empty allow-list).
+- Entry point: `python -m indodax_lab.runtimes.production.control_plane` with `PRODUCTION_NAMESPACE=production`, `PRODUCTION_STATE_ROOT`, `PRODUCTION_OPERATOR_ALLOWLIST`, `INDODAX_VIEW_API_KEY`, `INDODAX_VIEW_SECRET_KEY`, `PRODUCTION_API_PORT` (loopback only; refuses trading keys in the environment and an empty allow-list).
 - Credentials: a **view-only** Indodax key as a Docker secret or a root-owned `chmod 600` env file outside the repo and outside any backup that leaves the host. Never the trading key; never in Git or logs.
 - Research and System stay off the homelab at first (System is GET-only and small; Research needs far more memory and belongs to the machine that runs experiments).
 

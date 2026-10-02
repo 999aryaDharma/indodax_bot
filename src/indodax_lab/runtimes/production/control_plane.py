@@ -17,7 +17,13 @@ from indodax_lab.api.contracts.production import (
     ReconciliationView,
     ReleaseView,
 )
+from indodax_lab.api.services.venue_fills import VenueFillsReader
+from indodax_lab.api.services.venue_health import InstrumentedVenueClient, VenueHealthRecorder
 from indodax_lab.execution.indodax_readonly import IndodaxReadOnlyClient, VenueAccountSnapshot
+from indodax_lab.runtimes.production.read_sources import (
+    TRADING_CREDENTIAL_NAMES,
+    discover_read_only_sources,
+)
 
 
 class ProductionIndodaxAccountProvider:
@@ -30,6 +36,9 @@ class ProductionIndodaxAccountProvider:
 
     def get_account_snapshot(self) -> VenueAccountSnapshot:
         return self._client.get_account_snapshot()
+
+    def get_open_orders(self, pair: str) -> Any:
+        return self._client.get_open_orders(pair)
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(client=<redacted>)"
@@ -47,8 +56,15 @@ def create_production_app_from_env(
     fills_reader: Callable[[], FillsView] | None = None,
     audit_reader: Callable[[], AuditView] | None = None,
 ) -> FastAPI:
-    """Compose Production reads; no credentials are read until this is explicitly called."""
+    """Compose Production reads; no credentials are read until this is explicitly called.
+
+    Explicit owners win. Otherwise the execution store, mode journal and kill-switch sentinel
+    are observed read-only from the state root when they already exist (never created or written).
+    Trading credentials in the environment are refused outright.
+    """
     env = os.environ if environ is None else environ
+    if any((env.get(name) or "").strip() for name in TRADING_CREDENTIAL_NAMES):
+        raise ValueError("TRADING_CREDENTIALS_PRESENT")
     api_key = env.get("INDODAX_VIEW_API_KEY", "")
     secret_key = env.get("INDODAX_VIEW_SECRET_KEY", "")
     namespace = env.get("PRODUCTION_NAMESPACE", "")
@@ -78,9 +94,18 @@ def create_production_app_from_env(
         ):
             raise ValueError("OPERATIONAL_OWNER_NAMESPACE_MISMATCH")
 
-    account_provider = ProductionIndodaxAccountProvider(
-        client_factory(api_key=api_key, secret_key=secret_key)
+    observed = discover_read_only_sources(configured_root, namespace.strip())
+    mode_store = mode_store if mode_store is not None else observed.get("mode_store")
+    execution_store = (
+        execution_store if execution_store is not None else observed.get("execution_store")
     )
+    risk_engine = risk_engine if risk_engine is not None else observed.get("risk_engine")
+
+    health = VenueHealthRecorder()
+    client = InstrumentedVenueClient(client_factory(api_key=api_key, secret_key=secret_key), health)
+    if fills_reader is None and callable(getattr(client._inner, "get_trade_fills", None)):
+        fills_reader = VenueFillsReader(client)
+    account_provider = ProductionIndodaxAccountProvider(client)
     return create_app(
         production_namespace=namespace,
         production_state_root=configured_root,
@@ -92,6 +117,7 @@ def create_production_app_from_env(
         release_reader=release_reader,
         fills_reader=fills_reader,
         audit_reader=audit_reader,
+        venue_health=health,
         principal_resolver=tailscale_principal_resolver(allowlist),
     )
 
