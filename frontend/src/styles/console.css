@@ -239,3 +239,6 @@
 .check-list strong { display: block; font-size: .875rem; font-weight: 550; }
 .check-list small { color: var(--text-muted); font-size: .8125rem; }
 .grid-table tr.is-current td { background: var(--surface-2); }
+.check-list strong { display: flex; align-items: center; gap: 6px; }
+.kv-rows--num dd { text-align: right; }
+.venue-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

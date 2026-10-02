@@ -353,6 +353,19 @@ def seed_demo_release(root: Any) -> None:
     (release / "lineage.json").write_text(json.dumps(lineage), encoding="utf-8")
 
 
+def seed_demo_venue_health(recorder: Any) -> None:
+    """Fake request history (demo only): mostly fast successes plus a couple of slow errors."""
+    calls = (
+        ("get_account_snapshot", 140.0, 72),
+        ("get_open_orders", 118.0, 60),
+        ("get_trade_fills", 205.0, 18),
+    )
+    for method, latency, count in calls:
+        for i in range(count):
+            recorder.record(method, True, latency + (i * 7) % 60, None)
+    recorder.record("get_trade_fills", False, 410.0, "TimeoutError")
+
+
 def start_sampler_on_startup(app: Any, interval_seconds: float = 10.0) -> None:
     """Observe while the local app runs; stops with the app."""
     holder: dict[str, Any] = {}

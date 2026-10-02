@@ -38,6 +38,7 @@ from indodax_lab.api.services.observed_reconciliation import (  # noqa: E402
     ObservedReconciler,
     ReconRunStore,
 )
+from indodax_lab.api.services.venue_health import VenueHealthRecorder  # noqa: E402
 from indodax_lab.backtest.costs import OrderSide  # noqa: E402
 from indodax_lab.backtest.risk import RiskPolicy  # noqa: E402
 from indodax_lab.control.approval import ManualApprovalStore, TradePlan  # noqa: E402
@@ -58,6 +59,7 @@ from scripts.local_observation import (  # noqa: E402
     seed_demo_incidents,
     seed_demo_reconciliation,
     seed_demo_release,
+    seed_demo_venue_health,
     start_sampler_on_startup,
 )
 
@@ -408,6 +410,8 @@ def create_demo_app(
     seed_demo_reconciliation(reconciler)
     audit_log = AuditLogStore(root / "observations" / "audit.sqlite3")
     seed_demo_audit(audit_log)
+    venue_health = VenueHealthRecorder()
+    seed_demo_venue_health(venue_health)
     seed_demo_release(root)
     incident_store = IncidentStore(root / "observations" / "incidents.sqlite3")
     seed_demo_incidents(incident_store)
@@ -429,6 +433,7 @@ def create_demo_app(
         reconciler=reconciler,
         incident_store=incident_store,
         audit_log=audit_log,
+        venue_health=venue_health,
         release_root=root,
         readiness_reader=lambda: DEMO_READINESS,
         risk_policy_reader=lambda: DEMO_POLICY,

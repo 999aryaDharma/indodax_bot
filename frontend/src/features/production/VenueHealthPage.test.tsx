@@ -25,16 +25,17 @@ describe("Indodax venue health", () => {
     await render(fixture());
     expect(container.querySelector("h1")?.textContent).toBe("Indodax");
     const text = container.textContent!;
-    expect(text).toContain("Requests observed");
+    expect(text).toContain("Total requests");
     expect(text).toContain("3");
-    expect(text).toContain("33,33%");
+    expect(text).toContain("66.67%"); // success rate = 1 - the 33.33% error rate
     expect(text).toContain("TimeoutError");
     expect(text).toContain("get_account_snapshot");
   });
 
   it("is explicit that these are observations from this process, not a probe", async () => {
     await render(fixture());
-    expect(container.textContent).toContain("observed by this process");
+    expect(container.textContent).toContain("this process observed");
+    expect(container.textContent).toContain("No extra calls are made to measure it");
   });
 
   it("never claims a healthy zero when nothing was observed", async () => {
@@ -43,13 +44,12 @@ describe("Indodax venue health", () => {
     empty.data = { ...empty.data, evidence: { ...empty.data.evidence, status: "PARTIAL", reason: "NO_REQUESTS_OBSERVED" }, requests_total: 0, errors_total: 0, error_rate: null, latency_p50_ms: null, latency_p95_ms: null, last_success_at: null, last_error_at: null, last_error_kind: null, by_method: [] };
     await render(empty);
     expect(container.textContent).toContain("NO OBSERVATIONS");
-    expect(container.textContent).not.toContain("0,00%");
+    expect(container.textContent).not.toContain("100.00%");
   });
 
   it("states that the key permission scope cannot be read from the API", async () => {
     await render(fixture());
-    const scope = container.querySelector<HTMLElement>('[data-fact="Key permission scope"]')!;
-    expect(scope.textContent).toContain("UNAVAILABLE");
+    expect(container.textContent).toContain("What the key actually permits is UNAVAILABLE");
     expect(container.textContent).toContain("does not expose");
   });
 
