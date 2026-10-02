@@ -1,6 +1,6 @@
 # Design coverage: `dashboard.pen` ↔ frontend ↔ backend
 
-Status as of 2026-10-02 (fourth pass), from code search and a live run (not memory). `dashboard.pen` was only read. "Slicing" here means a real route/component backed by a real endpoint; a layout over invented data does not count.
+Status as of 2026-10-02 (fifth pass: Kumo component layer, Factors, Live Operations, Qualification, Candidate Exit, Backtest metrics), from code search and a live run (not memory). `dashboard.pen` was only read. "Slicing" here means a real route/component backed by a real endpoint; a layout over invented data does not count.
 
 Legend: **DONE** real data end to end · **LIMITED** built, but named fields are `UNAVAILABLE` because the backend does not provide them · **BLOCKED** needs a backend capability that does not exist (Change Request / spec first, per `AGENTS.md`) · **OPEN** buildable, not built yet.
 
@@ -9,8 +9,8 @@ Legend: **DONE** real data end to end · **LIMITED** built, but named fields are
 | Class | Desktop frames |
 |---|---|
 | DONE | 01 Overview, 02 Orders, 05 Manual Approval (as the Approvals page, dashboard + Telegram), 12 Positions, 13 Portfolio, 17 Strategies, 19 Models, 20 Dataset Lab, 21 Experiments, 24 Candidates, 26 Tournament (now two per-pair arenas), 27 Agent Detail, 28 Portfolio Shadow, 16/16b Workbench, 16c Validation Failed, 29/29b Promotion Request, 30 First Run, 31 Feed Stale, 38 Command Palette, 39 Kill Switch Reset (evidence-gated) |
-| LIMITED | 02b Order Detail, 03 Risk, 04/04b Reconciliation, 08 Infrastructure, 09 Release, 10 Audit, 14 Indodax (observed request health only), 15 Market Data, 22 Backtests, 23 Compare, 25 Qualification, 32–36 Settings, 37 Service Logs, 40 Candidate Exit, 41 Global Search |
-| BLOCKED | 06 Readiness Gates, 07 Incidents, 11 Live Operations, 18 Factors |
+| LIMITED | 02b Order Detail, 03 Risk, 04/04b Reconciliation, 08 Infrastructure, 09 Release, 10 Audit, 14 Indodax (observed request health only), 15 Market Data, 22 Backtests (gross metrics), 23 Compare, 32–36 Settings, 37 Service Logs, 41 Global Search, 06 Readiness Gates, 07 Incidents, 11 Live Operations, 18 Factors (technical only), 25 Qualification, 40 Candidate Exit (read-only plan) |
+| BLOCKED | none |
 | ADDED beyond the .pen frames | Environment toggle (Main / Research), Live Agents (per pair, by analysis stack) |
 | OPEN | none |
 
@@ -27,23 +27,23 @@ Mobile frames (Production P01–P17, Research 01–18, Settings `-m`) are served
 | 03 Risk Monitor | `/production/risk` | `GET /production/risk` | LIMITED | limits, equity, drawdown, mode progression: `RiskView` has status and kill switch only |
 | 04 / 04b Reconciliation | `/production/reconciliation` | `GET /production/reconciliation` | LIMITED | run detail and per-check deltas |
 | 05 Manual Approval | `/production/approvals` | `GET /production/approvals`, `POST /production/commands/approvals/decide`, Telegram bridge | DONE | plan comes from the agent (`TradePlan` on the proposal); proposals without a plan show UNAVAILABLE. Not wired to a real agent runtime or production composition yet |
-| 06 Readiness Gates | none | none | BLOCKED | no G0–G7 evidence/sign-off store or API |
-| 07 Incidents | none | none | BLOCKED | no incident/event model or store |
+| 06 Readiness Gates | `/production/readiness` | `GET /production/readiness` | LIMITED | G0–G7 come from a sign-off registry file; a gate with no recorded evidence is `NOT_VERIFIED`; sign-off itself is outside this console |
+| 07 Incidents | `/production/incidents` | `GET /production/incidents` | LIMITED | incidents are detected from observed reconciliation/feed/risk transitions since this console started observing; history before that is not invented |
 | 08 Infrastructure | `/system/infrastructure` | `GET /system/infrastructure` | LIMITED | host, feeds, backups need authoritative sources |
 | 09 Release Details | `/production/releases` | `GET /production/release` | LIMITED | lineage, runtime verification checks, config hash, host: `ReleaseView` has id and verified only |
 | 10 Logs & Audit | `/production/audit`, `/system/audit` | `GET /production/audit`, `GET /system/audit` | LIMITED | only the last event for Production; chain-integrity and export |
-| 11 Live Operations | none | none | BLOCKED | the scan-loop feed belongs to the legacy flat bot; no API |
+| 11 Live Operations | `/production/live` | existing reads: reconciliation, positions, valuation, audit log | LIMITED | heartbeat, held positions and the audit trail as the live feed (10 s refresh, pausable). The per-pair scan, score and shadow-signal panels belong to the legacy flat bot (no API) and are shown as UNAVAILABLE |
 | 12 Positions | `/production/positions` | `GET /production/positions` | DONE | needs execution store wired |
 | 13 Portfolio | `/production/portfolio` | `GET /production/portfolio` | DONE | equity/drawdown series `UNAVAILABLE` |
 | 14 Indodax | `/production/indodax` | `GET /production/venue-health` | LIMITED | request count/errors/latency are what this process observed; key permission scope is UNAVAILABLE (Indodax does not expose it) |
 | 15 Market Data | `/system/market-data` | `GET /system/market-data` | LIMITED | feed health depends on a source |
 | 17 Strategies / 19 Models / 20 Dataset Lab | `/research/...` | `GET /research/{collection}` | DONE | |
-| 18 Factors | none | none | BLOCKED | no factor registry (fundamental/on-chain, point-in-time) capability |
+| 18 Factors | `/research/factors` | `GET /research/factors` | LIMITED | lists the versioned technical feature registries through the strict loader (formula, availability, lag, lookback, missing policy, digest). Fundamental and on-chain have no registry and are UNAVAILABLE |
 | 21 Experiments | `/research/experiments` | experiments CRUD/run/results | DONE | |
-| 22 Backtests | `/research/backtests` | projection of finished experiments | LIMITED | return/drawdown/ratios are not computed by the backend |
+| 22 Backtests | `/research/backtests` | projection of finished experiments + gross metrics | LIMITED | gross return, drawdown (realized-equity curve), win rate, profit factor from closed trades; net return needs fee binding and Sharpe needs a timestamped equity series, both UNAVAILABLE |
 | 23 Compare | panel in Experiments | `POST /research/experiments/compare` | LIMITED | reproducibility checks only; no metrics table or equity chart (no metrics read model) |
 | 24 Candidates | `/research/candidates` | candidates + `POST .../transition` | DONE | |
-| 25 Qualification | only as the Tournament leaderboard's "Qualified" column and `Qualify` action (shows reasons) | `POST /research/tournament/agents/{id}/qualify` | LIMITED | the dedicated evidence screen (forward age n/90, closed trades n/100, operational evidence, "request blocked" state) is not built; forward days and closed trades exist in the tournament service, the recovery/fee/regime evidence has no source |
+| 25 Qualification | `/research/qualification` | `GET /research/arenas` (forward days, closed trades), qualify route | LIMITED | forward age n/90 and closed trades n/100 with the request-blocked state; incident, restart/recovery, fee/slippage and regime evidence have no source and are UNAVAILABLE |
 | 26 Tournament | `/research/tournament` (arenas), `?view=registry` | `GET /research/arenas`, cohort/leaderboard routes | DONE | per-pair boards; Experiments arena is gross PnL (fees UNKNOWN) |
 | 27 Agent / 28 Portfolio Shadow | `/research/...` | agents/portfolio-shadow routes | DONE | |
 | 16 / 16b Workbench, 16c | `/research/workbench` | pipeline drafts | DONE | |
@@ -54,7 +54,7 @@ Mobile frames (Production P01–P17, Research 01–18, Settings `-m`) are served
 | 37 Service Logs | `/system/logs` | `GET /system/logs` | LIMITED | source-dependent |
 | 38 Command Palette | Ctrl/Cmd+K overlay | client | DONE | navigation and lookup only |
 | 39 Kill Switch Reset | button in Operations while HALTED | `POST /production/commands/kill-switch/reset` | DONE | gates: fresh healthy reconciliation, zero UNKNOWN orders, verified mode journal and risk state; single-use token; never resumes. BLOCKED in local `live` (no reconciliation authority) |
-| 40 Candidate Exit | drain in Operations | `POST .../strategies/{id}/drain` | LIMITED | the drain plan (per-pair estimate, fees, evidence checklist, typed confirmation) is not exposed |
+| 40 Candidate Exit | `/production/candidate-exit` | existing reads (release, positions, valuation, reconciliation, overview, risk) | LIMITED | read-only drain plan and evidence checklist with typed confirmation; the mutation stays in the guarded Operations drain workflow. Per-pair fee is UNAVAILABLE |
 | 41 Global Search | `/search?q=` | existing read endpoints | LIMITED | seven kinds; Incidents are reported unavailable; Orders limited to the first 200 |
 | Guarded Dialog | Operations confirm dialog | commands | DONE | typed `HALT` for the kill switch |
 

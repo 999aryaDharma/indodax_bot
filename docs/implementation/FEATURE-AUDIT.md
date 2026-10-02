@@ -49,5 +49,13 @@ In dependency order; each needs a CR or ADR first (AGENTS.md):
 3. A **worker entry point** and corrected `deploy/` units (collector, shadow, worker, Production API).
 4. **Fee binding** for experiments so the Experiments arena can rank on net PnL.
 5. ADR for several agents on one pair (ADR-010 currently forbids it).
-6. The four BLOCKED frames: Readiness Gates, Incidents, Live Operations, Factors.
+6. ~~The four BLOCKED frames~~ built (fifth pass) with honest UNAVAILABLE panels: Readiness Gates, Incidents, Live Operations, Factors. What stays open inside them: the scan-loop feed (legacy bot), fundamental and on-chain factor registries, G0–G7 sign-off workflow.
 7. PM-06 CI/security evidence, the manifest repair, and an independent review of this session's commits.
+
+## Fifth pass addendum (2026-10-02)
+
+- **Component layer**: the console is built on Cloudflare Kumo (Button, Badge, LayerCard, Table, Tabs, Select, Input, Checkbox, Radio, Banner, Collapsible, Sidebar, Empty) behind `components/{Button,Notice,primitives}.tsx`. Native elements that remain on purpose: `<dl>` fact lists, `<kbd>`, a few row-trigger buttons that carry rich layout, and the crash-screen button in `main.tsx` (the error boundary must not depend on the UI library).
+- **Sidebar**: Research is one always-open menu without the System group; Production keeps System. Collapsed Production shows one icon per parent group.
+- **New pages**: Factors, Live Operations, Qualification, Candidate Exit (read-only plan), Promotion Request panel (forward-evidence gating).
+- **Backtest metrics read model**: `evaluation/trade_metrics.py`; gross only, fees and Sharpe UNAVAILABLE by design.
+- Still not independently reviewed; nothing pushed or deployed.
