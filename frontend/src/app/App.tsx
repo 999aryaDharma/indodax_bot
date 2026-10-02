@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { getSystemRead } from "../api/system";
 import { Pulse, ArrowClockwise, Circle, Compass, Gauge, ListBullets, ShieldCheck, CaretRight, ChartBar, SidebarSimple, Sun, Moon, MagnifyingGlass, Robot, ChartLineUp, Plugs, Wrench, Gear } from "@phosphor-icons/react";
 import { Sidebar } from "@cloudflare/kumo";
 import { Button } from "../components/Button";
@@ -46,6 +47,28 @@ function Status({ label, value }: { label: string; value: string | number | null
   return <div className="status-cell"><span className="status-label">{label}</span><span className={`status-value ${tone}`} title={text}><i aria-hidden="true" />{text}</span></div>;
 }
 
+/** Last backup is owned by the System API (host-side), not by Production: read it separately, UNAVAILABLE if absent. */
+function useLastBackup(): string | null {
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = () =>
+      getSystemRead("infrastructure", {}, controller.signal)
+        .then((result) => {
+          const item = result.data.sources.flatMap((source) => source.items).find((entry) => entry.id === "last_backup");
+          setText(item ? item.text : null);
+        })
+        .catch(() => setText(null));
+    void load();
+    const timer = window.setInterval(() => void load(), 60_000);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, []);
+  return text;
+}
+
 function hasCriticalState(data: ProductionOverview | undefined): boolean {
   return data !== undefined && (data.mode === "HALTED" || data.risk_status === "HALTED"
     || [data.market_health, data.venue_health, data.reconciliation_status].some((state) => state === "CRITICAL")
@@ -55,6 +78,7 @@ function hasCriticalState(data: ProductionOverview | undefined): boolean {
 export function ProductionOverviewPage({ snapshot, reload, state, message, now, scope, resources = {}, historyRange = "24h", onHistoryRange }: {
   snapshot: ApiEnvelope<ProductionOverview> | null; reload: () => void; state: ViewState; message: string | null; now: Date; scope: string; resources?: DashboardResources; historyRange?: HistoryRange; onHistoryRange?: (range: HistoryRange) => void;
 }) {
+  const lastBackup = useLastBackup();
   const data = snapshot ? overviewDataForDisplay(snapshot) : undefined;
   const critical = hasCriticalState(data);
   return <main className="workspace">
@@ -72,7 +96,7 @@ export function ProductionOverviewPage({ snapshot, reload, state, message, now, 
       <Status label="Market data" value={data?.market_health ?? null} /><Status label="Reconciliation" value={data?.reconciliation_status ?? null} />
       <Status label="Unknown orders" value={data?.unknown_orders_count ?? null} /><Status label="Risk" value={data?.risk_status ?? null} />
       <Status label="Release" value={data?.release_id ?? null} />
-      <Status label="Last backup" value={null} />
+      <Status label="Last backup" value={lastBackup} />
     </section>
     {state === "loading" && <p className="notice" role="status">{snapshot ? "Refreshing Production state · Last reported service snapshot remains visible." : "Loading authoritative Production state…"}</p>}
     {state === "unavailable" && <section className="empty-state" role="status"><h2>Production read service unavailable</h2><p>Live account and service values remain hidden until the authoritative backend responds.</p></section>}

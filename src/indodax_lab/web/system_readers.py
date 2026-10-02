@@ -154,14 +154,17 @@ def backup_reader(directory: Path) -> Callable[[], SourceSnapshot]:
     folder = Path(directory)
 
     def read() -> SourceSnapshot:
+        # A backup is a loose file or a verified bundle directory (its manifest dates the bundle).
         files = [path for path in folder.iterdir() if path.is_file()]
+        files += [manifest for manifest in folder.glob("*/transfer_manifest.json") if manifest.is_file()]
         if not files:
             raise FileNotFoundError("NO_BACKUP_FILES")
         newest = max(files, key=lambda path: path.stat().st_mtime)
+        label = newest.parent.name if newest.name == "transfer_manifest.json" else newest.name
         age = max(0.0, time.time() - newest.stat().st_mtime)
         minutes = int(age // 60)
         items = [
-            _item("last_backup", "Last backup", f"{minutes} min ago", newest.name),
+            _item("last_backup", "Last backup", f"{minutes} min ago", label),
             _item("backup_size", "Last backup size", f"{newest.stat().st_size / 2**20:.1f} MB"),
             _item("backup_count", "Backups on disk", str(len(files))),
         ]

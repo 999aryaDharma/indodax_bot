@@ -13,9 +13,46 @@ import type {
   EquityHistoryView,
   RiskLimitsView,
 } from "../../api/types";
+import { getProductionIncidents } from "../../api/client";
+import { useApi } from "../../api/useApi";
 import { formatAge, formatWitaTimestamp } from "../../app/time";
 import { EquityChart, LimitBar, Sparkline } from "../../components/charts";
 import { GridTable, OrderStateBadge, Segmented, StatusBadge } from "../../components/primitives";
+
+/** Recent service incidents as the console observed them (7 days); never a reconstruction of earlier history. */
+function HealthTimeline({ now }: { now: Date }) {
+  const incidents = useApi((signal) => getProductionIncidents(7, signal), []);
+  const view = incidents.data?.data;
+  const available = view !== undefined && view.evidence.status !== "UNAVAILABLE";
+  const recent = available ? view.incidents.slice(0, 3) : [];
+  return (
+    <div className="health-summary">
+      <ShieldCheck size={15} />
+      <div>
+        <strong>Health Timeline</strong>
+        {!available ? (
+          <span>Incident history is unavailable: {(view?.evidence.reason ?? incidents.error ?? "no reading").toString().replaceAll("_", " ")}.</span>
+        ) : recent.length === 0 ? (
+          <span>No incident observed in the last 7 days{view.observed_since ? ` (observing since ${formatWitaTimestamp(view.observed_since).slice(0, 10)})` : ""}.</span>
+        ) : (
+          <>
+            <span>
+              {view.open} open · {view.last_24h} in the last 24h · {view.window_count} in 7 days
+            </span>
+            <ul className="health-timeline">
+              {recent.map((incident) => (
+                <li key={incident.id}>
+                  <span className="mono">{formatAge(incident.started_at, now)}</span> {incident.severity} · {incident.title}
+                  {incident.resolved_at ? " · resolved" : " · ongoing"}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export type DashboardResources = {
   portfolio?: ApiEnvelope<PortfolioView>;
@@ -281,6 +318,7 @@ export function DashboardContent({
       <div className="dashboard-row chart-row">
         <Panel
           title="Portfolio Equity & Drawdown"
+          evidence={resources.history?.data.evidence}
           now={now}
           actions={
             <Segmented
@@ -313,15 +351,7 @@ export function DashboardContent({
               </p>
             </div>
           )}
-          <div className="health-summary">
-            <ShieldCheck size={15} />
-            <div>
-              <strong>Health Timeline</strong>
-              <span>
-                Historical service events are not available in this read model.
-              </span>
-            </div>
-          </div>
+          <HealthTimeline now={now} />
         </Panel>
         <Panel
           title="Risk Overview"

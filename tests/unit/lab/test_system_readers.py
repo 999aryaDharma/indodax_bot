@@ -133,3 +133,12 @@ def test_the_system_app_accepts_the_host_clock_and_backup_owners() -> None:
             "local.clock": clock_reader(probe=lambda: 0.0),
         }
     )
+
+
+def test_backup_reader_reads_a_verified_bundle_directory(tmp_path: Path) -> None:
+    bundle = tmp_path / "20261002T000000Z"
+    bundle.mkdir()
+    (bundle / "transfer_manifest.json").write_text("{}", encoding="utf-8")
+    items = texts(backup_reader(tmp_path)())
+    assert items["last_backup"] == "0 min ago"
+    assert items["backup_count"] == "1"

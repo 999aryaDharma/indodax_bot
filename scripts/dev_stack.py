@@ -86,6 +86,28 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def backup_dir_for(state_root: Path) -> Path:
+    """Bundles may not live inside the source root, so they sit beside it."""
+    return state_root.parent / f"{state_root.name}-backups"
+
+
+def ensure_local_backup(state_root: Path) -> None:
+    """Take one real verified backup of the local databases so the host panel reads a real one."""
+    backups = backup_dir_for(state_root)
+    if any(backups.glob("*/transfer_manifest.json")):
+        return
+    databases = [path.name for path in state_root.glob("*.sqlite") if path.is_file()]
+    if not databases:
+        return
+    from datetime import UTC, datetime
+
+    sys.path.insert(0, str(ROOT / "src"))
+    from indodax_lab.operations.backup import create_backup_bundle
+
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    create_backup_bundle(state_root, databases, backups / stamp, source_host="local")
+
+
 def needs_seed(state_root: Path) -> bool:
     return not (Path(state_root) / "strategies.sqlite").exists()
 
@@ -202,6 +224,7 @@ def build_plan(args: argparse.Namespace, environ: dict[str, str] | None = None) 
             system,
             "/api/v1/system/infrastructure",
             env={
+                "BACKUP_DIR": str(backup_dir_for(Path(args.state_root))),
                 "SYSTEM_SERVICE_PROBES": ";".join(
                     [
                         f"production-api|Production API (local)|http://127.0.0.1:{ports['production']}/api/v1/production/overview",
@@ -323,6 +346,11 @@ def run(args: argparse.Namespace) -> int:
                 if service.name in pending:
                     print(f"--- {service.name} ---\n{_tail(log_path)}", file=sys.stderr)
             return 1
+
+        try:
+            ensure_local_backup(Path(args.state_root))
+        except Exception as exc:  # the host panel then honestly reads UNAVAILABLE
+            print(f"  note    local backup not taken: {type(exc).__name__}: {exc}")
 
         base = f"http://127.0.0.1:{ports['ui']}"
         print(
