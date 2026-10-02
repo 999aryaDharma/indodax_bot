@@ -23,3 +23,4 @@ Statuses: PROPOSED → ACCEPTED → SUPERSEDED (with replacement ID), or REJECTE
 - [CR-EVAL-04 Leaderboard metric exclusion audit](CR-EVAL-04-leaderboard-exclusion-audit.md)
 - [ADR-014 Experiment run/split lineage](ADR-014-experiment-run-split-lineage.md)
 - [ADR-013 Simulator cash context in DecisionFrame](ADR-013-simulator-cash-context.md)
+- [ADR-015 Model veto gate and artifact formats](ADR-015-model-veto-gate-and-artifact-formats.md) (PROPOSED)
