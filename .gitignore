@@ -50,3 +50,10 @@ Thumbs.db
 
 # Local application preview state (scripts/dev_stack.py)
 .local-app/
+
+# Scratch and build artifacts that must never be tracked
+_preview*/
+.review-*/
+.*-review-tmp/
+*.tsbuildinfo
+frontend/dist/
