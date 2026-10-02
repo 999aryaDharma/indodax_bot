@@ -1,0 +1,313 @@
+"""OPT-IN local demo of the Production console with fake sources.
+
+Every balance, order, fill and release below is invented so that Operations, Fills and the
+adoption/allocation workflows can be exercised without an account. It is NOT account state:
+it listens on loopback only, keeps its state in a temporary directory, never reads credentials
+and marks every response with `X-Indodax-Demo: fake-sources`.
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from fastapi import Request
+
+_SRC_DIR = Path(__file__).resolve().parent.parent / "src"
+if str(_SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(_SRC_DIR))
+
+from indodax_lab.api.app import create_app  # noqa: E402
+from indodax_lab.api.auth import ActorClass, Principal  # noqa: E402
+from indodax_lab.api.capabilities import Capability  # noqa: E402
+from indodax_lab.api.contracts.production import (  # noqa: E402  # noqa: E402
+    AgentsView,
+    AgentView,
+    AuditView,
+    FillsView,
+    ReconciliationView,
+    ReleaseView,
+    ResourceEvidence,
+)
+from indodax_lab.api.services.agents_approvals import make_approval_gate  # noqa: E402
+from indodax_lab.backtest.costs import OrderSide  # noqa: E402
+from indodax_lab.control.approval import ManualApprovalStore, TradePlan  # noqa: E402
+from indodax_lab.control.mode import ExecutionMode  # noqa: E402
+from indodax_lab.execution.indodax_readonly import (  # noqa: E402
+    VenueAccountSnapshot,
+    VenueBalance,
+)
+from indodax_lab.execution.oms import OmsStateMachine  # noqa: E402
+from indodax_lab.execution.state_store import ExecutionSnapshot  # noqa: E402
+from indodax_lab.portfolio.adoption import AdoptionStore  # noqa: E402
+
+DEMO_HEADER = ("X-Indodax-Demo", "fake-sources")
+DEMO_NAMESPACE = "production"
+
+
+def _evidence(source: str) -> ResourceEvidence:
+    now = datetime.now(UTC)
+    return ResourceEvidence(
+        status="AVAILABLE",
+        source=source,
+        source_revision="demo-1",
+        as_of=now,
+        source_updated_at=now,
+        freshness="FRESH",
+    )
+
+
+class DemoVenue:
+    """Fake account: no network, no credentials."""
+
+    authority = "production.indodax.account"
+
+    def __init__(self) -> None:
+        self.balances = {
+            "idr": VenueBalance("idr", Decimal("1000000"), Decimal("0")),
+            "btc": VenueBalance("btc", Decimal("0.05"), Decimal("0")),
+            "eth": VenueBalance("eth", Decimal("1"), Decimal("0")),
+        }
+
+    def get_account_snapshot(self) -> VenueAccountSnapshot:
+        return VenueAccountSnapshot(server_time=datetime.now(UTC), balances=self.balances)
+
+    def get_open_orders(self, pair: str) -> tuple[Any, ...]:
+        return ()
+
+
+class DemoModeStore:
+    def __init__(self) -> None:
+        self.mode = ExecutionMode.SHADOW
+
+    def get_effective_mode(self) -> ExecutionMode:
+        return self.mode
+
+    def get_requested_mode(self) -> ExecutionMode:
+        return self.mode
+
+    def verify_journal_integrity(self) -> bool:
+        return True
+
+    def get_journal(self) -> tuple[dict[str, Any], ...]:
+        return (
+            {
+                "sequence": 1,
+                "entry_hash": "demo-mode-r1",
+                "timestamp_utc": datetime.now(UTC).isoformat(),
+            },
+        )
+
+    def transition_to(self, new_mode: ExecutionMode) -> None:
+        self.mode = new_mode
+
+
+class DemoRiskEngine:
+    def __init__(self) -> None:
+        self.kill_switch_active = False
+
+    @property
+    def is_kill_switch_active(self) -> bool:
+        return self.kill_switch_active
+
+    def is_halted(self) -> bool:
+        return self.kill_switch_active
+
+    def verify_risk_state_integrity(self) -> bool:
+        return True
+
+    def trigger_kill_switch(self) -> None:
+        self.kill_switch_active = True
+
+    def reset_kill_switch(self, **_evidence: Any) -> None:
+        self.kill_switch_active = False
+
+
+class DemoExecutionStore:
+    namespace = DEMO_NAMESPACE
+
+    def __init__(self, root: Path) -> None:
+        self.db_path = root / "production.sqlite3"
+
+    def restore(self, **_kwargs: Any) -> ExecutionSnapshot:
+        return ExecutionSnapshot(
+            namespace=self.namespace,
+            revision=1,
+            feed_cursor=None,
+            last_transaction_id=None,
+            halted=False,
+            cash=Decimal("1000000"),
+            positions={"btc_idr": {"base_qty": Decimal("0.02"), "cost_basis": Decimal("20000000")}},
+            orders={
+                "demo-ord-1": {
+                    "venue_order_id": "demo-venue-1",
+                    "pair": "btc_idr",
+                    "side": "buy",
+                    "desired_qty": Decimal("0.02"),
+                    "filled_qty": Decimal("0.02"),
+                    "state": "FILLED",
+                }
+            },
+            reservations={},
+        )
+
+
+def _fills() -> FillsView:
+    return FillsView(
+        evidence=_evidence("production.fill_history"),
+        data=(
+            {
+                "fill_id": "demo-fill-1",
+                "order_id": "demo-ord-1",
+                "pair": "btc_idr",
+                "side": "buy",
+                "price": "1000000000",
+                "qty": "0.02",
+                "fee": "1000",
+                "fee_currency": "idr",
+                "filled_at": datetime.now(UTC).isoformat(),
+            },
+        ),
+    )
+
+
+def demo_principal_resolver(_request: Request) -> Principal:
+    return Principal(
+        subject="local-demo-operator",
+        actor_class=ActorClass.OPERATOR,
+        capabilities=frozenset({Capability.PRODUCTION_READ, Capability.PRODUCTION_CONTROL}),
+    )
+
+
+DEMO_AGENTS = (
+    ("demo-ta-trend", "btc_idr", "TA"),
+    ("demo-ml-breakout", "btc_idr", "TA+ML"),
+    ("demo-dl-swing", "btc_idr", "TA+DL"),
+    ("demo-hybrid-reversion", "eth_idr", "TA+ML+DL"),
+)
+
+
+def _demo_approvals() -> ManualApprovalStore:
+    store = ManualApprovalStore()
+    now = datetime.now(UTC)
+
+    def order(ident: str, pair: str, side: OrderSide, price: str, qty: str):
+        return OmsStateMachine.create(
+            internal_order_id=ident,
+            client_order_id=f"c-{ident}",
+            pair=pair,
+            side=side,
+            desired_qty=Decimal(qty),
+            limit_price=Decimal(price),
+            created_at=now,
+        )
+
+    store.propose(
+        order("demo-ap-1", "btc_idr", OrderSide.BUY, "1000000000", "0.01"),
+        at=now,
+        ttl_seconds=1800,
+        plan=TradePlan(
+            strategy_id="demo-ml-breakout",
+            agent_kind="TA+ML",
+            entry_price=Decimal("1000000000"),
+            stop_loss=Decimal("980000000"),
+            take_profit=Decimal("1040000000"),
+            rationale=("Breakout above 4h range", "ML p(up)=0.64 (demo)"),
+            signal_at=now - timedelta(minutes=2),
+        ),
+    )
+    store.propose(
+        order("demo-ap-2", "eth_idr", OrderSide.SELL, "50000000", "0.5"),
+        at=now,
+        ttl_seconds=1800,
+        plan=TradePlan(
+            strategy_id="demo-hybrid-reversion",
+            agent_kind="TA+ML+DL",
+            entry_price=Decimal("50000000"),
+            stop_loss=Decimal("51500000"),
+            take_profit=Decimal("47000000"),
+            rationale=("RSI 78 on 1h", "DL regime: mean-reverting (demo)"),
+            signal_at=now - timedelta(minutes=1),
+        ),
+    )
+    store.propose(
+        order("demo-ap-3", "btc_idr", OrderSide.BUY, "995000000", "0.005"),
+        at=now,
+        ttl_seconds=1800,
+    )
+    return store
+
+
+def _demo_agents(store: ManualApprovalStore):
+    def reader() -> AgentsView:
+        pending: dict[str, int] = {}
+        for proposal in store.get_pending():
+            if proposal.plan is not None:
+                pending[proposal.plan.strategy_id] = pending.get(proposal.plan.strategy_id, 0) + 1
+        return AgentsView(
+            evidence=_evidence("production.agents"),
+            data=tuple(
+                AgentView(
+                    strategy_id=strategy_id,
+                    pair=pair,
+                    status="ACTIVE",
+                    kind=kind,
+                    pending_approvals=pending.get(strategy_id, 0),
+                )
+                for strategy_id, pair, kind in DEMO_AGENTS
+            ),
+        )
+
+    return reader
+
+
+def create_demo_app(state_root: Path | None = None, telegram: Any = None):
+    root = Path(state_root or tempfile.mkdtemp(prefix="indodax_demo_")).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    approvals = _demo_approvals()
+    app = create_app(
+        production_namespace=DEMO_NAMESPACE,
+        production_state_root=root,
+        venue_account_source=DemoVenue(),
+        mode_store=DemoModeStore(),
+        execution_store=DemoExecutionStore(root),
+        risk_engine=DemoRiskEngine(),
+        reconciliation_reader=lambda: ReconciliationView(
+            evidence=_evidence("production.reconciliation"), healthy=True, mismatch_count=0
+        ),
+        release_reader=lambda: ReleaseView(
+            evidence=_evidence("production.release_registry"),
+            status="AVAILABLE",
+            verified=True,
+            release_id="demo-release-v1",
+        ),
+        fills_reader=_fills,
+        audit_reader=lambda: AuditView(
+            evidence=_evidence("production.audit"),
+            last_event={"event_id": "demo-audit-1", "kind": "DEMO_DATA"},
+        ),
+        enable_commands=True,
+        adoption_store=AdoptionStore(root / "adoption.sqlite3"),
+        approval_store=approvals,
+        agent_reader=_demo_agents(approvals),
+        principal_resolver=demo_principal_resolver,
+    )
+    is_factory = callable(telegram) and not hasattr(telegram, "start")
+    runner = telegram(approvals) if is_factory else telegram
+    if runner is not None:
+        runner.bridge.approval_gate = make_approval_gate(app)
+        runner.bridge.sandbox = True
+        app.add_event_handler("startup", lambda: runner.start())
+        app.add_event_handler("shutdown", lambda: runner.stop())
+
+    @app.middleware("http")
+    async def mark_demo(request: Request, call_next):
+        response = await call_next(request)
+        response.headers[DEMO_HEADER[0]] = DEMO_HEADER[1]
+        return response
+
+    return app
