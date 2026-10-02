@@ -9,16 +9,16 @@ Guarantees:
 
 from __future__ import annotations
 
-from datetime import datetime
 import json
 import math
 import re
+from datetime import datetime
 from typing import Any, Sequence
+
 from pydantic import BaseModel, ConfigDict
 
 from indodax_lab.evaluation.gates import EvaluationOutcome, EvaluationResult
 from indodax_lab.evaluation.registry import ExperimentRunRecord, ExperimentRunStatus
-
 
 # Table-structure characters: a newline or pipe in an untrusted value breaks the
 # Markdown table and injects rows that a reader cannot distinguish from real

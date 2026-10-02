@@ -52,6 +52,7 @@ from indodax_lab.execution.oms import OmsStateMachine  # noqa: E402
 from indodax_lab.execution.state_store import ExecutionSnapshot  # noqa: E402
 from indodax_lab.portfolio.adoption import AdoptionStore  # noqa: E402
 from scripts.local_observation import (  # noqa: E402
+    DEMO_READINESS,
     DemoMarks,
     seed_demo_history,
     seed_demo_incidents,
@@ -433,6 +434,7 @@ def create_demo_app(
         equity_store=equity_store,
         reconciler=reconciler,
         incident_store=incident_store,
+        readiness_reader=lambda: DEMO_READINESS,
         risk_policy_reader=lambda: DEMO_POLICY,
     )
     if observe:

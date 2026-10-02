@@ -31,6 +31,7 @@ describe("environment route boundary", () => {
       "/production/overview", "/production/operations", "/production/agents", "/production/approvals", "/production/portfolio",
       "/production/positions", "/production/orders", "/production/fills", "/production/risk",
       "/production/reconciliation", "/production/indodax", "/production/releases", "/production/audit",
+      "/production/incidents", "/production/readiness",
     ]);
     expect(mobileRoutes("Research Workbench")).toHaveLength(12);
     expect(mobileRoutes("System")).toHaveLength(6);

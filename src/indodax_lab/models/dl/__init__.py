@@ -40,8 +40,8 @@ from indodax_lab.models.dl.d04_itransformer import (
     CompactITransformer,
     CompactITransformerConfig,
     FutureUniverseError,
-    ITransformerComputeBudgetSummary,
     InvertedDimensionError,
+    ITransformerComputeBudgetSummary,
     PointInTimePanelSnapshot,
     PointInTimeUniverseGate,
 )

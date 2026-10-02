@@ -7,15 +7,15 @@ Contract:
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
 import hashlib
 import json
 import os
-from pathlib import Path, PurePosixPath
 import shutil
 import sqlite3
-from typing import Sequence
 import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path, PurePosixPath
+from typing import Sequence
 
 
 def _ensure_utc(dt: datetime, field_name: str = "timestamp") -> datetime:

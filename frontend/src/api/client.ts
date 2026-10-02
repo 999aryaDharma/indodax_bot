@@ -37,6 +37,8 @@ import type {
   EquityHistoryView,
   RiskLimitsView,
   ReconDetailView,
+  IncidentsView,
+  ReadinessView,
 } from "./types";
 
 const baseUrl = "/api/v1";
@@ -885,3 +887,82 @@ function isReconDetail(value: unknown): value is ReconDetailView {
 
 export const getProductionReconciliationDetail = (signal?: AbortSignal) =>
   getEnvelope("/production/reconciliation/detail", isReconDetail, signal);
+
+const SEVERITIES = ["INFO", "CONTROL", "WARN", "CRITICAL", "HALT"];
+function isIncidents(value: unknown): value is IncidentsView {
+  return (
+    isRecord(value) &&
+    isEvidence(value.evidence) &&
+    Number.isSafeInteger(value.days) &&
+    Number.isSafeInteger(value.open) &&
+    Number.isSafeInteger(value.last_24h) &&
+    Number.isSafeInteger(value.window_count) &&
+    (value.median_resolve_seconds === null || Number.isSafeInteger(value.median_resolve_seconds)) &&
+    isNullableTimestamp(value.last_halt_at) &&
+    isNullableTimestamp(value.observed_since) &&
+    Array.isArray(value.incidents) &&
+    value.incidents.every(
+      (incident) =>
+        isRecord(incident) &&
+        typeof incident.id === "string" &&
+        typeof incident.title === "string" &&
+        SEVERITIES.includes(String(incident.severity)) &&
+        typeof incident.subsystem === "string" &&
+        isTimestamp(incident.started_at) &&
+        isNullableTimestamp(incident.resolved_at) &&
+        Array.isArray(incident.events) &&
+        incident.events.every(
+          (event) =>
+            isRecord(event) &&
+            isTimestamp(event.at) &&
+            SEVERITIES.includes(String(event.severity)) &&
+            typeof event.subsystem === "string" &&
+            typeof event.message === "string" &&
+            isRecord(event.payload),
+        ),
+    )
+  );
+}
+
+export const getProductionIncidents = (days: number, signal?: AbortSignal) =>
+  getEnvelope(`/production/incidents?days=${days}`, isIncidents, signal);
+
+const GATE_STATUSES = ["PASS", "IN_REVIEW", "IN_PROGRESS", "BLOCKED", "NOT_STARTED", "LOCKED"];
+function isReadiness(value: unknown): value is ReadinessView {
+  return (
+    isRecord(value) &&
+    isEvidence(value.evidence) &&
+    isNullableString(value.current_mode) &&
+    isNullableString(value.next_mode) &&
+    Array.isArray(value.unmet_gates) &&
+    isNullableString(value.next_review) &&
+    typeof value.registry_present === "boolean" &&
+    Array.isArray(value.gates) &&
+    value.gates.every(
+      (gate) =>
+        isRecord(gate) &&
+        typeof gate.id === "string" &&
+        typeof gate.name === "string" &&
+        typeof gate.summary === "string" &&
+        GATE_STATUSES.includes(String(gate.status)) &&
+        isNullableString(gate.signed_off_by) &&
+        isNullableString(gate.signed_off_at) &&
+        isNullableString(gate.note) &&
+        Array.isArray(gate.requirements) &&
+        gate.requirements.every(
+          (row) =>
+            isRecord(row) &&
+            typeof row.key === "string" &&
+            typeof row.label === "string" &&
+            isNullableNumber(row.current) &&
+            isNullableNumber(row.target) &&
+            ["MET", "IN_PROGRESS", "NOT_EVALUATED"].includes(String(row.status)) &&
+            ["OBSERVED", "RECORDED", "NONE"].includes(String(row.source)) &&
+            isNullableString(row.evidence),
+        ),
+    )
+  );
+}
+
+export const getProductionReadiness = (signal?: AbortSignal) =>
+  getEnvelope("/production/readiness", isReadiness, signal);

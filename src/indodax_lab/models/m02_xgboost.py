@@ -9,14 +9,15 @@ Guarantees:
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 import hashlib
 import json
+from datetime import UTC, datetime
 from typing import Any, Sequence
+
 import numpy as np
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field
 import xgboost as xgb
+from pydantic import BaseModel, ConfigDict, Field
 
 from indodax_lab.models.calibration import FittedCalibratorArtifact, HeldOutCalibrator
 from indodax_lab.models.m01_logistic import ModelUtilityComparison

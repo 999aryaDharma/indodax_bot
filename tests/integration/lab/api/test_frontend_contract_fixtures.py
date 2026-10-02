@@ -49,7 +49,7 @@ from indodax_lab.execution.indodax_readonly import VenueBalance
 from indodax_lab.execution.oms import OmsStateMachine
 from indodax_lab.portfolio.adoption import AdoptionStore
 from indodax_lab.portfolio.lifecycle import StrategyLifecycleManager
-from scripts.local_observation import seed_demo_incidents
+from scripts.local_observation import DEMO_READINESS, seed_demo_incidents
 
 FIXTURE_DIR = (
     Path(__file__).resolve().parents[4] / "frontend" / "src" / "api" / "__fixtures__" / "production"
@@ -250,6 +250,7 @@ def build_contract_app(root: Path) -> tuple[Any, FakeVenue]:
         mark_source=_FixedMarks(),
         equity_store=equity_store,
         incident_store=incident_store,
+        readiness_reader=lambda: DEMO_READINESS,
         risk_policy_reader=lambda: RiskPolicy(policy_id="risk-prod-v2", version="2"),
         lifecycle_manager=lifecycle,
         approval_store=approvals,
@@ -309,6 +310,7 @@ def build_contract_responses(root: Path) -> dict[str, Any]:
         ("equity-history", "/equity-history?range=24h"),
         ("risk-limits", "/risk-limits"),
         ("incidents", "/incidents?days=30"),
+        ("readiness", "/readiness"),
     ):
         get(name, path)
 

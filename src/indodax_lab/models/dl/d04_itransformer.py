@@ -15,11 +15,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
+
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
 from indodax_lab.models.dl.checkpoint import require_torch
-
 
 # ---------------------------------------------------------------------------
 # Errors

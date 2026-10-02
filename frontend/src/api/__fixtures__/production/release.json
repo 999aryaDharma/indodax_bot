@@ -1,13 +1,13 @@
 {
-  "as_of": "2026-10-02T07:00:26.267723Z",
+  "as_of": "2026-10-02T07:06:31.868989Z",
   "data": {
     "evidence": {
-      "as_of": "2026-10-02T07:00:26.268721Z",
+      "as_of": "2026-10-02T07:06:31.870086Z",
       "freshness": "FRESH",
       "reason": null,
       "source": "production.release_registry",
       "source_revision": "contract-1",
-      "source_updated_at": "2026-10-02T07:00:26.268721Z",
+      "source_updated_at": "2026-10-02T07:06:31.870086Z",
       "status": "AVAILABLE"
     },
     "release_id": "rel-prod-v1",
@@ -15,10 +15,10 @@
     "verified": true
   },
   "provenance": {
-    "revision": "ce545a8dd386e8c690c44066ac1ad62be6757cbd04ed2395c8555db8b103ebb4",
+    "revision": "635a1ace0f84cf40d4489e7790d3618134390af7d4be9d7ddd47d55c8fe8054c",
     "source": "production-read-service"
   },
-  "request_id": "fa9e85dc-f8ce-45c0-a953-f4ba167681af",
-  "source_revision": "ce545a8dd386e8c690c44066ac1ad62be6757cbd04ed2395c8555db8b103ebb4",
+  "request_id": "03f81d10-69a4-42c4-9c3b-73146005556f",
+  "source_revision": "635a1ace0f84cf40d4489e7790d3618134390af7d4be9d7ddd47d55c8fe8054c",
   "status": "AVAILABLE"
 }

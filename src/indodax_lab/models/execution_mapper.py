@@ -9,12 +9,13 @@ Guarantees:
 
 from __future__ import annotations
 
+import hashlib
+import math
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
-import hashlib
-import math
 from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from indodax_lab.backtest.costs import OrderRole, OrderSide

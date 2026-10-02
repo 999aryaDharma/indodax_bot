@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-10-02T07:00:26.324926Z",
+  "as_of": "2026-10-02T07:06:31.932498Z",
   "data": {
     "assets": [
       {
@@ -20,17 +20,17 @@
     "cash": "1000000",
     "equity": "101000000.00",
     "evidence": {
-      "as_of": "2026-10-02T07:00:26.324926Z",
+      "as_of": "2026-10-02T07:06:31.930994Z",
       "freshness": "FRESH",
       "reason": null,
       "source": "production.valuation",
       "source_revision": null,
-      "source_updated_at": "2026-10-02T07:00:26.324926Z",
+      "source_updated_at": "2026-10-02T07:06:31.930994Z",
       "status": "AVAILABLE"
     },
     "exposure": "100000000.00",
     "exposure_fraction": "0.990099",
-    "marks_as_of": "2026-10-02T07:00:26.324926Z",
+    "marks_as_of": "2026-10-02T07:06:31.930994Z",
     "marks_source": "contract.marks",
     "quote_currency": "idr",
     "unpriced": []
@@ -39,7 +39,7 @@
     "revision": "unversioned",
     "source": "production.valuation"
   },
-  "request_id": "13f57cf2-2a73-4145-a9e8-dadabf4cec4c",
+  "request_id": "e8b39470-4f61-48bc-8be6-e5d52c34ca35",
   "source_revision": "unversioned",
   "status": "AVAILABLE"
 }

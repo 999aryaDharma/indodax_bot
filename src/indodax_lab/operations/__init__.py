@@ -11,14 +11,6 @@ from indodax_lab.operations.restore import (
     RestoreResult,
     restore_snapshot_bundle,
 )
-from indodax_lab.operations.staging import (
-    ChecksumMismatchError,
-    CorruptTransferError,
-    StagingResult,
-    TransferManifest,
-    stage_and_publish_transfer,
-    verify_bundle,
-)
 from indodax_lab.operations.service_lifecycle import (
     ConcurrentWriterLockError,
     HostServiceProfile,
@@ -27,6 +19,14 @@ from indodax_lab.operations.service_lifecycle import (
     MissingSecretError,
     ServiceManager,
     SingleWriterLock,
+)
+from indodax_lab.operations.staging import (
+    ChecksumMismatchError,
+    CorruptTransferError,
+    StagingResult,
+    TransferManifest,
+    stage_and_publish_transfer,
+    verify_bundle,
 )
 
 __all__ = [

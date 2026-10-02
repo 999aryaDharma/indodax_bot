@@ -6,11 +6,12 @@ sample IDs + label_end_ts + declared exposure history -> versioned roles, purge 
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-from enum import StrEnum
 import hashlib
 import json
-from typing import Any, Sequence, Literal
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+from typing import Any, Literal, Sequence
+
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 

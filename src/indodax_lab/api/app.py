@@ -58,6 +58,7 @@ def create_app(
     risk_policy_reader: Callable[[], Any] | None = None,
     reconciler: Any = None,
     incident_store: Any = None,
+    readiness_reader: Callable[[], Any] | None = None,
 ) -> FastAPI:
     """Build Production reads from explicit Production-owned configuration.
 
@@ -124,6 +125,7 @@ def create_app(
     app.state.venue_health = venue_health
     app.state.reconciler = reconciler
     app.state.incident_store = incident_store
+    app.state.readiness_reader = readiness_reader
     app.state.incident_detector = (
         IncidentDetector(incident_store) if incident_store is not None else None
     )

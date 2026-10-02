@@ -1,15 +1,15 @@
 {
-  "as_of": "2026-10-02T07:00:26.204993+00:00",
+  "as_of": "2026-10-02T07:06:31.801260+00:00",
   "data": {
-    "as_of": "2026-10-02T07:00:26.204993Z",
+    "as_of": "2026-10-02T07:06:31.801260Z",
     "audit": {
       "evidence": {
-        "as_of": "2026-10-02T07:00:26.205991Z",
+        "as_of": "2026-10-02T07:06:31.802263Z",
         "freshness": "FRESH",
         "reason": null,
         "source": "production.audit",
         "source_revision": "contract-1",
-        "source_updated_at": "2026-10-02T07:00:26.205991Z",
+        "source_updated_at": "2026-10-02T07:06:31.802263Z",
         "status": "AVAILABLE"
       },
       "last_event": {
@@ -32,19 +32,19 @@
         }
       ],
       "evidence": {
-        "as_of": "2026-10-02T07:00:26.205991Z",
+        "as_of": "2026-10-02T07:06:31.802263Z",
         "freshness": "FRESH",
         "reason": null,
         "source": "production.fill_history",
         "source_revision": "contract-1",
-        "source_updated_at": "2026-10-02T07:00:26.205991Z",
+        "source_updated_at": "2026-10-02T07:06:31.802263Z",
         "status": "AVAILABLE"
       }
     },
     "mode": {
       "effective_mode": "SHADOW",
       "evidence": {
-        "as_of": "2026-10-02T07:00:26.204993Z",
+        "as_of": "2026-10-02T07:06:31.801260Z",
         "freshness": "UNKNOWN",
         "reason": null,
         "source": "production.mode_store",
@@ -86,7 +86,7 @@
         }
       ],
       "evidence": {
-        "as_of": "2026-10-02T07:00:26.204993Z",
+        "as_of": "2026-10-02T07:06:31.801260Z",
         "freshness": "UNKNOWN",
         "reason": "RECONCILIATION_AND_SOURCE_FRESHNESS_UNAVAILABLE",
         "source": "production.execution_state",
@@ -137,12 +137,12 @@
       ],
       "equity": null,
       "evidence": {
-        "as_of": "2026-10-02T07:00:26.204993Z",
+        "as_of": "2026-10-02T07:06:31.802263Z",
         "freshness": "FRESH",
         "reason": null,
         "source": "production.venue_account",
-        "source_revision": "53250c0b7fd7100ec500d66cb7a023af804ec663e0e3534aaa77012474f292c7",
-        "source_updated_at": "2026-10-02T07:00:26.204993Z",
+        "source_revision": "e80aeeb2757d009b03d303761941a631b08ab26730afb3c583540d6a44e1bbc7",
+        "source_updated_at": "2026-10-02T07:06:31.802263Z",
         "status": "AVAILABLE"
       },
       "quote_available": "1000000",
@@ -158,7 +158,7 @@
         }
       ],
       "evidence": {
-        "as_of": "2026-10-02T07:00:26.204993Z",
+        "as_of": "2026-10-02T07:06:31.801260Z",
         "freshness": "UNKNOWN",
         "reason": "RECONCILIATION_CORROBORATES_LEDGER",
         "source": "production.execution_state",
@@ -169,17 +169,17 @@
       "financial_authority": "AVAILABLE"
     },
     "provenance": {
-      "revision": "971af692e2be5a04d31c8295f1a0ff4917901b43982ab8ca5ab17ce4914a2918",
+      "revision": "6cd27608e61e392380c0c619202007ec2e65e923de46e2926e9c8b5fbc35f965",
       "source": "production-read-service"
     },
     "reconciliation": {
       "evidence": {
-        "as_of": "2026-10-02T07:00:26.205991Z",
+        "as_of": "2026-10-02T07:06:31.802263Z",
         "freshness": "FRESH",
         "reason": null,
         "source": "production.reconciliation",
         "source_revision": "contract-1",
-        "source_updated_at": "2026-10-02T07:00:26.205991Z",
+        "source_updated_at": "2026-10-02T07:06:31.802263Z",
         "status": "AVAILABLE"
       },
       "healthy": true,
@@ -187,23 +187,23 @@
     },
     "release": {
       "evidence": {
-        "as_of": "2026-10-02T07:00:26.205991Z",
+        "as_of": "2026-10-02T07:06:31.802263Z",
         "freshness": "FRESH",
         "reason": null,
         "source": "production.release_registry",
         "source_revision": "contract-1",
-        "source_updated_at": "2026-10-02T07:00:26.205991Z",
+        "source_updated_at": "2026-10-02T07:06:31.802263Z",
         "status": "AVAILABLE"
       },
       "release_id": "rel-prod-v1",
       "status": "AVAILABLE",
       "verified": true
     },
-    "request_id": "6540a5f5-bb93-4975-a7a8-b7bee5bf3e15",
+    "request_id": "5f22125a-0b41-4287-8322-d8680c9e1acf",
     "risk": {
       "drawdown": null,
       "evidence": {
-        "as_of": "2026-10-02T07:00:26.204993Z",
+        "as_of": "2026-10-02T07:06:31.801260Z",
         "freshness": "UNKNOWN",
         "reason": "RISK_LIMIT_SNAPSHOT_UNAVAILABLE",
         "source": "production.risk_engine",
@@ -215,14 +215,14 @@
       "status": "UNKNOWN",
       "utilization": null
     },
-    "source_revision": "971af692e2be5a04d31c8295f1a0ff4917901b43982ab8ca5ab17ce4914a2918",
+    "source_revision": "6cd27608e61e392380c0c619202007ec2e65e923de46e2926e9c8b5fbc35f965",
     "status": "PARTIAL"
   },
   "provenance": {
-    "revision": "971af692e2be5a04d31c8295f1a0ff4917901b43982ab8ca5ab17ce4914a2918",
+    "revision": "6cd27608e61e392380c0c619202007ec2e65e923de46e2926e9c8b5fbc35f965",
     "source": "production-read-service"
   },
-  "request_id": "6540a5f5-bb93-4975-a7a8-b7bee5bf3e15",
-  "source_revision": "971af692e2be5a04d31c8295f1a0ff4917901b43982ab8ca5ab17ce4914a2918",
+  "request_id": "5f22125a-0b41-4287-8322-d8680c9e1acf",
+  "source_revision": "6cd27608e61e392380c0c619202007ec2e65e923de46e2926e9c8b5fbc35f965",
   "status": "PARTIAL"
 }

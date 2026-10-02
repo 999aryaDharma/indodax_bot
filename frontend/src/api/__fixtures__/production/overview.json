@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-10-02T07:00:26.194117Z",
+  "as_of": "2026-10-02T07:06:31.790201Z",
   "data": {
     "last_audit_event": {
       "event_id": "audit-1",
@@ -14,10 +14,10 @@
     "venue_health": "WARNING"
   },
   "provenance": {
-    "revision": "b066117f1e21ecb1c5f13408c05e365fa4aac7cf277f9f1e5ddbaad980d30970",
+    "revision": "6232f2ceca5df952e620181a220e4ea53b1881eb5888e257dcf40a02cd74da5e",
     "source": "production-read-service"
   },
-  "request_id": "a1a57268-e408-42ca-a7f3-8125ce181c4a",
-  "source_revision": "b066117f1e21ecb1c5f13408c05e365fa4aac7cf277f9f1e5ddbaad980d30970",
+  "request_id": "6b1ae251-3a76-4f03-ae1b-6eb8203bacb2",
+  "source_revision": "6232f2ceca5df952e620181a220e4ea53b1881eb5888e257dcf40a02cd74da5e",
   "status": "PARTIAL"
 }

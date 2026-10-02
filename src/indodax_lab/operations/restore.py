@@ -8,6 +8,7 @@ Contract:
 from __future__ import annotations
 
 from pathlib import Path
+
 from pydantic import BaseModel, ConfigDict
 
 from indodax_lab.operations.staging import stage_and_publish_transfer

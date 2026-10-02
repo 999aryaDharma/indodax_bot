@@ -10,11 +10,12 @@ Guarantees:
 from __future__ import annotations
 
 import copy
-from datetime import UTC, datetime
 import hashlib
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
 import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
@@ -28,7 +29,6 @@ from indodax_lab.models.execution_mapper import (
     ForecastPayload,
     PayoffStructure,
 )
-
 
 # ---------------------------------------------------------------------------
 # Models and Configurations

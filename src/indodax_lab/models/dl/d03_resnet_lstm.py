@@ -10,13 +10,15 @@ Guarantees:
 from __future__ import annotations
 
 import copy
-from datetime import UTC, datetime, timedelta
 import hashlib
 import json
+from datetime import UTC, datetime, timedelta
 from typing import Any
+
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
+from indodax_lab.labels.splits import SampleRecord, SampleRole, SplitPolicy, assign_folds
 from indodax_lab.models.dl.checkpoint import require_torch
 from indodax_lab.models.dl.training import EarlyStoppingTracker, NeuralTrainingConfig
 from indodax_lab.models.execution_mapper import (
@@ -26,8 +28,6 @@ from indodax_lab.models.execution_mapper import (
     ForecastPayload,
     PayoffStructure,
 )
-from indodax_lab.labels.splits import SampleRecord, SplitPolicy, assign_folds, SampleRole
-
 
 # ---------------------------------------------------------------------------
 # Errors

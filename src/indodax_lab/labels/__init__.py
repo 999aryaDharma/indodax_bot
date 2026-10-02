@@ -1,5 +1,14 @@
 """Public exports for the labels domain (LABEL-01..LABEL-02, SPLIT-01, TRAIN-01)."""
 
+from .materializer import (
+    ArtifactIntegrityError,
+    AvailabilityMismatchError,
+    DuplicateSampleError,
+    TargetLeakageError,
+    TrainingDatasetArtifact,
+    TrainingDatasetManifest,
+    materialize_training_dataset,
+)
 from .returns import (
     CandidateHorizonConfig,
     CandidateHorizonLabel,
@@ -13,13 +22,6 @@ from .returns import (
     build_net_return_labels_frame,
     load_candidate_horizon_config,
 )
-from .triple_barrier import (
-    BarrierTouch,
-    TripleBarrierConfig,
-    TripleBarrierLabel,
-    build_triple_barrier_label,
-    compute_concurrency_weights,
-)
 from .splits import (
     ExposedPeriodViolationError,
     FoldAssignment,
@@ -30,14 +32,12 @@ from .splits import (
     SplitPolicy,
     assign_folds,
 )
-from .materializer import (
-    ArtifactIntegrityError,
-    AvailabilityMismatchError,
-    DuplicateSampleError,
-    TargetLeakageError,
-    TrainingDatasetArtifact,
-    TrainingDatasetManifest,
-    materialize_training_dataset,
+from .triple_barrier import (
+    BarrierTouch,
+    TripleBarrierConfig,
+    TripleBarrierLabel,
+    build_triple_barrier_label,
+    compute_concurrency_weights,
 )
 
 __all__ = [

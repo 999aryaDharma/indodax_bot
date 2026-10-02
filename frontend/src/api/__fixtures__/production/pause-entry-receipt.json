@@ -1,8 +1,8 @@
 {
   "actor": "operator",
-  "audit_event_id": "audit-cmd-5886b66feb34",
+  "audit_event_id": "audit-cmd-8a61a3fa81f8",
   "command_type": "pause-entry",
-  "created_at_utc": "2026-10-02T07:00:26.459616Z",
+  "created_at_utc": "2026-10-02T07:06:32.083029Z",
   "data": {
     "entries_paused": true
   },

@@ -9,14 +9,14 @@ Guarantees:
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from decimal import Decimal
-import re
 from typing import Any, Sequence
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from indodax_lab.paper.portfolio import PaperPosition
-
 
 # ---------------------------------------------------------------------------
 # Errors

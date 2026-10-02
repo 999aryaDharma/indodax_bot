@@ -22,7 +22,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from indodax_lab.evaluation.gates import EvaluationOutcome
 
-
 # ---------------------------------------------------------------------------
 # Errors
 # ---------------------------------------------------------------------------

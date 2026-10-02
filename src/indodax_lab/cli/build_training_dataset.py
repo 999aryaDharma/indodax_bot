@@ -8,9 +8,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 from typing import Sequence
+
 import pandas as pd
 
 from indodax_lab.labels.materializer import materialize_training_dataset

@@ -72,6 +72,23 @@ def seed_demo_reconciliation(reconciler: Any, runs: int = 60) -> None:
     reconciler.run_once()
 
 
+DEMO_READINESS = {
+    "gates": {
+        "G0": {"status": "PASS", "signed_off_by": "demo", "signed_off_at": "2026-09-12"},
+        "G1": {"status": "PASS", "signed_off_by": "demo", "signed_off_at": "2026-09-14"},
+        "G2": {"status": "IN_REVIEW", "note": "Awaiting operator review (demo data)"},
+        "G3": {"status": "IN_PROGRESS"},
+        "G4": {"status": "BLOCKED", "note": "Restore drill not performed (demo data)"},
+        "G5": {"status": "BLOCKED", "note": "Requires G4 before a read-only key is issued"},
+    },
+    "requirements": {
+        "G3.days": {"current": 41},
+        "G3.trades": {"current": 58},
+        "G3.regimes": {"current": 2},
+    },
+}
+
+
 def seed_demo_incidents(store: Any) -> None:
     """Fake incident history in the shape of a real month, so the console can be exercised."""
     if store.first_observation() is not None:

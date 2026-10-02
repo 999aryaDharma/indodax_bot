@@ -526,3 +526,35 @@ class IncidentsView(ReadModel):
     median_resolve_seconds: int | None = None
     last_halt_at: datetime | None = None
     observed_since: datetime | None = None
+
+
+class GateRequirementView(ReadModel):
+    key: str
+    label: str
+    current: float | None = None
+    target: float | None = None
+    unit: str = ""
+    status: Literal["MET", "IN_PROGRESS", "NOT_EVALUATED"]
+    source: Literal["OBSERVED", "RECORDED", "NONE"] = "NONE"
+    evidence: str | None = None
+
+
+class GateView(ReadModel):
+    id: str
+    name: str
+    summary: str
+    status: Literal["PASS", "IN_REVIEW", "IN_PROGRESS", "BLOCKED", "NOT_STARTED", "LOCKED"]
+    signed_off_by: str | None = None
+    signed_off_at: str | None = None
+    note: str | None = None
+    requirements: tuple[GateRequirementView, ...] = ()
+
+
+class ReadinessView(ReadModel):
+    evidence: ResourceEvidence
+    gates: tuple[GateView, ...] = ()
+    current_mode: str | None = None
+    next_mode: str | None = None
+    unmet_gates: tuple[str, ...] = ()
+    next_review: str | None = None
+    registry_present: bool = False

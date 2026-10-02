@@ -11,14 +11,17 @@ from typing import Any, Sequence
 import numpy as np
 import pandas as pd
 
-from indodax_lab.features.context import point_in_time_market_context, _closed_source, asof_join_features
+from indodax_lab.features.context import (
+    _closed_source,
+    asof_join_features,
+    point_in_time_market_context,
+)
 from indodax_lab.features.registry import (
     FeatureDefinition,
     FeatureRegistry,
     LoadedFeatureRegistry,
     MissingPolicy,
 )
-
 
 ALLOWED_MODULES = {
     "indodax_lab.features.technical",

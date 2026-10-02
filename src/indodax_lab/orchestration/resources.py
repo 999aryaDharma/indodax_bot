@@ -13,16 +13,16 @@ not the whole physical disk (JOB-02-AC5).
 
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-import math
 from pathlib import Path
 from typing import Any, Protocol, Sequence
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from indodax_lab.orchestration.jobs import JobDefinition, JobRecord
 from indodax_lab.operations.recovery import MountCapacityInfo, resolve_path_mount
-
+from indodax_lab.orchestration.jobs import JobDefinition, JobRecord
 
 # Clock-skew tolerance for a future-dated sensor reading (M3).
 FUTURE_TIMESTAMP_TOLERANCE_SECONDS = 5.0

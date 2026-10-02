@@ -9,12 +9,19 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from indodax_lab.api.auth import ensure_request_id
 from indodax_lab.api.contracts.common import ApiEnvelope, Provenance
-from indodax_lab.api.contracts.production import IncidentsView, ReconDetailView, ResourceEvidence
+from indodax_lab.api.contracts.production import (
+    IncidentsView,
+    ReadinessView,
+    ReconDetailView,
+    ResourceEvidence,
+)
 from indodax_lab.api.dependencies import require_production_read
 from indodax_lab.api.services.incidents import SOURCE as INCIDENT_SOURCE
 from indodax_lab.api.services.incidents import build_incidents_view
 from indodax_lab.api.services.observed_reconciliation import build_detail
 from indodax_lab.api.services.production_insight import RANGES, ProductionInsightService
+from indodax_lab.api.services.readiness import SOURCE as READINESS_SOURCE
+from indodax_lab.api.services.readiness import build_readiness
 
 router = APIRouter(prefix="/api/v1/production", tags=["production"])
 Policy = Annotated[Any, Depends(require_production_read)]
@@ -54,6 +61,42 @@ def read_reconciliation_detail(request: Request, _policy: Policy) -> dict[str, A
     else:
         data = build_detail(reconciler)
     return _envelope(request, data, "console.observed_reconciliation")
+
+
+@router.get("/readiness")
+def read_readiness(request: Request, _policy: Policy) -> dict[str, Any]:
+    now = datetime.now(UTC)
+    registry_reader = getattr(request.app.state, "readiness_reader", None)
+    registry = registry_reader() if callable(registry_reader) else None
+    mode = None
+    service = getattr(request.app.state, "resolve_production_service", None)
+    if callable(service):
+        try:
+            mode = service().snapshot(request_id=ensure_request_id(request)).overview.mode
+        except Exception:
+            mode = None
+    observed: dict[str, float] = {}
+    store = getattr(request.app.state, "incident_store", None)
+    if store is not None:
+        open_now = store.open_by_key()
+        observed = {
+            "G3.incidents": float(len(open_now)),
+            "G3.ledger_breaches": float("reconciliation_mismatch" in open_now),
+            "G3.risk_breaches": float("risk_limit" in open_now),
+        }
+    view = build_readiness(registry, mode=mode, observed=observed, now=now)
+    data = ReadinessView(
+        evidence=ResourceEvidence(
+            status="AVAILABLE" if view["registry_present"] else "PARTIAL",
+            source=READINESS_SOURCE,
+            as_of=now,
+            source_updated_at=now,
+            freshness="FRESH",
+            reason=None if view["registry_present"] else "NO_SIGNOFF_REGISTRY_FOUND",
+        ),
+        **{key: value for key, value in view.items() if key != "as_of"},
+    )
+    return _envelope(request, data, READINESS_SOURCE)
 
 
 @router.get("/incidents")

@@ -405,6 +405,68 @@ export type RiskLimitsView = {
   items: RiskLimitItemView[];
 };
 
+export type IncidentSeverity = "INFO" | "CONTROL" | "WARN" | "CRITICAL" | "HALT";
+export type IncidentEventView = {
+  at: string;
+  severity: IncidentSeverity;
+  subsystem: string;
+  message: string;
+  payload: Record<string, unknown>;
+};
+export type IncidentView = {
+  id: string;
+  key: string;
+  title: string;
+  severity: IncidentSeverity;
+  subsystem: string;
+  started_at: string;
+  resolved_at: string | null;
+  duration_seconds: number | null;
+  events: IncidentEventView[];
+};
+export type IncidentsView = {
+  evidence: ResourceEvidence;
+  days: number;
+  incidents: IncidentView[];
+  open: number;
+  last_24h: number;
+  window_count: number;
+  median_resolve_seconds: number | null;
+  last_halt_at: string | null;
+  observed_since: string | null;
+};
+
+export type GateRequirementView = {
+  key: string;
+  label: string;
+  current: number | null;
+  target: number | null;
+  unit: string;
+  status: "MET" | "IN_PROGRESS" | "NOT_EVALUATED";
+  source: "OBSERVED" | "RECORDED" | "NONE";
+  evidence: string | null;
+};
+export type GateStatus = "PASS" | "IN_REVIEW" | "IN_PROGRESS" | "BLOCKED" | "NOT_STARTED" | "LOCKED";
+export type GateView = {
+  id: string;
+  name: string;
+  summary: string;
+  status: GateStatus;
+  signed_off_by: string | null;
+  signed_off_at: string | null;
+  note: string | null;
+  requirements: GateRequirementView[];
+};
+export type ReadinessView = {
+  evidence: ResourceEvidence;
+  gates: GateView[];
+  current_mode: string | null;
+  next_mode: string | null;
+  unmet_gates: string[];
+  next_review: string | null;
+  registry_present: boolean;
+};
+
 export type ReconCheckView = {
   key: string;
   label: string;

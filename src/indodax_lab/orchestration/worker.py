@@ -8,11 +8,12 @@ Contract:
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event, Thread
 from typing import Any, Callable
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from indodax_lab.orchestration.jobs import JobRecord

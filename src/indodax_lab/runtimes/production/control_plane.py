@@ -22,6 +22,7 @@ from indodax_lab.api.services.incidents import IncidentStore
 from indodax_lab.api.services.observation import EquityHistoryStore, PublicTickerMarks
 from indodax_lab.api.services.observation_cycle import start_observation_thread
 from indodax_lab.api.services.observed_reconciliation import ObservedReconciler, ReconRunStore
+from indodax_lab.api.services.readiness import registry_reader
 from indodax_lab.api.services.venue_fills import VenueFillsReader
 from indodax_lab.api.services.venue_health import InstrumentedVenueClient, VenueHealthRecorder
 from indodax_lab.execution.indodax_readonly import IndodaxReadOnlyClient, VenueAccountSnapshot
@@ -147,6 +148,7 @@ def create_production_app_from_env(
         reconciler=reconciler,
         incident_store=incident_store,
         risk_policy_reader=risk_policy_reader(configured_root),
+        readiness_reader=registry_reader(configured_root),
         principal_resolver=tailscale_principal_resolver(allowlist),
     )
 

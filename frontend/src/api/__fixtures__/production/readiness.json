@@ -1,0 +1,781 @@
+{
+  "as_of": "2026-10-02T07:06:31.969054Z",
+  "data": {
+    "current_mode": "SHADOW",
+    "evidence": {
+      "as_of": "2026-10-02T07:06:31.963179Z",
+      "freshness": "FRESH",
+      "reason": null,
+      "source": "production.readiness_registry",
+      "source_revision": null,
+      "source_updated_at": "2026-10-02T07:06:31.963179Z",
+      "status": "AVAILABLE"
+    },
+    "gates": [
+      {
+        "id": "G0",
+        "name": "Repository Truth",
+        "note": null,
+        "requirements": [
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G0.1",
+            "label": "Fresh checkout is reproducible",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G0.2",
+            "label": "Full CI green on the release SHA",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G0.3",
+            "label": "Strict lint/type/static checks for production modules",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G0.4",
+            "label": "Dependency lock and environment identity",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G0.5",
+            "label": "Secret and history scan",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G0.6",
+            "label": "No critical dependency or security finding",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G0.7",
+            "label": "Protected release refs",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G0.8",
+            "label": "Auditable candidate and release provenance",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          }
+        ],
+        "signed_off_at": "2026-09-12",
+        "signed_off_by": "demo",
+        "status": "PASS",
+        "summary": "Docs, code and runtime config agree"
+      },
+      {
+        "id": "G1",
+        "name": "Trusted Data",
+        "note": null,
+        "requirements": [
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G1.1",
+            "label": "Causal, point-in-time data",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G1.2",
+            "label": "No future or target leakage",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G1.3",
+            "label": "Train-only transforms",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G1.4",
+            "label": "Historical cost and fee policy versioned",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G1.5",
+            "label": "Unknown cost periods fail closed",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G1.6",
+            "label": "Deterministic ledger replay",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G1.7",
+            "label": "Simulator covers rejects, latency, partial and conservative fills",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G1.8",
+            "label": "Dataset quality evidence",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          }
+        ],
+        "signed_off_at": "2026-09-14",
+        "signed_off_by": "demo",
+        "status": "PASS",
+        "summary": "Candles and trade history audited"
+      },
+      {
+        "id": "G2",
+        "name": "Candidate Evidence",
+        "note": "Awaiting operator review (demo data)",
+        "requirements": [
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G2.1",
+            "label": "Immutable candidate",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G2.2",
+            "label": "Strategy, model and config hashes",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G2.3",
+            "label": "Train, validation and sealed-test separation",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G2.4",
+            "label": "Failed trials retained",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G2.5",
+            "label": "Parameter-stability and cost-stress evidence",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G2.6",
+            "label": "No test-period retuning",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G2.7",
+            "label": "Exact Git and environment identity",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          }
+        ],
+        "signed_off_at": null,
+        "signed_off_by": null,
+        "status": "IN_REVIEW",
+        "summary": "Walk-forward and cost-adjusted evidence"
+      },
+      {
+        "id": "G3",
+        "name": "Forward Shadow",
+        "note": null,
+        "requirements": [
+          {
+            "current": 41.0,
+            "evidence": null,
+            "key": "G3.days",
+            "label": "Elapsed shadow time",
+            "source": "RECORDED",
+            "status": "IN_PROGRESS",
+            "target": 90.0,
+            "unit": "d"
+          },
+          {
+            "current": 58.0,
+            "evidence": null,
+            "key": "G3.trades",
+            "label": "Closed trades",
+            "source": "RECORDED",
+            "status": "IN_PROGRESS",
+            "target": 100.0,
+            "unit": ""
+          },
+          {
+            "current": 0.0,
+            "evidence": null,
+            "key": "G3.incidents",
+            "label": "Unresolved incidents",
+            "source": "OBSERVED",
+            "status": "MET",
+            "target": 0.0,
+            "unit": ""
+          },
+          {
+            "current": 0.0,
+            "evidence": null,
+            "key": "G3.ledger_breaches",
+            "label": "Ledger breaches",
+            "source": "OBSERVED",
+            "status": "MET",
+            "target": 0.0,
+            "unit": ""
+          },
+          {
+            "current": 0.0,
+            "evidence": null,
+            "key": "G3.risk_breaches",
+            "label": "Risk breaches",
+            "source": "OBSERVED",
+            "status": "MET",
+            "target": 0.0,
+            "unit": ""
+          },
+          {
+            "current": 2.0,
+            "evidence": null,
+            "key": "G3.regimes",
+            "label": "Regime coverage",
+            "source": "RECORDED",
+            "status": "IN_PROGRESS",
+            "target": 3.0,
+            "unit": " regimes"
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G3.recovery",
+            "label": "Restart and recovery demonstrated",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G3.costs",
+            "label": "Fee and slippage evidence",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G3.unchanged",
+            "label": "Candidate unchanged throughout",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          }
+        ],
+        "signed_off_at": null,
+        "signed_off_by": null,
+        "status": "IN_PROGRESS",
+        "summary": "90 days and 100 closed trades, with clean operations"
+      },
+      {
+        "id": "G4",
+        "name": "Operational Readiness",
+        "note": "Restore drill not performed (demo data)",
+        "requirements": [
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G4.1",
+            "label": "CPU, RAM, disk, network, API and fsync benchmark",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G4.2",
+            "label": "p50/p95/p99 latency evidence",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G4.3",
+            "label": "Process supervision and liveness/readiness",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G4.4",
+            "label": "Clock and NTP guard",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G4.5",
+            "label": "Telemetry and alerts tested",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G4.6",
+            "label": "Backup and real restore drill",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G4.7",
+            "label": "Measured RPO and RTO",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G4.8",
+            "label": "Failure drills (network, DNS, 429/5xx, process kill, disk full, clock jump)",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G4.9",
+            "label": "Secret rotation rehearsal",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G4.10",
+            "label": "Venue minimum order, fee/tax and API behaviour verified",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          }
+        ],
+        "signed_off_at": null,
+        "signed_off_by": null,
+        "status": "BLOCKED",
+        "summary": "Target host benchmarked and drilled"
+      },
+      {
+        "id": "G5",
+        "name": "Private Read-Only",
+        "note": "Requires G4 before a read-only key is issued",
+        "requirements": [
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G5.1",
+            "label": "Real account authentication succeeds",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G5.2",
+            "label": "Balance, open-order, order and fill reads proven",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G5.3",
+            "label": "Timestamp and recvWindow behaviour proven",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G5.4",
+            "label": "Auth failure, rate limit and outage handling observed",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G5.5",
+            "label": "Private payload redaction verified",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G5.6",
+            "label": "Ledger and OMS reconcile against the venue over an extended run",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G5.7",
+            "label": "Cursor restart behaviour proven",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          }
+        ],
+        "signed_off_at": null,
+        "signed_off_by": null,
+        "status": "BLOCKED",
+        "summary": "Requires G4 before a read-only key is issued"
+      },
+      {
+        "id": "G6",
+        "name": "Manual Micro-Live",
+        "note": null,
+        "requirements": [
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G6.1",
+            "label": "One reviewed candidate",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G6.2",
+            "label": "Tiny bounded capital",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G6.3",
+            "label": "Narrow allowlisted universe",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G6.4",
+            "label": "Explicit human approval per order",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G6.5",
+            "label": "Fresh revalidation immediately before write",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G6.6",
+            "label": "Order-write key has no withdrawal permission",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G6.7",
+            "label": "Fill-to-ledger-to-OMS-to-reconciliation closes",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G6.8",
+            "label": "Operator present",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G6.9",
+            "label": "Incident procedure tested",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          }
+        ],
+        "signed_off_at": null,
+        "signed_off_by": null,
+        "status": "LOCKED",
+        "summary": "Requires G0-G5"
+      },
+      {
+        "id": "G7",
+        "name": "Autonomous Limited",
+        "note": null,
+        "requirements": [
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G7.1",
+            "label": "Bounded capital and universe",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G7.2",
+            "label": "Bounded order notional, rate, daily loss and drawdown",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G7.3",
+            "label": "Immutable candidate",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G7.4",
+            "label": "No online learning or automatic model promotion",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G7.5",
+            "label": "Central risk authority",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G7.6",
+            "label": "Continuous reconciliation",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G7.7",
+            "label": "Auto-halt on stale market, model mismatch, reconciliation breach or UNKNOWN state",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          },
+          {
+            "current": null,
+            "evidence": null,
+            "key": "G7.8",
+            "label": "Observability and recovery proven",
+            "source": "NONE",
+            "status": "NOT_EVALUATED",
+            "target": null,
+            "unit": ""
+          }
+        ],
+        "signed_off_at": null,
+        "signed_off_by": null,
+        "status": "LOCKED",
+        "summary": "Requires G6 evidence"
+      }
+    ],
+    "next_mode": "MANUAL_APPROVAL",
+    "next_review": "G2",
+    "registry_present": true,
+    "unmet_gates": [
+      "G2",
+      "G3",
+      "G4",
+      "G5"
+    ]
+  },
+  "provenance": {
+    "revision": "unversioned",
+    "source": "production.readiness_registry"
+  },
+  "request_id": "dc2e1567-5d3b-45ef-9a2a-158c1433def6",
+  "source_revision": "unversioned",
+  "status": "AVAILABLE"
+}

@@ -8,7 +8,7 @@ export const routes: AppRoute[] = [
   ...[
     ["Operations", "operations"], ["Live Agents", "agents"], ["Approvals", "approvals"], ["Portfolio", "portfolio"], ["Positions", "positions"],
     ["Orders", "orders"], ["Fills", "fills"], ["Risk", "risk"], ["Reconciliation", "reconciliation"], ["Indodax", "indodax"],
-    ["Releases", "releases"], ["Audit Trail", "audit"],
+    ["Releases", "releases"], ["Audit Trail", "audit"], ["Incidents", "incidents"], ["Readiness Gates", "readiness"],
   ].map(([label, slug]) => ({ path: `/production/${slug}`, label, group: "Production", context: "Production Main" }) as AppRoute),
   ...[
     ["Workbench", "workbench"], ["Datasets", "datasets"], ["Pipelines", "pipelines"], ["Strategies", "strategies"], ["Models", "models"],
@@ -53,7 +53,7 @@ const productionGroups: NavigationGroup[] = [
   { name: "Trading", labels: ["Portfolio", "Positions", "Orders", "Fills"] },
   { name: "Risk", labels: ["Risk"] },
   { name: "Venue", labels: ["Reconciliation", "Indodax", "Market Data"] },
-  { name: "Operations", labels: ["Operations", "Releases", "Audit Trail"] },
+  { name: "Operations", labels: ["Operations", "Releases", "Incidents", "Readiness Gates", "Audit Trail"] },
 ];
 const researchGroups: NavigationGroup[] = [
   { name: "Research", labels: ["Workbench", "Datasets", "Pipelines", "Strategies", "Models", "Experiments", "Backtests", "Candidates", "Tournament", "Agents", "Portfolio Shadow", "Promotions"] },

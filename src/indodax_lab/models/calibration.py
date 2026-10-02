@@ -7,9 +7,10 @@ Guarantees:
 
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime
 from typing import Sequence
-import math
+
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 from scipy.optimize import minimize

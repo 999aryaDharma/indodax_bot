@@ -24,7 +24,6 @@ from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from indodax_lab.models.calibration import HeldOutCalibrator
 
-
 # ---------------------------------------------------------------------------
 # Errors
 # ---------------------------------------------------------------------------
