@@ -10,12 +10,16 @@ from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import ValidationError
 
 from indodax_lab.api.audit import CommandAuditError, record_command_audit
 from indodax_lab.api.auth import PolicyContext
 from indodax_lab.api.contracts.production import (
+    AdoptionDecideRequest,
+    AdoptionProposeRequest,
     AllocationDecideRequest,
     AllocationProposeRequest,
+    ApprovalDecideRequest,
     CommandReceipt,
     DrainCommandRequest,
     KillSwitchRequest,
@@ -25,17 +29,34 @@ from indodax_lab.api.contracts.production import (
     ResumeRequest,
 )
 from indodax_lab.api.dependencies import require_production_control
+from indodax_lab.api.services.agents_approvals import approval_block_reason
 from indodax_lab.api.services.production_read import ProductionReadService
 from indodax_lab.backtest.ledger import Position
+from indodax_lab.control.approval import (
+    ManualApprovalStore,
+    approval_binding_hash,
+    generate_approval_token,
+)
 from indodax_lab.control.mode import ExecutionMode, validate_mode_transition
 from indodax_lab.execution.oms import TERMINAL_STATES, OmsOrderState
 from indodax_lab.execution.reconciliation import ReconciliationReport, ReconciliationStatus
 from indodax_lab.execution.state_store import ExecutionSnapshot
+from indodax_lab.portfolio.adoption import (
+    AdoptionError,
+    AdoptionProposal,
+    AdoptionStore,
+    AssetAssignment,
+    RevisionMismatchError,
+    approve_adoption,
+    proposal_binding_hash,
+    propose_adoption,
+)
 from indodax_lab.portfolio.allocation import AllocationPolicy, RiskPeriod
 from indodax_lab.portfolio.lifecycle import (
     MAX_RECONCILIATION_AGE_SECONDS,
     StrategyLifecycleManager,
 )
+from indodax_lab.risk.engine import HealthEvidence
 
 router = APIRouter(prefix="/api/v1/production/commands", tags=["production_commands"])
 Policy = Annotated[PolicyContext, Depends(require_production_control)]
@@ -86,6 +107,9 @@ def _get_command_store(request: Request) -> ProductionCommandStore:
         store = ProductionCommandStore()
         request.app.state.command_store = store
     return store
+
+
+get_command_store = _get_command_store
 
 
 def _compute_hash(data: Any) -> str:
@@ -456,17 +480,30 @@ def propose_allocation(
             },
         )
 
-    # Defaults exposure (IDR 100,000 standard drawdown allowance)
+    # The IDR 100,000 allowance is the documented product default and the widening threshold.
+    # Peak, floor and distance need a fresh portfolio valuation that no wired authority provides,
+    # so they are reported unavailable instead of being computed from an assumed equity.
     default_allowance = Decimal("100000")
-    adjusted_peak_equity = Decimal("1250000")
-    active_floor = adjusted_peak_equity - default_allowance
-    distance_to_floor = default_allowance
+    allowance = default_allowance
+    allowance_source = "PRODUCT_DEFAULT"
+    allocation_store = getattr(request.app.state, "allocation_store", None)
+    get_period = getattr(allocation_store, "get_active_risk_period", None)
+    if callable(get_period):
+        try:
+            active_period = get_period()
+        except Exception:
+            active_period = None
+        if isinstance(active_period, RiskPeriod):
+            allowance = active_period.allowance
+            allowance_source = "ACTIVE_RISK_PERIOD"
 
     defaults = {
-        "absolute_drawdown_allowance": str(default_allowance),
-        "adjusted_peak_equity": str(adjusted_peak_equity),
-        "active_floor": str(active_floor),
-        "distance_to_floor": str(distance_to_floor),
+        "absolute_drawdown_allowance": str(allowance),
+        "absolute_drawdown_allowance_source": allowance_source,
+        "adjusted_peak_equity": None,
+        "active_floor": None,
+        "distance_to_floor": None,
+        "valuation_authority": "UNAVAILABLE",
     }
 
     validation_issues: list[str] = []
@@ -845,3 +882,516 @@ def drain_strategy(
     )
     store.save_idempotency(body.request_id, payload_hash, receipt)
     return receipt
+
+
+# --- Adoption (PM-07 authority behind API-04 receipts) -------------------------------------
+# The AdoptionStore revision is the fence for adoption commands. Venue state is re-read at
+# both propose and approve; nothing is inferred when an authority is missing or unreadable.
+
+_QUOTE_CURRENCIES = frozenset({"idr", "usd", "usdt"})
+
+
+def _adoption_authority(request: Request) -> AdoptionStore:
+    store = getattr(request.app.state, "adoption_store", None)
+    if not isinstance(store, AdoptionStore):
+        raise CommandAuthorityError("ADOPTION_AUTHORITY_UNAVAILABLE")
+    return store
+
+
+def _venue_authority(service: ProductionReadService) -> Any:
+    source = service.venue_account_source
+    if (
+        source is None
+        or getattr(source, "authority", None) != "production.indodax.account"
+        or not callable(getattr(source, "get_account_snapshot", None))
+    ):
+        raise CommandAuthorityError("VENUE_ACCOUNT_AUTHORITY_UNAVAILABLE")
+    if not callable(getattr(source, "get_open_orders", None)):
+        raise CommandAuthorityError("VENUE_OPEN_ORDERS_AUTHORITY_UNAVAILABLE")
+    return source
+
+
+def _read_venue_state(source: Any, pairs: set[str]) -> tuple[Any, tuple[Any, ...]]:
+    """Read the account and every open order that could belong to it.
+
+    A held non-quote balance implies an open order on `<asset>_idr`; held quote funds cannot be
+    attributed to a pair, so they block instead of being assumed resolved.
+    """
+    try:
+        snapshot = source.get_account_snapshot()
+        to_query = set(pairs)
+        for currency, balance in snapshot.balances.items():
+            if balance.hold <= 0:
+                continue
+            if str(currency).lower() in _QUOTE_CURRENCIES:
+                raise CommandAuthorityError("UNRESOLVED_EXISTING_ORDERS:QUOTE_BALANCE_ON_HOLD")
+            to_query.add(f"{str(currency).lower()}_idr")
+        orders: list[Any] = []
+        for pair in sorted(to_query):
+            orders.extend(source.get_open_orders(pair))
+    except CommandAuthorityError:
+        raise
+    except Exception as exc:
+        raise CommandAuthorityError("VENUE_READ_FAILED") from exc
+    return snapshot, tuple(orders)
+
+
+def _proposal_hash(proposal: AdoptionProposal) -> str:
+    return proposal_binding_hash(proposal)
+
+
+def _command_receipt(
+    request: Request,
+    policy: PolicyContext,
+    store: ProductionCommandStore,
+    *,
+    command_type: str,
+    status: str,
+    body: Any,
+    payload_hash: str,
+    reason: str,
+    effective_revision: int | str | None,
+    data: dict[str, Any] | None = None,
+    issues: tuple[str, ...] = (),
+) -> CommandReceipt:
+    event_id = _record_audit(
+        request,
+        policy,
+        command_type=command_type,
+        status=status,
+        reason=reason,
+        expected_revision=body.expected_revision,
+        effective_revision=effective_revision,
+        payload_hash=payload_hash,
+        details={**(data or {}), "validation_issues": list(issues)},
+    )
+    receipt = CommandReceipt(
+        request_id=body.request_id,
+        command_type=command_type,
+        status=status,
+        actor=policy.actor_class.value,
+        reason=reason,
+        expected_revision=body.expected_revision,
+        effective_revision=effective_revision,
+        created_at_utc=datetime.now(UTC),
+        data=data,
+        validation_issues=issues,
+        audit_event_id=event_id,
+    )
+    store.save_idempotency(body.request_id, payload_hash, receipt)
+    return receipt
+
+
+def _stale_revision(request_id: str, expected: int, current: int) -> HTTPException:
+    return HTTPException(
+        status_code=409,
+        detail={
+            "code": "STALE_REVISION",
+            "request_id": request_id,
+            "message": f"Expected revision {expected} != current {current}",
+        },
+    )
+
+
+@router.post("/adoption/propose", response_model=CommandReceipt)
+def propose_account_adoption(
+    request: Request,
+    body: AdoptionProposeRequest,
+    policy: Policy,
+) -> CommandReceipt:
+    store = _get_command_store(request)
+    payload_hash, cached = _check_idempotency_or_cached(
+        store, body.request_id, body.model_dump(mode="json")
+    )
+    if cached is not None:
+        return cached
+
+    def blocked(issue: str, revision: int | str | None = None) -> CommandReceipt:
+        return _command_receipt(
+            request,
+            policy,
+            store,
+            command_type="adoption/propose",
+            status="BLOCKED",
+            body=body,
+            payload_hash=payload_hash,
+            reason=body.reason,
+            effective_revision=revision,
+            issues=(issue,),
+        )
+
+    try:
+        adoption_store = _adoption_authority(request)
+        service = _production_authority(request)
+        source = _venue_authority(service)
+    except CommandAuthorityError as exc:
+        return blocked(str(exc))
+
+    current_revision = adoption_store.current_revision
+    if body.expected_revision != current_revision:
+        raise _stale_revision(body.request_id, body.expected_revision, current_revision)
+
+    try:
+        assignments = [AssetAssignment.model_validate(item) for item in body.assignments]
+    except ValidationError:
+        return blocked("INVALID_ASSIGNMENT", current_revision)
+
+    try:
+        snapshot, open_orders = _read_venue_state(source, {a.pair for a in assignments})
+        proposal = propose_adoption(
+            snapshot,
+            assignments,
+            venue_open_orders=open_orders,
+            mark_prices=dict(body.mark_prices),
+            evaluation_time=datetime.now(UTC),
+            store=adoption_store,
+            current_revision=current_revision,
+        )
+    except (CommandAuthorityError, AdoptionError) as exc:
+        return blocked(str(exc), current_revision)
+
+    data = proposal.model_dump(mode="json")
+    data["proposal_hash"] = _proposal_hash(proposal)
+    return _command_receipt(
+        request,
+        policy,
+        store,
+        command_type="adoption/propose",
+        status="ACCEPTED",
+        body=body,
+        payload_hash=payload_hash,
+        reason=body.reason,
+        effective_revision=current_revision,
+        data=data,
+    )
+
+
+@router.post("/adoption/decide", response_model=CommandReceipt)
+def decide_account_adoption(
+    request: Request,
+    body: AdoptionDecideRequest,
+    policy: Policy,
+) -> CommandReceipt:
+    store = _get_command_store(request)
+    payload_hash, cached = _check_idempotency_or_cached(
+        store, body.request_id, body.model_dump(mode="json")
+    )
+    if cached is not None:
+        return cached
+
+    def respond(
+        status: str,
+        revision: int | str | None,
+        data: dict[str, Any] | None = None,
+        issues: tuple[str, ...] = (),
+    ) -> CommandReceipt:
+        return _command_receipt(
+            request,
+            policy,
+            store,
+            command_type="adoption/decide",
+            status=status,
+            body=body,
+            payload_hash=payload_hash,
+            reason=body.reason,
+            effective_revision=revision,
+            data=data,
+            issues=issues,
+        )
+
+    try:
+        adoption_store = _adoption_authority(request)
+    except CommandAuthorityError as exc:
+        return respond("BLOCKED", None, issues=(str(exc),))
+
+    proposal = adoption_store.get_proposal(body.proposal_id)
+    if proposal is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "PROPOSAL_NOT_FOUND", "proposal_id": body.proposal_id},
+        )
+
+    current_revision = adoption_store.current_revision
+    if (
+        body.expected_revision != proposal.snapshot_revision
+        or body.expected_revision != current_revision
+    ):
+        raise _stale_revision(body.request_id, body.expected_revision, current_revision)
+
+    data: dict[str, Any] = {"proposal_id": body.proposal_id, "decision": body.decision}
+    if proposal.status != "PROPOSED":
+        return respond("BLOCKED", current_revision, data, ("PROPOSAL_NOT_PENDING",))
+
+    if body.decision == "APPROVE" and not body.proposal_hash:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "PROPOSAL_HASH_REQUIRED",
+                "request_id": body.request_id,
+                "message": "Approval must bind the exact reviewed proposal hash",
+            },
+        )
+    if body.proposal_hash and body.proposal_hash != _proposal_hash(proposal):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "PROPOSAL_MUTATED",
+                "request_id": body.request_id,
+                "message": "Proposal bytes have changed; requires a new proposal",
+            },
+        )
+
+    if body.decision == "REJECT":
+        adoption_store.save_proposal(
+            proposal.model_copy(update={"status": "REJECTED", "rejection_reason": body.reason})
+        )
+        return respond("REJECTED", current_revision, data)
+
+    try:
+        service = _production_authority(request)
+        if body.release_ref is not None:
+            release = _release_authority(service)
+            if release.release_id != body.release_ref:
+                raise CommandAuthorityError("RELEASE_AUTHORITY_UNAVAILABLE")
+        source = _venue_authority(service)
+        snapshot, open_orders = _read_venue_state(source, {a.pair for a in proposal.adopted_assets})
+        if open_orders:
+            raise CommandAuthorityError(f"UNRESOLVED_EXISTING_ORDERS:{len(open_orders)}")
+        for asset in proposal.adopted_assets:
+            balance = snapshot.balances.get(asset.asset)
+            if balance is None or balance.available < asset.quantity:
+                available = balance.available if balance is not None else Decimal("0")
+                raise CommandAuthorityError(
+                    f"INSUFFICIENT_AVAILABLE_BALANCE: asset {asset.asset} "
+                    f"available {available} < adopted {asset.quantity}"
+                )
+        record = approve_adoption(
+            proposal_id=body.proposal_id,
+            expected_revision=body.expected_revision,
+            actor=policy.actor_class.value,
+            reason=body.reason,
+            request_id=body.request_id,
+            store=adoption_store,
+            release_ref=body.release_ref,
+        )
+    except RevisionMismatchError as exc:
+        raise _stale_revision(body.request_id, body.expected_revision, current_revision) from exc
+    except (CommandAuthorityError, AdoptionError) as exc:
+        return respond("BLOCKED", current_revision, data, (str(exc),))
+
+    data["adoption_id"] = record.adoption_id
+    return respond("APPLIED", record.effective_revision, data)
+
+
+@router.post("/approvals/decide", response_model=CommandReceipt)
+def decide_manual_approval(
+    request: Request,
+    body: ApprovalDecideRequest,
+    policy: Policy,
+) -> CommandReceipt:
+    """Decide an agent's order proposal. The first decision wins, whatever the channel."""
+    store = _get_command_store(request)
+    payload_hash, cached = _check_idempotency_or_cached(
+        store, body.request_id, body.model_dump(mode="json")
+    )
+    if cached is not None:
+        return cached
+
+    def respond(
+        status: str, data: dict[str, Any] | None = None, issues: tuple[str, ...] = ()
+    ) -> CommandReceipt:
+        return _command_receipt(
+            request,
+            policy,
+            store,
+            command_type="approvals/decide",
+            status=status,
+            body=body,
+            payload_hash=payload_hash,
+            reason=body.reason,
+            effective_revision=store.get_revision(),
+            data=data,
+            issues=issues,
+        )
+
+    approvals = getattr(request.app.state, "approval_store", None)
+    if not isinstance(approvals, ManualApprovalStore):
+        return respond("BLOCKED", issues=("APPROVAL_AUTHORITY_UNAVAILABLE",))
+    proposal = approvals.get(body.proposal_id)
+    if proposal is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "PROPOSAL_NOT_FOUND", "proposal_id": body.proposal_id},
+        )
+    if body.proposal_hash is None:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "PROPOSAL_HASH_REQUIRED",
+                "request_id": body.request_id,
+                "message": "A decision must bind the exact reviewed proposal hash",
+            },
+        )
+    if body.proposal_hash != approval_binding_hash(proposal):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "PROPOSAL_MUTATED",
+                "request_id": body.request_id,
+                "message": "Proposal content changed after it was reviewed",
+            },
+        )
+
+    data: dict[str, Any] = {"proposal_id": body.proposal_id, "decision": body.decision}
+    now = datetime.now(UTC)
+    principal = getattr(request.state, "principal", None)
+    operator = f"dashboard:{getattr(principal, 'subject', 'unknown')}"
+    try:
+        if body.decision == "REJECT":
+            approvals.reject(body.proposal_id, operator_id=operator, at=now, reason=body.reason)
+            return respond("REJECTED", data)
+        blocked = approval_block_reason(request.app, proposal)
+        if blocked is not None:
+            return respond("BLOCKED", data, (blocked,))
+        token = None
+        if approvals.signing_secret is not None:
+            token = generate_approval_token(
+                body.proposal_id,
+                operator,
+                proposal.expires_at,
+                approvals.signing_secret,
+                nonce=body.request_id,
+            )
+        approvals.approve(
+            body.proposal_id,
+            operator_id=operator,
+            at=now,
+            reason=body.reason,
+            token=token,
+            nonce=body.request_id if token else None,
+        )
+        return respond("APPLIED", data)
+    except TimeoutError:
+        return respond("BLOCKED", data, ("PROPOSAL_EXPIRED",))
+    except PermissionError:
+        return respond("BLOCKED", data, ("APPROVAL_TOKEN_REJECTED",))
+    except ValueError:
+        return respond("BLOCKED", data, ("PROPOSAL_NOT_PENDING",))
+
+
+RESET_TOKEN_TTL = timedelta(seconds=60)
+
+
+@router.post("/kill-switch/reset", response_model=CommandReceipt)
+def reset_kill_switch(
+    request: Request,
+    body: KillSwitchRequest,
+    policy: Policy,
+) -> CommandReceipt:
+    """Disarm the kill switch only on fresh, healthy, authoritative evidence. Never resumes."""
+    store = _get_command_store(request)
+    payload_hash, cached = _check_idempotency_or_cached(
+        store, body.request_id, body.model_dump(mode="json")
+    )
+    if cached is not None:
+        return cached
+    current_rev = store.get_revision()
+    if body.expected_revision != current_rev:
+        raise _stale_revision(body.request_id, body.expected_revision, current_rev)
+
+    def respond(status: str, issues: tuple[str, ...] = (), data: dict[str, Any] | None = None):
+        return _command_receipt(
+            request,
+            policy,
+            store,
+            command_type="kill-switch/reset",
+            status=status,
+            body=body,
+            payload_hash=payload_hash,
+            reason=body.reason,
+            effective_revision=store.get_revision(),
+            data=data,
+            issues=issues,
+        )
+
+    risk_engine = getattr(request.app.state, "risk_engine", None)
+    if not callable(getattr(risk_engine, "reset_kill_switch", None)):
+        return respond("BLOCKED", ("RISK_AUTHORITY_UNAVAILABLE",))
+    try:
+        active = bool(risk_engine.is_kill_switch_active)
+    except Exception:
+        return respond("BLOCKED", ("RISK_AUTHORITY_UNAVAILABLE",))
+    if not active:
+        return respond("BLOCKED", ("KILL_SWITCH_NOT_ACTIVE",))
+
+    issues: list[str] = []
+    try:
+        if risk_engine.verify_risk_state_integrity() is not True:
+            issues.append("RISK_STATE_UNVERIFIED")
+    except Exception:
+        issues.append("RISK_STATE_UNVERIFIED")
+    mode_store = getattr(request.app.state, "mode_store", None)
+    try:
+        if (
+            not callable(getattr(mode_store, "verify_journal_integrity", None))
+            or mode_store.verify_journal_integrity() is not True
+        ):
+            issues.append("MODE_JOURNAL_UNVERIFIED")
+    except Exception:
+        issues.append("MODE_JOURNAL_UNVERIFIED")
+
+    report = None
+    service = None
+    try:
+        service = _production_authority(request)
+        report = _reconciliation_authority(service)
+    except Exception:
+        issues.append("RECONCILIATION_GATE_FAILED")
+    try:
+        if service is None:
+            raise CommandAuthorityError("EXECUTION_AUTHORITY_UNAVAILABLE")
+        _execution_authority(service)
+    except CommandAuthorityError as exc:
+        unknown = str(exc) == "UNKNOWN_ORDERS_EXIST"
+        issues.append("UNKNOWN_ORDERS_EXIST" if unknown else "EXECUTION_GATE_FAILED")
+    except Exception:
+        issues.append("EXECUTION_GATE_FAILED")
+    if issues or report is None:
+        return respond("BLOCKED", tuple(dict.fromkeys(issues)))
+
+    principal = getattr(request.state, "principal", None)
+    operator = f"dashboard:{getattr(principal, 'subject', 'unknown')}"
+    now = datetime.now(UTC)
+    evidence = HealthEvidence(
+        timestamp_utc=report.evaluated_at,
+        reconciliation_healthy=True,
+        unknown_orders_count=0,
+        source="production.reconciliation",
+    )
+    token = None
+    if getattr(risk_engine, "reset_confirmation_secret", None) is not None:
+        token = risk_engine.generate_reset_token(
+            operator_id=operator, nonce=body.request_id, expires_at=now + RESET_TOKEN_TTL
+        )
+    try:
+        risk_engine.reset_kill_switch(
+            operator_id=operator,
+            reason=body.reason,
+            evidence=evidence,
+            confirmation_token=token,
+            token_nonce=body.request_id if token else None,
+            at=now,
+        )
+    except RuntimeError as exc:
+        return respond("BLOCKED", (str(exc).split(":", 1)[0],))
+    except (PermissionError, TimeoutError, ValueError) as exc:
+        return respond("BLOCKED", (f"RESET_REJECTED:{type(exc).__name__}",))
+
+    store.increment_revision()
+    return respond(
+        "APPLIED",
+        data={
+            "kill_switch_active": False,
+            "next_step": "Entries stay paused: run Resume once its own gates pass.",
+        },
+    )

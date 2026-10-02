@@ -194,13 +194,18 @@ class ExecutionStateStore:
         namespace: str = "default",
         initial_cash: Decimal = Decimal("0"),
         valuation_currency: str = "IDR",
+        read_only: bool = False,
     ) -> None:
         self.db_path = Path(db_path)
+        self.read_only = read_only
         self.namespace = namespace
         self.initial_cash = initial_cash
         self.valuation_currency = valuation_currency
         self._lock = threading.RLock()
 
+        if read_only:
+            # Observer handle: never create, migrate or insert; restore(read_only=True) only.
+            return
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
 

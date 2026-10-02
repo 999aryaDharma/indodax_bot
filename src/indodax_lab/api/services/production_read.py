@@ -309,7 +309,11 @@ class ProductionReadService:
                     revision=revision,
                     source_updated_at=source_updated_at,
                 ),
-                effective_mode=str(self.mode_store.get_effective_mode().value),
+                effective_mode=(
+                    None
+                    if self.mode_store.get_effective_mode() is None
+                    else str(self.mode_store.get_effective_mode().value)
+                ),
                 requested_mode=str(self.mode_store.get_requested_mode().value),
             )
         except Exception:
@@ -371,6 +375,7 @@ class ProductionReadService:
             orders_data = tuple(
                 OrderView(
                     internal_order_id=order_id,
+                    client_order_id=values.get("client_order_id"),
                     venue_order_id=values.get("venue_order_id"),
                     pair=values["pair"],
                     side=values["side"],

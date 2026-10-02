@@ -1,0 +1,350 @@
+"""Production Main: agent listing and the manual-approval inbox (dashboard channel)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+from adoption_support import OPERATOR, VIEWER, FakeVenue
+from fastapi.testclient import TestClient
+
+from indodax_lab.api.app import create_app
+from indodax_lab.backtest.costs import OrderSide
+from indodax_lab.control.approval import (
+    ManualApprovalStore,
+    ProposalStatus,
+    TradePlan,
+    approval_binding_hash,
+)
+from indodax_lab.execution.oms import OmsStateMachine
+from indodax_lab.portfolio.adoption import AdoptionStore
+from indodax_lab.portfolio.lifecycle import StrategyLifecycleManager
+
+AGENTS = "/api/v1/production/agents"
+APPROVALS = "/api/v1/production/approvals"
+DECIDE = "/api/v1/production/commands/approvals/decide"
+
+
+def _order(ident: str = "o1", side=OrderSide.BUY, pair="btc_idr"):
+    return OmsStateMachine.create(
+        internal_order_id=ident,
+        client_order_id=f"c-{ident}",
+        pair=pair,
+        side=side,
+        desired_qty=Decimal("0.01"),
+        limit_price=Decimal("1000000000"),
+        created_at=datetime.now(UTC),
+    )
+
+
+def _plan(strategy_id="s-breakout", kind="TA+ML") -> TradePlan:
+    return TradePlan(
+        strategy_id=strategy_id,
+        agent_kind=kind,
+        entry_price=Decimal("1000000000"),
+        stop_loss=Decimal("980000000"),
+        take_profit=Decimal("1040000000"),
+        rationale=("Breakout above 4h range",),
+        signal_at=datetime.now(UTC),
+    )
+
+
+def _client(tmp_path: Path, *, approvals=None, lifecycle=None, adoption=None, principal=OPERATOR):
+    app = create_app(
+        production_namespace="production_main",
+        production_state_root=tmp_path,
+        venue_account_source=FakeVenue(),
+        enable_commands=True,
+        approval_store=approvals,
+        lifecycle_manager=lifecycle,
+        adoption_store=adoption,
+    )
+    app.state.principal_resolver = lambda request: principal
+    return TestClient(app)
+
+
+def _body(proposal, request_id="d-1", decision="APPROVE", **extra):
+    return {
+        "request_id": request_id,
+        "reason": "Reviewed plan and risk",
+        "expected_revision": 0,
+        "proposal_id": proposal.proposal_id,
+        "decision": decision,
+        "proposal_hash": approval_binding_hash(proposal),
+        **extra,
+    }
+
+
+# ---- approvals read -----------------------------------------------------------------------
+
+
+def test_approvals_are_unavailable_without_a_store(tmp_path: Path) -> None:
+    body = _client(tmp_path).get(APPROVALS).json()
+    assert body["status"] == "UNAVAILABLE"
+    assert body["data"]["evidence"]["reason"] == "APPROVAL_AUTHORITY_UNAVAILABLE"
+    assert body["data"]["pending"] == []
+
+
+def test_pending_proposal_exposes_plan_risk_and_expiry(tmp_path: Path) -> None:
+    store = ManualApprovalStore()
+    proposal = store.propose(_order(), at=datetime.now(UTC), plan=_plan(), ttl_seconds=600)
+    data = _client(tmp_path, approvals=store).get(APPROVALS).json()["data"]
+
+    assert data["evidence"]["status"] == "AVAILABLE"
+    [item] = data["pending"]
+    assert item["proposal_id"] == proposal.proposal_id
+    assert item["pair"] == "btc_idr" and item["side"] == "buy"
+    assert item["strategy_id"] == "s-breakout" and item["agent_kind"] == "TA+ML"
+    assert Decimal(item["stop_loss"]) == Decimal("980000000")
+    assert Decimal(item["take_profit"]) == Decimal("1040000000")
+    assert Decimal(item["risk_amount"]) == Decimal("200000")
+    assert Decimal(item["reward_risk"]) == Decimal("2")
+    assert Decimal(item["stop_distance_pct"]) == Decimal("-2")
+    assert Decimal(item["target_distance_pct"]) == Decimal("4")
+    assert item["plan_available"] is True
+    assert item["proposal_hash"] == approval_binding_hash(proposal)
+    assert item["rationale"] == ["Breakout above 4h range"]
+
+
+def test_a_proposal_without_a_plan_reports_unavailable_fields_not_zeros(tmp_path: Path) -> None:
+    store = ManualApprovalStore()
+    store.propose(_order(), at=datetime.now(UTC))
+    [item] = _client(tmp_path, approvals=store).get(APPROVALS).json()["data"]["pending"]
+    assert item["plan_available"] is False
+    for field in ("stop_loss", "take_profit", "risk_amount", "reward_risk", "strategy_id"):
+        assert item[field] is None, field
+
+
+def test_expired_proposals_are_listed_as_expired_not_pending(tmp_path: Path) -> None:
+    store = ManualApprovalStore()
+    past = datetime.now(UTC) - timedelta(hours=1)
+    store.propose(_order(), at=past, plan=_plan(), ttl_seconds=60)
+    data = _client(tmp_path, approvals=store).get(APPROVALS).json()["data"]
+    assert data["pending"] == []
+    assert [i["status"] for i in data["recent"]] == ["EXPIRED"]
+
+
+def test_binding_hash_changes_when_the_plan_changes() -> None:
+    store = ManualApprovalStore()
+    a = store.propose(_order("a"), at=datetime.now(UTC), plan=_plan())
+    wider = _plan().model_copy(update={"stop_loss": Decimal("970000000")})
+    b = a.model_copy(update={"plan": wider})
+    assert approval_binding_hash(a) != approval_binding_hash(b)
+
+
+# ---- decide -------------------------------------------------------------------------------
+
+
+def test_approve_records_the_decision_and_audits_the_actor(tmp_path: Path) -> None:
+    store = ManualApprovalStore()
+    proposal = store.propose(_order(), at=datetime.now(UTC), plan=_plan(), ttl_seconds=600)
+    client = _client(tmp_path, approvals=store)
+
+    receipt = client.post(DECIDE, json=_body(proposal)).json()
+
+    assert receipt["status"] == "APPLIED", receipt
+    decided = store.get(proposal.proposal_id)
+    assert decided.status == ProposalStatus.APPROVED
+    assert decided.decided_by == "dashboard:operator-1"
+    assert receipt["audit_event_id"]
+    assert client.get(APPROVALS).json()["data"]["pending"] == []
+
+
+def test_signed_stores_are_approved_with_a_bound_token(tmp_path: Path) -> None:
+    store = ManualApprovalStore(signing_secret=b"s3cret")
+    proposal = store.propose(_order(), at=datetime.now(UTC), plan=_plan(), ttl_seconds=600)
+    receipt = _client(tmp_path, approvals=store).post(DECIDE, json=_body(proposal)).json()
+    assert receipt["status"] == "APPLIED", receipt
+    assert store.get(proposal.proposal_id).approval_token
+
+
+def test_reject_records_a_rejection(tmp_path: Path) -> None:
+    store = ManualApprovalStore()
+    proposal = store.propose(_order(), at=datetime.now(UTC), plan=_plan(), ttl_seconds=600)
+    receipt = (
+        _client(tmp_path, approvals=store)
+        .post(DECIDE, json=_body(proposal, decision="REJECT"))
+        .json()
+    )
+    assert receipt["status"] == "REJECTED"
+    assert store.get(proposal.proposal_id).status == ProposalStatus.REJECTED
+
+
+def test_approval_must_bind_the_exact_reviewed_plan(tmp_path: Path) -> None:
+    store = ManualApprovalStore()
+    proposal = store.propose(_order(), at=datetime.now(UTC), plan=_plan(), ttl_seconds=600)
+    client = _client(tmp_path, approvals=store)
+
+    missing = client.post(DECIDE, json={**_body(proposal), "proposal_hash": None})
+    wrong = client.post(DECIDE, json={**_body(proposal, "d-2"), "proposal_hash": "0" * 64})
+
+    assert missing.status_code == 422 or missing.status_code == 409
+    assert wrong.status_code == 409
+    assert wrong.json()["detail"]["code"] == "PROPOSAL_MUTATED"
+    assert store.get(proposal.proposal_id).status == ProposalStatus.PENDING
+
+
+def test_a_second_decision_is_blocked_because_the_first_one_wins(tmp_path: Path) -> None:
+    store = ManualApprovalStore()
+    proposal = store.propose(_order(), at=datetime.now(UTC), plan=_plan(), ttl_seconds=600)
+    client = _client(tmp_path, approvals=store)
+    client.post(DECIDE, json=_body(proposal))
+
+    second = client.post(DECIDE, json=_body(proposal, "d-2", decision="REJECT")).json()
+
+    assert second["status"] == "BLOCKED"
+    assert "PROPOSAL_NOT_PENDING" in second["validation_issues"]
+    assert store.get(proposal.proposal_id).status == ProposalStatus.APPROVED
+
+
+def test_an_expired_proposal_cannot_be_approved(tmp_path: Path) -> None:
+    store = ManualApprovalStore()
+    proposal = store.propose(
+        _order(), at=datetime.now(UTC) - timedelta(hours=1), plan=_plan(), ttl_seconds=60
+    )
+    receipt = _client(tmp_path, approvals=store).post(DECIDE, json=_body(proposal)).json()
+    assert receipt["status"] == "BLOCKED"
+    assert "PROPOSAL_EXPIRED" in receipt["validation_issues"]
+
+
+def test_same_request_id_is_idempotent_and_conflicts_are_rejected(tmp_path: Path) -> None:
+    store = ManualApprovalStore()
+    proposal = store.propose(_order(), at=datetime.now(UTC), plan=_plan(), ttl_seconds=600)
+    client = _client(tmp_path, approvals=store)
+    first = client.post(DECIDE, json=_body(proposal)).json()
+    again = client.post(DECIDE, json=_body(proposal)).json()
+    conflict = client.post(DECIDE, json=_body(proposal, decision="REJECT"))
+
+    assert again == first
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"]["code"] == "CONFLICTING_IDEMPOTENCY_PAYLOAD"
+
+
+def test_unknown_proposal_is_404_and_viewers_cannot_decide(tmp_path: Path) -> None:
+    store = ManualApprovalStore()
+    proposal = store.propose(_order(), at=datetime.now(UTC), plan=_plan(), ttl_seconds=600)
+    ghost = proposal.model_copy(update={"proposal_id": "prop_missing"})
+    assert (
+        _client(tmp_path, approvals=store).post(DECIDE, json=_body(ghost)).status_code == 404
+    )
+    viewer = _client(tmp_path, approvals=store, principal=VIEWER)
+    assert viewer.post(DECIDE, json=_body(proposal, "d-9")).status_code in {401, 403}
+    assert viewer.get(APPROVALS).status_code == 200
+    assert store.get(proposal.proposal_id).status == ProposalStatus.PENDING
+
+
+def test_a_buy_cannot_be_approved_while_entries_are_paused(tmp_path: Path) -> None:
+    store = ManualApprovalStore()
+    proposal = store.propose(_order(), at=datetime.now(UTC), plan=_plan(), ttl_seconds=600)
+    client = _client(tmp_path, approvals=store)
+    client.post(
+        "/api/v1/production/commands/pause-entry",
+        json={"request_id": "p", "reason": "pause", "expected_revision": 1},
+    )
+    receipt = client.post(DECIDE, json=_body(proposal)).json()
+    assert receipt["status"] == "BLOCKED"
+    assert "ENTRIES_PAUSED" in receipt["validation_issues"]
+    assert store.get(proposal.proposal_id).status == ProposalStatus.PENDING
+
+
+def test_without_a_store_the_decision_is_blocked_not_lost(tmp_path: Path) -> None:
+    proposal = ManualApprovalStore().propose(_order(), at=datetime.now(UTC), plan=_plan())
+    receipt = _client(tmp_path).post(DECIDE, json=_body(proposal)).json()
+    assert receipt["status"] == "BLOCKED"
+    assert "APPROVAL_AUTHORITY_UNAVAILABLE" in receipt["validation_issues"]
+
+
+# ---- agents -------------------------------------------------------------------------------
+
+
+def test_agents_are_unavailable_without_any_source(tmp_path: Path) -> None:
+    body = _client(tmp_path).get(AGENTS).json()
+    assert body["status"] == "UNAVAILABLE"
+    assert body["data"]["data"] == []
+
+
+def test_agents_come_from_lifecycle_ownership_with_kind_and_pending_counts(
+    tmp_path: Path,
+) -> None:
+    lifecycle = StrategyLifecycleManager()
+    lifecycle.register_strategy("s-breakout", "btc_idr")
+    lifecycle.register_strategy("s-meanrev", "eth_idr")
+    approvals = ManualApprovalStore()
+    approvals.propose(_order(), at=datetime.now(UTC), plan=_plan("s-breakout", "TA+DL"))
+    data = _client(tmp_path, lifecycle=lifecycle, approvals=approvals).get(AGENTS).json()["data"]
+
+    assert data["evidence"]["status"] == "AVAILABLE"
+    rows = {row["strategy_id"]: row for row in data["data"]}
+    assert rows["s-breakout"]["pair"] == "btc_idr"
+    assert rows["s-breakout"]["status"] == "ACTIVE"
+    assert rows["s-breakout"]["kind"] == "TA+DL"
+    assert rows["s-breakout"]["pending_approvals"] == 1
+    assert rows["s-meanrev"]["kind"] == "UNKNOWN"
+    assert rows["s-meanrev"]["pending_approvals"] == 0
+
+
+def test_agents_include_the_adopted_quantity_for_their_pair(tmp_path: Path) -> None:
+    from adoption_support import accepted_proposal, decide_body, make_client
+
+    lifecycle = StrategyLifecycleManager()
+    lifecycle.register_strategy("s1", "btc_idr")
+    client, adoption = make_client(tmp_path)
+    proposal = accepted_proposal(client)
+    assert client.post(
+        "/api/v1/production/commands/adoption/decide", json=decide_body(proposal)
+    ).json()["status"] == "APPLIED"
+
+    app = create_app(
+        production_namespace="production_main",
+        production_state_root=tmp_path,
+        venue_account_source=FakeVenue(),
+        lifecycle_manager=lifecycle,
+        adoption_store=AdoptionStore(tmp_path / "adoption.db"),
+    )
+    app.state.principal_resolver = lambda request: VIEWER
+    [row] = TestClient(app).get(AGENTS).json()["data"]["data"]
+    assert row["strategy_id"] == "s1" and Decimal(row["owned_qty"]) == Decimal("0.01")
+
+
+def test_several_agents_may_share_a_pair_when_the_source_reports_them(tmp_path: Path) -> None:
+    """The console groups by pair and never hides a second agent; enforcement stays in lifecycle."""
+    from indodax_lab.api.contracts.production import AgentsView, AgentView, ResourceEvidence
+
+    now = datetime.now(UTC)
+    view = AgentsView(
+        evidence=ResourceEvidence(
+            status="AVAILABLE",
+            source="production.agents",
+            source_revision="r1",
+            as_of=now,
+            source_updated_at=now,
+            freshness="FRESH",
+        ),
+        data=(
+            AgentView(strategy_id="a", pair="btc_idr", status="ACTIVE", kind="TA"),
+            AgentView(strategy_id="b", pair="btc_idr", status="ACTIVE", kind="TA+ML+DL"),
+        ),
+    )
+    app = create_app(
+        production_namespace="production_main",
+        production_state_root=tmp_path,
+        venue_account_source=FakeVenue(),
+        agent_reader=lambda: view,
+    )
+    app.state.principal_resolver = lambda request: VIEWER
+    rows = TestClient(app).get(AGENTS).json()["data"]["data"]
+    assert [(r["strategy_id"], r["pair"]) for r in rows] == [("a", "btc_idr"), ("b", "btc_idr")]
+
+
+def test_an_engaged_kill_switch_blocks_approval_on_the_dashboard(tmp_path: Path) -> None:
+    store = ManualApprovalStore()
+    proposal = store.propose(_order(), at=datetime.now(UTC), plan=_plan(), ttl_seconds=600)
+    client = _client(tmp_path, approvals=store)
+    client.app.state.risk_engine = type("R", (), {"is_kill_switch_active": True})()
+    receipt = client.post(DECIDE, json=_body(proposal)).json()
+    assert receipt["status"] == "BLOCKED"
+    assert "KILL_SWITCH_ACTIVE" in receipt["validation_issues"]
+    assert store.get(proposal.proposal_id).status == ProposalStatus.PENDING
+    rejected = client.post(DECIDE, json=_body(proposal, "d-r", decision="REJECT")).json()
+    assert rejected["status"] == "REJECTED"

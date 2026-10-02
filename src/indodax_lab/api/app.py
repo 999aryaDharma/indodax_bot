@@ -10,6 +10,7 @@ from fastapi import FastAPI, Request
 
 from indodax_lab.api.auth import Principal, RequestContextMiddleware
 from indodax_lab.api.contracts.production import (
+    AgentsView,
     AuditView,
     FillsView,
     ReconciliationView,
@@ -40,12 +41,20 @@ def create_app(
     reconciliation_service: Any = None,
     command_audit_sink: Any = None,
     principal_resolver: Callable[[Request], Principal | None] | None = None,
+    command_scope: str | None = None,
+    approval_store: Any = None,
+    agent_reader: Callable[[], AgentsView] | None = None,
+    venue_health: Any = None,
 ) -> FastAPI:
     """Build Production reads from explicit Production-owned configuration.
 
     Credential acquisition and authentication-provider setup belong to the existing
     Production runtime. This app never reads environment credentials or creates venue clients.
+    `command_scope="LOCAL_SANDBOX"` declares that guarded commands change local state only; it is
+    reported to the console so sandbox controls are never mistaken for live ones.
     """
+    if command_scope not in (None, "LOCAL_SANDBOX"):
+        raise ValueError("COMMAND_SCOPE_UNKNOWN")
     namespace = production_namespace.strip() if production_namespace else ""
     normalized = namespace.lower().replace("_", "-")
     if (
@@ -92,6 +101,11 @@ def create_app(
     app.state.release_manager = release_manager
     app.state.reconciliation_service = reconciliation_service
     app.state.command_audit_sink = command_audit_sink
+    app.state.commands_enabled = enable_commands
+    app.state.command_scope = command_scope
+    app.state.approval_store = approval_store
+    app.state.agent_reader = agent_reader
+    app.state.venue_health = venue_health
 
     @app.middleware("http")
     async def install_trusted_principal(request: Request, call_next):

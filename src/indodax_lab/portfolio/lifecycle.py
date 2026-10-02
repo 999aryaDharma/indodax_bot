@@ -730,6 +730,12 @@ class StrategyLifecycleManager:
                 return rec
         return None
 
+    def list_ownerships(self) -> tuple[StrategyOwnershipRecord, ...]:
+        """Every strategy/pair ownership record, for read-only listings."""
+        if self.store is not None:
+            return self.store.list_all_ownerships()
+        return tuple(self._memory_ownership.values())
+
     def get_strategy_status(self, strategy_id: str) -> StrategyLifecycleStatus:
         ownership = self.get_strategy_ownership(strategy_id)
         if ownership is not None:

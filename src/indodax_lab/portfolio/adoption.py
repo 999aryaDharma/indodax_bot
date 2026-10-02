@@ -12,6 +12,7 @@ Guarantees:
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import logging
 import sqlite3
@@ -190,6 +191,12 @@ class AdoptionProposal(BaseModel):
     created_at_utc: datetime
     status: str = "PROPOSED"
     rejection_reason: str | None = None
+
+
+def proposal_binding_hash(proposal: AdoptionProposal) -> str:
+    """SHA-256 over the exact proposal bytes an operator reviews and approval must bind."""
+    serialized = json.dumps(proposal.model_dump(mode="json"), sort_keys=True, default=str)
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
 class AdoptionRecord(BaseModel):
@@ -417,13 +424,67 @@ class AdoptionStore:
     def get_proposal(self, proposal_id: str) -> AdoptionProposal | None:
         with self._lock, self._connect() as conn:
             row = conn.execute(
-                "SELECT proposal_data_json FROM adoption_proposals WHERE proposal_id = ?",
+                "SELECT proposal_data_json, status FROM adoption_proposals WHERE proposal_id = ?",
                 (proposal_id,),
             ).fetchone()
             if not row:
                 return None
             data = json.loads(row["proposal_data_json"])
+            # The status column is the lifecycle authority; approval updates it in place.
+            data["status"] = row["status"]
             return AdoptionProposal.model_validate(data)
+
+    def list_proposals(self, status: str | None = None) -> tuple[AdoptionProposal, ...]:
+        """Proposals newest first; the status column is the lifecycle authority."""
+        query = "SELECT proposal_data_json, status FROM adoption_proposals"
+        params: tuple[str, ...] = ()
+        if status is not None:
+            query += " WHERE status = ?"
+            params = (status,)
+        query += " ORDER BY created_at_utc DESC, proposal_id DESC"
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(query, params).fetchall()
+        proposals = []
+        for row in rows:
+            data = json.loads(row["proposal_data_json"])
+            data["status"] = row["status"]
+            proposals.append(AdoptionProposal.model_validate(data))
+        return tuple(proposals)
+
+    def latest_adoption_record(self) -> AdoptionRecord | None:
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT record_data_json FROM adoption_records "
+                "ORDER BY revision DESC, approved_at_utc DESC LIMIT 1"
+            ).fetchone()
+        return AdoptionRecord.model_validate(json.loads(row["record_data_json"])) if row else None
+
+    def list_owned_assets(self) -> tuple[AdoptedAsset, ...]:
+        """Adopted assets under durable strategy ownership, ordered by pair."""
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT adoption_id, pair, strategy_id, quantity, cost_basis_validity, "
+                "cost_basis, cost_basis_evidence, adoption_baseline_price "
+                "FROM pair_ownership ORDER BY pair"
+            ).fetchall()
+        owned = []
+        for row in rows:
+            baseline = Decimal(row["adoption_baseline_price"])
+            quantity = Decimal(row["quantity"])
+            owned.append(
+                AdoptedAsset(
+                    pair=row["pair"],
+                    asset=row["pair"].split("_", 1)[0],
+                    strategy_id=row["strategy_id"],
+                    quantity=quantity,
+                    cost_basis=Decimal(row["cost_basis"]) if row["cost_basis"] else None,
+                    cost_basis_validity=CostBasisValidity(row["cost_basis_validity"]),
+                    cost_basis_evidence=row["cost_basis_evidence"],
+                    adoption_baseline_price=baseline,
+                    adoption_baseline_notional=quantity * baseline,
+                )
+            )
+        return tuple(owned)
 
     def get_record_by_request_id(self, request_id: str) -> AdoptionRecord | None:
         with self._lock, self._connect() as conn:

@@ -8,12 +8,13 @@ import json
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
 from threading import RLock
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from indodax_lab.execution.oms import OmsOrder
 
@@ -80,6 +81,59 @@ class ProposalStatus(StrEnum):
     EXPIRED = "EXPIRED"
 
 
+AgentKind = Literal["TA", "TA+ML", "TA+DL", "TA+ML+DL"]
+
+
+class TradePlan(BaseModel):
+    """The agent's own trade plan, shown to the operator next to the order it wants to place.
+
+    Risk and reward are derived from these prices (never stored), so they cannot disagree with them.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    strategy_id: str
+    agent_kind: AgentKind
+    entry_price: Decimal
+    stop_loss: Decimal
+    take_profit: Decimal | None = None
+    rationale: tuple[str, ...] = ()
+    signal_at: datetime
+
+    @field_validator("entry_price", "stop_loss", "take_profit")
+    @classmethod
+    def _positive(cls, value: Decimal | None) -> Decimal | None:
+        if value is not None and (not value.is_finite() or value <= 0):
+            raise ValueError("TRADE_PLAN_PRICE_INVALID")
+        return value
+
+    @property
+    def risk_per_unit(self) -> Decimal:
+        return abs(self.entry_price - self.stop_loss)
+
+    @property
+    def reward_per_unit(self) -> Decimal | None:
+        return None if self.take_profit is None else abs(self.take_profit - self.entry_price)
+
+    @property
+    def reward_risk(self) -> Decimal | None:
+        reward = self.reward_per_unit
+        if reward is None or self.risk_per_unit == 0:
+            return None
+        return reward / self.risk_per_unit
+
+    def validate_for(self, order: OmsOrder) -> None:
+        """Reject plans that contradict the order they accompany."""
+        if order.limit_price is not None and order.limit_price != self.entry_price:
+            raise ValueError("TRADE_PLAN_ENTRY_MISMATCH")
+        long = str(getattr(order.side, "value", order.side)).lower() == "buy"
+        entry, stop, target = self.entry_price, self.stop_loss, self.take_profit
+        if (stop >= entry) if long else (stop <= entry):
+            raise ValueError("TRADE_PLAN_STOP_ON_WRONG_SIDE")
+        if target is not None and ((target <= entry) if long else (target >= entry)):
+            raise ValueError("TRADE_PLAN_TARGET_ON_WRONG_SIDE")
+
+
 class PendingProposal(BaseModel):
     """An approved order intent awaiting human operator confirmation."""
 
@@ -95,6 +149,18 @@ class PendingProposal(BaseModel):
     decision_reason: str | None = None
     approval_token: str | None = None
     snapshot_digest: str | None = None
+    plan: TradePlan | None = None
+
+
+def approval_binding_hash(proposal: PendingProposal) -> str:
+    """Hash of exactly what the operator reviews: the order, its plan and its expiry."""
+    material = {
+        "proposal_id": proposal.proposal_id,
+        "order": proposal.order.model_dump(mode="json"),
+        "plan": proposal.plan.model_dump(mode="json") if proposal.plan is not None else None,
+        "expires_at": proposal.expires_at.isoformat(),
+    }
+    return hashlib.sha256(json.dumps(material, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 class ManualApprovalStore:
@@ -174,8 +240,11 @@ class ManualApprovalStore:
         at: datetime,
         ttl_seconds: int | None = None,
         snapshot_digest: str | None = None,
+        plan: TradePlan | None = None,
     ) -> PendingProposal:
         """Create a new pending proposal."""
+        if plan is not None:
+            plan.validate_for(order)
         ttl = ttl_seconds if ttl_seconds is not None else self.default_ttl_seconds
         expires_at = at + timedelta(seconds=ttl)
         proposal_id = f"prop_{uuid.uuid4().hex[:12]}"
@@ -187,6 +256,7 @@ class ManualApprovalStore:
             expires_at=expires_at,
             status=ProposalStatus.PENDING,
             snapshot_digest=snapshot_digest,
+            plan=plan,
         )
 
         with self._lock:

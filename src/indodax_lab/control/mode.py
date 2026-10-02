@@ -129,7 +129,9 @@ class DurableModeStore:
         default_mode: ExecutionMode = ExecutionMode.RECOVERY,
         initial_mode: ExecutionMode | None = None,
         safe_recovery_restart: bool = True,
+        read_only: bool = False,
     ) -> None:
+        self.read_only = read_only
         self.path = Path(path) if path is not None else None
         self._lock = RLock()
         self.safe_recovery_restart = safe_recovery_restart
@@ -197,6 +199,8 @@ class DurableModeStore:
         )
 
     def _save(self) -> None:
+        if self.read_only:
+            raise RuntimeError("MODE_STORE_READ_ONLY")
         if self.path is None:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -237,6 +241,9 @@ class DurableModeStore:
         if not self.verify_journal_integrity():
             self._journal_corrupt = True
             return
+
+        if self.read_only:
+            return  # observer: the live writer owns the journal
 
         if self._requested_mode != ExecutionMode.RECOVERY:
             self._record_transition_locked(
@@ -293,6 +300,8 @@ class DurableModeStore:
         at: datetime | None = None,
     ) -> ExecutionMode:
         with self._lock:
+            if self.read_only:
+                raise RuntimeError("MODE_STORE_READ_ONLY")
             if getattr(self, "_journal_corrupt", False) or not self.verify_journal_integrity():
                 raise CorruptModeJournalError("CORRUPT_MODE_JOURNAL")
 
