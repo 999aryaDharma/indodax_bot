@@ -240,3 +240,53 @@ def test_a_model_whose_features_the_legacy_set_cannot_make_is_refused_at_load(tm
             strategy_resolver=_always_buy_strategy, models=registry,
         )
     assert OrderSide.BUY  # keep the import used
+
+
+def test_a_quantile_risk_model_is_refused_as_a_veto_input_and_an_anomaly_gate_is_accepted(tmp_path) -> None:
+    from sklearn.ensemble import GradientBoostingRegressor, IsolationForest
+
+    from indodax_lab.models.tree_export import export_gbr_quantile, export_isolation_forest
+
+    registry = ModelRegistry(tmp_path / "models")
+    rng = np.random.default_rng(6)
+    names = list(FEATURES)
+    x = rng.normal(size=(300, len(names)))
+    y = x[:, 0] * 0.01 + rng.normal(scale=0.01, size=300)
+    lo = GradientBoostingRegressor(loss="quantile", alpha=0.1, n_estimators=10, max_depth=2, random_state=1).fit(x, y)
+    hi = GradientBoostingRegressor(loss="quantile", alpha=0.9, n_estimators=10, max_depth=2, random_state=1).fit(x, y)
+    forest = IsolationForest(n_estimators=20, random_state=2).fit(x)
+    threshold = float(np.percentile(-forest.score_samples(x), 99.9))
+    bundles = {
+        ("M04_gate", "m04_quantile_risk"): export_gbr_quantile(
+            lo, hi, model_id="M04_gate", version="1.0.0", feature_names=names,
+            feature_set="tabular_bar_v1", parity_rows=x[:4].tolist(), provenance={},
+        ),
+        ("M06_gate", "m06_anomaly_gate"): export_isolation_forest(
+            forest, threshold=threshold, model_id="M06_gate", version="1.0.0", feature_names=names,
+            feature_set="tabular_bar_v1", parity_rows=x[:4].tolist(), provenance={},
+        ),
+    }
+    refs = {}
+    for (model_id, arch), data in bundles.items():
+        bundle_ref = registry.put_bytes(data, kind="model", artifact_id=f"{model_id}_bundle", version="1.0.0")
+        refs[model_id] = registry.register(
+            ModelManifest(
+                model_id=model_id, architecture=arch, version="1.0.0", artifact_refs=(bundle_ref,),
+                ordered_feature_schema=tuple(names), universe=(PAIR,),
+                runtime_requirements={"feature_set": "tabular_bar_v1"},
+            )
+        )
+    plan = _plan()
+    with pytest.raises(CandidateRuntimeError, match="RUNTIME_MODEL_NOT_A_VETO_INPUT"):
+        CandidateRuntime.load_plan(
+            plan, pipeline=_pipeline([refs["M04_gate"]], {"veto_threshold": 0.5}),
+            strategy_resolver=_always_buy_strategy, models=registry,
+        )
+    runtime = CandidateRuntime.load_plan(
+        plan, pipeline=_pipeline([refs["M06_gate"]], {"veto_threshold": 0.5}),
+        strategy_resolver=_always_buy_strategy, models=registry,
+    )
+    bars = _series(420)
+    intents, audit = runtime.evaluate_with_audit(_event(len(bars) - 1, bars[-1]), _state(plan, bars[:-1]))
+    assert audit[0].probability in (0.0, 1.0) and audit[0].passed == (audit[0].probability == 1.0)
+    assert len(_entries(intents)) == int(audit[0].passed)

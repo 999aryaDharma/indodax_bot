@@ -241,8 +241,19 @@ def test_rw2_02_1(tmp_path) -> None:
 
     # The pinned allowlist contains no pickle/remote loader and no rejected model published.
     # ADR-015 adds the native-bytes xgboost format; still no pickle/remote loader.
-    assert set(LOADER_ALLOWLIST) == {"portable_bundle_json_v2", "xgboost_ubj_v1"}
-    assert set(ARCHITECTURE_LOADERS) == {"m01_logistic", "m02_xgboost"}
+    assert set(LOADER_ALLOWLIST) == {
+        "portable_bundle_json_v2",
+        "xgboost_ubj_v1",
+        "tree_ensemble_json_v1",
+    }
+    assert set(ARCHITECTURE_LOADERS) == {
+        "m01_logistic",
+        "m02_xgboost",
+        "m03_rf_regime",
+        "m04_quantile_risk",
+        "m05_meta_label",
+        "m06_anomaly_gate",
+    }
     assert all(not entry.registered for entry in registry.list_models())
 
 
@@ -580,7 +591,14 @@ def test_architecture_loaders_is_frozen_and_pinned_set_still_resolves(tmp_path) 
         ARCHITECTURE_LOADERS["smuggled_arch"] = "portable_bundle_json_v2"
     with pytest.raises(TypeError):
         del ARCHITECTURE_LOADERS["m01_logistic"]
-    assert set(ARCHITECTURE_LOADERS) == {"m01_logistic", "m02_xgboost"}
+    assert set(ARCHITECTURE_LOADERS) == {
+        "m01_logistic",
+        "m02_xgboost",
+        "m03_rf_regime",
+        "m04_quantile_risk",
+        "m05_meta_label",
+        "m06_anomaly_gate",
+    }
 
     # The pinned set still resolves end to end after the refused mutations.
     assert ARCHITECTURE_LOADERS["m01_logistic"] in LOADER_ALLOWLIST

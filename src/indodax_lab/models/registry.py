@@ -34,6 +34,7 @@ from indodax_lab.contracts.identity import ArtifactRef, canonical_bytes
 from indodax_lab.contracts.workbench import ModelManifest
 from indodax_lab.models.artifacts import PortableBundle, PortableBundleLoader
 from indodax_lab.models.dl.checkpoint import check_torch_availability
+from indodax_lab.models.tree_bundle import TreeEnsembleBundle, TreeEnsembleLoader
 from indodax_lab.models.xgb_bundle import (
     XgboostUbjBundle,
     XgboostUbjLoader,
@@ -98,12 +99,31 @@ class RuntimeBlockedError(ModelRegistryError):
 _LOADER_FUNCTIONS: dict[str, Callable[[bytes], Any]] = {
     "portable_bundle_json_v2": PortableBundleLoader().load_from_bytes,
     "xgboost_ubj_v1": XgboostUbjLoader().load_from_bytes,
+    "tree_ensemble_json_v1": TreeEnsembleLoader().load_from_bytes,
 }
 LOADER_ALLOWLIST: Mapping[str, Callable[[bytes], Any]] = MappingProxyType(_LOADER_FUNCTIONS)
 ARCHITECTURE_LOADERS: Mapping[str, str] = MappingProxyType(
-    {"m01_logistic": "portable_bundle_json_v2", "m02_xgboost": "xgboost_ubj_v1"}
+    {
+        "m01_logistic": "portable_bundle_json_v2",
+        "m02_xgboost": "xgboost_ubj_v1",
+        "m03_rf_regime": "tree_ensemble_json_v1",
+        "m04_quantile_risk": "tree_ensemble_json_v1",
+        "m05_meta_label": "tree_ensemble_json_v1",
+        "m06_anomaly_gate": "tree_ensemble_json_v1",
+    }
 )
 
+
+# The model kind a tree-ensemble bundle must carry for each architecture (a manifest that names
+# one model family over another family's bytes is refused at load).
+ARCHITECTURE_BUNDLE_KINDS: Mapping[str, str] = MappingProxyType(
+    {
+        "m03_rf_regime": "rf_classifier",
+        "m05_meta_label": "rf_classifier",
+        "m06_anomaly_gate": "isolation_forest",
+        "m04_quantile_risk": "gbr_quantile",
+    }
+)
 
 # Feature sets the runtime can reproduce for a model (runtime/feature_providers.py holds the
 # implementation; a test keeps the two lists equal).
@@ -245,7 +265,7 @@ class ModelPredictor:
         *,
         manifest: ModelManifest,
         model_ref: ArtifactRef,
-        bundle: PortableBundle | XgboostUbjBundle,
+        bundle: PortableBundle | XgboostUbjBundle | TreeEnsembleBundle,
         loader_id: str,
     ) -> None:
         self._manifest = manifest
@@ -268,6 +288,11 @@ class ModelPredictor:
     @property
     def loader_id(self) -> str:
         return self._loader_id
+
+    @property
+    def veto_capable(self) -> bool:
+        """False for models whose output is not an entry-veto score (the quantile risk pair)."""
+        return bool(getattr(self._bundle, "veto_capable", True))
 
     def predict_proba(self, frame: FeatureFrame) -> ProbabilityVector:
         """Predict calibrated positive-class probabilities for one frame.
@@ -508,9 +533,15 @@ class ModelRegistry:
             )
         # Exactly one verified artifact, enforced above — no first-ref convention.
         bundle = resolve_loader(loader_id)(artifact_bytes[0])
-        if not isinstance(bundle, (PortableBundle, XgboostUbjBundle)):
+        if not isinstance(bundle, (PortableBundle, XgboostUbjBundle, TreeEnsembleBundle)):
             raise ModelManifestInvalidError(
                 f"loader {loader_id!r} did not produce a verified model bundle"
+            )
+        expected_kind = ARCHITECTURE_BUNDLE_KINDS.get(manifest.architecture)
+        if expected_kind is not None and getattr(bundle, "kind", None) != expected_kind:
+            raise ModelManifestInvalidError(
+                f"BUNDLE_KIND_MISMATCH: architecture {manifest.architecture!r} needs a "
+                f"{expected_kind!r} bundle, the stored bytes are {getattr(bundle, 'kind', None)!r}"
             )
         if tuple(bundle.feature_names) != tuple(manifest.ordered_feature_schema):
             raise FeatureSchemaMismatchError(

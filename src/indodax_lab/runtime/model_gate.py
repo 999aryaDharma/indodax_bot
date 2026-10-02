@@ -167,6 +167,12 @@ class ModelGate:
             )
         assert models is not None  # refs are only non-empty after _verify_models resolved them
         predictors = {name: models.load_verified(ref_by_node[name]) for name in members}
+        not_veto = [name for name, predictor in predictors.items() if not predictor.veto_capable]
+        if not_veto:
+            raise ModelGateError(
+                "RUNTIME_MODEL_NOT_A_VETO_INPUT",
+                f"{not_veto} feed risk and sizing policies, not entry vetoes",
+            )
         return cls(
             node_id=gate.node_id,
             predictors=predictors,
