@@ -18,6 +18,7 @@ import { Button } from "../../components/Button";
 import { FilterSelect, GridTable, MetricStrip, Panel, StatusBadge } from "../../components/primitives";
 import { ExperimentComparePanel } from "./ExperimentCompare";
 import { FirstRunGuide } from "./FirstRunGuide";
+import { PromotionRequestPanel } from "./PromotionRequest";
 import { Empty, Facts, Shell, day, initialSelected, list, obj, short, statusBadge, str, useCollection, useDetail } from "./Registries";
 
 /** Runs one research action and reports its outcome in text, then reloads the lists. */
@@ -346,6 +347,7 @@ export function PromotionsPage() {
         <strong>A request is not an authorization.</strong>
         <p>Qualification gates G0 to G7 and an independent review sit between a request and Production. Exporting the governance artifact does not bypass them.</p>
       </div>
+      <PromotionRequestPanel onSubmitted={requests.reload} />
       <Panel title="Requests" meta={`${rows.length} shown`}>
         {rows.length === 0 ? (
           <Empty title="No promotion requests" text="A request is created for a qualified candidate and then reviewed outside Research." />

@@ -610,3 +610,29 @@ export async function getResearchArenas(signal?: AbortSignal): Promise<ArenasDat
   }
   return body.data as unknown as ArenasData;
 }
+
+export async function submitPromotion(
+  payload: { candidate_ref: Record<string, unknown>; evidence_refs: Record<string, unknown>[]; actor?: string; reason: string },
+  signal?: AbortSignal,
+): Promise<ResearchEnvelope<ResearchItem>> {
+  let response: Response;
+  try {
+    response = await fetch("/api/v1/research/promotions", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ actor: "research_operator", ...payload }),
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError(response.status === 400 ? "BAD_REQUEST" : "REQUEST_FAILED", `Submit promotion request failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !record(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: body.data as ResearchItem };
+}

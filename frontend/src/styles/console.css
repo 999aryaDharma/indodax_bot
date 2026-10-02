@@ -305,3 +305,7 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--blue); width: 
 .settings-section select:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 .settings-tabs { margin: 16px 0 4px; }
 .settings-tabs button { font-size: .875rem; }
+
+.gate-handoff { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin: 12px 0; padding: 0; list-style: none; font-size: 0.9rem; }
+.gate-handoff li { padding: 6px 10px; border: 1px solid var(--border, #2a2f3a); border-radius: 6px; }
+.composer-field textarea { width: 100%; font: inherit; }
