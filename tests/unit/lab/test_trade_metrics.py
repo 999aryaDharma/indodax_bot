@@ -61,3 +61,61 @@ def test_a_blocked_fee_schedule_keeps_net_unavailable_with_the_reason() -> None:
     assert m["fees"]["status"] == "UNAVAILABLE"
     assert m["fees"]["reason"] == "COST_SCHEDULE_NOT_VERIFIED:x"
     assert "net_return" not in m
+
+
+# -- Sharpe from the timestamped realized-equity curve ---------------------------------------
+
+
+def _timed(pnl: str, day: int, month: int = 1) -> dict:
+    return {
+        "realized_pnl": pnl, "qty": "1", "buy_price": "1000", "sell_price": "1100",
+        "opened_at": f"2025-{month:02d}-{max(day - 1, 1):02d}T00:00:00+00:00",
+        "closed_at": f"2025-{month:02d}-{day:02d}T12:00:00+00:00",
+    }
+
+
+WINDOW_60 = {"start": "2025-01-01T00:00:00+00:00", "end": "2025-03-01T00:00:00+00:00"}
+
+
+def test_sharpe_is_the_annualized_ratio_of_daily_realized_returns_and_says_how() -> None:
+    import math
+
+    trades_ = [_timed("100", 3), _timed("-40", 10), _timed("60", 11), _timed("-20", 20)]
+    m = compute_gross_metrics(trades_, "10000", window=WINDOW_60)
+    assert m["sharpe"]["status"] == "AVAILABLE"
+    # independent computation: equity compounds day by day over 60 UTC days (Jan 1 .. Mar 1)
+    pnl_by_day = {"2025-01-03": 100.0, "2025-01-10": -40.0, "2025-01-11": 60.0, "2025-01-20": -20.0}
+    equity, returns = 10000.0, []
+    import datetime as dt
+
+    day = dt.date(2025, 1, 1)
+    while day <= dt.date(2025, 3, 1):
+        pnl = pnl_by_day.get(day.isoformat(), 0.0)
+        returns.append(pnl / equity)
+        equity += pnl
+        day += dt.timedelta(days=1)
+    mean = sum(returns) / len(returns)
+    var = sum((r - mean) ** 2 for r in returns) / (len(returns) - 1)
+    expected = mean / math.sqrt(var) * math.sqrt(365)
+    assert math.isclose(float(m["sharpe"]["value"]), expected, rel_tol=1e-9)
+    assert "daily" in m["sharpe"]["reason"] and "gross" in m["sharpe"]["reason"].lower()
+
+
+def test_sharpe_needs_timestamps_a_window_and_enough_days() -> None:
+    assert compute_gross_metrics([_trade("10")], "1000", window=WINDOW_60)["sharpe"]["status"] == "UNAVAILABLE"
+    no_window = compute_gross_metrics([_timed("10", 3)], "1000")
+    assert no_window["sharpe"]["status"] == "UNAVAILABLE"
+    short = {"start": "2025-01-01T00:00:00+00:00", "end": "2025-01-20T00:00:00+00:00"}
+    m = compute_gross_metrics([_timed("10", 3)], "1000", window=short)
+    assert m["sharpe"]["status"] == "UNAVAILABLE" and "30" in m["sharpe"]["reason"]
+
+
+def test_a_flat_equity_curve_has_no_sharpe() -> None:
+    m = compute_gross_metrics([_timed("0", 3)], "1000", window=WINDOW_60)
+    assert m["sharpe"]["status"] == "UNAVAILABLE" and "variance" in m["sharpe"]["reason"]
+
+
+def test_a_trade_closed_outside_the_window_is_refused_not_clipped() -> None:
+    late = {**_timed("10", 3), "closed_at": "2025-06-01T00:00:00+00:00"}
+    m = compute_gross_metrics([late], "1000", window=WINDOW_60)
+    assert m["sharpe"]["status"] == "UNAVAILABLE" and "outside" in m["sharpe"]["reason"]

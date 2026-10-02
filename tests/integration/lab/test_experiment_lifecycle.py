@@ -456,6 +456,28 @@ def test_rw3_01_program_8(tmp_path: Path) -> None:
     assert "no_closed_trades" in report_b.win_rate_reason
 
 
+def test_the_trade_report_carries_market_time_for_fills_and_the_window(tmp_path: Path) -> None:
+    """Fills, closed trades and the window use bar time (never the host clock), so a daily
+    equity series and a Sharpe can be derived from the report."""
+    service, _ = _service(
+        tmp_path,
+        candidate_factory=_stub_candidate_factory(PLAN_SEED_DIGEST, behavior="buy_sell"),
+    )
+    exp = service.create(_manifest())
+    service.validate(exp.experiment_id)
+    service.event_source = lambda pair: _events(pair, ["100", "110"])
+    service.run_backtest(exp.experiment_id)
+
+    report = service.trade_report(exp.experiment_id)
+    first, second = BASE_TS + timedelta(minutes=1), BASE_TS + timedelta(minutes=2)
+    by_side = {f.side.upper(): f for f in report.fills}
+    assert by_side["BUY"].decision_ts == first
+    assert by_side["SELL"].decision_ts == second
+    trade = report.closed_trades[0]
+    assert (trade.opened_at, trade.closed_at) == (first, second)
+    assert (report.window_start, report.window_end) == (first, second)
+
+
 def _orphan_running(service, exp_id: str):
     """A worker that claimed the job, entered RUNNING, then vanished."""
     from indodax_lab.evaluation.experiment_service import WORKER_ID

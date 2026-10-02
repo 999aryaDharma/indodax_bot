@@ -617,6 +617,8 @@ class DurableAgentAdapter:
             "cursor": record.cursor,
             "coverage_gap": record.coverage_gap,
             "incident_refs": list(record.incident_refs),
+            "recoveries": record.recoveries,
+            "last_recovery": record.last_recovery,
             "initial_cash": str(record.initial_cash),
             "venue_name": record.venue_name,
             "is_qualified": False,  # Running / rank != qualification

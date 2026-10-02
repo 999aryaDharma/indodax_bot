@@ -742,3 +742,27 @@ def test_rw5_01_5_registry_bound_candidate(tmp_path: Path) -> None:
     assert len(_snapshot(restarted, "agent_real").orders) == 1
     assert restarted.process("agent_real", _event("feed-p", 3)).status == "ACKNOWLEDGED"
     assert restarted.get("agent_real").cursor == "feed-p:3"
+
+
+def test_a_recovery_leaves_durable_evidence_on_the_agent_record(tmp_path: Path) -> None:
+    """Qualification reads restart/recovery proof from the record: how many, and the last outcome."""
+    behaviors = {"agent_a": lambda event, state: (_intent(f"A{event.sequence:02d}_entry_candA"),)}
+    root = tmp_path / "agents"
+    factory = _factory(root, behaviors=behaviors, bindings={("cand_exp1", "v1"): _binding(SHA_A)})
+    factory.register(_manifest("agent_a"))
+    factory.start("agent_a")
+    factory.process("agent_a", _event("feed-p", 1))
+    assert factory.get("agent_a").recoveries == 0
+    assert factory.get("agent_a").last_recovery is None
+
+    restarted = _factory(root, behaviors=behaviors, bindings={("cand_exp1", "v1"): _binding(SHA_A)})
+    report = restarted.recover("agent_a")
+    record = restarted.get("agent_a")
+    assert record.recoveries == 1
+    assert record.last_recovery["status"] == report.status == "RECOVERED"
+    assert record.last_recovery["cursor"] == "feed-p:1"
+    assert record.last_recovery["recovered_at"].endswith("+00:00")
+
+    again = _factory(root, behaviors=behaviors, bindings={("cand_exp1", "v1"): _binding(SHA_A)})
+    again.recover("agent_a")
+    assert again.get("agent_a").recoveries == 2  # the history survives restarts

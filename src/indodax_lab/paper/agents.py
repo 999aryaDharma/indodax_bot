@@ -76,6 +76,9 @@ class AgentRecord(BaseModel):
     incident_refs: tuple[str, ...] = ()
     initial_cash: str = "0"
     venue_name: str = "simulator"
+    # Durable recovery proof: how many recoveries ran and the outcome of the latest one.
+    recoveries: int = 0
+    last_recovery: dict[str, Any] | None = None
 
 
 class AgentRecoveryReport(BaseModel):
@@ -162,6 +165,22 @@ class AgentFactory:
                 )
                 """
             )
+            self._db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS agent_recoveries (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    agent_id TEXT NOT NULL,
+                    version TEXT NOT NULL,
+                    recovered_at TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    lifecycle TEXT NOT NULL,
+                    cursor TEXT,
+                    reloaded_revision INTEGER NOT NULL,
+                    resumed_envelopes INTEGER NOT NULL,
+                    reconciled_attempts INTEGER NOT NULL
+                )
+                """
+            )
 
     # -- registry helpers -------------------------------------------------
 
@@ -176,6 +195,15 @@ class AgentFactory:
 
     def _record(self, row: sqlite3.Row) -> AgentRecord:
         manifest = AgentManifest.model_validate_json(row["manifest_json"])
+        recoveries = self._db.execute(
+            "SELECT COUNT(*) AS n FROM agent_recoveries WHERE agent_id = ? AND version = ?",
+            (row["agent_id"], row["version"]),
+        ).fetchone()
+        latest = self._db.execute(
+            "SELECT * FROM agent_recoveries WHERE agent_id = ? AND version = ? "
+            "ORDER BY seq DESC LIMIT 1",
+            (row["agent_id"], row["version"]),
+        ).fetchone()
         return AgentRecord(
             agent_id=row["agent_id"],
             version=row["version"],
@@ -189,6 +217,20 @@ class AgentFactory:
             incident_refs=tuple(json.loads(row["incidents_json"])),
             initial_cash=str(manifest.initial_virtual_cash),
             venue_name=row["venue_name"],
+            recoveries=int(recoveries["n"]),
+            last_recovery=(
+                {
+                    "recovered_at": latest["recovered_at"],
+                    "status": latest["status"],
+                    "lifecycle": latest["lifecycle"],
+                    "cursor": latest["cursor"],
+                    "reloaded_revision": latest["reloaded_revision"],
+                    "resumed_envelopes": latest["resumed_envelopes"],
+                    "reconciled_attempts": latest["reconciled_attempts"],
+                }
+                if latest is not None
+                else None
+            ),
         )
 
     def _set_lifecycle(
@@ -452,6 +494,24 @@ class AgentFactory:
                 raise AgentError(incident) from exc
             lifecycle = "HALTED" if store_report.halted else "PAUSED"
             record = self._set_lifecycle(agent_id, version, lifecycle, cursor=cursor)
+            with self._db:
+                self._db.execute(
+                    "INSERT INTO agent_recoveries (agent_id, version, recovered_at, status, "
+                    "lifecycle, cursor, reloaded_revision, resumed_envelopes, reconciled_attempts) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        agent_id,
+                        version,
+                        datetime.now(UTC).isoformat(),
+                        store_report.status,
+                        lifecycle,
+                        cursor,
+                        int(store_report.reloaded_revision),
+                        len(store_report.resumed_envelopes),
+                        len(store_report.reconciled_attempts),
+                    ),
+                )
+            record = self._record(self._row(agent_id, version))
             return AgentRecoveryReport(
                 agent_id=agent_id,
                 version=version,

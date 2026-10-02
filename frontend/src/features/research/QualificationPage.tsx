@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Meter } from "@cloudflare/kumo";
-import { getResearchArenas, type ArenasData, type ShadowEntry } from "../../api/research";
+import { getResearchArenas, getResearchDetail, type ArenasData, type ResearchItem, type ShadowEntry } from "../../api/research";
 import { Button } from "../../components/Button";
 import { Notice } from "../../components/Notice";
 import { GridTable, MetricStrip, Panel, SelectField, StatusBadge } from "../../components/primitives";
@@ -8,6 +8,32 @@ import { Empty, Shell, short } from "./Registries";
 import { MIN_CLOSED_TRADES, MIN_FORWARD_DAYS, submissionBlockers } from "./PromotionRequest";
 
 type Row = { entry: ShadowEntry; pair: string; cohort: string };
+
+type Evidence = { item: string; status: string; note: string };
+
+const asList = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+const asObject = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+
+/** Incident and recovery proof come from the agent's own durable record; absent record means UNAVAILABLE. */
+function agentEvidence(agent: ResearchItem | null): Evidence[] {
+  if (agent === null) {
+    return [
+      { item: "Unresolved risk / ledger incidents", status: "UNAVAILABLE", note: "the agent record could not be read" },
+      { item: "Restart and recovery", status: "UNAVAILABLE", note: "the agent record could not be read" },
+    ];
+  }
+  const incidents = asList(agent.incident_refs);
+  const recoveries = Number(agent.recoveries ?? 0);
+  const last = asObject(agent.last_recovery);
+  return [
+    incidents.length === 0
+      ? { item: "Unresolved risk / ledger incidents", status: "STABLE", note: "no incident is recorded on the agent" }
+      : { item: "Unresolved risk / ledger incidents", status: "BLOCKED", note: `${incidents.length} recorded: ${incidents.slice(0, 2).map(String).join("; ")}` },
+    recoveries > 0
+      ? { item: "Restart and recovery", status: "PROVEN", note: `${recoveries} recoveries · last ${String(last.status ?? "—")} at ${String(last.recovered_at ?? "—").slice(0, 19)} UTC${last.cursor ? ` · cursor ${String(last.cursor)}` : ""}` }
+      : { item: "Restart and recovery", status: "UNAVAILABLE", note: "no recovery has been run for this agent, so there is no restart proof" },
+  ];
+}
 
 const rowsOf = (data: ArenasData | null): Row[] =>
   data?.shadow.status === "AVAILABLE"
@@ -32,6 +58,7 @@ export function QualificationPage({ onNavigate }: { onNavigate?: (path: string) 
   const [data, setData] = useState<ArenasData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [agent, setAgent] = useState("");
+  const [agentRecord, setAgentRecord] = useState<ResearchItem | null>(null);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -50,6 +77,17 @@ export function QualificationPage({ onNavigate }: { onNavigate?: (path: string) 
   const rows = rowsOf(data);
   const current = rows.find((row) => row.entry.agent_id === agent) ?? rows[0];
   const entry = current?.entry;
+  const selectedAgentId = entry?.agent_id;
+
+  useEffect(() => {
+    if (!selectedAgentId) return;
+    const controller = new AbortController();
+    setAgentRecord(null);
+    getResearchDetail("agents", selectedAgentId, controller.signal)
+      .then((result) => setAgentRecord(result.data))
+      .catch(() => setAgentRecord(null));
+    return () => controller.abort();
+  }, [selectedAgentId, tick]);
   const blockers = entry ? submissionBlockers(entry.forward_days ?? null, entry.closed_trades_count ?? null) : [];
   const eligible = entry !== undefined && blockers.length === 0;
 
@@ -90,17 +128,17 @@ export function QualificationPage({ onNavigate }: { onNavigate?: (path: string) 
           <Panel title="Operational evidence" meta="Sources that do not exist are UNAVAILABLE, never assumed">
             <GridTable
               rows={[
-                { item: "Unresolved risk / ledger incidents", status: "UNAVAILABLE", note: "no per-candidate incident source in Research" },
+                agentEvidence(agentRecord)[0],
                 { item: "Candidate identity", status: "STABLE", note: `digest ${short(entry.candidate_digest.replace("sha256:", ""), 6)} · no hot retraining` },
-                { item: "Restart and recovery", status: "UNAVAILABLE", note: "no recovery proof is recorded for shadow agents" },
+                agentEvidence(agentRecord)[1],
                 { item: "Fee / slippage sample", status: "UNAVAILABLE", note: "fees are not bound to results (FEES UNKNOWN)" },
-                { item: "Regime coverage", status: "UNAVAILABLE", note: "no regime coverage report is produced" },
+                { item: "Regime coverage", status: "UNAVAILABLE", note: "no regime coverage report is produced: no regime producer exists" },
               ]}
               rowKey={(row) => row.item}
               empty=""
               columns={[
                 { label: "Evidence", cell: (row) => row.item },
-                { label: "State", cell: (row) => <StatusBadge tone={row.status === "STABLE" ? "good" : "warn"}>{row.status}</StatusBadge> },
+                { label: "State", cell: (row) => <StatusBadge tone={row.status === "STABLE" || row.status === "PROVEN" ? "good" : row.status === "BLOCKED" ? "crit" : "warn"}>{row.status}</StatusBadge> },
                 { label: "Note", align: "muted", cell: (row) => row.note },
               ]}
             />

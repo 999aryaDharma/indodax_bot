@@ -7,7 +7,9 @@ carry, so it is UNAVAILABLE rather than estimated. All arithmetic is Decimal.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -22,10 +24,76 @@ def _available(value: Decimal | int) -> dict[str, Any]:
     return {"value": str(value), "status": "AVAILABLE", "reason": None}
 
 
+MIN_SHARPE_DAYS = 30
+ANNUALIZATION_DAYS = 365
+
+
+def _utc_day(value: Any) -> date | None:
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() != timedelta(0):
+        return None
+    return parsed.astimezone(UTC).date()
+
+
+def _sharpe(
+    closed_trades: Sequence[Mapping[str, Any]],
+    capital: Decimal,
+    window: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """Annualized Sharpe of daily realized returns over the experiment window (gross of fees).
+
+    Equity compounds with realized PnL only (no mark-to-market), one return per UTC calendar day of
+    the window, zero on days without a close. Anything missing makes it UNAVAILABLE with the reason.
+    """
+    if window is None or not window.get("start") or not window.get("end"):
+        return _unavailable("the experiment window is not recorded, so no daily series exists")
+    start, end = _utc_day(window["start"]), _utc_day(window["end"])
+    if start is None or end is None or end < start:
+        return _unavailable("the experiment window is not a valid UTC range")
+    days = (end - start).days + 1
+    if days < MIN_SHARPE_DAYS:
+        return _unavailable(
+            f"the window covers {days} days; a Sharpe needs at least {MIN_SHARPE_DAYS}"
+        )
+    pnl_by_day: dict[date, Decimal] = {}
+    for trade in closed_trades:
+        closed = _utc_day(trade.get("closed_at")) if trade.get("closed_at") else None
+        if closed is None:
+            return _unavailable("closed trades carry no timestamps, so no equity series exists")
+        if not start <= closed <= end:
+            return _unavailable("a trade closed outside the experiment window; nothing is clipped")
+        pnl_by_day[closed] = pnl_by_day.get(closed, ZERO) + Decimal(str(trade["realized_pnl"]))
+    equity = capital
+    returns: list[float] = []
+    for offset in range(days):
+        pnl = pnl_by_day.get(start + timedelta(days=offset), ZERO)
+        if equity <= ZERO:
+            return _unavailable("realized equity reached zero")
+        returns.append(float(pnl / equity))
+        equity += pnl
+    mean = sum(returns) / len(returns)
+    variance = sum((value - mean) ** 2 for value in returns) / (len(returns) - 1)
+    if variance <= 0:
+        return _unavailable("the daily realized return has zero variance")
+    value = mean / math.sqrt(variance) * math.sqrt(ANNUALIZATION_DAYS)
+    return {
+        "value": repr(value),
+        "status": "AVAILABLE",
+        "reason": (
+            f"gross of fees; annualized (x sqrt({ANNUALIZATION_DAYS})) ratio of daily realized "
+            f"returns over {days} UTC days, equity compounding on realized PnL only"
+        ),
+    }
+
+
 def compute_gross_metrics(
     closed_trades: Sequence[Mapping[str, Any]],
     capital: Decimal | str,
     fees: Mapping[str, Any] | None = None,
+    window: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Gross metrics, plus net-of-fee ones only when a verified fee schedule is supplied.
 
@@ -43,6 +111,8 @@ def compute_gross_metrics(
         "sharpe": _unavailable("closed trades carry no timestamps, so no equity series exists"),
         "closed_trades": len(pnls),
     }
+    if closed_trades and capital_value > ZERO:
+        metrics["sharpe"] = _sharpe(closed_trades, capital_value, window)
     reason = (
         "CAPITAL_NOT_POSITIVE"
         if capital_value <= ZERO

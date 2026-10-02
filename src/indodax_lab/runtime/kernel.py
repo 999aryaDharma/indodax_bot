@@ -78,6 +78,10 @@ class RuntimeKernel:
         self._feature_window = max(1, feature_window, required if isinstance(required, int) else 0)
         # Model-gate decisions, one record per decision, for the run's evidence.
         self.gate_audit: list[dict[str, Any]] = []
+        # Market time of each order (by client order id) and of the first/last event processed:
+        # evidence for a daily equity series. Host-clock time is never used for this.
+        self.order_times: dict[str, str] = {}
+        self.window: dict[str, str] = {}
         self._bars: list[Any] = []
         self._exits = ExitState()
         self._cursor: MarketCursor | None = None
@@ -157,6 +161,12 @@ class RuntimeKernel:
             self._intent_to_order(intent, event, idx if multi else None)
             for idx, intent in enumerate(approved)
         ]
+
+        stamp = event.event_time.isoformat()
+        self.window.setdefault("start", stamp)
+        self.window["end"] = stamp
+        for order in orders:
+            self.order_times[order.client_order_id] = stamp
 
         next_state = self._next_state(event, state)
         decided = self._store.commit_decision(

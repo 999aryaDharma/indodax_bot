@@ -8,6 +8,7 @@ is UNAVAILABLE (never zero), fees without a bound schedule are UNKNOWN.
 
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -28,22 +29,39 @@ def _dec(value: Any, field: str) -> Decimal:
     return parsed
 
 
+def _moment(value: Any) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(value)) if value else None
+    except ValueError:
+        return None
+
+
 def build_trade_report(experiment_id: str, doc: dict[str, Any]) -> TradeReport:
     fills: list[TradeFill] = []
+    starts: list[datetime] = []
+    ends: list[datetime] = []
     for child in doc.get("children", []):
         evidence = child.get("evidence", {}) if isinstance(child, dict) else {}
+        times = evidence.get("order_times") or {}
+        window = evidence.get("window") or {}
+        for key, bucket in (("start", starts), ("end", ends)):
+            moment = _moment(window.get(key))
+            if moment is not None:
+                bucket.append(moment)
         for receipt in evidence.get("receipts", []) or []:
             executed = _dec(receipt.get("executed_qty", "0"), "executed_qty")
             if executed <= 0:
                 continue
+            client_id = str(receipt.get("client_order_id", receipt.get("order_id")))
             fills.append(
                 TradeFill(
                     fill_id=f"fill_{receipt.get('client_order_id', receipt.get('order_id'))}",
-                    order_id=str(receipt.get("client_order_id", receipt.get("order_id"))),
+                    order_id=client_id,
                     pair=str(receipt.get("pair")),
                     side=str(receipt.get("side")),
                     qty=executed,
                     price=_dec(receipt.get("price", "0"), "price"),
+                    decision_ts=_moment(times.get(client_id)),
                 )
             )
 
@@ -52,7 +70,7 @@ def build_trade_report(experiment_id: str, doc: dict[str, Any]) -> TradeReport:
     for fill in fills:
         if "BUY" in fill.side.upper():
             open_lots.append(
-                {"pair": fill.pair, "qty": fill.qty, "price": fill.price}
+                {"pair": fill.pair, "qty": fill.qty, "price": fill.price, "at": fill.decision_ts}
             )
             continue
         if "SELL" not in fill.side.upper():
@@ -73,6 +91,8 @@ def build_trade_report(experiment_id: str, doc: dict[str, Any]) -> TradeReport:
                     buy_price=lot["price"],  # type: ignore[arg-type]
                     sell_price=fill.price,
                     realized_pnl=(fill.price - lot["price"]) * matched,  # type: ignore[operator]
+                    opened_at=lot.get("at"),  # type: ignore[arg-type]
+                    closed_at=fill.decision_ts,
                 )
             )
             lot["qty"] = lot["qty"] - matched  # type: ignore[operator]
@@ -102,4 +122,6 @@ def build_trade_report(experiment_id: str, doc: dict[str, Any]) -> TradeReport:
         win_rate=win_rate,
         win_rate_status=win_status,
         win_rate_reason=win_reason,
+        window_start=min(starts) if starts else None,
+        window_end=max(ends) if ends else None,
     )

@@ -204,6 +204,7 @@ class TradeFill(BaseModel):
     side: str
     qty: Decimal
     price: Decimal
+    decision_ts: datetime | None = None
 
 
 class ClosedTrade(BaseModel):
@@ -214,6 +215,8 @@ class ClosedTrade(BaseModel):
     buy_price: Decimal
     sell_price: Decimal
     realized_pnl: Decimal
+    opened_at: datetime | None = None
+    closed_at: datetime | None = None
 
 
 class TradeReport(BaseModel):
@@ -228,6 +231,8 @@ class TradeReport(BaseModel):
     win_rate: Decimal | None = None
     win_rate_status: str = "UNAVAILABLE"
     win_rate_reason: str = "WIN_RATE_UNAVAILABLE:no_closed_trades"
+    window_start: datetime | None = None
+    window_end: datetime | None = None
 
 
 class ExperimentRecord(BaseModel):
@@ -1013,7 +1018,8 @@ class ExperimentService:
                     capital=share, order_ids=order_ids,
                 )
                 evidence_by_child[child_id] = self._persist_child_evidence(
-                    attempt_dir, child, snapshot, kernel._venue, kernel.gate_audit
+                    attempt_dir, child, snapshot, kernel._venue, kernel.gate_audit,
+                    kernel.order_times, kernel.window,
                 )
             except Exception as exc:
                 child = ChildResult(
@@ -1031,6 +1037,8 @@ class ExperimentService:
         snapshot: Any,
         venue: Any,
         gate_audit: list[dict[str, Any]] | None = None,
+        order_times: dict[str, str] | None = None,
+        window: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         receipts: list[dict[str, Any]] = []
         held = getattr(venue, "_receipts", None)
@@ -1056,6 +1064,10 @@ class ExperimentService:
         if gate_audit:
             # Present only for a gated run, so technical-only result digests stay as they were.
             evidence["gate_audit"] = gate_audit
+        if order_times:
+            evidence["order_times"] = order_times
+        if window:
+            evidence["window"] = window
         path = attempt_dir / f"{child.child_id.replace(':', '_')}.evidence.json"
         path.write_bytes(_canon(evidence))
         # Round-trip through canonical JSON so the digest input is exactly

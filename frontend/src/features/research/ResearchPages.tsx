@@ -597,13 +597,14 @@ export function BacktestsPage() {
               { label: "Max drawdown", align: "num", cell: (row) => <MetricCell row={row} name="max_drawdown" kind="percent" /> },
               { label: "Win rate", align: "num", cell: (row) => <MetricCell row={row} name="win_rate" kind="percent" /> },
               { label: "Profit factor", align: "num", cell: (row) => <MetricCell row={row} name="profit_factor" kind="ratio" /> },
+              { label: "Sharpe (gross)", align: "num", cell: (row) => <MetricCell row={row} name="sharpe" kind="ratio" /> },
               { label: "Result", align: "mono", cell: (row) => short(obj(row.result).result_digest, 4) },
               { label: "Status", cell: (row) => statusBadge(str(row.status)) },
             ]}
           />
         )}
         <p className="panel-note panel-note--pad">
-          Gross figures are exact. Net return appears only when the fee schedule in force is evidence-verified, and then it is marked ≈ because trade timestamps are not recorded and one schedule is applied to every fill; until then it is UNAVAILABLE and the tooltip names the blocker. Sharpe needs a timestamped equity series the trade report does not carry. Neither is estimated here; drawdown is measured on the realized-equity curve of closed trades.
+          Gross figures are exact. Net return appears only when the fee schedule in force is evidence-verified, and then it is marked ≈ because trade timestamps are not recorded and one schedule is applied to every fill; until then it is UNAVAILABLE and the tooltip names the blocker. Sharpe is gross: the annualized ratio of daily realized returns over the experiment window, UNAVAILABLE for a window under 30 days, for runs recorded before bar times were kept, or with no variance. Nothing is estimated here; drawdown is measured on the realized-equity curve of closed trades.
         </p>
       </Panel>
     </Shell>
