@@ -91,4 +91,208 @@ describe("Research interactive reads", () => {
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "two"); input.dispatchEvent(new Event("input", { bubbles: true })); }); expect(container.textContent).toContain("Current page"); expect([...container.querySelectorAll("tbody button")].map(b => b.textContent)).toEqual(["two"]);
     vi.mocked(fetch).mockClear(); await render("unknown"); expect(container.textContent).toContain("Unknown Research collection"); expect(fetch).not.toHaveBeenCalled();
   });
+  it("interacts with experiment lifecycle, executes actions, and renders results panel", async () => {
+    if (!globalThis.URL.createObjectURL) {
+      globalThis.URL.createObjectURL = vi.fn(() => "blob:test");
+      globalThis.URL.revokeObjectURL = vi.fn();
+    }
+    const expItemDraft = { experiment_id: "exp-ui-1", name: "Alpha Exp", status: "DRAFT", metadata: { hypothesis: "momentum test" }, metrics: {} };
+    const expItemSuccess = { experiment_id: "exp-ui-1", name: "Alpha Exp", status: "SUCCESS", metadata: { hypothesis: "momentum test" }, metrics: {} };
+    const resultsData = {
+      experiment_id: "exp-ui-1",
+      status: "SUCCESS",
+      result_digest: "digest123",
+      runtime_plan_digest: "plandigest456",
+      artifact_path: "/tmp/exp-ui-1.json",
+      artifact_sha256: "b".repeat(64),
+      children: [
+        {
+          child_id: "child-1",
+          pair: "btc_idr",
+          status: "SUCCESS",
+          capital: "10800000",
+          order_ids: ["ord-101", "ord-102"],
+          error_message: null,
+        },
+      ],
+    };
+
+    const fetcher = vi.fn(async (url: string, _options?: RequestInit) => {
+      if (url.includes("/validate")) {
+        return response({ status: "AVAILABLE", data: { ...expItemDraft, status: "VALIDATED" } });
+      }
+      if (url.includes("/run")) {
+        return response({ status: "AVAILABLE", data: expItemSuccess });
+      }
+      if (url.includes("/results")) {
+        return response({ status: "AVAILABLE", data: resultsData });
+      }
+      if (url.includes("/download")) {
+        return response({ schema_version: "v1", experiment: { id: "exp-ui-1" } });
+      }
+      if (url.includes("experiments/exp-ui-1")) {
+        return response({ status: "AVAILABLE", data: expItemDraft });
+      }
+      return response({ status: "AVAILABLE", data: { collection: "experiments", items: [expItemDraft], next_cursor: null, total_count: 1 } });
+    });
+    vi.stubGlobal("fetch", fetcher);
+
+    await render("experiments");
+    expect(container.textContent).toContain("Alpha Exp");
+    await click("exp-ui-1");
+
+    expect(container.textContent).toContain("Validate experiment");
+    expect(container.textContent).toContain("Run backtest");
+
+    // Click validate
+    await click("Validate experiment");
+    expect(container.textContent).toContain("Experiment validated.");
+    expect(fetcher).toHaveBeenCalledWith("/api/v1/research/experiments/exp-ui-1/validate", expect.objectContaining({ method: "POST" }));
+
+    // Click run backtest
+    await click("Run backtest");
+    expect(container.textContent).toContain("Backtest run completed.");
+    expect(fetcher).toHaveBeenCalledWith("/api/v1/research/experiments/exp-ui-1/run", expect.objectContaining({ method: "POST" }));
+
+    // Results panel rendered
+    expect(container.textContent).toContain("Experiment execution results · exp-ui-1");
+    expect(container.textContent).toContain("btc_idr");
+    expect(container.textContent).toContain("child-1");
+    expect(container.textContent).toContain("10800000");
+    expect(container.textContent).toContain("Live trading fees remain UNKNOWN");
+  });
+
+  it("interacts with candidate transitions and agent controls in UI", async () => {
+    const candItem = { id: "cand-ui-1", candidate_id: "cand-ui-1", name: "Candidate 1", status: "DRAFT", stage: "CANDIDATE" };
+    const agentItem = { id: "agent-ui-1", agent_id: "agent-ui-1", name: "Agent 1", status: "STOPPED" };
+
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.includes("/candidates/cand-ui-1/transition")) {
+        return response({ status: "AVAILABLE", data: { ...candItem, status: "SHADOW" } });
+      }
+      if (url.includes("candidates/cand-ui-1")) {
+        return response({ status: "AVAILABLE", data: candItem });
+      }
+      if (url.includes("/agents/agent-ui-1/start")) {
+        return response({ status: "AVAILABLE", data: { ...agentItem, status: "RUNNING" } });
+      }
+      if (url.includes("agents/agent-ui-1")) {
+        return response({ status: "AVAILABLE", data: agentItem });
+      }
+      if (url.includes("candidates?")) {
+        return response({ status: "AVAILABLE", data: { collection: "candidates", items: [candItem], next_cursor: null, total_count: 1 } });
+      }
+      if (url.includes("agents?")) {
+        return response({ status: "AVAILABLE", data: { collection: "agents", items: [agentItem], next_cursor: null, total_count: 1 } });
+      }
+      return response({ status: "AVAILABLE", data: {} });
+    });
+    vi.stubGlobal("fetch", fetcher);
+
+    // Candidates UI test
+    await render("candidates");
+    await click("cand-ui-1");
+    expect(container.textContent).toContain("Admit to Shadow");
+    expect(container.textContent).toContain("Retire candidate");
+    await click("Admit to Shadow");
+    expect(container.textContent).toContain("Candidate transitioned: ADMIT_TO_SHADOW.");
+    expect(fetcher).toHaveBeenCalledWith("/api/v1/research/candidates/cand-ui-1/transition", expect.objectContaining({ method: "POST" }));
+
+    // Agents UI test
+    await render("agents");
+    await click("agent-ui-1");
+    expect(container.textContent).toContain("Start agent");
+    expect(container.textContent).toContain("Pause agent");
+    expect(container.textContent).toContain("Recover agent");
+    expect(container.textContent).toContain("Retire agent");
+    await click("Start agent");
+    expect(container.textContent).toContain("Agent start completed.");
+    expect(fetcher).toHaveBeenCalledWith("/api/v1/research/agents/agent-ui-1/start", expect.objectContaining({ method: "POST" }));
+  });
+
+  it("interacts with tournament leaderboard, qualification, shadow reconcile, and promotion export", async () => {
+    const cohortItem = { id: "cohort-ui-1", cohort_id: "cohort-ui-1", name: "Cohort 1", status: "ACTIVE" };
+    const shadowItem = { id: "run-ui-1", run_id: "run-ui-1", name: "Run 1", status: "ACTIVE" };
+    const promoItem = { id: "req-ui-1", request_id: "req-ui-1", candidate_id: "cand-1", status: "PENDING" };
+    const leaderboardData = {
+      cohort_id: "cohort-ui-1",
+      leaderboard: [
+        { agent_id: "agent-1", rank: 1, score: "2.5", is_qualified: false, closed_trades: 120, forward_days: 95 },
+      ],
+      exclusions: [{ agent_id: "agent-bad", reason: "INCIDENT_DRAWDOWN", excluded_at_utc: "2026-09-01T00:00:00Z" }],
+    };
+
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.includes("/leaderboard")) {
+        return response({ status: "AVAILABLE", data: leaderboardData });
+      }
+      if (url.includes("/qualify")) {
+        return response({ status: "AVAILABLE", data: { agent_id: "agent-1", qualified: true, rejection_reasons: [] } });
+      }
+      if (url.includes("/reconcile")) {
+        return response({ status: "AVAILABLE", data: { run_id: "run-ui-1", reconciled: true } });
+      }
+      if (url.includes("/export")) {
+        return response({
+          status: "AVAILABLE",
+          data: {
+            request_id: "req-ui-1",
+            candidate_id: "cand-1",
+            artifact_sha256: "d".repeat(64),
+            exported_at_utc: "2026-10-01T00:00:00Z",
+          },
+        });
+      }
+      if (url.includes("tournament/cohort-ui-1")) {
+        return response({ status: "AVAILABLE", data: cohortItem });
+      }
+      if (url.includes("portfolio-shadow/run-ui-1")) {
+        return response({ status: "AVAILABLE", data: shadowItem });
+      }
+      if (url.includes("promotions/req-ui-1")) {
+        return response({ status: "AVAILABLE", data: promoItem });
+      }
+      if (url.includes("tournament?")) {
+        return response({ status: "AVAILABLE", data: { collection: "tournament", items: [cohortItem], next_cursor: null, total_count: 1 } });
+      }
+      if (url.includes("portfolio-shadow?")) {
+        return response({ status: "AVAILABLE", data: { collection: "portfolio-shadow", items: [shadowItem], next_cursor: null, total_count: 1 } });
+      }
+      if (url.includes("promotions?")) {
+        return response({ status: "AVAILABLE", data: { collection: "promotions", items: [promoItem], next_cursor: null, total_count: 1 } });
+      }
+      return response({ status: "AVAILABLE", data: {} });
+    });
+    vi.stubGlobal("fetch", fetcher);
+
+    // Tournament UI test
+    await render("tournament");
+    await click("cohort-ui-1");
+    expect(container.textContent).toContain("View Leaderboard");
+    await click("View Leaderboard");
+    expect(container.textContent).toContain("Tournament Leaderboard · cohort-ui-1");
+    expect(container.textContent).toContain("Rank is not Production qualification");
+    expect(container.textContent).toContain("agent-1");
+    expect(container.textContent).toContain("INCIDENT_DRAWDOWN");
+    await click("Qualify");
+    expect(container.textContent).toContain("Agent agent-1: QUALIFIED");
+
+    // Portfolio Shadow UI test
+    await render("portfolio-shadow");
+    await click("run-ui-1");
+    expect(container.textContent).toContain("Reconcile shadow");
+    await click("Reconcile shadow");
+    expect(container.textContent).toContain("Portfolio shadow reconciled.");
+
+    // Promotions UI test
+    await render("promotions");
+    await click("req-ui-1");
+    expect(container.textContent).toContain("Export governance artifact");
+    expect(container.textContent).toContain("NO DEPLOYMENT AUTHORITY");
+    await click("Export governance artifact");
+    expect(container.textContent).toContain("Governance export artifact generated.");
+    expect(container.textContent).toContain("Governance export artifact · req-ui-1");
+    expect(container.textContent).toContain("d".repeat(64));
+    expect(container.textContent).toContain("Download export JSON");
+  });
 });

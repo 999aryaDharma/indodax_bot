@@ -1,24 +1,32 @@
 import { useEffect, useRef, useState } from "react";
-import { Pulse, ArrowClockwise, Circle, Compass, Gauge, ListBullets, ShieldCheck, CaretRight, CaretDown, ChartBar, SidebarSimple, Sun, Moon } from "@phosphor-icons/react";
+import { Pulse, ArrowClockwise, Circle, Compass, Gauge, ListBullets, ShieldCheck, CaretRight, CaretDown, ChartBar, SidebarSimple, Sun, Moon, MagnifyingGlass } from "@phosphor-icons/react";
 import { Button } from "@cloudflare/kumo";
-import { ControlPlaneError, getProductionSnapshot, overviewDataForDisplay, snapshotResource } from "../api/client";
+import { ControlPlaneError, getProductionApprovals, getProductionSnapshot, overviewDataForDisplay, snapshotResource } from "../api/client";
 import type { ApiEnvelope, ProductionOverview } from "../api/types";
-import { canReadProduction, capabilityState, mobileRoutes, routeForPath, routes } from "./context";
+import { canReadProduction, capabilityState, entryPathFor, environmentForRoute, environments, mobileRoutes, navigationFor, routeForPath, routes, type Environment } from "./context";
 import { formatAge, formatWitaClock, formatWitaTimestamp } from "./time";
+import { AgentsPage } from "../features/production/AgentsPage";
+import { VenueHealthPage } from "../features/production/VenueHealthPage";
+import { ApprovalsPage } from "../features/production/approvals";
+import { TournamentArena } from "../features/research/TournamentArena";
 import { ProductionReadPage } from "../features/production/route";
 import { DashboardContent, type DashboardResources } from "../features/production/Dashboard";
 import { ResearchReadPage } from "../features/research/ReadPages";
 import { WorkbenchPage } from "../features/research/Workbench";
+import { CommandPalette } from "../features/search/CommandPalette";
+import { GlobalSearchPage } from "../features/search/GlobalSearchPage";
+import { SettingsPage, SettingsTabs, isSettingsSection } from "../features/settings/SettingsPage";
+import { applyPreferences, loadPreferences, savePreferences, type Preferences } from "./preferences";
 import { SystemReadPage } from "../features/system/ReadPages";
 import type { ResearchCollection } from "../api/research";
 import type { SystemPage } from "../api/system";
 
 type ViewState = "loading" | "ready" | "unavailable" | "error" | "empty" | "denied";
 const icons: Record<string, typeof Gauge> = {
-  "System Overview": Gauge, Operations: Pulse, Portfolio: Circle, Positions: ListBullets, Orders: ListBullets,
-  Risk: ShieldCheck, Reconciliation: Compass, Releases: Gauge, "Audit Trail": ShieldCheck, Workbench: Compass, Strategies: ListBullets, Models: Circle,
+  "System Overview": Gauge, Operations: Pulse, Portfolio: Circle, Positions: ListBullets, Orders: ListBullets, Fills: ListBullets,
+  "Live Agents": Pulse, Approvals: ShieldCheck, Risk: ShieldCheck, Reconciliation: Compass, Releases: Gauge, "Audit Trail": ShieldCheck, Workbench: Compass, Strategies: ListBullets, Models: Circle,
   Experiments: Pulse, Candidates: ShieldCheck, Tournament: Gauge, "Market Data": Pulse,
-  Infrastructure: Gauge, Logs: ListBullets, "System Audit": ShieldCheck,
+  Infrastructure: Gauge, Logs: ListBullets, "System Audit": ShieldCheck, Promotions: Compass,
 };
 
 function Status({ label, value }: { label: string; value: string | number | null }) {
@@ -66,22 +74,45 @@ export function ProductionOverviewPage({ snapshot, reload, state, message, now, 
   </main>;
 }
 
-const navigationGroups = [
-  { name: "Overview", labels: ["System Overview"] },
-  { name: "Trading", labels: ["Portfolio", "Positions", "Orders"] },
-  { name: "Risk", labels: ["Risk"] },
-  { name: "Venue", labels: ["Reconciliation", "Market Data"] },
-  { name: "Research", labels: ["Workbench", "Datasets", "Pipelines", "Strategies", "Models", "Experiments", "Backtests", "Candidates", "Tournament", "Agents", "Portfolio Shadow"] },
-  { name: "Operations", labels: ["Operations", "Releases", "Audit Trail"] },
-  { name: "System", labels: ["System Diagnostics", "Infrastructure", "Logs", "System Audit", "Settings"] },
-];
+
+const APPROVAL_FIRST_POLL_MS = 3000;
+const APPROVAL_POLL_MS = 20000;
+
+/** Pending-approval count for the menu badge. Silent on failure: a badge must never raise an alarm. */
+function usePendingApprovals(enabled: boolean): number | null {
+  const [count, setCount] = useState<number | null>(null);
+  useEffect(() => {
+    if (!enabled) { setCount(null); return; }
+    const controller = new AbortController();
+    const poll = async () => {
+      try {
+        const result = await getProductionApprovals(controller.signal);
+        if (!controller.signal.aborted) setCount(result.data.evidence.status === "AVAILABLE" ? result.data.pending.length : null);
+      } catch { if (!controller.signal.aborted) setCount(null); }
+    };
+    let timer = window.setTimeout(function tick() { void poll(); timer = window.setTimeout(tick, APPROVAL_POLL_MS); }, APPROVAL_FIRST_POLL_MS);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [enabled]);
+  return count;
+}
+
 const mobileLabels: Record<string, string> = {
   "System Overview": "Overview", Operations: "Ops", Reconciliation: "Recon",
   "Market Data": "Market", Infrastructure: "Infra",
 };
 
 export function App() {
-  const [path, setPath] = useState(() => routeForPath(window.location.pathname).path);
+  const [preferences, setPreferences] = useState<Preferences>(() => loadPreferences());
+  const [preferencesSaved, setPreferencesSaved] = useState(true);
+  const [path, setPath] = useState(() => {
+    if (window.location.pathname === "/") {
+      window.history.replaceState({}, "", preferences.landingPath);
+      return routeForPath(preferences.landingPath).path;
+    }
+    return routeForPath(window.location.pathname).path;
+  });
+  const [search, setSearch] = useState(() => window.location.search);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [snapshot, setSnapshot] = useState<ApiEnvelope<ProductionOverview> | null>(null);
   const [resources, setResources] = useState<DashboardResources>({});
   const [state, setState] = useState<ViewState>("loading");
@@ -90,15 +121,39 @@ export function App() {
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     try { return window.localStorage.getItem("indodax-theme") === "dark" ? "dark" : "light"; } catch { return "light"; }
   });
-  const [collapsed, setCollapsed] = useState(false);
-  const [scope, setScope] = useState("all");
+  const [collapsed, setCollapsed] = useState(preferences.collapseSidebar);
+  const [scope, setScope] = useState<string>(preferences.defaultScope);
   const overviewRequest = useRef<AbortController | null>(null);
   const active = routeForPath(path);
+  const [lastEnvironment, setLastEnvironment] = useState<Environment>(() => environmentForRoute(routeForPath(path), "Production Main"));
+  const lastPaths = useRef<Partial<Record<Environment, string>>>({});
+  const environment = environmentForRoute(active, lastEnvironment);
+  const pendingApprovals = usePendingApprovals(environment === "Production Main");
+  useEffect(() => {
+    setLastEnvironment(environment);
+    if (active.context === environment && active.path !== "/search") lastPaths.current[environment] = active.path;
+  }, [environment, active.path]);
+
+  function switchEnvironment(next: Environment) {
+    if (next !== environment) navigate(entryPathFor(next, lastPaths.current[next] ?? null));
+  }
+
+  function changePreferences(next: Preferences) {
+    setPreferences(next);
+    setPreferencesSaved(savePreferences(next));
+  }
+
+  function openSettingsSection(section: string) {
+    navigate(`/system/settings?section=${section}`);
+  }
 
   function navigate(nextPath: string) {
-    const route = routeForPath(nextPath);
-    window.history.pushState({}, "", route.path);
+    const [pathname, query = ""] = nextPath.split("?", 2);
+    const route = routeForPath(pathname);
+    const nextSearch = query ? `?${query}` : "";
+    window.history.pushState({}, "", `${route.path}${nextSearch}`);
     setPath(route.path);
+    setSearch(nextSearch);
   }
 
   async function reload() {
@@ -126,11 +181,20 @@ export function App() {
   }
 
   useEffect(() => {
-    const onPopState = () => setPath(routeForPath(window.location.pathname).path);
+    const onPopState = () => { setPath(routeForPath(window.location.pathname).path); setSearch(window.location.search); };
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKey);
     window.addEventListener("popstate", onPopState);
     const timer = window.setInterval(() => setNow(new Date()), 1000);
-    return () => { window.removeEventListener("popstate", onPopState); window.clearInterval(timer); };
+    return () => { window.removeEventListener("popstate", onPopState); window.removeEventListener("keydown", onKey); window.clearInterval(timer); };
   }, []);
+
+  useEffect(() => { applyPreferences(preferences); }, [preferences]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -148,15 +212,17 @@ export function App() {
 
   const quickRoutes = mobileRoutes(active.context);
 
-  return <div className={`app-shell ${collapsed ? "sidebar-collapsed" : ""}`} data-theme={theme}>
+  return <div className={`app-shell ${collapsed ? "sidebar-collapsed" : ""}`} data-theme={theme} data-environment={environment}>
     <a className="skip-link" href="#main-content">Skip to content</a>
     <aside className="sidebar">
       <div className="brand"><span className="brand-mark"><ChartBar size={17} /></span><span>INDODAX SYSTEMATIC<small>{active.context === "Research Workbench" ? "Research Workbench" : active.context === "System" ? "System Console" : "Production Console"}</small></span></div>
-      <div className={`context-switch ${active.group === "Research" ? "research-context" : ""}`}><span>Environment</span><span className="environment-badge">{active.context === "Production Main" ? "PRODUCTION" : active.context === "Research Workbench" ? "RESEARCH" : "SYSTEM"}</span></div>
-      <nav aria-label="Main navigation">{navigationGroups.map(({ name, labels }) => <details className="nav-group" key={`${name}-${active.path}`} open={labels.includes(active.label)}>
+      <div className={`context-switch ${environment === "Research Workbench" ? "research-context" : ""}`}><span>Environment</span>
+        <div className="environment-toggle" role="group" aria-label="Environment">{environments.map((env) => <button key={env} type="button" aria-pressed={environment === env} className={environment === env ? "selected" : ""} title={env === "Production Main" ? "Production Main: live agents, orders and account" : "Research Workbench: isolated experiments, shadow agents and tournaments"} onClick={() => switchEnvironment(env)}>{env === "Production Main" ? "Main" : "Research"}</button>)}</div></div>
+      <nav aria-label="Main navigation">{navigationFor(environment).map(({ name, labels }) => <details className="nav-group" key={`${name}-${active.path}`} open={labels.includes(active.label)}>
         <summary><span>{name}</span><CaretRight className="group-closed" size={12} /><CaretDown className="group-open" size={12} /></summary>{routes.filter(route => labels.includes(route.label)).map(({ label, path: target }) => {
           const Icon = icons[label] ?? Gauge;
-          return <button key={label} title={label} className={`nav-item ${active.label === label ? "selected" : ""}`} onClick={() => navigate(target)} type="button" aria-current={active.label === label ? "page" : undefined}><Icon size={14} weight="regular" /><span>{label}</span></button>;
+          const badge = label === "Approvals" && pendingApprovals !== null && pendingApprovals > 0 ? pendingApprovals : null;
+          return <button key={label} title={label} className={`nav-item ${active.label === label ? "selected" : ""}`} onClick={() => navigate(target)} type="button" aria-current={active.label === label ? "page" : undefined} aria-label={badge === null ? undefined : `${label}, ${badge} pending`}><Icon size={14} weight="regular" /><span>{label}</span>{badge !== null && <span className="nav-badge">{badge}</span>}</button>;
         })}
       </details>)}</nav>
       <div className="sidebar-footer"><strong>{active.context}</strong><span>{active.label === "Workbench" ? "Isolated pipeline editing · WITA" : "Read-only monitoring · WITA"}</span><button className="collapse-control" type="button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed(!collapsed)}><SidebarSimple size={15} /><span>{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span></button></div>
@@ -171,16 +237,41 @@ export function App() {
       <header className="global-bar"><div className="crumb"><span>{active.context === "Production Main" ? "Production Console" : active.context}</span><CaretRight size={12} /><strong>{active.label}</strong></div>
         <select className="mobile-context" aria-label="Workspace" value={active.context} onChange={event => navigate(event.target.value === "Research Workbench" ? "/research/workbench" : event.target.value === "System" ? "/system/infrastructure" : "/production/overview")}><option>Production Main</option><option>Research Workbench</option><option>System</option></select>
         {active.label === "System Overview" && <div className="scope-control" role="group" aria-label="Positions and orders pair scope">{[["all", "All pairs"], ["btc_idr", "BTC/IDR"], ["eth_idr", "ETH/IDR"]].map(([value, label]) => <button key={value} type="button" aria-pressed={scope === value} onClick={() => setScope(value)}>{label}</button>)}</div>}
-        <div className="global-states"><time aria-label={`WITA (UTC+8), ${formatWitaClock(now)}`} title="Asia/Makassar (UTC+8)">WITA {formatWitaClock(now)}</time><span className="environment-badge">{active.context === "Research Workbench" ? "ISOLATED" : active.context === "System" ? "SYSTEM" : "READ ONLY"}</span><button className="icon-button" type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`} title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}>{theme === "light" ? <Moon size={16} /> : <Sun size={16} />}</button><span className="operator-avatar" title={active.label === "Workbench" ? "Research draft editing; no Production authority" : "Read-only surface"}>{active.label === "Workbench" ? "LAB" : "RO"}</span></div></header>
-      {canReadProduction(active)
+        <div className="global-states"><button className="icon-button search-trigger" type="button" aria-label="Search (Ctrl K)" title="Search · Ctrl K" onClick={() => setPaletteOpen(true)}><MagnifyingGlass size={15} /><kbd>Ctrl K</kbd></button><time aria-label={`WITA (UTC+8), ${formatWitaClock(now)}`} title="Asia/Makassar (UTC+8)">WITA {formatWitaClock(now)}</time><span className="environment-badge">{active.context === "Research Workbench" ? "ISOLATED" : active.context === "System" ? "SYSTEM" : "READ ONLY"}</span><button className="icon-button" type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`} title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}>{theme === "light" ? <Moon size={16} /> : <Sun size={16} />}</button><span className="operator-avatar" title={active.label === "Workbench" ? "Research draft editing; no Production authority" : "Read-only surface"}>{active.label === "Workbench" ? "LAB" : "RO"}</span></div></header>
+      {active.path === "/search"
+        ? <GlobalSearchPage query={new URLSearchParams(search).get("q") ?? ""} kind={new URLSearchParams(search).get("kind")} onNavigate={navigate} />
+        : canReadProduction(active)
         ? active.label === "System Overview"
           ? <ProductionOverviewPage snapshot={snapshot} reload={() => void reload()} state={state} message={message} now={now} scope={scope} resources={resources} />
-          : <ProductionReadPage label={active.label} now={now} />
+          : active.label === "Live Agents"
+            ? <AgentsPage now={now} onNavigate={navigate} />
+            : active.label === "Approvals"
+              ? <ApprovalsPage now={now} />
+              : active.label === "Indodax"
+                ? <VenueHealthPage now={now} />
+                : <ProductionReadPage label={active.label} now={now} />
         : active.context === "Research Workbench"
           ? active.label === "Workbench"
             ? <WorkbenchPage />
-            : <ResearchReadPage collection={active.path.split("/").at(-1) as ResearchCollection} />
-          : <SystemReadPage page={active.path.split("/").at(-1) as SystemPage} />}
+            : active.label === "Tournament" && new URLSearchParams(search).get("view") !== "registry" && new URLSearchParams(search).get("selected") === null
+              ? <TournamentArena onOpenCohort={(id) => navigate(`/research/tournament?selected=${encodeURIComponent(id)}`)} onOpenRegistry={() => navigate("/research/tournament?view=registry")} />
+              : <ResearchReadPage collection={active.path.split("/").at(-1) as ResearchCollection} />
+          : active.path === "/system/settings"
+            ? new URLSearchParams(search).get("section") === "platform"
+              ? <>
+                  <SettingsTabs active="platform" onChange={openSettingsSection} />
+                  <SystemReadPage page="settings" />
+                </>
+              : <SettingsPage
+                  section={isSettingsSection(new URLSearchParams(search).get("section")) ? new URLSearchParams(search).get("section") : null}
+                  onSectionChange={openSettingsSection}
+                  preferences={preferences}
+                  onPreferencesChange={changePreferences}
+                  saved={preferencesSaved}
+                  onNavigate={navigate}
+                />
+            : <SystemReadPage page={active.path.split("/").at(-1) as SystemPage} />}
     </div>
+    <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigate} />
   </div>;
 }

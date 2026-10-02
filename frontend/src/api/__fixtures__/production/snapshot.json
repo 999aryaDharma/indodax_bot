@@ -1,0 +1,216 @@
+{
+  "as_of": "2026-10-02T00:28:02.111920+00:00",
+  "data": {
+    "as_of": "2026-10-02T00:28:02.111920Z",
+    "audit": {
+      "evidence": {
+        "as_of": "2026-10-02T00:28:02.112916Z",
+        "freshness": "FRESH",
+        "reason": null,
+        "source": "production.audit",
+        "source_revision": "contract-1",
+        "source_updated_at": "2026-10-02T00:28:02.112916Z",
+        "status": "AVAILABLE"
+      },
+      "last_event": {
+        "event_id": "audit-1",
+        "kind": "MODE_TRANSITION"
+      }
+    },
+    "fills": {
+      "data": [
+        {
+          "fee": "1000",
+          "fee_currency": "idr",
+          "fill_id": "fill-1",
+          "filled_at": "2026-09-30T04:00:00+00:00",
+          "order_id": "ord-00001",
+          "pair": "btc_idr",
+          "price": "1000000000",
+          "qty": "0.01",
+          "side": "buy"
+        }
+      ],
+      "evidence": {
+        "as_of": "2026-10-02T00:28:02.112916Z",
+        "freshness": "FRESH",
+        "reason": null,
+        "source": "production.fill_history",
+        "source_revision": "contract-1",
+        "source_updated_at": "2026-10-02T00:28:02.112916Z",
+        "status": "AVAILABLE"
+      }
+    },
+    "mode": {
+      "effective_mode": "SHADOW",
+      "evidence": {
+        "as_of": "2026-10-02T00:28:02.111920Z",
+        "freshness": "UNKNOWN",
+        "reason": null,
+        "source": "production.mode_store",
+        "source_revision": "mode-r2",
+        "source_updated_at": "2026-09-24T04:00:00Z",
+        "status": "AVAILABLE"
+      },
+      "requested_mode": "SHADOW"
+    },
+    "orders": {
+      "data": [
+        {
+          "client_order_id": "cl-00001",
+          "desired_qty": "0.01",
+          "filled_qty": "0.01",
+          "internal_order_id": "ord-00001",
+          "pair": "btc_idr",
+          "side": "buy",
+          "state": "FILLED",
+          "venue_order_id": "venue-1"
+        },
+        {
+          "client_order_id": null,
+          "desired_qty": "1",
+          "filled_qty": "0",
+          "internal_order_id": "ord-00002",
+          "pair": "eth_idr",
+          "side": "sell",
+          "state": "OPEN",
+          "venue_order_id": null
+        }
+      ],
+      "evidence": {
+        "as_of": "2026-10-02T00:28:02.111920Z",
+        "freshness": "UNKNOWN",
+        "reason": "RECONCILIATION_AND_SOURCE_FRESHNESS_UNAVAILABLE",
+        "source": "production.execution_state",
+        "source_revision": "9",
+        "source_updated_at": null,
+        "status": "PARTIAL"
+      },
+      "total": 2
+    },
+    "overview": {
+      "last_audit_event": {
+        "event_id": "audit-1",
+        "kind": "MODE_TRANSITION"
+      },
+      "market_health": "UNKNOWN",
+      "mode": "SHADOW",
+      "reconciliation_status": "AVAILABLE",
+      "release_id": "rel-prod-v1",
+      "risk_status": "UNKNOWN",
+      "unknown_orders_count": 0,
+      "venue_health": "UNKNOWN"
+    },
+    "portfolio": {
+      "balance_authority": "AVAILABLE",
+      "balances": [
+        {
+          "available": "0.05",
+          "currency": "btc",
+          "hold": "0",
+          "total": "0.05"
+        },
+        {
+          "available": "1",
+          "currency": "eth",
+          "hold": "0",
+          "total": "1"
+        },
+        {
+          "available": "1000000",
+          "currency": "idr",
+          "hold": "0",
+          "total": "1000000"
+        }
+      ],
+      "equity": null,
+      "evidence": {
+        "as_of": "2026-10-02T00:28:02.112916Z",
+        "freshness": "FRESH",
+        "reason": null,
+        "source": "production.venue_account",
+        "source_revision": "fab5d095216200a755a408768cdf7c4e06c89620a11cbac04bc3d42e488b4b48",
+        "source_updated_at": "2026-10-02T00:28:02.112916Z",
+        "status": "AVAILABLE"
+      },
+      "quote_available": "1000000",
+      "quote_currency": "idr",
+      "quote_hold": "0"
+    },
+    "positions": {
+      "data": [
+        {
+          "base_qty": "0.02",
+          "cost_basis": "20000000",
+          "pair": "btc_idr"
+        }
+      ],
+      "evidence": {
+        "as_of": "2026-10-02T00:28:02.111920Z",
+        "freshness": "UNKNOWN",
+        "reason": "RECONCILIATION_AND_SOURCE_FRESHNESS_UNAVAILABLE",
+        "source": "production.execution_state",
+        "source_revision": "9",
+        "source_updated_at": null,
+        "status": "PARTIAL"
+      },
+      "financial_authority": "UNAVAILABLE"
+    },
+    "provenance": {
+      "revision": "10c89357ffef3353a9952f0130013d9f7b5a5e63b1bd5023e0ba99e4f53ca96e",
+      "source": "production-read-service"
+    },
+    "reconciliation": {
+      "evidence": {
+        "as_of": "2026-10-02T00:28:02.112916Z",
+        "freshness": "FRESH",
+        "reason": null,
+        "source": "production.reconciliation",
+        "source_revision": "contract-1",
+        "source_updated_at": "2026-10-02T00:28:02.112916Z",
+        "status": "AVAILABLE"
+      },
+      "healthy": true,
+      "mismatch_count": 0
+    },
+    "release": {
+      "evidence": {
+        "as_of": "2026-10-02T00:28:02.112916Z",
+        "freshness": "FRESH",
+        "reason": null,
+        "source": "production.release_registry",
+        "source_revision": "contract-1",
+        "source_updated_at": "2026-10-02T00:28:02.112916Z",
+        "status": "AVAILABLE"
+      },
+      "release_id": "rel-prod-v1",
+      "status": "AVAILABLE",
+      "verified": true
+    },
+    "request_id": "8f33a340-4e46-48e6-a08d-0357428de052",
+    "risk": {
+      "drawdown": null,
+      "evidence": {
+        "as_of": "2026-10-02T00:28:02.111920Z",
+        "freshness": "UNKNOWN",
+        "reason": "RISK_LIMIT_SNAPSHOT_UNAVAILABLE",
+        "source": "production.risk_engine",
+        "source_revision": null,
+        "source_updated_at": null,
+        "status": "PARTIAL"
+      },
+      "kill_switch_active": false,
+      "status": "UNKNOWN",
+      "utilization": null
+    },
+    "source_revision": "10c89357ffef3353a9952f0130013d9f7b5a5e63b1bd5023e0ba99e4f53ca96e",
+    "status": "PARTIAL"
+  },
+  "provenance": {
+    "revision": "10c89357ffef3353a9952f0130013d9f7b5a5e63b1bd5023e0ba99e4f53ca96e",
+    "source": "production-read-service"
+  },
+  "request_id": "8f33a340-4e46-48e6-a08d-0357428de052",
+  "source_revision": "10c89357ffef3353a9952f0130013d9f7b5a5e63b1bd5023e0ba99e4f53ca96e",
+  "status": "PARTIAL"
+}

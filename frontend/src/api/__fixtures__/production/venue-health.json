@@ -1,0 +1,46 @@
+{
+  "as_of": "2026-10-02T00:28:02.203057Z",
+  "data": {
+    "by_method": [
+      {
+        "count": 2,
+        "errors": 0,
+        "last_at": "2026-10-02T00:28:02.069878Z",
+        "method": "get_account_snapshot"
+      },
+      {
+        "count": 1,
+        "errors": 1,
+        "last_at": "2026-10-02T00:28:02.069878Z",
+        "method": "get_trade_fills"
+      }
+    ],
+    "error_rate": "0.3333333333333333333333333333",
+    "errors_total": 1,
+    "evidence": {
+      "as_of": "2026-10-02T00:28:02.203057Z",
+      "freshness": "FRESH",
+      "reason": null,
+      "source": "production.venue_health",
+      "source_revision": "3:1",
+      "source_updated_at": "2026-10-02T00:28:02.069878Z",
+      "status": "AVAILABLE"
+    },
+    "last_error_at": "2026-10-02T00:28:02.069878Z",
+    "last_error_kind": "TimeoutError",
+    "last_success_at": "2026-10-02T00:28:02.069878Z",
+    "latency_p50_ms": 120.0,
+    "latency_p95_ms": 400.0,
+    "permission_scope": "UNAVAILABLE",
+    "permission_scope_reason": "Indodax does not expose an API key's permission scope through its API; verify it in the Indodax account settings.",
+    "requests_total": 3,
+    "window_seconds": 900
+  },
+  "provenance": {
+    "revision": "3:1",
+    "source": "production.venue_health"
+  },
+  "request_id": "5f668603-ca56-4997-a1aa-096926d14aae",
+  "source_revision": "3:1",
+  "status": "AVAILABLE"
+}

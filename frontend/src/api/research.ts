@@ -1,14 +1,14 @@
-export const researchCollections = ["datasets", "strategies", "models", "pipelines", "experiments", "backtests", "candidates", "tournament", "agents", "portfolio-shadow"] as const;
+export const researchCollections = ["datasets", "strategies", "models", "pipelines", "experiments", "backtests", "candidates", "tournament", "agents", "portfolio-shadow", "promotions"] as const;
 export type ResearchCollection = typeof researchCollections[number];
 export type ResearchItem = Record<string, unknown>;
 export type ResearchEnvelope<T> = { status: "AVAILABLE" | "PARTIAL" | "EMPTY" | "UNAVAILABLE" | "UNKNOWN"; data: T | null };
 export type ResearchList = { collection: ResearchCollection; items: ResearchItem[]; next_cursor: string | null; total_count: number };
 export type ResearchCoverage = { dataset_id: string; artifact_ref?: ResearchItem; requested_start: string; requested_end: string; per_pair: Record<string, ResearchItem>; top_exclusions: ResearchItem[] | null; untracked_error_rate?: string | number | null };
-export const researchFields = ["id", "experiment_id", "name", "status", "candidate_id", "agent_id", "dataset_id", "pipeline_id", "strategy_id", "digest", "candidate_digest", "artifact_hash", "dataset_hash", "strategy_hash", "model_hash", "git_sha", "namespace", "pair", "source", "source_revision", "as_of", "source_updated_at", "freshness", "created_at_utc", "updated_at_utc", "purpose", "reason", "is_qualified", "rank", "score", "sharpe_ratio", "max_drawdown", "win_rate", "net_return", "equity", "fees", "closed_trades", "forward_days", "requested_bars", "actual_bars", "missing", "excluded_bars", "eligible"] as const;
+export const researchFields = ["id", "experiment_id", "name", "status", "candidate_id", "agent_id", "cohort_id", "run_id", "request_id", "dataset_id", "pipeline_id", "strategy_id", "digest", "candidate_digest", "artifact_hash", "dataset_hash", "strategy_hash", "model_hash", "git_sha", "namespace", "pair", "source", "source_revision", "as_of", "source_updated_at", "freshness", "created_at_utc", "updated_at_utc", "requested_at_utc", "purpose", "reason", "actor", "stage", "is_qualified", "rank", "score", "sharpe_ratio", "max_drawdown", "win_rate", "net_return", "equity", "fees", "closed_trades", "forward_days", "requested_bars", "actual_bars", "missing", "excluded_bars", "eligible"] as const;
 export class ResearchError extends Error {
   constructor(readonly code: string, message: string) { super(message); }
 }
-export function researchIdentity(item: ResearchItem): string { return String(item.id ?? item.experiment_id ?? ""); }
+export function researchIdentity(item: ResearchItem): string { return String(item.id ?? item.experiment_id ?? item.candidate_id ?? item.agent_id ?? item.cohort_id ?? item.run_id ?? item.request_id ?? ""); }
 export const isResearchCollection = (value: string): value is ResearchCollection => researchCollections.includes(value as ResearchCollection);
 const record = (v: unknown): v is ResearchItem => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown): v is string => typeof v === "string" && v.length > 0;
@@ -33,7 +33,7 @@ function fields(v: ResearchItem): boolean {
     if (counts.has(key)) return Number.isSafeInteger(value) && Number(value) >= 0;
     if (decimals.has(key)) return decimal(value);
     if (["is_qualified", "eligible"].includes(key)) return typeof value === "boolean";
-    if (["as_of", "source_updated_at", "created_at_utc", "updated_at_utc"].includes(key)) return timestamp(value);
+    if (["as_of", "source_updated_at", "created_at_utc", "updated_at_utc", "requested_at_utc"].includes(key)) return timestamp(value);
     return typeof value === "string";
   });
 }
@@ -76,4 +76,467 @@ function coverageIdentity(value: ResearchItem, lookup: string): boolean {
   if (!record(ref) || !artifact(ref) || ref.kind !== "dataset" || value.dataset_id !== ref.id) return false;
   const encode = (text: string) => btoa(Array.from(new TextEncoder().encode(text), byte => String.fromCharCode(byte)).join("")).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
   return lookup === `artifact@${encode(String(ref.id))}@${encode(String(ref.version))}@${ref.sha256}`;
+}
+
+export type ExperimentChildResult = {
+  child_id: string;
+  pair: string;
+  status: string;
+  capital: string | number;
+  order_ids: string[];
+  error_message: string | null;
+  [key: string]: unknown;
+};
+
+export type ExperimentResultArtifact = {
+  experiment_id: string;
+  status: string;
+  result_digest: string;
+  runtime_plan_digest: string;
+  artifact_sha256: string;
+  children: ExperimentChildResult[];
+  [key: string]: unknown;
+};
+
+export async function validateExperiment(id: string, signal?: AbortSignal): Promise<ResearchEnvelope<ResearchItem>> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/research/experiments/${encodeURIComponent(id)}/validate`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError(response.status === 404 ? "NOT_FOUND" : "REQUEST_FAILED", `Validate experiment failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !validItem(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: body.data };
+}
+
+export async function runExperiment(id: string, signal?: AbortSignal): Promise<ResearchEnvelope<ResearchItem>> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/research/experiments/${encodeURIComponent(id)}/run`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError(response.status === 404 ? "NOT_FOUND" : "REQUEST_FAILED", `Run experiment failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !validItem(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: body.data };
+}
+
+export async function cancelExperiment(id: string, reason = "OPERATOR_CANCEL", signal?: AbortSignal): Promise<ResearchEnvelope<ResearchItem>> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/research/experiments/${encodeURIComponent(id)}/cancel`, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ reason }),
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError(response.status === 404 ? "NOT_FOUND" : response.status === 409 ? "CONFLICT" : "REQUEST_FAILED", `Cancel experiment failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !validItem(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: body.data };
+}
+
+export async function getExperimentResults(id: string, signal?: AbortSignal): Promise<ResearchEnvelope<ExperimentResultArtifact>> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/research/experiments/${encodeURIComponent(id)}/results`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError(response.status === 404 ? "NOT_FOUND" : "REQUEST_FAILED", `Get experiment results failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !record(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: body.data as unknown as ExperimentResultArtifact };
+}
+
+export async function downloadExperimentArtifact(id: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/research/experiments/${encodeURIComponent(id)}/download`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError(response.status === 404 ? "NOT_FOUND" : "REQUEST_FAILED", `Download experiment artifact failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return body as Record<string, unknown>;
+}
+
+export async function transitionCandidate(
+  id: string,
+  event: string,
+  note = "",
+  signal?: AbortSignal
+): Promise<ResearchEnvelope<ResearchItem>> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/research/candidates/${encodeURIComponent(id)}/transition`, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ event, note }),
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError(response.status === 404 ? "NOT_FOUND" : "REQUEST_FAILED", `Transition candidate failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !validItem(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: body.data };
+}
+
+export async function startAgent(id: string, signal?: AbortSignal): Promise<ResearchEnvelope<ResearchItem>> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/research/agents/${encodeURIComponent(id)}/start`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError(response.status === 404 ? "NOT_FOUND" : "REQUEST_FAILED", `Start agent failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !validItem(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: body.data };
+}
+
+export async function pauseAgent(id: string, signal?: AbortSignal): Promise<ResearchEnvelope<ResearchItem>> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/research/agents/${encodeURIComponent(id)}/pause`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError(response.status === 404 ? "NOT_FOUND" : "REQUEST_FAILED", `Pause agent failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !validItem(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: body.data };
+}
+
+export async function recoverAgent(id: string, signal?: AbortSignal): Promise<ResearchEnvelope<ResearchItem>> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/research/agents/${encodeURIComponent(id)}/recover`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError(response.status === 404 ? "NOT_FOUND" : "REQUEST_FAILED", `Recover agent failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !validItem(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: body.data };
+}
+
+export async function retireAgent(id: string, signal?: AbortSignal): Promise<ResearchEnvelope<ResearchItem>> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/research/agents/${encodeURIComponent(id)}/retire`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError(response.status === 404 ? "NOT_FOUND" : "REQUEST_FAILED", `Retire agent failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !validItem(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: body.data };
+}
+
+export type TournamentLeaderboardData = {
+  cohort_id: string;
+  leaderboard: Record<string, unknown>[];
+  exclusions: Record<string, unknown>[];
+  [key: string]: unknown;
+};
+
+const metricText = (value: unknown): string => {
+  if (!record(value)) return "UNAVAILABLE";
+  if (value.value === null || value.validity !== "VALID") return `UNAVAILABLE${value.reason ? ` (${String(value.reason)})` : ""}`;
+  return `${String(value.value)} ${String(value.unit ?? "")}`.trim();
+};
+
+/** The durable backend returns `entries`/`excluded_entries`; the drawer renders `leaderboard`/`exclusions`. */
+function normalizeLeaderboard(data: ResearchItem): TournamentLeaderboardData {
+  if (Array.isArray(data.leaderboard)) return data as TournamentLeaderboardData;
+  const entries = Array.isArray(data.entries) ? data.entries.filter(record) : [];
+  const excluded = Array.isArray(data.excluded_entries) ? data.excluded_entries.filter(record) : [];
+  const cohort = record(data.cohort_ref) ? String(data.cohort_ref.id ?? "") : String(data.cohort_id ?? "");
+  return {
+    ...data,
+    cohort_id: cohort,
+    leaderboard: entries.map(row => ({
+      rank: row.rank,
+      agent_id: row.agent_id,
+      max_drawdown: metricText(row.max_drawdown),
+      win_rate: row.win_rate == null ? undefined : metricText(row.win_rate),
+      closed_trades: row.closed_trades_count,
+      forward_days: row.forward_days,
+      is_qualified: row.qualified,
+    })),
+    exclusions: excluded.map(row => ({ agent_id: row.agent_id, reason: row.reason })),
+  };
+}
+
+export async function getTournamentLeaderboard(cohortId: string, signal?: AbortSignal): Promise<ResearchEnvelope<TournamentLeaderboardData>> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/research/tournament/${encodeURIComponent(cohortId)}/leaderboard`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError(response.status === 404 ? "NOT_FOUND" : "REQUEST_FAILED", `Get tournament leaderboard failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !record(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: normalizeLeaderboard(body.data) };
+}
+
+export type QualificationDecisionData = {
+  agent_id: string;
+  qualified: boolean;
+  rejection_reasons: string[];
+  [key: string]: unknown;
+};
+
+export async function qualifyTournamentAgent(agentId: string, policyRef: Record<string, unknown> | null = null, signal?: AbortSignal): Promise<ResearchEnvelope<QualificationDecisionData>> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/research/tournament/agents/${encodeURIComponent(agentId)}/qualify`, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ policy_ref: policyRef }),
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError(response.status === 404 ? "NOT_FOUND" : "REQUEST_FAILED", `Qualify tournament agent failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !record(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: body.data as QualificationDecisionData };
+}
+
+export async function reconcilePortfolioShadow(runId: string, signal?: AbortSignal): Promise<ResearchEnvelope<ResearchItem>> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/research/portfolio-shadow/${encodeURIComponent(runId)}/reconcile`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError(response.status === 404 ? "NOT_FOUND" : "REQUEST_FAILED", `Reconcile portfolio shadow failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !record(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: body.data as ResearchItem };
+}
+
+export async function exportPromotion(requestId: string, author = "research_operator", signal?: AbortSignal): Promise<ResearchEnvelope<Record<string, unknown>>> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/research/promotions/${encodeURIComponent(requestId)}/export`, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ author }),
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError(response.status === 404 ? "NOT_FOUND" : response.status === 400 ? "BAD_REQUEST" : "REQUEST_FAILED", `Export promotion failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !record(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: body.data as Record<string, unknown> };
+}
+
+export type ExperimentComparison = {
+  equal: boolean;
+  digests: string[];
+  assumptions: { assumption: string; matched: boolean }[];
+  reasons: string[];
+  experiments: ResearchItem[];
+};
+
+const isComparison = (v: unknown): v is ExperimentComparison =>
+  record(v) && typeof v.equal === "boolean"
+  && Array.isArray(v.digests) && v.digests.every((d: unknown) => typeof d === "string")
+  && Array.isArray(v.assumptions) && v.assumptions.every((a: unknown) => record(a) && typeof a.assumption === "string" && typeof a.matched === "boolean")
+  && Array.isArray(v.reasons) && v.reasons.every((r: unknown) => typeof r === "string")
+  && Array.isArray(v.experiments) && v.experiments.every(record);
+
+/** Reproducibility comparison of finished experiments; it ranks nothing and names no winner. */
+export async function compareExperiments(ids: string[], signal?: AbortSignal): Promise<ResearchEnvelope<ExperimentComparison>> {
+  let response: Response;
+  try {
+    response = await fetch("/api/v1/research/experiments/compare", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      credentials: "omit",
+      cache: "no-store",
+      body: JSON.stringify({ experiment_ids: ids }),
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
+    const detail = record(body) && typeof body.detail === "string" ? body.detail : `Compare failed (${response.status}).`;
+    throw new ResearchError(response.status === 400 ? "NOT_COMPARABLE" : response.status === 404 ? "NOT_FOUND" : "REQUEST_FAILED", detail);
+  }
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !isComparison(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: body.data };
+}
+
+export type MetricValueData = { value: string | number | null; unit: string; validity: string; reason: string | null };
+export type ShadowEntry = { rank: number; agent_id: string; candidate_id: string; net_return?: MetricValueData | null; max_drawdown?: MetricValueData | null; closed_trades_count: number; forward_days: number };
+export type ShadowCohort = {
+  cohort_id: string; agent_ids: string[]; initial_virtual_cash?: string | null; status: string;
+  entries: ShadowEntry[]; excluded_entries: { agent_id: string; candidate_id: string; reason: string }[]; comparability_reasons?: string[];
+};
+export type ExperimentEntry = {
+  rank: number; experiment_id: string; name: string | null; capital: string; realized_pnl: string; return_pct: string;
+  closed_trades: number; win_rate: string | null; win_rate_status: string; open_remnants: number;
+};
+export type ExperimentBoard = { pair: string; dataset_ref: { id?: string; version?: string; sha256?: string } | null; entries: ExperimentEntry[] };
+export type ArenasData = {
+  shadow:
+    | { status: "AVAILABLE"; pairs: { pair: string; cohorts: ShadowCohort[] }[]; unpaired: { cohort_id: string; agent_count: number; reason: string }[]; reason?: undefined }
+    | { status: "UNAVAILABLE"; reason: string; pairs?: undefined; unpaired?: undefined };
+  experiment:
+    | { status: "AVAILABLE"; boards: ExperimentBoard[]; excluded: { experiment_id: string; name: string | null; reason: string }[]; fee_status: string; notice: string; reason?: undefined }
+    | { status: "UNAVAILABLE"; reason: string; boards?: undefined; excluded?: undefined; fee_status?: undefined; notice?: undefined };
+};
+
+function validArena(value: unknown, keys: string[]): boolean {
+  if (!record(value) || typeof value.status !== "string") return false;
+  if (value.status === "UNAVAILABLE") return typeof value.reason === "string";
+  return value.status === "AVAILABLE" && keys.every(key => Array.isArray(value[key]));
+}
+
+export async function getResearchArenas(signal?: AbortSignal): Promise<ArenasData> {
+  let response: Response;
+  try { response = await fetch("/api/v1/research/arenas", { method: "GET", headers: { Accept: "application/json" }, credentials: "omit", cache: "no-store", signal }); }
+  catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError("REQUEST_FAILED", `Research request failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !record(body.data) || !validArena(body.data.shadow, ["pairs", "unpaired"]) || !validArena(body.data.experiment, ["boards", "excluded"])) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return body.data as unknown as ArenasData;
 }

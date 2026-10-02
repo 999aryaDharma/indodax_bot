@@ -1,0 +1,27 @@
+{
+  "as_of": "2026-10-02T00:28:02.172595Z",
+  "data": {
+    "actor_class": "operator",
+    "capabilities": [
+      "production.control",
+      "production.read"
+    ],
+    "evidence": {
+      "as_of": "2026-10-02T00:28:02.172595Z",
+      "freshness": "FRESH",
+      "reason": null,
+      "source": "production.identity",
+      "source_revision": "operator-1",
+      "source_updated_at": null,
+      "status": "AVAILABLE"
+    },
+    "subject": "operator-1"
+  },
+  "provenance": {
+    "revision": "operator-1",
+    "source": "production.identity"
+  },
+  "request_id": "d9bed009-b038-420e-a524-b7028eee8c31",
+  "source_revision": "operator-1",
+  "status": "AVAILABLE"
+}

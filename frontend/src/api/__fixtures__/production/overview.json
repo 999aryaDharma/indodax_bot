@@ -1,0 +1,23 @@
+{
+  "as_of": "2026-10-02T00:28:02.105239Z",
+  "data": {
+    "last_audit_event": {
+      "event_id": "audit-1",
+      "kind": "MODE_TRANSITION"
+    },
+    "market_health": "UNKNOWN",
+    "mode": "SHADOW",
+    "reconciliation_status": "AVAILABLE",
+    "release_id": "rel-prod-v1",
+    "risk_status": "UNKNOWN",
+    "unknown_orders_count": 0,
+    "venue_health": "UNKNOWN"
+  },
+  "provenance": {
+    "revision": "9c72211edc7c01f4f08acf88d8ec75533081f7e014a9c15a9bd390d9ab3e5e18",
+    "source": "production-read-service"
+  },
+  "request_id": "8a6eb000-d743-410e-b467-7cc061d59aa0",
+  "source_revision": "9c72211edc7c01f4f08acf88d8ec75533081f7e014a9c15a9bd390d9ab3e5e18",
+  "status": "PARTIAL"
+}

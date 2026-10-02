@@ -1,0 +1,37 @@
+{
+  "as_of": "2026-10-02T00:28:02.294476Z",
+  "data": {
+    "evidence": {
+      "as_of": "2026-10-02T00:28:02.291386Z",
+      "freshness": "FRESH",
+      "reason": null,
+      "source": "production.adoption_store",
+      "source_revision": "1",
+      "source_updated_at": "2026-10-02T00:28:02.268686Z",
+      "status": "AVAILABLE"
+    },
+    "latest_adoption_id": "adopt-a1e87eca2004",
+    "latest_approved_at": "2026-10-02T00:28:02.268686Z",
+    "latest_release_ref": null,
+    "owned_assets": [
+      {
+        "asset": "btc",
+        "baseline_price": "1000000000",
+        "cost_basis": null,
+        "cost_basis_validity": "UNKNOWN",
+        "pair": "btc_idr",
+        "quantity": "0.01",
+        "strategy_id": "s1"
+      }
+    ],
+    "pending_proposals": [],
+    "revision": 1
+  },
+  "provenance": {
+    "revision": "1",
+    "source": "production.adoption_store"
+  },
+  "request_id": "779dd1b4-d765-4528-a454-0844de7f6ef4",
+  "source_revision": "1",
+  "status": "AVAILABLE"
+}

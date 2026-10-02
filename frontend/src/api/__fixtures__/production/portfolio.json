@@ -1,0 +1,46 @@
+{
+  "as_of": "2026-10-02T00:28:02.118042Z",
+  "data": {
+    "balance_authority": "AVAILABLE",
+    "balances": [
+      {
+        "available": "0.05",
+        "currency": "btc",
+        "hold": "0",
+        "total": "0.05"
+      },
+      {
+        "available": "1",
+        "currency": "eth",
+        "hold": "0",
+        "total": "1"
+      },
+      {
+        "available": "1000000",
+        "currency": "idr",
+        "hold": "0",
+        "total": "1000000"
+      }
+    ],
+    "equity": null,
+    "evidence": {
+      "as_of": "2026-10-02T00:28:02.118042Z",
+      "freshness": "FRESH",
+      "reason": null,
+      "source": "production.venue_account",
+      "source_revision": "14ac197aab1ce8d15519a8b82471d677b4041b71d8caf60438d7ecc6c2e3be3a",
+      "source_updated_at": "2026-10-02T00:28:02.118042Z",
+      "status": "AVAILABLE"
+    },
+    "quote_available": "1000000",
+    "quote_currency": "idr",
+    "quote_hold": "0"
+  },
+  "provenance": {
+    "revision": "79af5091a50d2e32c03511d2bb377ba98788d793f127422688378962825d8dbd",
+    "source": "production-read-service"
+  },
+  "request_id": "e7246121-23a4-46d2-ba1f-6e979d64f923",
+  "source_revision": "79af5091a50d2e32c03511d2bb377ba98788d793f127422688378962825d8dbd",
+  "status": "AVAILABLE"
+}

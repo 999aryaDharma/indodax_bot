@@ -1,0 +1,37 @@
+{
+  "as_of": "2026-10-02T00:28:02.135503Z",
+  "data": {
+    "data": [
+      {
+        "fee": "1000",
+        "fee_currency": "idr",
+        "fill_id": "fill-1",
+        "filled_at": "2026-09-30T04:00:00+00:00",
+        "order_id": "ord-00001",
+        "pair": "btc_idr",
+        "price": "1000000000",
+        "qty": "0.01",
+        "side": "buy"
+      }
+    ],
+    "evidence": {
+      "as_of": "2026-10-02T00:28:02.136507Z",
+      "freshness": "FRESH",
+      "reason": null,
+      "source": "production.fill_history",
+      "source_revision": "contract-1",
+      "source_updated_at": "2026-10-02T00:28:02.136507Z",
+      "status": "AVAILABLE"
+    },
+    "limit": 50,
+    "offset": 0,
+    "total": 1
+  },
+  "provenance": {
+    "revision": "4e9c753ddf81edb04a09335a7d17b84080de9bd7ab282130b24506dd53dc8a65",
+    "source": "production-read-service"
+  },
+  "request_id": "362953bc-a9da-4557-819c-55f1b51731aa",
+  "source_revision": "4e9c753ddf81edb04a09335a7d17b84080de9bd7ab282130b24506dd53dc8a65",
+  "status": "AVAILABLE"
+}

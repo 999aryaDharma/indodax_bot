@@ -1,0 +1,25 @@
+{
+  "as_of": "2026-10-02T00:28:02.147388Z",
+  "data": {
+    "drawdown": null,
+    "evidence": {
+      "as_of": "2026-10-02T00:28:02.147388Z",
+      "freshness": "UNKNOWN",
+      "reason": "RISK_LIMIT_SNAPSHOT_UNAVAILABLE",
+      "source": "production.risk_engine",
+      "source_revision": null,
+      "source_updated_at": null,
+      "status": "PARTIAL"
+    },
+    "kill_switch_active": false,
+    "status": "UNKNOWN",
+    "utilization": null
+  },
+  "provenance": {
+    "revision": "ed829f18632613d0b108257c1169938f97206bed6f9ebb09877704c2922a08af",
+    "source": "production-read-service"
+  },
+  "request_id": "89aaa880-57fb-4de5-b805-9686e4303cb4",
+  "source_revision": "ed829f18632613d0b108257c1169938f97206bed6f9ebb09877704c2922a08af",
+  "status": "PARTIAL"
+}

@@ -1,0 +1,25 @@
+{
+  "as_of": "2026-10-02T00:28:02.158418Z",
+  "data": {
+    "evidence": {
+      "as_of": "2026-10-02T00:28:02.158418Z",
+      "freshness": "FRESH",
+      "reason": null,
+      "source": "production.audit",
+      "source_revision": "contract-1",
+      "source_updated_at": "2026-10-02T00:28:02.158418Z",
+      "status": "AVAILABLE"
+    },
+    "last_event": {
+      "event_id": "audit-1",
+      "kind": "MODE_TRANSITION"
+    }
+  },
+  "provenance": {
+    "revision": "775e145598f47697d4d8e9311da43752445edc9cfe62cf632944018d47b5f19a",
+    "source": "production-read-service"
+  },
+  "request_id": "83b6e2ef-655a-486a-891a-96d7d84546c4",
+  "source_revision": "775e145598f47697d4d8e9311da43752445edc9cfe62cf632944018d47b5f19a",
+  "status": "AVAILABLE"
+}

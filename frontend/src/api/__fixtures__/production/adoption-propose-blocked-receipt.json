@@ -1,0 +1,16 @@
+{
+  "actor": "operator",
+  "audit_event_id": "audit-cmd-948a08035683",
+  "command_type": "adoption/propose",
+  "created_at_utc": "2026-10-02T00:28:02.302477Z",
+  "data": null,
+  "effective_revision": 1,
+  "expected_revision": 1,
+  "reason": "Adopt BTC under baseline strategy",
+  "request_id": "req-blocked",
+  "schema_version": "v1",
+  "status": "BLOCKED",
+  "validation_issues": [
+    "UNRESOLVED_EXISTING_ORDERS: found 1 open orders at venue, adoption requires resolved orders"
+  ]
+}

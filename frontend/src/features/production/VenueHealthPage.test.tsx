@@ -1,0 +1,63 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { VenueHealthPage } from "./VenueHealthPage";
+
+const fixtures = import.meta.glob("../../api/__fixtures__/production/venue-health.json", { eager: true, import: "default" }) as Record<string, any>;
+const fixture = () => structuredClone(Object.values(fixtures)[0]);
+
+let container: HTMLDivElement, root: Root;
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  container = document.createElement("div"); document.body.append(container); root = createRoot(container);
+});
+afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
+
+const render = async (body: unknown) => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body))));
+  await act(async () => root.render(<VenueHealthPage now={new Date()} />));
+  await act(async () => { await Promise.resolve(); });
+};
+
+describe("Indodax venue health", () => {
+  it("shows what this process observed: requests, errors, rate and latency", async () => {
+    await render(fixture());
+    expect(container.querySelector("h1")?.textContent).toBe("Indodax");
+    const text = container.textContent!;
+    expect(text).toContain("Requests observed");
+    expect(text).toContain("3");
+    expect(text).toContain("33,33%");
+    expect(text).toContain("TimeoutError");
+    expect(text).toContain("get_account_snapshot");
+  });
+
+  it("is explicit that these are observations from this process, not a probe", async () => {
+    await render(fixture());
+    expect(container.textContent).toContain("observed by this process");
+  });
+
+  it("never claims a healthy zero when nothing was observed", async () => {
+    const empty = fixture();
+    empty.status = "PARTIAL";
+    empty.data = { ...empty.data, evidence: { ...empty.data.evidence, status: "PARTIAL", reason: "NO_REQUESTS_OBSERVED" }, requests_total: 0, errors_total: 0, error_rate: null, latency_p50_ms: null, latency_p95_ms: null, last_success_at: null, last_error_at: null, last_error_kind: null, by_method: [] };
+    await render(empty);
+    expect(container.textContent).toContain("NO OBSERVATIONS");
+    expect(container.textContent).not.toContain("0,00%");
+  });
+
+  it("states that the key permission scope cannot be read from the API", async () => {
+    await render(fixture());
+    const scope = container.querySelector<HTMLElement>('[data-fact="Key permission scope"]')!;
+    expect(scope.textContent).toContain("UNAVAILABLE");
+    expect(container.textContent).toContain("does not expose");
+  });
+
+  it("shows the backend reason when no recorder is configured", async () => {
+    const unavailable = fixture();
+    unavailable.status = "UNAVAILABLE";
+    unavailable.data = { evidence: { status: "UNAVAILABLE", source: "production.venue_health", source_revision: null, as_of: null, source_updated_at: null, freshness: "UNKNOWN", reason: "VENUE_HEALTH_NOT_CONFIGURED" }, window_seconds: null, requests_total: 0, errors_total: 0, error_rate: null, latency_p50_ms: null, latency_p95_ms: null, last_success_at: null, last_error_at: null, last_error_kind: null, by_method: [], permission_scope: "UNAVAILABLE", permission_scope_reason: null };
+    await render(unavailable);
+    expect(container.textContent).toContain("VENUE HEALTH NOT CONFIGURED");
+  });
+});

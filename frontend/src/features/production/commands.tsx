@@ -1,24 +1,28 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { CheckCircle, ArrowCounterClockwise, Play, Pause, HandPalm, ShieldWarning, PlusCircle } from "@phosphor-icons/react";
+import { HandPalm, Pause, Play, ShieldWarning } from "@phosphor-icons/react";
 import { Button } from "@cloudflare/kumo";
 import {
-  postAllocationDecide,
-  postAllocationPropose,
+  ControlPlaneError,
   postKillSwitch,
+  postKillSwitchReset,
   postPauseEntry,
   postResume,
   postStrategyDrain,
 } from "../../api/client";
 import type {
-  AllocationDecideRequest,
-  AllocationProposeRequest,
+  AdoptionView,
+  BalanceView,
   CommandReceipt,
+  CommandStateView,
   DrainCommandRequest,
   KillSwitchRequest,
   PauseEntryRequest,
   ResumeRequest,
 } from "../../api/types";
 import type { AppContext } from "../../app/context";
+import { AdoptionWorkflow } from "./adoption";
+import { AllocationWorkflow } from "./allocation";
+import type { RunCommand, WorkflowControls } from "./workflowTypes";
 
 export type OperatorRole = "operator" | "viewer" | "admin";
 
@@ -67,7 +71,13 @@ export type RiskPeriodSummary = {
 export type GuardedCommandPanelProps = {
   context: AppContext;
   role: OperatorRole;
+  /** Fallback fence when no command state was loaded; commandState wins when present. */
   currentRevision: number;
+  commandState?: CommandStateView;
+  /** True while the Production kill switch is engaged; only then can a reset be requested. */
+  killSwitchActive?: boolean;
+  adoption?: AdoptionView;
+  accountBalances?: BalanceView[];
   staleProposal?: boolean;
   unadoptedAssets?: AssetAdoptionItem[];
   drainingStatus?: DrainingStrategyStatus;
@@ -77,7 +87,11 @@ export type GuardedCommandPanelProps = {
   riskPeriodSummary?: RiskPeriodSummary;
   onRefreshProposal?: () => void;
   onReceiptReceived?: (receipt: CommandReceipt) => void;
+  /** Called after a command (or a revision conflict) so the page can reload the fences. */
+  onStateChanged?: () => void;
 };
+
+const MIN_REASON_LENGTH = 8;
 
 export function ConfirmationModal({
   isOpen,
@@ -87,6 +101,8 @@ export function ConfirmationModal({
   requestId,
   reason,
   impactDetails,
+  confirmPhrase,
+  scopeNotice,
   onConfirm,
   onCancel,
   isSubmitting,
@@ -98,14 +114,20 @@ export function ConfirmationModal({
   requestId: string;
   reason: string;
   impactDetails: ReactNode;
+  confirmPhrase?: string;
+  scopeNotice?: string;
   onConfirm: () => void;
   onCancel: () => void;
   isSubmitting: boolean;
 }) {
   const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [typed, setTyped] = useState("");
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setTyped("");
+      return;
+    }
     cancelBtnRef.current?.focus();
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !isSubmitting) {
@@ -118,6 +140,8 @@ export function ConfirmationModal({
 
   if (!isOpen) return null;
 
+  const phraseMissing = confirmPhrase !== undefined && typed !== confirmPhrase;
+
   return (
     <div className="modal-backdrop" role="presentation">
       <div
@@ -127,37 +151,40 @@ export function ConfirmationModal({
         aria-labelledby="confirm-heading"
         aria-describedby="confirm-description"
       >
-        <h2 id="confirm-heading" style={{ margin: "0 0 12px", fontSize: "16px", color: "var(--text-primary)" }}>
+        <h2 id="confirm-heading" className="modal-title">
           {title}
         </h2>
         <div id="confirm-description">
-          <p style={{ margin: "0 0 8px", fontSize: "12px", color: "var(--text-secondary)" }}>
+          <p className="modal-line">
             <strong>Command:</strong> {commandType} · <strong>Expected Revision:</strong> {expectedRevision}
           </p>
-          <p style={{ margin: "0 0 8px", fontSize: "12px", color: "var(--text-secondary)" }}>
+          <p className="modal-line">
             <strong>Request ID:</strong> {requestId}
           </p>
-          <p style={{ margin: "0 0 12px", fontSize: "12px", color: "var(--text-secondary)" }}>
+          <p className="modal-line">
             <strong>Operator Reason:</strong> {reason}
           </p>
-          <div style={{ margin: "12px 0", padding: "10px", background: "var(--surface)", borderRadius: "4px" }}>
-            {impactDetails}
-          </div>
+          {scopeNotice && <p className="modal-line sandbox-line">{scopeNotice}</p>}
+          <div className="modal-impact">{impactDetails}</div>
         </div>
+        {confirmPhrase !== undefined && (
+          <label className="field">
+            <span>
+              Type <strong>{confirmPhrase}</strong> to confirm
+            </span>
+            <input
+              aria-label={`Type ${confirmPhrase} to confirm`}
+              autoComplete="off"
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+            />
+          </label>
+        )}
         <div className="modal-actions">
-          <Button
-            ref={cancelBtnRef}
-            variant="secondary"
-            onClick={onCancel}
-            disabled={isSubmitting}
-          >
+          <Button ref={cancelBtnRef} variant="secondary" onClick={onCancel} disabled={isSubmitting}>
             Cancel
           </Button>
-          <Button
-            variant="primary"
-            onClick={onConfirm}
-            disabled={isSubmitting}
-          >
+          <Button variant="primary" onClick={onConfirm} disabled={isSubmitting || phraseMissing}>
             {isSubmitting ? "Submitting…" : "Confirm & Execute"}
           </Button>
         </div>
@@ -166,10 +193,22 @@ export function ConfirmationModal({
   );
 }
 
+type Pending = {
+  type: string;
+  action: () => Promise<CommandReceipt>;
+  reason: string;
+  impact: ReactNode;
+  confirmPhrase?: string;
+};
+
 export function GuardedCommandPanel({
   context,
   role,
   currentRevision,
+  commandState,
+  killSwitchActive = false,
+  adoption,
+  accountBalances = [],
   staleProposal = false,
   unadoptedAssets = [],
   drainingStatus,
@@ -179,7 +218,45 @@ export function GuardedCommandPanel({
   riskPeriodSummary,
   onRefreshProposal,
   onReceiptReceived,
+  onStateChanged,
 }: GuardedCommandPanelProps) {
+  const [inFlight, setInFlight] = useState(false);
+  const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<CommandReceipt | null>(null);
+  const [resumeBlock, setResumeBlock] = useState<string[]>([]);
+  const [resetBlock, setResetBlock] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [reason, setReason] = useState("");
+  const [drainStrategy, setDrainStrategy] = useState("");
+
+  const stateKnown = commandState !== undefined;
+  const commandsAvailable = !stateKnown || commandState.evidence.status === "AVAILABLE";
+  const canControl = !stateKnown || (commandsAvailable && commandState.can_control);
+  const revision = commandState?.command_revision ?? currentRevision;
+  const reasonReady = reason.trim().length >= MIN_REASON_LENGTH;
+  const sandbox = commandState?.command_scope === "LOCAL_SANDBOX";
+
+  // AC2: Duplicate click uses one idempotency key and displays one outcome
+  const run: RunCommand = useCallback(
+    (type, action, impact, options) => {
+      if (inFlight) return;
+      const requestId = `cmd-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+      const snapshotReason = reason.trim();
+      setActiveRequestId(requestId);
+      setPending({
+        type,
+        action: () => action(requestId, snapshotReason),
+        reason: snapshotReason,
+        impact,
+        confirmPhrase: options?.confirmPhrase,
+      });
+      setModalOpen(true);
+    },
+    [inFlight, reason],
+  );
+
   // AC0: Viewer and Research context cannot reach operator commands
   if (context !== "Production Main" || role === "viewer") {
     return (
@@ -193,54 +270,43 @@ export function GuardedCommandPanel({
       </section>
     );
   }
-
-  const [inFlight, setInFlight] = useState(false);
-  const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
-  const [receipt, setReceipt] = useState<CommandReceipt | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [pendingCommand, setPendingCommand] = useState<{
-    type: string;
-    action: () => Promise<CommandReceipt>;
-    reason: string;
-    impact: ReactNode;
-  } | null>(null);
-
-  // AC2: Duplicate click uses one idempotency key and displays one outcome
-  const executeCommand = useCallback(
-    async (
-      type: string,
-      cmdAction: (reqId: string) => Promise<CommandReceipt>,
-      reason: string,
-      impact: ReactNode,
-    ) => {
-      if (inFlight) return;
-      const reqId = `cmd-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-      setActiveRequestId(reqId);
-      setPendingCommand({
-        type,
-        action: () => cmdAction(reqId),
-        reason,
-        impact,
-      });
-      setModalOpen(true);
-    },
-    [inFlight],
-  );
+  if (!commandsAvailable) {
+    return (
+      <section className="read-notice" role="status">
+        <strong>Guarded commands are not enabled on this Production API</strong>
+        <p>This console is read-only here; the API must be started with its command surface enabled.</p>
+      </section>
+    );
+  }
+  if (!canControl) {
+    return (
+      <section className="read-notice" role="status">
+        <strong>Operator controls unavailable for this identity</strong>
+        <p>The backend did not grant production.control to this identity. Reads remain available.</p>
+      </section>
+    );
+  }
 
   const confirmPendingCommand = async () => {
-    if (!pendingCommand || inFlight) return;
+    if (!pending || inFlight) return;
     setInFlight(true);
     setError(null);
     try {
-      const res = await pendingCommand.action();
+      const res = await pending.action();
       setReceipt(res);
+      if (res.command_type === "resume") {
+        setResumeBlock(res.status === "BLOCKED" ? res.validation_issues : []);
+      }
+      if (res.command_type === "kill-switch/reset") {
+        setResetBlock(res.status === "BLOCKED" ? res.validation_issues : []);
+      }
       onReceiptReceived?.(res);
+      onStateChanged?.();
       setModalOpen(false);
-      setPendingCommand(null);
+      setPending(null);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Command execution failed";
-      setError(msg);
+      setError(err instanceof Error ? err.message : "Command execution failed");
+      if (err instanceof ControlPlaneError && err.code === "STALE_REVISION") onStateChanged?.();
       setModalOpen(false);
     } finally {
       setInFlight(false);
@@ -248,171 +314,156 @@ export function GuardedCommandPanel({
     }
   };
 
-  const handlePauseEntry = () => {
-    const reason = "Operator initiated entry pause";
-    void executeCommand(
+  const controls: WorkflowControls = { run, reasonReady, busy: inFlight };
+  const blocked = [
+    ...gateFailures,
+    ...resumeBlock.map((message) => ({ gate: "Resume gate", message })),
+  ];
+
+  const handlePauseEntry = () =>
+    run(
       "PAUSE_ENTRY",
-      (reqId) => {
+      (requestId, text) => {
         const payload: PauseEntryRequest = {
-          request_id: reqId,
-          reason,
-          expected_revision: currentRevision,
+          request_id: requestId,
+          reason: text,
+          expected_revision: revision,
         };
         return postPauseEntry(payload);
       },
-      reason,
-      <p style={{ margin: 0, fontSize: "12px", color: "var(--warning)" }}>
+      <p className="impact warn">
         Halts new order entries immediately. Existing positions and working exit orders will remain active.
       </p>,
     );
-  };
 
-  const handleResume = () => {
-    const reason = "Operator resume request following qualification";
-    void executeCommand(
+  const handleResume = () =>
+    run(
       "RESUME",
-      (reqId) => {
+      (requestId, text) => {
         const payload: ResumeRequest = {
-          request_id: reqId,
-          reason,
-          expected_revision: currentRevision,
+          request_id: requestId,
+          reason: text,
+          expected_revision: revision,
           target_mode: "MANUAL_APPROVAL",
         };
         return postResume(payload);
       },
-      reason,
-      <p style={{ margin: 0, fontSize: "12px", color: "var(--healthy)" }}>
-        Resumes trading into MANUAL_APPROVAL mode. Requires all backend gate checks to pass.
+      <p className="impact good">
+        Resumes trading into MANUAL_APPROVAL mode. Requires all backend gate checks to pass; blocked gates are listed afterwards.
       </p>,
     );
-  };
 
-  const handleKillSwitch = () => {
-    const reason = "Operator emergency kill-switch trigger";
-    void executeCommand(
+  const handleKillSwitch = () =>
+    run(
       "KILL_SWITCH",
-      (reqId) => {
+      (requestId, text) => {
         const payload: KillSwitchRequest = {
-          request_id: reqId,
-          reason,
-          expected_revision: currentRevision,
+          request_id: requestId,
+          reason: text,
+          expected_revision: revision,
         };
         return postKillSwitch(payload);
       },
-      reason,
-      <p style={{ margin: 0, fontSize: "12px", color: "var(--critical)" }}>
+      <p className="impact critical">
         CRITICAL: Emergency kill switch activates immediate risk halt and blocks all new orders across all pairs.
       </p>,
+      { confirmPhrase: "HALT" },
     );
-  };
 
-  const handleApproveProposal = (proposalId: string) => {
-    // AC1: Stale proposal forces refresh and never silently resubmits approval
-    if (staleProposal) {
-      setError("Stale proposal detected. Refresh required before approval. Silent resubmission is blocked.");
-      return;
-    }
-    const reason = "Operator approved allocation proposal";
-    void executeCommand(
-      "ALLOCATION_DECIDE",
-      (reqId) => {
-        const payload: AllocationDecideRequest = {
-          request_id: reqId,
-          reason,
-          expected_revision: currentRevision,
-          proposal_id: proposalId,
-          decision: "APPROVE",
+  const handleKillSwitchReset = () =>
+    run(
+      "KILL_SWITCH_RESET",
+      (requestId, text) => {
+        const payload: KillSwitchRequest = {
+          request_id: requestId,
+          reason: text,
+          expected_revision: revision,
         };
-        return postAllocationDecide(payload);
+        return postKillSwitchReset(payload);
       },
-      reason,
-      <p style={{ margin: 0, fontSize: "12px" }}>
-        Commits the draft policy to active state and bumps the portfolio revision.
+      <p className="impact warn">
+        Disarms the kill switch only if reconciliation is fresh and healthy, no order is UNKNOWN and the mode journal verifies. It does not resume trading: entries stay paused until Resume passes its own gates.
       </p>,
+      { confirmPhrase: "RESET" },
     );
-  };
 
-  const handleProposeAllocation = () => {
-    const reason = "Operator initiated allocation proposal update";
-    void executeCommand(
-      "ALLOCATION_PROPOSE",
-      (reqId) => {
-        const payload: AllocationProposeRequest = {
-          request_id: reqId,
-          reason,
-          expected_revision: currentRevision,
-          purpose: "ALLOCATION_UPDATE",
-        };
-        return postAllocationPropose(payload);
-      },
-      reason,
-      <p style={{ margin: 0, fontSize: "12px" }}>
-        Submits draft allocation policy for qualification review.
-      </p>,
-    );
-  };
-
-  const handleDrainStrategy = (strategyId: string) => {
-    const reason = `Operator initiated drain for strategy ${strategyId}`;
-    void executeCommand(
+  const handleDrain = () => {
+    const strategyId = drainStrategy.trim();
+    run(
       "STRATEGY_DRAIN",
-      (reqId) => {
+      (requestId, text) => {
         const payload: DrainCommandRequest = {
-          request_id: reqId,
-          reason,
-          expected_revision: currentRevision,
+          request_id: requestId,
+          reason: text,
+          expected_revision: revision,
           strategy_id: strategyId,
         };
         return postStrategyDrain(strategyId, payload);
       },
-      reason,
-      <p style={{ margin: 0, fontSize: "12px", color: "var(--warning)" }}>
-        Transitions strategy to DRAINING: cancels open entry orders and manages controlled close-out of positions.
+      <p className="impact warn">
+        Transitions strategy {strategyId} to DRAINING: cancels open entry orders and manages controlled close-out of positions.
       </p>,
     );
   };
 
   return (
     <div className="command-section">
-      <header className="panel-heading" style={{ marginBottom: "14px" }}>
+      <header className="panel-heading">
         <div>
           <h2>Guarded Operator Workflows</h2>
-          <p style={{ margin: "4px 0 0", fontSize: "11px", color: "var(--text-muted)" }}>
-            Current Revision: {currentRevision} · Operator: {role}
+          <p className="muted">
+            Command revision {revision}
+            {commandState && commandState.adoption_revision !== null
+              ? ` · Adoption revision ${commandState.adoption_revision}`
+              : ""}
+            {` · Operator: ${role}`}
           </p>
+          {sandbox && (
+            <div className="sandbox-banner" role="note" aria-label="Local sandbox">
+              <strong>Local sandbox</strong>
+              <span>
+                Pause, resume, kill switch, allocation and adoption change local state only and do
+                not reach the exchange or the live trading system. Displayed balances may be real;
+                the controls are not.
+              </span>
+            </div>
+          )}
+          {commandState && !commandState.command_store_durable && (
+            <p className="metric-warning">
+              Command store is not durable: its revision and idempotency memory reset when the API restarts. Re-read the revision before every command.
+            </p>
+          )}
         </div>
       </header>
 
-      {/* Error / Alert banner */}
       {error && (
-        <div className="read-notice is-critical" role="alert" style={{ marginBottom: "14px" }}>
+        <div className="read-notice is-critical" role="alert">
           <strong>Action Blocked:</strong> {error}
         </div>
       )}
 
-      {/* AC1: Stale Proposal Notification */}
-      {staleProposal && (
-        <div className="read-notice stale-evidence" role="alert" style={{ marginBottom: "14px" }}>
-          <strong>Stale proposal detected</strong>
-          <p>The allocation proposal revision no longer matches current state. Refresh required before approval.</p>
-          <div style={{ marginTop: "10px" }}>
-            <Button variant="secondary" size="sm" onClick={onRefreshProposal}>
-              <ArrowCounterClockwise size={14} style={{ marginRight: "4px" }} /> Refresh Proposal
-            </Button>
-          </div>
-        </div>
-      )}
+      <section className="command-card">
+        <label className="field">
+          <span>Operator reason (required, at least {MIN_REASON_LENGTH} characters; recorded in the audit receipt)</span>
+          <textarea
+            aria-label="Operator reason"
+            rows={2}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        </label>
+      </section>
 
       {/* AC6 & AC7: Strategy & Portfolio Configuration */}
       <section className="command-card">
         <h3>Portfolio & Strategy Risk Configuration</h3>
-        <p style={{ fontSize: "12px", color: "var(--text-secondary)", margin: "0 0 10px" }}>
+        <p className="muted">
           Distinguishes backend defaults, draft qualification values, and active policy rules. Defaults never overwrite active values.
         </p>
         <div className="config-grid">
           <div className="config-col">
             <h4>Backend Defaults</h4>
-            <div style={{ fontSize: "12px", lineHeight: "1.6" }}>
+            <div className="config-body">
               <div><strong>Initial Capital:</strong> 500,000 IDR</div>
               <div><strong>Absolute Drawdown:</strong> 100,000 IDR from adjusted peak</div>
               <div><strong>Monthly Target:</strong> 5%</div>
@@ -422,7 +473,7 @@ export function GuardedCommandPanel({
 
           <div className="config-col">
             <h4>Draft Values (Qualification)</h4>
-            <div style={{ fontSize: "12px", lineHeight: "1.6" }}>
+            <div className="config-body">
               <div>
                 <strong>Absolute Risk:</strong> <span className="badge-chip badge-draft">DRAFT FOR QUALIFICATION</span>
               </div>
@@ -440,22 +491,25 @@ export function GuardedCommandPanel({
 
           <div className="config-col">
             <h4>Active Values</h4>
-            <div style={{ fontSize: "12px", lineHeight: "1.6" }}>
-              <div><strong>Active Revision:</strong> rev-{currentRevision}</div>
-              <div><strong>Status:</strong> <span className="badge-chip badge-active">ACTIVE ENFORCED</span></div>
-              <p style={{ fontSize: "10px", color: "var(--text-muted)", marginTop: "8px" }}>
-                Active rules require explicit proposal and dual approval to change.
+            <div className="config-body">
+              <div><strong>Command fence revision:</strong> {revision}</div>
+              <div>
+                <strong>Active policy:</strong>{" "}
+                <span className="badge-chip badge-unknown">UNAVAILABLE</span>
+              </div>
+              <p className="muted">
+                The Production API exposes no active-policy read model yet, so active limits are not shown rather than assumed.
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* AC3: Asset Adoption Review */}
+      {/* AC3: Asset Adoption Review (holdings reported without a proposal) */}
       {unadoptedAssets.length > 0 && (
         <section className="command-card">
           <h3>Asset Adoption Review</h3>
-          <p style={{ fontSize: "12px", color: "var(--text-secondary)", margin: "0 0 10px" }}>
+          <p className="muted">
             Unadopted account holdings detected. Explicitly labels unadopted status, missing basis, and unavailable marks.
           </p>
           <div className="table-scroll">
@@ -503,14 +557,23 @@ export function GuardedCommandPanel({
         </section>
       )}
 
+      {adoption && <AdoptionWorkflow adoption={adoption} balances={accountBalances} controls={controls} />}
+
+      <AllocationWorkflow
+        controls={controls}
+        revision={revision}
+        stale={staleProposal}
+        onRefreshProposal={onRefreshProposal}
+      />
+
       {/* AC9: Risk Period Renewal & Performance vs Resume */}
-      {riskPeriodSummary && (
+      {riskPeriodSummary ? (
         <section className="command-card">
           <h3>Risk Period Renewal vs Resume</h3>
-          <p style={{ fontSize: "12px", color: "var(--text-secondary)", margin: "0 0 10px" }}>
+          <p className="muted">
             Approval of a new risk period is distinct from manual resume. Monthly target and rolling 90-day evaluation are not reset.
           </p>
-          <div className="resource-facts" style={{ marginTop: "10px" }}>
+          <div className="resource-facts">
             <div>
               <dt>Prior Loss</dt>
               <dd>{riskPeriodSummary.prior_loss} IDR</dd>
@@ -524,9 +587,17 @@ export function GuardedCommandPanel({
               <dd>{riskPeriodSummary.cumulative_results} IDR</dd>
             </div>
           </div>
-          <p className="metric-warning" style={{ marginTop: "8px" }}>
+          <p className="metric-warning">
             Monthly target: {riskPeriodSummary.monthly_target_percent}% (Target only · not guaranteed profit). Rolling 90-day evaluation history preserved.
           </p>
+        </section>
+      ) : (
+        <section className="command-card" aria-label="Performance evaluation">
+          <h3>Performance evaluation unavailable</h3>
+          <p className="muted">
+            Active-period and cumulative results against the monthly target and the rolling 90-day window need a Production performance read model that is not exposed yet. No result is shown rather than estimated.
+          </p>
+          <p className="metric-warning">Monthly target: 5% · Target only · not guaranteed profit</p>
         </section>
       )}
 
@@ -534,16 +605,14 @@ export function GuardedCommandPanel({
       {(drainingStatus || closeoutStatus) && (
         <section className="command-card">
           <h3>Controlled Close-Out & Draining Status</h3>
-          <p style={{ fontSize: "12px", color: "var(--text-secondary)", margin: "0 0 10px" }}>
+          <p className="muted">
             Controlled close-out displays pending positions, open orders, capital reservations, and blocked dust.
           </p>
 
           {drainingStatus && (
-            <div style={{ marginTop: "10px" }}>
-              <h4 style={{ fontSize: "11px", color: "var(--text-muted)", textTransform: "uppercase" }}>
-                Strategy: {drainingStatus.strategy_id}
-              </h4>
-              <div style={{ fontSize: "12px", marginTop: "6px" }}>
+            <div className="close-out">
+              <h4>Strategy: {drainingStatus.strategy_id}</h4>
+              <div className="config-body">
                 <div><strong>Pending Positions:</strong> {drainingStatus.pending_positions.length}</div>
                 <div><strong>Pending Orders:</strong> {drainingStatus.pending_orders.length}</div>
                 <div><strong>Capital Reservations:</strong> {drainingStatus.capital_reservations} IDR</div>
@@ -562,8 +631,8 @@ export function GuardedCommandPanel({
           )}
 
           {closeoutStatus && (
-            <div style={{ marginTop: "10px" }}>
-              <div style={{ fontSize: "12px" }}>
+            <div className="close-out">
+              <div className="config-body">
                 <div><strong>Residual Positions:</strong> {closeoutStatus.residual_positions.length}</div>
                 <div>
                   <strong>Uncertain Orders:</strong>{" "}
@@ -592,11 +661,11 @@ export function GuardedCommandPanel({
       )}
 
       {/* AC8: Gate Failures & Candidate Versioning */}
-      {gateFailures.length > 0 && (
+      {blocked.length > 0 && (
         <section className="read-notice is-critical" role="alert">
           <strong>Manual Resume Blocked by Backend Gate Failures:</strong>
-          <ul style={{ margin: "6px 0 0", paddingLeft: "18px" }}>
-            {gateFailures.map((failure, idx) => (
+          <ul className="issue-list">
+            {blocked.map((failure, idx) => (
               <li key={idx}>
                 <strong>{failure.gate}:</strong> {failure.message}
               </li>
@@ -605,8 +674,24 @@ export function GuardedCommandPanel({
         </section>
       )}
 
+      {resetBlock.length > 0 && (
+        <section className="read-notice is-critical" role="alert">
+          <strong>Kill-switch reset blocked by evidence gates:</strong>
+          <ul className="issue-list">
+            {resetBlock.map((issue) => (
+              <li key={issue}>{issue}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {receipt?.command_type === "kill-switch/reset" && receipt.status === "APPLIED" && (
+        <section className="read-notice" role="status">
+          <strong>Kill switch disarmed.</strong> This does not resume trading: entries stay paused until Resume passes its own gates.
+        </section>
+      )}
+
       {candidateVersion && (
-        <div style={{ marginTop: "12px", fontSize: "11px", color: "var(--text-muted)" }}>
+        <div className="muted candidate-line">
           <span>Candidate: <strong>{candidateVersion.candidate_id}</strong> · </span>
           <span>Version: <strong>{candidateVersion.version}</strong> · </span>
           <span>Revision: <strong>{candidateVersion.revision}</strong></span>
@@ -616,58 +701,51 @@ export function GuardedCommandPanel({
       {/* Operator Action Buttons */}
       <section className="command-card">
         <h3>Execute Guarded Operations</h3>
+        {!reasonReady && (
+          <p className="muted">Write an operator reason above to enable commands.</p>
+        )}
         <div className="command-actions">
-          <Button
-            variant="secondary"
-            onClick={handlePauseEntry}
-            disabled={inFlight}
-          >
-            <Pause size={15} style={{ marginRight: "6px" }} />
+          <Button variant="secondary" onClick={handlePauseEntry} disabled={inFlight || !reasonReady}>
+            <Pause size={15} />
             Pause Entry
           </Button>
 
           <Button
             variant="primary"
             onClick={handleResume}
-            disabled={inFlight || gateFailures.length > 0}
+            disabled={inFlight || !reasonReady || gateFailures.length > 0}
           >
-            <Play size={15} style={{ marginRight: "6px" }} />
+            <Play size={15} />
             Manual Resume
           </Button>
 
-          <Button
-            variant="destructive"
-            onClick={handleKillSwitch}
-            disabled={inFlight}
-          >
-            <ShieldWarning size={15} style={{ marginRight: "6px" }} />
+          <Button variant="destructive" onClick={handleKillSwitch} disabled={inFlight || !reasonReady}>
+            <ShieldWarning size={15} />
             Emergency Kill Switch
           </Button>
-
+          {killSwitchActive && (
+            <Button variant="secondary" onClick={handleKillSwitchReset} disabled={inFlight || !reasonReady}>
+              <ShieldWarning size={15} />
+              Reset Kill Switch
+            </Button>
+          )}
+        </div>
+        <div className="drain-row">
+          <label className="field">
+            <span>Strategy to drain</span>
+            <input
+              aria-label="Strategy ID to drain"
+              autoComplete="off"
+              value={drainStrategy}
+              onChange={(event) => setDrainStrategy(event.target.value)}
+            />
+          </label>
           <Button
             variant="secondary"
-            onClick={handleProposeAllocation}
-            disabled={inFlight}
+            onClick={handleDrain}
+            disabled={inFlight || !reasonReady || drainStrategy.trim() === ""}
           >
-            <PlusCircle size={15} style={{ marginRight: "6px" }} />
-            Propose Allocation Update
-          </Button>
-
-          <Button
-            variant="secondary"
-            onClick={() => handleApproveProposal("prop-active")}
-            disabled={inFlight || staleProposal}
-          >
-            <CheckCircle size={15} style={{ marginRight: "6px" }} />
-            Approve Allocation Proposal
-          </Button>
-
-          <Button
-            variant="secondary"
-            onClick={() => handleDrainStrategy("strat-candidate-1")}
-            disabled={inFlight}
-          >
-            <HandPalm size={15} style={{ marginRight: "6px" }} />
+            <HandPalm size={15} />
             Drain Strategy
           </Button>
         </div>
@@ -675,11 +753,13 @@ export function GuardedCommandPanel({
 
       {/* Single Outcome / Receipt Display (AC2) */}
       {receipt && (
-        <section className="data-panel" style={{ marginTop: "14px" }}>
+        <section className="data-panel">
           <div className="panel-heading">
             <h2>Command Execution Receipt</h2>
             <div className="status-cell">
-              <span className={`status-value ${receipt.status === "APPLIED" || receipt.status === "ACCEPTED" ? "good" : "critical"}`}>
+              <span
+                className={`status-value ${receipt.status === "APPLIED" || receipt.status === "ACCEPTED" ? "good" : "critical"}`}
+              >
                 <i aria-hidden="true" />
                 {receipt.status}
               </span>
@@ -692,12 +772,20 @@ export function GuardedCommandPanel({
             <dd>{receipt.request_id}</dd>
             <dt>Actor</dt>
             <dd>{receipt.actor}</dd>
+            <dt>Reason</dt>
+            <dd>{receipt.reason}</dd>
             <dt>Expected Revision</dt>
             <dd>{receipt.expected_revision}</dd>
             <dt>Effective Revision</dt>
             <dd>{receipt.effective_revision ?? "N/A"}</dd>
             <dt>Executed At</dt>
             <dd>{receipt.created_at_utc}</dd>
+            {receipt.audit_event_id && (
+              <>
+                <dt>Audit event</dt>
+                <dd>{receipt.audit_event_id}</dd>
+              </>
+            )}
             {receipt.validation_issues.length > 0 && (
               <>
                 <dt>Issues</dt>
@@ -709,19 +797,25 @@ export function GuardedCommandPanel({
       )}
 
       {/* Accessible Confirmation Modal (AC5) */}
-      {pendingCommand && (
+      {pending && (
         <ConfirmationModal
           isOpen={modalOpen}
-          title={`Confirm ${pendingCommand.type}`}
-          commandType={pendingCommand.type}
-          expectedRevision={currentRevision}
+          title={`Confirm ${pending.type}`}
+          commandType={pending.type}
+          expectedRevision={revision}
           requestId={activeRequestId ?? ""}
-          reason={pendingCommand.reason}
-          impactDetails={pendingCommand.impact}
+          reason={pending.reason}
+          impactDetails={pending.impact}
+          confirmPhrase={pending.confirmPhrase}
+          scopeNotice={
+            sandbox
+              ? "Local sandbox: this changes local state only and does not reach the exchange or live trading."
+              : undefined
+          }
           onConfirm={confirmPendingCommand}
           onCancel={() => {
             setModalOpen(false);
-            setPendingCommand(null);
+            setPending(null);
             setActiveRequestId(null);
           }}
           isSubmitting={inFlight}

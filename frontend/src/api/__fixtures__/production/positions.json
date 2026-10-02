@@ -1,0 +1,29 @@
+{
+  "as_of": "2026-10-02T00:28:02.123484Z",
+  "data": {
+    "data": [
+      {
+        "base_qty": "0.02",
+        "cost_basis": "20000000",
+        "pair": "btc_idr"
+      }
+    ],
+    "evidence": {
+      "as_of": "2026-10-02T00:28:02.123484Z",
+      "freshness": "UNKNOWN",
+      "reason": "RECONCILIATION_AND_SOURCE_FRESHNESS_UNAVAILABLE",
+      "source": "production.execution_state",
+      "source_revision": "9",
+      "source_updated_at": null,
+      "status": "PARTIAL"
+    },
+    "financial_authority": "UNAVAILABLE"
+  },
+  "provenance": {
+    "revision": "664ed406f9adcf181844ef6bbd06c165804961292087272e781dd41a2a7bd536",
+    "source": "production-read-service"
+  },
+  "request_id": "9448b7b4-c7bb-424d-9714-2fffbf728e06",
+  "source_revision": "664ed406f9adcf181844ef6bbd06c165804961292087272e781dd41a2a7bd536",
+  "status": "PARTIAL"
+}

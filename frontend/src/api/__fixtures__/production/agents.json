@@ -1,0 +1,41 @@
+{
+  "as_of": "2026-10-02T00:28:02.192189Z",
+  "data": {
+    "data": [
+      {
+        "kind": "TA+ML",
+        "last_signal_at": "2026-10-02T00:28:02.069878Z",
+        "owned_qty": null,
+        "pair": "btc_idr",
+        "pending_approvals": 1,
+        "status": "ACTIVE",
+        "strategy_id": "s-breakout"
+      },
+      {
+        "kind": "UNKNOWN",
+        "last_signal_at": null,
+        "owned_qty": null,
+        "pair": "eth_idr",
+        "pending_approvals": 0,
+        "status": "ACTIVE",
+        "strategy_id": "s-meanrev"
+      }
+    ],
+    "evidence": {
+      "as_of": "2026-10-02T00:28:02.192189Z",
+      "freshness": "FRESH",
+      "reason": null,
+      "source": "production.agents",
+      "source_revision": "0",
+      "source_updated_at": null,
+      "status": "AVAILABLE"
+    }
+  },
+  "provenance": {
+    "revision": "0",
+    "source": "production.agents"
+  },
+  "request_id": "3d95844a-78bd-4abb-86f1-8e1bdb059b46",
+  "source_revision": "0",
+  "status": "AVAILABLE"
+}

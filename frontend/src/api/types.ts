@@ -74,6 +74,7 @@ export type PositionsView = {
 
 export type OrderView = {
   internal_order_id: string;
+  client_order_id?: string | null;
   venue_order_id: string | null;
   pair: string;
   side: string;
@@ -120,6 +121,148 @@ export type ProductionSnapshot = {
   risk: RiskView;
   reconciliation: ReconciliationView;
   audit: AuditView;
+};
+
+export type FillView = {
+  fill_id?: string;
+  order_id?: string;
+  pair?: string;
+  side?: string;
+  price?: string;
+  qty?: string;
+  fee?: string;
+  fee_currency?: string;
+  filled_at?: string;
+};
+export type FillsView = {
+  evidence: ResourceEvidence;
+  data: FillView[];
+  total?: number;
+  offset?: number;
+  limit?: number;
+};
+
+export type SessionView = {
+  evidence: ResourceEvidence;
+  subject: string | null;
+  actor_class: string | null;
+  capabilities: string[];
+};
+
+export type CommandStateView = {
+  evidence: ResourceEvidence;
+  command_revision: number | null;
+  entries_paused: boolean | null;
+  adoption_revision: number | null;
+  command_store_durable: boolean;
+  can_control: boolean;
+  command_scope: string | null;
+};
+
+export type AdoptionAssetView = {
+  pair: string;
+  asset: string;
+  strategy_id: string;
+  quantity: string;
+  cost_basis: string | null;
+  cost_basis_validity: string;
+  baseline_price: string | null;
+};
+export type UnadoptedAssetView = {
+  asset: string;
+  pair: string;
+  total_qty: string;
+  mark_price: string | null;
+  exposure_notional: string;
+};
+export type AdoptionProposalView = {
+  proposal_id: string;
+  proposal_hash: string;
+  snapshot_revision: number;
+  snapshot_server_time: string;
+  created_at_utc: string;
+  status: string;
+  adopted_assets: AdoptionAssetView[];
+  unadopted_assets: UnadoptedAssetView[];
+  total_account_exposure: string;
+};
+export type AdoptionView = {
+  evidence: ResourceEvidence;
+  revision: number | null;
+  owned_assets: AdoptionAssetView[];
+  pending_proposals: AdoptionProposalView[];
+  latest_adoption_id: string | null;
+  latest_approved_at: string | null;
+  latest_release_ref: string | null;
+};
+
+export type AgentKind = "TA" | "TA+ML" | "TA+DL" | "TA+ML+DL" | "UNKNOWN";
+export type AgentView = {
+  strategy_id: string;
+  pair: string;
+  status: string;
+  kind: AgentKind;
+  owned_qty: string | null;
+  pending_approvals: number;
+  last_signal_at: string | null;
+};
+export type AgentsView = { evidence: ResourceEvidence; data: AgentView[] };
+
+export type ApprovalItemView = {
+  proposal_id: string;
+  proposal_hash: string;
+  status: string;
+  pair: string;
+  side: string;
+  quantity: string;
+  limit_price: string | null;
+  notional: string | null;
+  strategy_id: string | null;
+  agent_kind: string | null;
+  plan_available: boolean;
+  stop_loss: string | null;
+  take_profit: string | null;
+  stop_distance_pct: string | null;
+  target_distance_pct: string | null;
+  risk_amount: string | null;
+  reward_risk: string | null;
+  rationale: string[];
+  signal_at: string | null;
+  created_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  decided_by: string | null;
+  decision_reason: string | null;
+};
+export type ApprovalsView = {
+  evidence: ResourceEvidence;
+  pending: ApprovalItemView[];
+  recent: ApprovalItemView[];
+};
+export type ApprovalDecideRequest = {
+  request_id: string;
+  reason: string;
+  expected_revision: number;
+  proposal_id: string;
+  decision: "APPROVE" | "REJECT";
+  proposal_hash: string;
+};
+
+export type VenueMethodStat = { method: string; count: number; errors: number; last_at: string };
+export type VenueHealthView = {
+  evidence: ResourceEvidence;
+  window_seconds: number | null;
+  requests_total: number;
+  errors_total: number;
+  error_rate: string | null;
+  latency_p50_ms: number | null;
+  latency_p95_ms: number | null;
+  last_success_at: string | null;
+  last_error_at: string | null;
+  last_error_kind: string | null;
+  by_method: VenueMethodStat[];
+  permission_scope: string;
+  permission_scope_reason: string | null;
 };
 
 export type CommandStatus = "ACCEPTED" | "APPLIED" | "REJECTED" | "BLOCKED";

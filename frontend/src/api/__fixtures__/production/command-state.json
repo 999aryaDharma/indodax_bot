@@ -1,0 +1,27 @@
+{
+  "as_of": "2026-10-02T00:28:02.167654Z",
+  "data": {
+    "adoption_revision": 0,
+    "can_control": true,
+    "command_revision": 1,
+    "command_scope": null,
+    "command_store_durable": false,
+    "entries_paused": false,
+    "evidence": {
+      "as_of": "2026-10-02T00:28:02.167654Z",
+      "freshness": "FRESH",
+      "reason": null,
+      "source": "production.command_store",
+      "source_revision": "command:1/adoption:0",
+      "source_updated_at": null,
+      "status": "AVAILABLE"
+    }
+  },
+  "provenance": {
+    "revision": "command:1/adoption:0",
+    "source": "production.command_store"
+  },
+  "request_id": "bcbf0525-2ad0-4a5c-bc1d-f1c29d9d3c79",
+  "source_revision": "command:1/adoption:0",
+  "status": "AVAILABLE"
+}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getResearchCollection, getResearchCoverage, getResearchDetail, researchCollections } from "./research";
+import { getResearchCollection, getResearchCoverage, getResearchDetail, getTournamentLeaderboard, researchCollections } from "./research";
 // Synthetic TEST ONLY fixtures shaped by research_api.py and test_research_read_api.py.
 const item = { id: "id/a ?", status: "ACTIVE", digest: "a".repeat(64), metrics: { equity: "10000000000000.00000000001", sharpe_ratio: null } };
 const respond = (data: unknown, status = "AVAILABLE") => vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ status, data }))));
@@ -76,5 +76,165 @@ describe("Research reads", () => {
   it("preserves abort rejection", async () => {
     const error = new DOMException("Aborted", "AbortError"); vi.stubGlobal("fetch", vi.fn().mockRejectedValue(error));
     await expect(getResearchCollection("datasets")).rejects.toBe(error);
+  });
+  it("executes durable experiment operations (validate, run, cancel, results, download)", async () => {
+    const { validateExperiment, runExperiment, cancelExperiment, getExperimentResults, downloadExperimentArtifact } = await import("./research");
+
+    // validate
+    respond({ experiment_id: "exp-test", status: "VALIDATED" });
+    const val = await validateExperiment("exp-test");
+    expect(val.status).toBe("AVAILABLE");
+    expect(val.data?.status).toBe("VALIDATED");
+    expect(fetch).toHaveBeenCalledWith("/api/v1/research/experiments/exp-test/validate", expect.objectContaining({ method: "POST" }));
+
+    // run
+    respond({ experiment_id: "exp-test", status: "SUCCESS" });
+    const runRes = await runExperiment("exp-test");
+    expect(runRes.status).toBe("AVAILABLE");
+    expect(runRes.data?.status).toBe("SUCCESS");
+    expect(fetch).toHaveBeenCalledWith("/api/v1/research/experiments/exp-test/run", expect.objectContaining({ method: "POST" }));
+
+    // cancel
+    respond({ experiment_id: "exp-test", status: "CANCELLED" });
+    const cancelRes = await cancelExperiment("exp-test", "USER_ABORT");
+    expect(cancelRes.status).toBe("AVAILABLE");
+    expect(cancelRes.data?.status).toBe("CANCELLED");
+    expect(fetch).toHaveBeenCalledWith("/api/v1/research/experiments/exp-test/cancel", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ reason: "USER_ABORT" }),
+    }));
+
+    // results
+    const resultsData = {
+      experiment_id: "exp-test",
+      status: "SUCCESS",
+      result_digest: "digest123",
+      runtime_plan_digest: "plandigest456",
+      artifact_path: "/tmp/exp.json",
+      artifact_sha256: "a".repeat(64),
+      children: [{ child_id: "c1", pair: "btc_idr", status: "SUCCESS", capital: "10000000", order_ids: ["ord-1"], error_message: null }],
+    };
+    respond(resultsData);
+    const results = await getExperimentResults("exp-test");
+    expect(results.status).toBe("AVAILABLE");
+    expect(results.data?.children?.[0].pair).toBe("btc_idr");
+    expect(fetch).toHaveBeenCalledWith("/api/v1/research/experiments/exp-test/results", expect.objectContaining({ method: "GET" }));
+
+    // download
+    const artifactData = { schema_version: "v1", experiment: { id: "exp-test" }, runs: [] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(artifactData))));
+    const downloaded = await downloadExperimentArtifact("exp-test");
+    expect(downloaded).toEqual(artifactData);
+    expect(fetch).toHaveBeenCalledWith("/api/v1/research/experiments/exp-test/download", expect.objectContaining({ method: "GET" }));
+  });
+  it("executes lifecycle API actions for candidates, agents, tournament, shadow, and promotions", async () => {
+    const {
+      transitionCandidate,
+      startAgent,
+      pauseAgent,
+      recoverAgent,
+      retireAgent,
+      getTournamentLeaderboard,
+      qualifyTournamentAgent,
+      reconcilePortfolioShadow,
+      exportPromotion,
+    } = await import("./research");
+
+    // candidate transition
+    respond({ id: "cand-1", candidate_id: "cand-1", status: "SHADOW" });
+    const trans = await transitionCandidate("cand-1", "ADMIT_TO_SHADOW", "test note");
+    expect(trans.status).toBe("AVAILABLE");
+    expect(trans.data?.status).toBe("SHADOW");
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/v1/research/candidates/cand-1/transition",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ event: "ADMIT_TO_SHADOW", note: "test note" }),
+      })
+    );
+
+    // agent lifecycle
+    respond({ id: "agent-1", agent_id: "agent-1", status: "RUNNING" });
+    const startRes = await startAgent("agent-1");
+    expect(startRes.status).toBe("AVAILABLE");
+    expect(fetch).toHaveBeenCalledWith("/api/v1/research/agents/agent-1/start", expect.objectContaining({ method: "POST" }));
+
+    respond({ id: "agent-1", agent_id: "agent-1", status: "PAUSED" });
+    const pauseRes = await pauseAgent("agent-1");
+    expect(pauseRes.status).toBe("AVAILABLE");
+    expect(fetch).toHaveBeenCalledWith("/api/v1/research/agents/agent-1/pause", expect.objectContaining({ method: "POST" }));
+
+    respond({ id: "agent-1", agent_id: "agent-1", status: "RUNNING" });
+    const recRes = await recoverAgent("agent-1");
+    expect(recRes.status).toBe("AVAILABLE");
+    expect(fetch).toHaveBeenCalledWith("/api/v1/research/agents/agent-1/recover", expect.objectContaining({ method: "POST" }));
+
+    respond({ id: "agent-1", agent_id: "agent-1", status: "RETIRED" });
+    const retRes = await retireAgent("agent-1");
+    expect(retRes.status).toBe("AVAILABLE");
+    expect(fetch).toHaveBeenCalledWith("/api/v1/research/agents/agent-1/retire", expect.objectContaining({ method: "POST" }));
+
+    // tournament leaderboard & qualify
+    respond({
+      cohort_id: "cohort-1",
+      leaderboard: [{ agent_id: "agent-1", rank: 1, score: "1.2", is_qualified: true }],
+      exclusions: [],
+    });
+    const lbRes = await getTournamentLeaderboard("cohort-1");
+    expect(lbRes.status).toBe("AVAILABLE");
+    expect(lbRes.data?.leaderboard).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledWith("/api/v1/research/tournament/cohort-1/leaderboard", expect.objectContaining({ method: "GET" }));
+
+    respond({ agent_id: "agent-1", qualified: true, rejection_reasons: [] });
+    const qualRes = await qualifyTournamentAgent("agent-1");
+    expect(qualRes.status).toBe("AVAILABLE");
+    expect(qualRes.data?.qualified).toBe(true);
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/v1/research/tournament/agents/agent-1/qualify",
+      expect.objectContaining({ method: "POST" })
+    );
+
+    // portfolio shadow reconcile
+    respond({ id: "run-1", run_id: "run-1", status: "ACTIVE", equity: "10000000" });
+    const reconRes = await reconcilePortfolioShadow("run-1");
+    expect(reconRes.status).toBe("AVAILABLE");
+    expect(fetch).toHaveBeenCalledWith("/api/v1/research/portfolio-shadow/run-1/reconcile", expect.objectContaining({ method: "POST" }));
+
+    // export promotion
+    respond({
+      request_id: "req-1",
+      candidate_id: "cand-1",
+      artifact_sha256: "c".repeat(64),
+    });
+    const expRes = await exportPromotion("req-1", "operator");
+    expect(expRes.status).toBe("AVAILABLE");
+    expect(expRes.data?.candidate_id).toBe("cand-1");
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/v1/research/promotions/req-1/export",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ author: "operator" }),
+      })
+    );
+  });
+});
+
+describe("durable tournament leaderboard shape", () => {
+  it("maps the backend entries and excluded_entries onto the table the cohort drawer renders", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      status: "AVAILABLE",
+      data: {
+        cohort_ref: { kind: "cohort", id: "c-1", version: "v1", sha256: "a".repeat(64) },
+        entries: [{ rank: 1, agent_id: "a1", candidate_id: "c-a1", net_return: { value: "0.05", unit: "ratio", validity: "VALID", reason: null }, max_drawdown: { value: null, unit: "ratio", validity: "UNAVAILABLE", reason: "MARKS_UNAVAILABLE" }, win_rate: { value: "0.6", unit: "ratio", validity: "VALID", reason: null }, closed_trades_count: 7, forward_days: 12, qualified: false }],
+        excluded_entries: [{ agent_id: "a9", candidate_id: "c-a9", reason: "DRAWDOWN_LIMIT_EXCEEDED" }],
+      },
+    }))));
+    const result = await getTournamentLeaderboard("c-1");
+    const row = result.data!.leaderboard[0];
+    expect(row).toMatchObject({ agent_id: "a1", rank: 1, closed_trades: 7, forward_days: 12, is_qualified: false });
+    expect(String(row.max_drawdown)).toContain("UNAVAILABLE");
+    expect(String(row.max_drawdown)).toContain("MARKS_UNAVAILABLE");
+    expect(String(row.win_rate)).toBe("0.6 ratio");
+    expect(result.data!.exclusions).toEqual([{ agent_id: "a9", reason: "DRAWDOWN_LIMIT_EXCEEDED" }]);
   });
 });

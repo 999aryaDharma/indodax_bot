@@ -1,0 +1,27 @@
+{
+  "as_of": "2026-10-02T00:28:02.185439Z",
+  "data": {
+    "evidence": {
+      "as_of": "2026-10-02T00:28:02.181841Z",
+      "freshness": "FRESH",
+      "reason": null,
+      "source": "production.adoption_store",
+      "source_revision": "0",
+      "source_updated_at": null,
+      "status": "AVAILABLE"
+    },
+    "latest_adoption_id": null,
+    "latest_approved_at": null,
+    "latest_release_ref": null,
+    "owned_assets": [],
+    "pending_proposals": [],
+    "revision": 0
+  },
+  "provenance": {
+    "revision": "0",
+    "source": "production.adoption_store"
+  },
+  "request_id": "e3e89ed2-ef63-403d-b26e-1889b5d5d01c",
+  "source_revision": "0",
+  "status": "AVAILABLE"
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canReadProduction, capabilityState, mobileRoutes, routeForLabel, routeForPath } from "./context";
+import { canReadProduction, capabilityState, entryPathFor, environmentForRoute, mobileRoutes, navigationFor, routeForLabel, routeForPath, routes } from "./context";
 
 describe("environment route boundary", () => {
   it("keeps Research routes separate from Production read models", () => {
@@ -28,11 +28,61 @@ describe("environment route boundary", () => {
 
   it("keeps every context route reachable in smartphone navigation", () => {
     expect(mobileRoutes("Production Main").map((route) => route.path)).toEqual([
-      "/production/overview", "/production/operations", "/production/portfolio",
-      "/production/positions", "/production/orders", "/production/risk",
-      "/production/reconciliation", "/production/releases", "/production/audit",
+      "/production/overview", "/production/operations", "/production/agents", "/production/approvals", "/production/portfolio",
+      "/production/positions", "/production/orders", "/production/fills", "/production/risk",
+      "/production/reconciliation", "/production/indodax", "/production/releases", "/production/audit",
     ]);
-    expect(mobileRoutes("Research Workbench")).toHaveLength(11);
+    expect(mobileRoutes("Research Workbench")).toHaveLength(12);
     expect(mobileRoutes("System")).toHaveLength(6);
+  });
+
+  it("exposes Fills as a Production read route directly after Orders", () => {
+    expect(routeForLabel("Fills")).toMatchObject({ path: "/production/fills", context: "Production Main", group: "Production" });
+    const labels = routes.filter((route) => route.context === "Production Main").map((route) => route.label);
+    expect(labels.indexOf("Fills")).toBe(labels.indexOf("Orders") + 1);
+    expect(canReadProduction(routeForPath("/production/fills"))).toBe(true);
+  });
+});
+
+describe("environment toggle", () => {
+  const labelsOf = (env: "Production Main" | "Research Workbench") => navigationFor(env).flatMap((group) => group.labels);
+
+  it("never lists Research pages in the Production sidebar, nor Production pages in Research", () => {
+    const main = labelsOf("Production Main");
+    const research = labelsOf("Research Workbench");
+    expect(main).toContain("Orders");
+    expect(main).not.toContain("Tournament");
+    expect(main).not.toContain("Workbench");
+    expect(research).toContain("Tournament");
+    expect(research).not.toContain("Orders");
+    expect(research).not.toContain("Fills");
+  });
+
+  it("keeps the shared System console reachable from both environments", () => {
+    for (const env of ["Production Main", "Research Workbench"] as const) {
+      expect(labelsOf(env)).toEqual(expect.arrayContaining(["Infrastructure", "Settings"]));
+    }
+  });
+
+  it("lists every route exactly once across the two environments", () => {
+    const all = [...labelsOf("Production Main"), ...labelsOf("Research Workbench")];
+    const shared = routes.filter((r) => r.context === "System").map((r) => r.label);
+    const uniqueWithoutSystem = all.filter((label) => !shared.includes(label));
+    expect(new Set(uniqueWithoutSystem).size).toBe(uniqueWithoutSystem.length);
+    const missing = routes.filter((r) => r.path !== "/search" && !all.includes(r.label));
+    expect(missing).toEqual([]);
+  });
+
+  it("derives the environment from the route and keeps the previous one on System pages", () => {
+    expect(environmentForRoute(routeForPath("/research/agents"), "Production Main")).toBe("Research Workbench");
+    expect(environmentForRoute(routeForPath("/production/orders"), "Research Workbench")).toBe("Production Main");
+    expect(environmentForRoute(routeForPath("/system/logs"), "Research Workbench")).toBe("Research Workbench");
+  });
+
+  it("enters each environment on its own home page unless a visited page is remembered", () => {
+    expect(entryPathFor("Production Main", null)).toBe("/production/overview");
+    expect(entryPathFor("Research Workbench", null)).toBe("/research/workbench");
+    expect(entryPathFor("Research Workbench", "/research/tournament")).toBe("/research/tournament");
+    expect(entryPathFor("Research Workbench", "/production/orders")).toBe("/research/workbench");
   });
 });

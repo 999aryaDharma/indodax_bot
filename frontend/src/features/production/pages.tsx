@@ -1,9 +1,10 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowClockwise } from "@phosphor-icons/react";
 import { Button } from "@cloudflare/kumo";
 import type {
   ApiEnvelope,
   AuditView,
+  FillsView,
   OrdersView,
   PortfolioView,
   PositionsView,
@@ -15,6 +16,8 @@ import type {
 } from "../../api/types";
 import { formatAge, formatWitaTimestamp } from "../../app/time";
 import { GuardedCommandPanel, type OperatorRole } from "./commands";
+import type { ControlState } from "./controlState";
+import { OrderDetailDrawer } from "./OrderDetailDrawer";
 
 export type ReadState =
   | "loading"
@@ -31,6 +34,10 @@ type PageProps<T> = {
   reload: () => void;
 };
 type OrdersPageProps = PageProps<OrdersView> & {
+  loadMore: () => void;
+  loadingMore: boolean;
+};
+type FillsPageProps = PageProps<FillsView> & {
   loadMore: () => void;
   loadingMore: boolean;
 };
@@ -63,7 +70,7 @@ function StatusValue({
   );
 }
 
-function PageLayout({
+export function PageLayout({
   title,
   summary,
   state,
@@ -138,14 +145,14 @@ function PageLayout({
       )}
       {state === "ready" && children}
       <footer className="workspace-foot">
-        Production Main is live. This dashboard is read-only; backend safeguards
-        retain order authority.
+        Production Main is live. Data pages are display-only; order authority stays
+        with backend safeguards, and guarded commands are revision-fenced and audited.
       </footer>
     </main>
   );
 }
 
-function Evidence({
+export function Evidence({
   evidence,
   now,
   children,
@@ -368,7 +375,13 @@ export function OperationsPage({
   message,
   reload,
   role = "operator",
-}: PageProps<ProductionOverview> & { role?: OperatorRole }) {
+  control,
+  reloadControl,
+}: PageProps<ProductionOverview> & {
+  role?: OperatorRole;
+  control?: ControlState;
+  reloadControl?: () => void;
+}) {
   const data = state === "ready" ? response?.data : undefined;
   const critical =
     data !== undefined &&
@@ -425,11 +438,40 @@ export function OperationsPage({
             <StatusValue label="Risk" value={data.risk_status} />
             <StatusValue label="Release" value={data.release_id} />
           </section>
-          <GuardedCommandPanel
-            context="Production Main"
-            role={role}
-            currentRevision={1}
-          />
+          {control?.status === "loading" && (
+            <div className="read-notice" role="status">
+              Loading operator control state…
+            </div>
+          )}
+          {control?.status === "error" && (
+            <div className="read-notice is-critical" role="alert">
+              <strong>Could not load operator control state</strong>
+              <p>{control.message}</p>
+              <Button variant="secondary" onClick={reloadControl}>
+                Try again
+              </Button>
+            </div>
+          )}
+          {control?.status === "ready" && (
+            <>
+              {control.adoptionError && (
+                <div className="read-notice is-critical" role="alert">
+                  <strong>Adoption data could not be loaded</strong>
+                  <p>{control.adoptionError} Adoption workflows stay hidden until it loads.</p>
+                </div>
+              )}
+              <GuardedCommandPanel
+                context="Production Main"
+                role={role}
+                currentRevision={control.commandState.command_revision ?? 0}
+                commandState={control.commandState}
+                killSwitchActive={data.risk_status === "HALTED"}
+                adoption={control.adoption}
+                accountBalances={control.balances}
+                onStateChanged={reloadControl}
+              />
+            </>
+          )}
         </>
       )}
     </PageLayout>
@@ -560,7 +602,11 @@ export function OrdersPage({
   loadMore,
   loadingMore,
 }: OrdersPageProps) {
+  const [openId, setOpenId] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("order"),
+  );
   const view = state === "ready" ? response?.data : undefined;
+  const openOrder = view?.data.find((row) => row.internal_order_id === openId);
   const canLoadMore =
     view?.total !== null &&
     view?.total !== undefined &&
@@ -577,7 +623,19 @@ export function OrdersPage({
         <Evidence evidence={view.evidence} now={now}>
           <Table
             columns={[
-              { label: "OMS order", value: (row) => row.internal_order_id },
+              {
+                label: "OMS order",
+                value: (row) => (
+                  <button
+                    type="button"
+                    className="link-button"
+                    aria-label={`Open order ${row.internal_order_id}`}
+                    onClick={() => setOpenId(row.internal_order_id)}
+                  >
+                    {row.internal_order_id}
+                  </button>
+                ),
+              },
               {
                 label: "Venue order",
                 value: (row) => row.venue_order_id ?? "UNAVAILABLE",
@@ -624,6 +682,103 @@ export function OrdersPage({
                 disabled={loadingMore}
               >
                 {loadingMore ? "Loading…" : "Load more orders"}
+              </Button>
+            )}
+          </div>
+          {message && (
+            <div className="read-notice is-critical" role="alert">
+              {message}
+            </div>
+          )}
+        </Evidence>
+      )}
+      {openOrder && <OrderDetailDrawer order={openOrder} onClose={() => setOpenId(null)} />}
+    </PageLayout>
+  );
+}
+
+const UNREPORTED = "UNAVAILABLE";
+
+export function FillsPage({
+  response,
+  state,
+  message,
+  now,
+  reload,
+  loadMore,
+  loadingMore,
+}: FillsPageProps) {
+  const view = state === "ready" ? response?.data : undefined;
+  const total = view?.total;
+  const canLoadMore =
+    view !== undefined && total !== undefined && view.data.length < total;
+  return (
+    <PageLayout
+      title="Fills"
+      summary="Executed trades from the Production fill history · fields the source did not report stay unavailable"
+      state={state}
+      message={message}
+      reload={reload}
+    >
+      {view && (
+        <Evidence evidence={view.evidence} now={now}>
+          <Table
+            columns={[
+              { label: "Fill", value: (row) => row.fill_id ?? UNREPORTED },
+              { label: "OMS order", value: (row) => row.order_id ?? UNREPORTED },
+              {
+                label: "Pair",
+                value: (row) => row.pair?.toUpperCase() ?? UNREPORTED,
+              },
+              {
+                label: "Side",
+                value: (row) => row.side?.toUpperCase() ?? UNREPORTED,
+              },
+              {
+                label: "Price",
+                value: (row) => row.price ?? UNREPORTED,
+                numeric: true,
+              },
+              {
+                label: "Quantity",
+                value: (row) => row.qty ?? UNREPORTED,
+                numeric: true,
+              },
+              {
+                label: "Fee",
+                value: (row) =>
+                  row.fee === undefined
+                    ? UNREPORTED
+                    : `${row.fee}${row.fee_currency ? ` ${row.fee_currency.toUpperCase()}` : ""}`,
+                numeric: true,
+              },
+              {
+                label: "Filled · WITA",
+                value: (row) =>
+                  row.filled_at ? formatWitaTimestamp(row.filled_at) : UNREPORTED,
+              },
+            ]}
+            rows={view.data}
+            rowKey={(row) =>
+              row.fill_id ??
+              `${row.order_id ?? "fill"}-${row.filled_at ?? ""}-${row.qty ?? ""}-${row.price ?? ""}`
+            }
+            emptyLabel="No fill records were returned."
+          />
+          <div className="table-footer">
+            <span>
+              {total === undefined
+                ? `${view.data.length} fills · total count unavailable`
+                : `${view.data.length} of ${total} fills`}
+            </span>
+            {canLoadMore && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={loadMore}
+                disabled={loadingMore}
+              >
+                {loadingMore ? "Loading…" : "Load more fills"}
               </Button>
             )}
           </div>

@@ -1,0 +1,23 @@
+{
+  "as_of": "2026-10-02T00:28:02.140647Z",
+  "data": {
+    "evidence": {
+      "as_of": "2026-10-02T00:28:02.141652Z",
+      "freshness": "FRESH",
+      "reason": null,
+      "source": "production.reconciliation",
+      "source_revision": "contract-1",
+      "source_updated_at": "2026-10-02T00:28:02.141652Z",
+      "status": "AVAILABLE"
+    },
+    "healthy": true,
+    "mismatch_count": 0
+  },
+  "provenance": {
+    "revision": "27835f5dd11c922fe6a410e9739a3060f4af8bc39c33bac5e71487fd742c9c5f",
+    "source": "production-read-service"
+  },
+  "request_id": "4cc6fb7d-ff1c-4ce2-bf89-d2883fae5751",
+  "source_revision": "27835f5dd11c922fe6a410e9739a3060f4af8bc39c33bac5e71487fd742c9c5f",
+  "status": "AVAILABLE"
+}

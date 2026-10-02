@@ -1,7 +1,41 @@
 import { useEffect, useState } from "react";
 import { Button } from "@cloudflare/kumo";
-import { getResearchCollection, getResearchCoverage, getResearchDetail, isResearchCollection, ResearchError, researchArtifactFields, researchFields, researchIdentity } from "../../api/research";
-import type { ResearchCollection, ResearchCoverage, ResearchEnvelope, ResearchItem, ResearchList } from "../../api/research";
+import { ExperimentComparePanel } from "./ExperimentCompare";
+import { FirstRunGuide } from "./FirstRunGuide";
+import {
+  cancelExperiment,
+  downloadExperimentArtifact,
+  exportPromotion,
+  getExperimentResults,
+  getResearchCollection,
+  getResearchCoverage,
+  getResearchDetail,
+  getTournamentLeaderboard,
+  isResearchCollection,
+  pauseAgent,
+  qualifyTournamentAgent,
+  reconcilePortfolioShadow,
+  recoverAgent,
+  ResearchError,
+  researchArtifactFields,
+  researchFields,
+  researchIdentity,
+  retireAgent,
+  runExperiment,
+  startAgent,
+  transitionCandidate,
+  validateExperiment,
+} from "../../api/research";
+import type {
+  ExperimentChildResult,
+  ExperimentResultArtifact,
+  ResearchCollection,
+  ResearchCoverage,
+  ResearchEnvelope,
+  ResearchItem,
+  ResearchList,
+  TournamentLeaderboardData,
+} from "../../api/research";
 import "./ReadPages.css";
 
 type Snapshot<T> = { response: ResearchEnvelope<T> | null; error: string | null; loading: boolean };
@@ -50,40 +84,645 @@ function Coverage({ data }: { data: ResearchCoverage }) {
     <p className="resource-reason">Untracked error rate · {data.untracked_error_rate ?? "UNKNOWN"}</p>
   </section>;
 }
+function ResultsPanel({ results }: { results: ExperimentResultArtifact }) {
+  return (
+    <section className="data-panel experiment-results-panel">
+      <div className="panel-heading">
+        <h2>Experiment execution results · {results.experiment_id}</h2>
+      </div>
+      <dl className="resource-facts">
+        <div>
+          <dt>Status</dt>
+          <dd>{results.status}</dd>
+        </div>
+        <div>
+          <dt>Result digest</dt>
+          <dd>{results.result_digest}</dd>
+        </div>
+        <div>
+          <dt>Runtime plan digest</dt>
+          <dd>{results.runtime_plan_digest}</dd>
+        </div>
+        <div>
+          <dt>Artifact sha256</dt>
+          <dd>{results.artifact_sha256}</dd>
+        </div>
+      </dl>
+      <p className="resource-reason">
+        Execution metrics only. Live trading fees remain UNKNOWN and production authority remains isolated.
+      </p>
+      <div className="table-scroll">
+        <table className="read-table">
+          <thead>
+            <tr>
+              <th scope="col">Pair</th>
+              <th scope="col">Child ID</th>
+              <th scope="col">Status</th>
+              <th scope="col">Capital</th>
+              <th scope="col">Orders</th>
+              <th scope="col">Error</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(results.children ?? []).map((child: ExperimentChildResult) => (
+              <tr key={child.child_id || child.pair}>
+                <th scope="row">{child.pair}</th>
+                <td>{child.child_id}</td>
+                <td>{child.status}</td>
+                <td>{child.capital != null ? String(child.capital) : "—"}</td>
+                <td>{child.order_ids?.length ?? 0}</td>
+                <td>{child.error_message ?? "None"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {(!results.children || results.children.length === 0) && (
+        <p className="resource-reason">No child execution results reported.</p>
+      )}
+    </section>
+  );
+}
+
+function LeaderboardPanel({
+  data,
+  onQualify,
+  actionLoading,
+}: {
+  data: TournamentLeaderboardData;
+  onQualify: (agentId: string) => void;
+  actionLoading: boolean;
+}) {
+  return (
+    <section className="data-panel tournament-leaderboard-panel">
+      <div className="panel-heading">
+        <h2>Tournament Leaderboard · {data.cohort_id}</h2>
+      </div>
+      <p className="read-notice">
+        Rank is not Production qualification. 90-day forward duration, 100 closed trades, and zero incidents are required.
+      </p>
+      <div className="table-scroll">
+        <table className="read-table">
+          <thead>
+            <tr>
+              <th scope="col">Rank</th>
+              <th scope="col">Agent ID</th>
+              <th scope="col">Score</th>
+              <th scope="col">Sharpe</th>
+              <th scope="col">Max DD</th>
+              <th scope="col">Win Rate</th>
+              <th scope="col">Trades</th>
+              <th scope="col">Days</th>
+              <th scope="col">Qualified</th>
+              <th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(data.leaderboard ?? []).map((row) => (
+              <tr key={String(row.agent_id)}>
+                <th scope="row">{String(row.rank ?? "—")}</th>
+                <td>{String(row.agent_id)}</td>
+                <td>{row.score != null ? String(row.score) : "—"}</td>
+                <td>{row.sharpe_ratio != null ? String(row.sharpe_ratio) : "—"}</td>
+                <td>{row.max_drawdown != null ? String(row.max_drawdown) : "—"}</td>
+                <td>{row.win_rate != null ? String(row.win_rate) : "—"}</td>
+                <td>{row.closed_trades != null ? String(row.closed_trades) : "—"}</td>
+                <td>{row.forward_days != null ? String(row.forward_days) : "—"}</td>
+                <td>{typeof row.is_qualified === "boolean" ? (row.is_qualified ? "YES" : "NO") : "UNKNOWN"}</td>
+                <td>
+                  <Button
+                    variant="secondary"
+                    onClick={() => onQualify(String(row.agent_id))}
+                    disabled={actionLoading}
+                  >
+                    Qualify
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {(!data.leaderboard || data.leaderboard.length === 0) && (
+        <p className="resource-reason">No agents ranked in this cohort.</p>
+      )}
+      {data.exclusions && data.exclusions.length > 0 && (
+        <section className="research-pair-evidence">
+          <h3 className="subsection-heading">Cohort Exclusions</h3>
+          <div className="table-scroll">
+            <table className="read-table">
+              <thead>
+                <tr>
+                  <th scope="col">Agent ID</th>
+                  <th scope="col">Reason</th>
+                  <th scope="col">Excluded At</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.exclusions.map((ex, i) => (
+                  <tr key={i}>
+                    <td>{String(ex.agent_id ?? "—")}</td>
+                    <td>{String(ex.reason ?? "—")}</td>
+                    <td>{String(ex.excluded_at_utc ?? ex.as_of ?? "—")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+    </section>
+  );
+}
+
+function ExportPanel({ artifact }: { artifact: Record<string, unknown> }) {
+  const handleDownloadExport = () => {
+    const blob = new Blob([JSON.stringify(artifact, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `promotion_export_${String(artifact.request_id ?? artifact.candidate_id ?? "artifact")}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <section className="data-panel promotion-export-panel">
+      <div className="panel-heading">
+        <h2>Governance export artifact · {String(artifact.request_id ?? artifact.candidate_id)}</h2>
+      </div>
+      <p className="read-notice stale-evidence" role="alert">
+        NO DEPLOYMENT AUTHORITY: Export generates governance artifact only; Production owns release approval and deployment.
+      </p>
+      <dl className="resource-facts">
+        <div>
+          <dt>Candidate</dt>
+          <dd>{String(artifact.candidate_id ?? (artifact.candidate_ref as Record<string, unknown> | undefined)?.id ?? "UNKNOWN")}</dd>
+        </div>
+        <div>
+          <dt>Export sha256</dt>
+          <dd>{String(artifact.artifact_sha256 ?? artifact.export_digest ?? "UNKNOWN")}</dd>
+        </div>
+        <div>
+          <dt>Exported at</dt>
+          <dd>{String(artifact.exported_at_utc ?? artifact.created_at_utc ?? "UNKNOWN")}</dd>
+        </div>
+      </dl>
+      <Button variant="secondary" onClick={handleDownloadExport}>
+        Download export JSON
+      </Button>
+    </section>
+  );
+}
+
 function CollectionPage({ collection }: { collection: ResearchCollection }) {
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(() => new URLSearchParams(window.location.search).get("selected"));
+  useEffect(() => { setSelected(new URLSearchParams(window.location.search).get("selected")); }, [collection]);
   const [coverageOpen, setCoverageOpen] = useState(false);
+  const [resultsOpen, setResultsOpen] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const [exportData, setExportData] = useState<Record<string, unknown> | null>(null);
   const [filter, setFilter] = useState("");
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [comparing, setComparing] = useState(false);
   const [listRevision, setListRevision] = useState(0);
   const [detailRevision, setDetailRevision] = useState(0);
   const [coverageRevision, setCoverageRevision] = useState(0);
+  const [resultsRevision, setResultsRevision] = useState(0);
+  const [leaderboardRevision, setLeaderboardRevision] = useState(0);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
+
   const cursor = cursors[cursors.length - 1];
   const list = useRead<ResearchList>(signal => getResearchCollection(collection, cursor, signal), [collection, cursor], listRevision);
   const detail = useRead<ResearchItem>(signal => getResearchDetail(collection, selected!, signal), [collection, selected], detailRevision, selected !== null);
-  const coverage = useRead<ResearchCoverage>(signal => getResearchCoverage(selected!, signal), [collection, selected], coverageRevision, selected !== null && coverageOpen);
-  const retry = () => selected === null ? setListRevision(v => v + 1) : coverageOpen ? setCoverageRevision(v => v + 1) : setDetailRevision(v => v + 1);
-  const active = coverageOpen ? coverage : selected === null ? list : detail;
+  const coverage = useRead<ResearchCoverage>(signal => getResearchCoverage(selected!, signal), [collection, selected, "coverage"], coverageRevision, selected !== null && coverageOpen);
+  const results = useRead<ExperimentResultArtifact>(
+    signal => getExperimentResults(selected!, signal),
+    [collection, selected, "results"],
+    resultsRevision,
+    collection === "experiments" && selected !== null && resultsOpen,
+  );
+  const leaderboard = useRead<TournamentLeaderboardData>(
+    signal => getTournamentLeaderboard(selected!, signal),
+    [collection, selected, "leaderboard"],
+    leaderboardRevision,
+    collection === "tournament" && selected !== null && leaderboardOpen,
+  );
+
+  const retry = () =>
+    selected === null
+      ? setListRevision(v => v + 1)
+      : coverageOpen
+      ? setCoverageRevision(v => v + 1)
+      : resultsOpen
+      ? setResultsRevision(v => v + 1)
+      : leaderboardOpen
+      ? setLeaderboardRevision(v => v + 1)
+      : setDetailRevision(v => v + 1);
+
+  const active = coverageOpen ? coverage : resultsOpen ? results : leaderboardOpen ? leaderboard : selected === null ? list : detail;
   const rows = list.response?.data?.items.filter(item => `${researchIdentity(item)} ${item.name ?? ""} ${item.status ?? ""}`.toLowerCase().includes(filter.toLowerCase())) ?? [];
   const next = list.response?.data?.next_cursor;
-  return <main className="workspace research-read-page">
-    <header className="page-heading"><div><h1>{collection.replaceAll("-", " ")}</h1><p>Research Workbench · isolated read-only evidence</p></div><Button variant="secondary" onClick={retry} disabled={active.loading}>Refresh</Button></header>
-    {collection === "tournament" && <p className="read-notice">Rank is not Production qualification. Eligibility remains separate evidence.</p>}
-    {collection === "portfolio-shadow" && <p className="read-notice">Shared simulated capital · separate from isolated tournament portfolios.</p>}
-    {selected !== null && <div className="research-controls"><Button variant="secondary" onClick={() => { setSelected(null); setCoverageOpen(false); }}>Back to results</Button>{collection === "datasets" && !coverageOpen && <Button variant="secondary" onClick={() => setCoverageOpen(true)}>Dataset coverage</Button>}{coverageOpen && <Button variant="secondary" onClick={() => setCoverageOpen(false)}>Back to detail</Button>}</div>}
-    <Notice state={active as Snapshot<unknown>} retry={retry} />
-    {active.response?.status === "PARTIAL" && <p className="read-notice" role="status">PARTIAL · evidence may be incomplete.</p>}
-    {selected === null && list.response?.data && <section className="data-panel">
-      <div className="panel-heading"><h2>Results</h2><label className="research-filter">Filter current page<input type="search" value={filter} onChange={event => setFilter(event.target.value)} /></label></div>
-      <p className="resource-reason">Current page filter · {list.response.data.total_count} records reported by source</p>
-      <div className="table-scroll"><table className="read-table"><thead><tr><th scope="col">Identity</th><th scope="col">Name</th><th scope="col">Status</th></tr></thead><tbody>{rows.map(item => <tr key={researchIdentity(item)}><td><Button variant="secondary" onClick={() => { setSelected(researchIdentity(item)); setCoverageOpen(false); }}>{researchIdentity(item)}</Button></td><td>{String(item.name ?? "UNKNOWN")}</td><td>{String(item.status ?? "UNKNOWN")}</td></tr>)}</tbody></table></div>
-      {!rows.length && <p className="resource-reason">{list.response.data.items.length ? "No records match current page filter." : "No records in this collection."}</p>}
-      <div className="table-footer"><Button variant="secondary" disabled={cursors.length === 1 || list.loading} onClick={() => { setCursors(v => v.slice(0, -1)); setFilter(""); }}>Previous page</Button><span>Page {cursors.length}</span><Button variant="secondary" disabled={!next || cursors.includes(next) || list.loading} onClick={() => { if (next) setCursors(v => [...v, next]); setFilter(""); }}>Next page</Button></div>
-    </section>}
-    {selected !== null && !coverageOpen && detail.response?.data && <section className="data-panel"><div className="panel-heading"><h2>{researchIdentity(detail.response.data)}</h2></div><Facts item={detail.response.data} /><p className="resource-reason">Production eligibility · {typeof detail.response.data.is_qualified === "boolean" ? detail.response.data.is_qualified ? "QUALIFIED as reported" : "NOT QUALIFIED" : "UNKNOWN · no qualification evidence supplied"}</p></section>}
-    {coverageOpen && coverage.response?.data && <Coverage data={coverage.response.data} />}
-    <footer className="workspace-foot">Research evidence only. Production authority remains isolated.</footer>
-  </main>;
+
+  const handleValidate = async () => {
+    if (!selected) return;
+    setActionLoading(true);
+    setActionMessage(null);
+    try {
+      await validateExperiment(selected);
+      setActionMessage("Experiment validated.");
+      setDetailRevision(v => v + 1);
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : "Validation failed.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleRun = async () => {
+    if (!selected) return;
+    setActionLoading(true);
+    setActionMessage(null);
+    try {
+      await runExperiment(selected);
+      setActionMessage("Backtest run completed.");
+      setDetailRevision(v => v + 1);
+      setResultsRevision(v => v + 1);
+      setResultsOpen(true);
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : "Run failed.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    if (!selected) return;
+    setActionLoading(true);
+    setActionMessage(null);
+    try {
+      await cancelExperiment(selected);
+      setActionMessage("Experiment cancelled.");
+      setDetailRevision(v => v + 1);
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : "Cancel failed.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleDownload = async () => {
+    if (!selected) return;
+    setActionLoading(true);
+    try {
+      const data = await downloadExperimentArtifact(selected);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `experiment_${selected}_artifact.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setActionMessage("Artifact downloaded.");
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : "Download failed.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCandidateTransition = async (event: string) => {
+    if (!selected) return;
+    setActionLoading(true);
+    setActionMessage(null);
+    try {
+      await transitionCandidate(selected, event);
+      setActionMessage(`Candidate transitioned: ${event}.`);
+      setDetailRevision(v => v + 1);
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : "Transition failed.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleAgentAction = async (action: "start" | "pause" | "recover" | "retire") => {
+    if (!selected) return;
+    setActionLoading(true);
+    setActionMessage(null);
+    try {
+      if (action === "start") await startAgent(selected);
+      else if (action === "pause") await pauseAgent(selected);
+      else if (action === "recover") await recoverAgent(selected);
+      else if (action === "retire") await retireAgent(selected);
+      setActionMessage(`Agent ${action} completed.`);
+      setDetailRevision(v => v + 1);
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : `${action} failed.`);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleQualifyAgent = async (agentId: string) => {
+    setActionLoading(true);
+    setActionMessage(null);
+    try {
+      const res = await qualifyTournamentAgent(agentId);
+      const q = res.data?.qualified;
+      const reasons = res.data?.rejection_reasons?.length ? res.data.rejection_reasons.join(", ") : "criteria not met";
+      setActionMessage(`Agent ${agentId}: ${q ? "QUALIFIED" : "NOT QUALIFIED (" + reasons + ")"}.`);
+      setLeaderboardRevision(v => v + 1);
+      setDetailRevision(v => v + 1);
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : "Qualify check failed.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleReconcileShadow = async () => {
+    if (!selected) return;
+    setActionLoading(true);
+    setActionMessage(null);
+    try {
+      await reconcilePortfolioShadow(selected);
+      setActionMessage("Portfolio shadow reconciled.");
+      setDetailRevision(v => v + 1);
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : "Reconciliation failed.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleExportPromotion = async () => {
+    if (!selected) return;
+    setActionLoading(true);
+    setActionMessage(null);
+    try {
+      const res = await exportPromotion(selected);
+      setExportData(res.data);
+      setActionMessage("Governance export artifact generated.");
+      setDetailRevision(v => v + 1);
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : "Export failed.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  return (
+    <main className="workspace research-read-page">
+      <header className="page-heading">
+        <div>
+          <h1>{collection.replaceAll("-", " ")}</h1>
+          <p>Research Workbench · isolated read-only evidence</p>
+        </div>
+        <Button variant="secondary" onClick={retry} disabled={active.loading}>
+          Refresh
+        </Button>
+      </header>
+      {collection === "tournament" && <p className="read-notice">Rank is not Production qualification. 90-day forward duration, 100 closed trades, and zero incidents are required.</p>}
+      {collection === "portfolio-shadow" && <p className="read-notice">Shared simulated capital · separate from isolated tournament portfolios.</p>}
+      {collection === "promotions" && <p className="read-notice stale-evidence" role="alert">NO DEPLOYMENT AUTHORITY: Promotion exports governance artifact only; Production owns release approval and deployment.</p>}
+      {selected !== null && (
+        <div className="research-controls">
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setSelected(null);
+              setCoverageOpen(false);
+              setResultsOpen(false);
+              setLeaderboardOpen(false);
+              setExportData(null);
+              setActionMessage(null);
+            }}
+          >
+            Back to results
+          </Button>
+          {collection === "datasets" && !coverageOpen && (
+            <Button variant="secondary" onClick={() => setCoverageOpen(true)}>
+              Dataset coverage
+            </Button>
+          )}
+          {coverageOpen && (
+            <Button variant="secondary" onClick={() => setCoverageOpen(false)}>
+              Back to detail
+            </Button>
+          )}
+          {collection === "experiments" && detail.response?.data && (
+            <>
+              {(detail.response.data.status === "DRAFT" || detail.response.data.status === "FAILED") && (
+                <Button variant="secondary" onClick={handleValidate} disabled={actionLoading}>
+                  Validate experiment
+                </Button>
+              )}
+              {(detail.response.data.status === "VALIDATED" || detail.response.data.status === "DRAFT") && (
+                <Button variant="primary" onClick={handleRun} disabled={actionLoading}>
+                  Run backtest
+                </Button>
+              )}
+              {(detail.response.data.status === "RUNNING" || detail.response.data.status === "QUEUED") && (
+                <Button variant="secondary" onClick={handleCancel} disabled={actionLoading}>
+                  Cancel experiment
+                </Button>
+              )}
+              {(detail.response.data.status === "SUCCESS" || resultsOpen) && (
+                <Button variant="secondary" onClick={() => setResultsOpen(v => !v)}>
+                  {resultsOpen ? "Back to detail" : "View results"}
+                </Button>
+              )}
+              {detail.response.data.status === "SUCCESS" && (
+                <Button variant="secondary" onClick={handleDownload} disabled={actionLoading}>
+                  Download artifact
+                </Button>
+              )}
+            </>
+          )}
+          {collection === "candidates" && detail.response?.data && (
+            <>
+              <Button variant="secondary" onClick={() => handleCandidateTransition("ADMIT_TO_SHADOW")} disabled={actionLoading}>
+                Admit to Shadow
+              </Button>
+              <Button variant="secondary" onClick={() => handleCandidateTransition("GRADUATE_TO_TOURNAMENT")} disabled={actionLoading}>
+                Graduate to Tournament
+              </Button>
+              <Button variant="secondary" onClick={() => handleCandidateTransition("RETIRE")} disabled={actionLoading}>
+                Retire candidate
+              </Button>
+            </>
+          )}
+          {collection === "agents" && detail.response?.data && (
+            <>
+              <Button variant="primary" onClick={() => handleAgentAction("start")} disabled={actionLoading}>
+                Start agent
+              </Button>
+              <Button variant="secondary" onClick={() => handleAgentAction("pause")} disabled={actionLoading}>
+                Pause agent
+              </Button>
+              <Button variant="secondary" onClick={() => handleAgentAction("recover")} disabled={actionLoading}>
+                Recover agent
+              </Button>
+              <Button variant="secondary" onClick={() => handleAgentAction("retire")} disabled={actionLoading}>
+                Retire agent
+              </Button>
+            </>
+          )}
+          {collection === "tournament" && detail.response?.data && (
+            <Button variant="secondary" onClick={() => setLeaderboardOpen(v => !v)}>
+              {leaderboardOpen ? "Back to detail" : "View Leaderboard"}
+            </Button>
+          )}
+          {collection === "portfolio-shadow" && detail.response?.data && (
+            <Button variant="primary" onClick={handleReconcileShadow} disabled={actionLoading}>
+              Reconcile shadow
+            </Button>
+          )}
+          {collection === "promotions" && detail.response?.data && (
+            <Button variant="primary" onClick={handleExportPromotion} disabled={actionLoading}>
+              Export governance artifact
+            </Button>
+          )}
+        </div>
+      )}
+      {actionMessage && (
+        <div className="read-notice" role="status">
+          <p>{actionMessage}</p>
+        </div>
+      )}
+      <Notice state={active as Snapshot<unknown>} retry={retry} />
+      {active.response?.status === "PARTIAL" && <p className="read-notice" role="status">PARTIAL · evidence may be incomplete.</p>}
+      {collection === "experiments" && selected === null && !list.loading && list.error === null && list.response?.status === "EMPTY" && <FirstRunGuide />}
+      {selected === null && list.response?.data && (
+        <section className="data-panel">
+          <div className="panel-heading">
+            <h2>Results</h2>
+            <label className="research-filter">
+              Filter current page
+              <input type="search" value={filter} onChange={event => setFilter(event.target.value)} />
+            </label>
+          </div>
+          <p className="resource-reason">Current page filter · {list.response.data.total_count} records reported by source</p>
+          <div className="table-scroll">
+            <table className="read-table">
+              <thead>
+                <tr>
+                  {collection === "experiments" && <th scope="col">Compare</th>}
+                  <th scope="col">Identity</th>
+                  <th scope="col">Name</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(item => (
+                  <tr key={researchIdentity(item)}>
+                    {collection === "experiments" && (
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${researchIdentity(item)} for comparison`}
+                          title={["SUCCESS", "FAILED"].includes(String(item.status)) ? undefined : "Only finished experiments can be compared"}
+                          checked={compareIds.includes(researchIdentity(item))}
+                          disabled={
+                            !["SUCCESS", "FAILED"].includes(String(item.status)) ||
+                            (!compareIds.includes(researchIdentity(item)) && compareIds.length >= 4)
+                          }
+                          onChange={(event) => {
+                            const id = researchIdentity(item);
+                            setComparing(false);
+                            setCompareIds((current) =>
+                              event.target.checked ? [...current, id] : current.filter((entry) => entry !== id),
+                            );
+                          }}
+                        />
+                      </td>
+                    )}
+                    <td>
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setSelected(researchIdentity(item));
+                          setCoverageOpen(false);
+                          setResultsOpen(false);
+                          setLeaderboardOpen(false);
+                          setExportData(null);
+                          setActionMessage(null);
+                        }}
+                      >
+                        {researchIdentity(item)}
+                      </Button>
+                    </td>
+                    <td>{String(item.name ?? "UNKNOWN")}</td>
+                    <td>{String(item.status ?? "UNKNOWN")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {!rows.length && <p className="resource-reason">{list.response.data.items.length ? "No records match current page filter." : "No records in this collection."}</p>}
+          {collection === "experiments" && (
+            <div className="table-footer">
+              <span>Select two to four finished experiments to compare reproducibility; no winner is chosen.</span>
+              <Button variant="secondary" size="sm" disabled={compareIds.length < 2} onClick={() => setComparing(true)}>
+                Compare selected ({compareIds.length})
+              </Button>
+            </div>
+          )}
+          {collection === "experiments" && comparing && compareIds.length >= 2 && (
+            <ExperimentComparePanel ids={compareIds} onClose={() => setComparing(false)} />
+          )}
+          <div className="table-footer">
+            <Button
+              variant="secondary"
+              disabled={cursors.length === 1 || list.loading}
+              onClick={() => {
+                setCursors(v => v.slice(0, -1));
+                setFilter("");
+              }}
+            >
+              Previous page
+            </Button>
+            <span>Page {cursors.length}</span>
+            <Button
+              variant="secondary"
+              disabled={!next || cursors.includes(next) || list.loading}
+              onClick={() => {
+                if (next) setCursors(v => [...v, next]);
+                setFilter("");
+              }}
+            >
+              Next page
+            </Button>
+          </div>
+        </section>
+      )}
+      {selected !== null && !coverageOpen && !resultsOpen && !leaderboardOpen && detail.response?.data && (
+        <section className="data-panel">
+          <div className="panel-heading">
+            <h2>{researchIdentity(detail.response.data)}</h2>
+          </div>
+          <Facts item={detail.response.data} />
+          <p className="resource-reason">
+            Production eligibility · {typeof detail.response.data.is_qualified === "boolean" ? (detail.response.data.is_qualified ? "QUALIFIED as reported" : "NOT QUALIFIED") : "UNKNOWN · no qualification evidence supplied"}
+          </p>
+        </section>
+      )}
+      {coverageOpen && coverage.response?.data && <Coverage data={coverage.response.data} />}
+      {resultsOpen && results.response?.data && <ResultsPanel results={results.response.data} />}
+      {leaderboardOpen && leaderboard.response?.data && (
+        <LeaderboardPanel
+          data={leaderboard.response.data}
+          onQualify={handleQualifyAgent}
+          actionLoading={actionLoading}
+        />
+      )}
+      {exportData && <ExportPanel artifact={exportData} />}
+      <footer className="workspace-foot">Research evidence only. Production authority remains isolated.</footer>
+    </main>
+  );
 }
 export function ResearchReadPage({ collection }: { collection: ResearchCollection }) {
   return isResearchCollection(collection) ? <CollectionPage key={collection} collection={collection} /> : <main className="workspace"><h1>Unknown Research collection</h1><p>No read was requested.</p></main>;

@@ -1,13 +1,23 @@
 import type {
+  AdoptionAssetView,
   AdoptionDecideRequest,
+  AdoptionProposalView,
   AdoptionProposeRequest,
+  AdoptionView,
+  AgentsView,
+  AgentView,
+  ApprovalDecideRequest,
+  ApprovalItemView,
+  ApprovalsView,
   AllocationDecideRequest,
   AllocationProposeRequest,
   ApiEnvelope,
   ApiError,
   AuditView,
   CommandReceipt,
+  CommandStateView,
   DrainCommandRequest,
+  FillsView,
   KillSwitchRequest,
   OrdersView,
   PauseEntryRequest,
@@ -20,6 +30,9 @@ import type {
   ResourceEvidence,
   ResumeRequest,
   RiskView,
+  SessionView,
+  VenueHealthView,
+  UnadoptedAssetView,
 } from "./types";
 
 const baseUrl = "/api/v1";
@@ -156,6 +169,7 @@ function isOrders(value: unknown): value is OrdersView {
       (order) =>
         isRecord(order) &&
         nonEmptyString(order.internal_order_id) &&
+        (order.client_order_id === undefined || isNullableString(order.client_order_id)) &&
         isNullableString(order.venue_order_id) &&
         nonEmptyString(order.pair) &&
         nonEmptyString(order.side) &&
@@ -210,6 +224,229 @@ function isAudit(value: unknown): value is AuditView {
     isRecord(value) &&
     isEvidence(value.evidence) &&
     (value.last_event === null || isRecord(value.last_event))
+  );
+}
+
+function isOptionalDecimal(value: unknown): boolean {
+  return value === undefined || isDecimal(value);
+}
+
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || typeof value === "string";
+}
+
+function isOptionalCount(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (Number.isSafeInteger(value) && Number(value) >= 0)
+  );
+}
+
+function isFills(value: unknown): value is FillsView {
+  return (
+    isRecord(value) &&
+    isEvidence(value.evidence) &&
+    Array.isArray(value.data) &&
+    value.data.every(
+      (fill) =>
+        isRecord(fill) &&
+        ["fill_id", "order_id", "pair", "side", "fee_currency"].every((key) =>
+          isOptionalString(fill[key]),
+        ) &&
+        ["price", "qty", "fee"].every((key) => isOptionalDecimal(fill[key])) &&
+        (fill.filled_at === undefined || isTimestamp(fill.filled_at)),
+    ) &&
+    isOptionalCount(value.total) &&
+    isOptionalCount(value.offset) &&
+    isOptionalCount(value.limit)
+  );
+}
+
+function isNullableCount(value: unknown): value is number | null {
+  return (
+    value === null || (Number.isSafeInteger(value) && Number(value) >= 0)
+  );
+}
+
+function isSession(value: unknown): value is SessionView {
+  return (
+    isRecord(value) &&
+    isEvidence(value.evidence) &&
+    isNullableString(value.subject) &&
+    isNullableString(value.actor_class) &&
+    Array.isArray(value.capabilities) &&
+    value.capabilities.every((capability) => typeof capability === "string")
+  );
+}
+
+function isCommandState(value: unknown): value is CommandStateView {
+  return (
+    isRecord(value) &&
+    isEvidence(value.evidence) &&
+    isNullableCount(value.command_revision) &&
+    (typeof value.entries_paused === "boolean" ||
+      value.entries_paused === null) &&
+    isNullableCount(value.adoption_revision) &&
+    typeof value.command_store_durable === "boolean" &&
+    typeof value.can_control === "boolean" &&
+    isNullableString(value.command_scope)
+  );
+}
+
+function isAdoptionAsset(value: unknown): value is AdoptionAssetView {
+  return (
+    isRecord(value) &&
+    nonEmptyString(value.pair) &&
+    nonEmptyString(value.asset) &&
+    nonEmptyString(value.strategy_id) &&
+    isDecimal(value.quantity) &&
+    isNullableDecimal(value.cost_basis) &&
+    nonEmptyString(value.cost_basis_validity) &&
+    isNullableDecimal(value.baseline_price)
+  );
+}
+
+function isUnadoptedAsset(value: unknown): value is UnadoptedAssetView {
+  return (
+    isRecord(value) &&
+    nonEmptyString(value.asset) &&
+    nonEmptyString(value.pair) &&
+    isDecimal(value.total_qty) &&
+    isNullableDecimal(value.mark_price) &&
+    isDecimal(value.exposure_notional)
+  );
+}
+
+function isAdoptionProposal(value: unknown): value is AdoptionProposalView {
+  return (
+    isRecord(value) &&
+    nonEmptyString(value.proposal_id) &&
+    typeof value.proposal_hash === "string" &&
+    /^[0-9a-f]{64}$/.test(value.proposal_hash) &&
+    Number.isSafeInteger(value.snapshot_revision) &&
+    isTimestamp(value.snapshot_server_time) &&
+    isTimestamp(value.created_at_utc) &&
+    nonEmptyString(value.status) &&
+    Array.isArray(value.adopted_assets) &&
+    value.adopted_assets.every(isAdoptionAsset) &&
+    Array.isArray(value.unadopted_assets) &&
+    value.unadopted_assets.every(isUnadoptedAsset) &&
+    isDecimal(value.total_account_exposure)
+  );
+}
+
+const AGENT_KINDS = ["TA", "TA+ML", "TA+DL", "TA+ML+DL", "UNKNOWN"];
+
+function isAgent(value: unknown): value is AgentView {
+  return (
+    isRecord(value) &&
+    nonEmptyString(value.strategy_id) &&
+    nonEmptyString(value.pair) &&
+    nonEmptyString(value.status) &&
+    typeof value.kind === "string" &&
+    AGENT_KINDS.includes(value.kind) &&
+    isNullableDecimal(value.owned_qty) &&
+    Number.isSafeInteger(value.pending_approvals) &&
+    (value.pending_approvals as number) >= 0 &&
+    (value.last_signal_at === null || isTimestamp(value.last_signal_at))
+  );
+}
+
+function isAgents(value: unknown): value is AgentsView {
+  return (
+    isRecord(value) &&
+    isEvidence(value.evidence) &&
+    Array.isArray(value.data) &&
+    value.data.every(isAgent)
+  );
+}
+
+function isApprovalItem(value: unknown): value is ApprovalItemView {
+  return (
+    isRecord(value) &&
+    nonEmptyString(value.proposal_id) &&
+    typeof value.proposal_hash === "string" &&
+    /^[0-9a-f]{64}$/.test(value.proposal_hash) &&
+    nonEmptyString(value.status) &&
+    nonEmptyString(value.pair) &&
+    nonEmptyString(value.side) &&
+    isDecimal(value.quantity) &&
+    isNullableDecimal(value.limit_price) &&
+    isNullableDecimal(value.notional) &&
+    isNullableString(value.strategy_id) &&
+    isNullableString(value.agent_kind) &&
+    typeof value.plan_available === "boolean" &&
+    isNullableDecimal(value.stop_loss) &&
+    isNullableDecimal(value.take_profit) &&
+    isNullableDecimal(value.stop_distance_pct) &&
+    isNullableDecimal(value.target_distance_pct) &&
+    isNullableDecimal(value.risk_amount) &&
+    isNullableDecimal(value.reward_risk) &&
+    Array.isArray(value.rationale) &&
+    value.rationale.every((line) => typeof line === "string") &&
+    (value.signal_at === null || isTimestamp(value.signal_at)) &&
+    isTimestamp(value.created_at) &&
+    isTimestamp(value.expires_at) &&
+    (value.decided_at === null || isTimestamp(value.decided_at)) &&
+    isNullableString(value.decided_by) &&
+    isNullableString(value.decision_reason)
+  );
+}
+
+function isApprovals(value: unknown): value is ApprovalsView {
+  return (
+    isRecord(value) &&
+    isEvidence(value.evidence) &&
+    Array.isArray(value.pending) &&
+    value.pending.every(isApprovalItem) &&
+    Array.isArray(value.recent) &&
+    value.recent.every(isApprovalItem)
+  );
+}
+
+function isNullableNumber(value: unknown): value is number | null {
+  return value === null || (typeof value === "number" && Number.isFinite(value) && value >= 0);
+}
+
+function isVenueHealth(value: unknown): value is VenueHealthView {
+  return (
+    isRecord(value) &&
+    isEvidence(value.evidence) &&
+    isNullableCount(value.window_seconds) &&
+    Number.isSafeInteger(value.requests_total) &&
+    Number.isSafeInteger(value.errors_total) &&
+    (value.error_rate === null || isDecimal(value.error_rate)) &&
+    isNullableNumber(value.latency_p50_ms) &&
+    isNullableNumber(value.latency_p95_ms) &&
+    (value.last_success_at === null || isTimestamp(value.last_success_at)) &&
+    (value.last_error_at === null || isTimestamp(value.last_error_at)) &&
+    isNullableString(value.last_error_kind) &&
+    Array.isArray(value.by_method) &&
+    value.by_method.every(
+      (row) =>
+        isRecord(row) &&
+        nonEmptyString(row.method) &&
+        Number.isSafeInteger(row.count) &&
+        Number.isSafeInteger(row.errors) &&
+        isTimestamp(row.last_at),
+    ) &&
+    nonEmptyString(value.permission_scope) &&
+    isNullableString(value.permission_scope_reason)
+  );
+}
+
+function isAdoption(value: unknown): value is AdoptionView {
+  return (
+    isRecord(value) &&
+    isEvidence(value.evidence) &&
+    isNullableCount(value.revision) &&
+    Array.isArray(value.owned_assets) &&
+    value.owned_assets.every(isAdoptionAsset) &&
+    Array.isArray(value.pending_proposals) &&
+    value.pending_proposals.every(isAdoptionProposal) &&
+    isNullableString(value.latest_adoption_id) &&
+    (value.latest_approved_at === null || isTimestamp(value.latest_approved_at)) &&
+    isNullableString(value.latest_release_ref)
   );
 }
 
@@ -365,6 +602,29 @@ export const getProductionOrdersPage = (
     signal,
   );
 
+export const getProductionFillsPage = (
+  offset = 0,
+  limit = 50,
+  signal?: AbortSignal,
+) =>
+  getEnvelope(
+    `/production/fills/page?offset=${offset}&limit=${limit}`,
+    isFills,
+    signal,
+  );
+export const getProductionSession = (signal?: AbortSignal) =>
+  getEnvelope("/production/session", isSession, signal);
+export const getProductionCommandState = (signal?: AbortSignal) =>
+  getEnvelope("/production/command-state", isCommandState, signal);
+export const getProductionAgents = (signal?: AbortSignal) =>
+  getEnvelope("/production/agents", isAgents, signal);
+export const getProductionApprovals = (signal?: AbortSignal) =>
+  getEnvelope("/production/approvals", isApprovals, signal);
+export const getProductionVenueHealth = (signal?: AbortSignal) =>
+  getEnvelope("/production/venue-health", isVenueHealth, signal);
+export const getProductionAdoption = (signal?: AbortSignal) =>
+  getEnvelope("/production/adoption", isAdoption, signal);
+
 function isCommandReceipt(value: unknown): value is CommandReceipt {
   return (
     isRecord(value) &&
@@ -458,6 +718,10 @@ export const postKillSwitch = (
   payload: KillSwitchRequest,
   signal?: AbortSignal,
 ) => postProductionCommand("/kill-switch", payload, signal);
+export const postKillSwitchReset = (
+  payload: KillSwitchRequest,
+  signal?: AbortSignal,
+) => postProductionCommand("/kill-switch/reset", payload, signal);
 export const postAllocationPropose = (
   payload: AllocationProposeRequest,
   signal?: AbortSignal,
@@ -484,3 +748,7 @@ export const postAdoptionDecide = (
   payload: AdoptionDecideRequest,
   signal?: AbortSignal,
 ) => postProductionCommand("/adoption/decide", payload, signal);
+export const postApprovalDecide = (
+  payload: ApprovalDecideRequest,
+  signal?: AbortSignal,
+) => postProductionCommand("/approvals/decide", payload, signal);
