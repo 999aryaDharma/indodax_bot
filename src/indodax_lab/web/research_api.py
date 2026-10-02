@@ -698,6 +698,7 @@ def create_research_app(
     shadow_adapter: DurablePortfolioShadowAdapter | None = None,
     promotion_adapter: DurablePromotionAdapter | None = None,
     plan_compiler: Any = None,
+    factor_reader: Any = None,
 ) -> FastAPI:
     """Build FastAPI application exposing read models and workbench endpoints for research."""
     app = FastAPI(title="Indodax Research Workbench API", version="1.0.0")
@@ -1191,6 +1192,13 @@ def create_research_app(
                 break
             seen.add(cursor)
         return sorted(finished, key=lambda item: item["id"])
+
+    @app.get("/research/factors")
+    def get_factors() -> dict[str, Any]:
+        """Registered feature sets (technical factors) with their point-in-time rules."""
+        if factor_reader is None:
+            return {"status": "UNAVAILABLE", "reason": "FACTOR_REGISTRY_NOT_CONFIGURED"}
+        return factor_reader()
 
     @app.get("/research/arenas")
     def get_arenas() -> dict[str, Any]:

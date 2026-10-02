@@ -11,7 +11,7 @@ export const routes: AppRoute[] = [
     ["Releases", "releases"], ["Audit Trail", "audit"], ["Incidents", "incidents"], ["Readiness Gates", "readiness"],
   ].map(([label, slug]) => ({ path: `/production/${slug}`, label, group: "Production", context: "Production Main" }) as AppRoute),
   ...[
-    ["Workbench", "workbench"], ["Datasets", "datasets"], ["Pipelines", "pipelines"], ["Strategies", "strategies"], ["Models", "models"],
+    ["Workbench", "workbench"], ["Datasets", "datasets"], ["Pipelines", "pipelines"], ["Strategies", "strategies"], ["Models", "models"], ["Factors", "factors"],
     ["Experiments", "experiments"], ["Backtests", "backtests"], ["Candidates", "candidates"], ["Tournament", "tournament"], ["Agents", "agents"], ["Portfolio Shadow", "portfolio-shadow"], ["Promotions", "promotions"],
   ].map(([label, slug]) => ({ path: `/research/${slug}`, label, group: "Research", context: "Research Workbench" }) as AppRoute),
   ...[
@@ -57,7 +57,7 @@ const productionGroups: NavigationGroup[] = [
   { name: "Operations", labels: ["Operations", "Releases", "Incidents", "Readiness Gates", "Audit Trail"] },
 ];
 const researchGroups: NavigationGroup[] = [
-  { collapsible: false, name: "Research", labels: ["Workbench", "Datasets", "Pipelines", "Strategies", "Models", "Experiments", "Backtests", "Candidates", "Tournament", "Agents", "Portfolio Shadow", "Promotions"] },
+  { collapsible: false, name: "Research", labels: ["Workbench", "Datasets", "Pipelines", "Strategies", "Factors", "Models", "Experiments", "Backtests", "Candidates", "Tournament", "Agents", "Portfolio Shadow", "Promotions"] },
 ];
 const systemGroup: NavigationGroup = { name: "System", labels: ["System Diagnostics", "Infrastructure", "Logs", "System Audit", "Settings"] };
 

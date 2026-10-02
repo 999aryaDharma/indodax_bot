@@ -33,7 +33,7 @@ describe("environment route boundary", () => {
       "/production/reconciliation", "/production/indodax", "/production/releases", "/production/audit",
       "/production/incidents", "/production/readiness",
     ]);
-    expect(mobileRoutes("Research Workbench")).toHaveLength(12);
+    expect(mobileRoutes("Research Workbench")).toHaveLength(13);
     expect(mobileRoutes("System")).toHaveLength(6);
   });
 

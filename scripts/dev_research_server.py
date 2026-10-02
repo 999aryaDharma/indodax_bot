@@ -23,7 +23,8 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-_SRC_DIR = Path(__file__).resolve().parent.parent / "src"
+_ROOT_DIR = Path(__file__).resolve().parent.parent
+_SRC_DIR = _ROOT_DIR / "src"
 if str(_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(_SRC_DIR))
 
@@ -31,6 +32,7 @@ from indodax_lab.data.dataset_registry import DatasetRegistry  # noqa: E402
 from indodax_lab.evaluation.candidates import CandidateRegistry  # noqa: E402
 from indodax_lab.evaluation.experiment_service import ExperimentService  # noqa: E402
 from indodax_lab.evaluation.plan_compiler import RuntimePlanCompiler  # noqa: E402
+from indodax_lab.web.factor_reader import read_feature_sets  # noqa: E402
 from indodax_lab.evaluation.promotion_requests import PromotionService  # noqa: E402
 from indodax_lab.models.registry import ModelRegistry  # noqa: E402
 from indodax_lab.paper.agents import AgentFactory  # noqa: E402
@@ -236,6 +238,7 @@ def create_local_research_app(
             shadow_adapter=shadow_adapter,
             promotion_adapter=promotion_adapter,
             plan_compiler=plan_compiler,
+            factor_reader=lambda: read_feature_sets(_ROOT_DIR / "configs" / "features"),
         )
     except Exception:
         if pipeline_service is not None:
