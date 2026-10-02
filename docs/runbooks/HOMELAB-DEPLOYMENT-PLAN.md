@@ -33,6 +33,8 @@ Working set per backend process after serving all routes: two backends at about 
 
 ## Blocking gaps before any deploy
 
+> **Correction (2026-10-02):** a reviewed composition root already exists (`src/indodax_lab/runtimes/production/control_plane.py`, API-07/08). The statements below that no composition root exists are wrong; see `docs/implementation/FEATURE-AUDIT.md`.
+
 | # | Gap | Evidence | Needed |
 |---|---|---|---|
 | B1 | Production composition root: **read-only version now exists** (`src/indodax_lab/api/production_runtime.py`, `python -m indodax_lab.cli.production_api`, tested with temp state and a fake venue; unreviewed). It wires account, open orders, fills, venue health and, when they already exist under the state root, the execution store, mode journal and kill-switch sentinel. Reconciliation, release and audit readers have no read model yet (UNAVAILABLE); commands, approvals and Telegram are not composed | code + tests | independent review; reconciliation/release/audit read models; then approvals/Telegram composition |

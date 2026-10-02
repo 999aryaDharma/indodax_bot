@@ -60,6 +60,8 @@ Mobile frames (Production P01–P17, Research 01–18, Settings `-m`) are served
 
 ## Backend readiness
 
+> **Correction (2026-10-02):** a reviewed composition root already exists (`src/indodax_lab/runtimes/production/control_plane.py`, API-07/08). The statements below that no composition root exists are wrong; see `docs/implementation/FEATURE-AUDIT.md`.
+
 | Surface | Routes | State |
 |---|---|---|
 | Production | 29 (reads incl. `command-state`, `adoption`, `session`, `agents`, `approvals`, `venue-health`; 11 commands incl. `approvals/decide`, `kill-switch/reset`) | **Ready in code, not wired**: there is no production composition root (`create_app(` is only called by the dev scripts). Without it every Production read is `UNAVAILABLE` and commands are not enabled |
