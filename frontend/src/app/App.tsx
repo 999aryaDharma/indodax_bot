@@ -19,6 +19,7 @@ import { SettingsPage, SettingsTabs, isSettingsSection } from "../features/setti
 import { ContextStatus, SafetyBanner, safetyState, useProductionStatus } from "./status";
 import { applyPreferences, loadPreferences, savePreferences, type Preferences } from "./preferences";
 import { SystemReadPage } from "../features/system/ReadPages";
+import { InfrastructurePage, LogsPage, MarketDataPage } from "../features/system/SystemPages";
 import type { ResearchCollection } from "../api/research";
 import type { SystemPage } from "../api/system";
 
@@ -296,6 +297,9 @@ export function App() {
                   saved={preferencesSaved}
                   onNavigate={navigate}
                 />
+            : active.path === "/system/infrastructure" ? <InfrastructurePage now={now} />
+            : active.path === "/system/market-data" ? <MarketDataPage now={now} />
+            : active.path === "/system/logs" ? <LogsPage now={now} />
             : <SystemReadPage page={active.path.split("/").at(-1) as SystemPage} />}
     </div>
     <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigate} />

@@ -1,0 +1,135 @@
+from __future__ import annotations
+
+import logging
+import os
+import time
+from pathlib import Path
+
+import pytest
+
+from indodax_lab.web.system_api import SourceSnapshot, create_system_app
+from indodax_lab.web.system_readers import (
+    RingLogHandler,
+    backup_reader,
+    clock_reader,
+    logs_reader,
+    parse_probes,
+    public_market_reader,
+    services_reader,
+    settings_reader,
+)
+
+
+def texts(snapshot: SourceSnapshot) -> dict[str, str]:
+    return {item["id"]: item["text"] for item in snapshot.items}
+
+
+def test_clock_reports_offset_in_milliseconds_and_flags_an_unsafe_clock() -> None:
+    assert texts(clock_reader(probe=lambda: 0.084)())["ntp_offset"] == "+84 ms"
+    unsafe = texts(clock_reader(probe=lambda: -0.4)())
+    assert unsafe["ntp_offset"] == "-400 ms" and unsafe["clock_state"] == "UNSAFE"
+
+
+def test_clock_failure_propagates_so_the_source_reads_unavailable() -> None:
+    def broken() -> float:
+        raise TimeoutError
+
+    with pytest.raises(TimeoutError):
+        clock_reader(probe=broken)()
+
+
+def test_clock_probe_is_cached_between_reads() -> None:
+    calls = []
+    reader = clock_reader(probe=lambda: calls.append(1) or 0.0, ttl_seconds=60)
+    reader()
+    reader()
+    assert len(calls) == 1
+
+
+def test_backup_reader_reports_the_newest_file_and_fails_without_one(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        backup_reader(tmp_path)()
+    old = tmp_path / "old.tar"
+    old.write_bytes(b"x")
+    os.utime(old, (time.time() - 7200, time.time() - 7200))
+    (tmp_path / "new.tar").write_bytes(b"yy")
+    items = texts(backup_reader(tmp_path)())
+    assert items["last_backup"] == "0 min ago" and items["backup_count"] == "2"
+
+
+def test_market_reader_derives_age_and_spread_from_the_ticker() -> None:
+    now = time.time()
+
+    def fetch(url: str, timeout: float) -> object:
+        row = {"server_time": now - 2, "last": "100", "buy": "99", "sell": "101"}
+        return {"tickers": {"btc_idr": row, "eth_idr": {**row, "server_time": now - 300}}}
+
+    snapshot = public_market_reader(("btc_idr", "eth_idr"), fetch=fetch)()
+    states = texts(snapshot)
+    assert states["btc_idr"].startswith("HEALTHY") and states["eth_idr"].startswith("STALE")
+    assert "spread 1.98%" in next(i for i in snapshot.items if i["id"] == "btc_idr")["detail"]
+
+
+def test_log_reader_lists_newest_first_and_keeps_long_messages_as_detail() -> None:
+    handler = RingLogHandler(capacity=3)
+    logger = logging.getLogger("system-readers-test")
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    try:
+        for index in range(5):
+            logger.info("message %s %s", index, "x" * (300 if index == 4 else 0))
+    finally:
+        logger.removeHandler(handler)
+    items = logs_reader(handler)().items
+    assert len(items) == 3
+    assert items[0]["text"].startswith("message 4") and "detail" in items[0]
+    assert "message 2" in items[-1]["text"]
+
+
+def test_services_reader_marks_a_failed_probe_down_and_keeps_going() -> None:
+    def fetch(url: str, timeout: float) -> object:
+        if "8101" in url:
+            raise ConnectionRefusedError
+        return 200
+
+    snapshot = services_reader(
+        [
+            ("research-api", "Research", "http://127.0.0.1:8101/h"),
+            ("web", "UI", "http://127.0.0.1:5173/"),
+        ],
+        fetch=fetch,
+    )()
+    states = texts(snapshot)
+    assert states == {"system-api": "UP", "research-api": "DOWN", "web": "UP"}
+
+
+def test_probes_must_be_loopback_only() -> None:
+    assert parse_probes("a|role|http://127.0.0.1:1/x; b|r|http://localhost:2/") == [
+        ("a", "role", "http://127.0.0.1:1/x"),
+        ("b", "r", "http://localhost:2/"),
+    ]
+    with pytest.raises(ValueError, match="SERVICE_PROBE_MUST_BE_LOOPBACK"):
+        parse_probes("x|r|http://example.com/")
+
+
+def test_settings_reader_exposes_only_the_allowed_setting_ids() -> None:
+    assert set(texts(settings_reader()())) == {
+        "log_level",
+        "timezone",
+        "environment",
+        "api_version",
+    }
+
+
+def test_the_system_app_accepts_the_host_clock_and_backup_owners() -> None:
+    create_system_app(
+        {
+            "local.host": lambda: SourceSnapshot(
+                "local.host",
+                "r",
+                __import__("datetime").datetime.now(__import__("datetime").UTC),
+                [],
+            ),
+            "local.clock": clock_reader(probe=lambda: 0.0),
+        }
+    )

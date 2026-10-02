@@ -196,7 +196,21 @@ def build_plan(args: argparse.Namespace, environ: dict[str, str] | None = None) 
             env=production_env,
         ),
         Service("research", ports["research"], research, "/research/datasets"),
-        Service("system", ports["system"], system, "/api/v1/system/infrastructure"),
+        Service(
+            "system",
+            ports["system"],
+            system,
+            "/api/v1/system/infrastructure",
+            env={
+                "SYSTEM_SERVICE_PROBES": ";".join(
+                    [
+                        f"production-api|Production API (local)|http://127.0.0.1:{ports['production']}/api/v1/production/overview",
+                        f"research-api|Research API (local)|http://127.0.0.1:{ports['research']}/research/datasets",
+                        f"console-ui|Console (Vite)|http://127.0.0.1:{ports['ui']}/",
+                    ]
+                )
+            },
+        ),
         Service(
             "ui",
             ports["ui"],
@@ -263,9 +277,7 @@ def run(args: argparse.Namespace) -> int:
         print("*** Production is in DEMO mode: balances, orders and fills are FAKE. ***")
     elif args.production == "live":
         names = sorted(name for name in services[0].env)
-        print(
-            f"*** Production is LIVE-READ-ONLY: your REAL account is read (keys: {names}). ***"
-        )
+        print(f"*** Production is LIVE-READ-ONLY: your REAL account is read (keys: {names}). ***")
         print("*** Commands are a LOCAL SANDBOX and never reach the exchange or live trading. ***")
         if "INDODAX_VIEW_API_KEY" not in services[0].env:
             print(

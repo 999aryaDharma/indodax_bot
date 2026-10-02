@@ -31,6 +31,9 @@ PAGE_SOURCES = {
     "settings": ("local.settings",),
 }
 READABLE = {
+    "local.host",
+    "local.backup",
+    "local.clock",
     "local.infrastructure",
     "local.logs",
     "local.audit",

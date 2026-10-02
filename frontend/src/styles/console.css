@@ -242,3 +242,4 @@
 .check-list strong { display: flex; align-items: center; gap: 6px; }
 .kv-rows--num dd { text-align: right; }
 .venue-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.block { display: block; }
