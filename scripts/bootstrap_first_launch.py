@@ -48,7 +48,12 @@ DATA_ROOTS = {
     ("btc_idr", "5m"): "lab-data-5m",
     ("eth_idr", "5m"): "lab-data-5m",
     ("sol_idr", "5m"): "lab-data-5m-sol",
+    # No stored 1h candles for SOL: derived from the 5m partitions (see DERIVED_INTERVALS).
+    ("sol_idr", "1h"): "lab-data-5m-sol",
 }
+# (pair, interval) -> the stored interval it is derived from. A managed resample, never an edit of
+# the raw partitions: only complete hours are produced, the rest are left as visible gaps.
+DERIVED_INTERVALS = {("sol_idr", "1h"): "5m"}
 # Experiments replay every bar through the candidate runtime (about 60 ms per 1h bar), so the
 # registered default is a recent window that runs in minutes. `--full` registers the whole history
 # on the same dataset identity (the registry extends ranges); training reads the partitions itself.
@@ -82,13 +87,14 @@ class LocalParquetTransport:
         pair = SYMBOL_TO_PAIR[str(params["symbol"])]
         interval = {"60": "1h", "5": "5m"}[str(params["tf"])]
         start, end = int(params["from"]), int(params["to"])
+        stored = DERIVED_INTERVALS.get((pair, interval), interval)
         base = (
             self._root
             / DATA_ROOTS[(pair, interval)]
             / "bronze"
             / "dataset=candles"
             / "schema=v1"
-            / f"interval={interval}"
+            / f"interval={stored}"
             / f"pair={pair}"
         )
         frames = []
@@ -99,6 +105,10 @@ class LocalParquetTransport:
         if not frames:
             return HttpResponse(404, {}, b"{}")
         frame = pd.concat(frames, ignore_index=True)
+        if stored != interval:
+            from indodax_lab.data.resample import resample_candles
+
+            frame = resample_candles(frame, interval).frame
         frame["epoch"] = (
             frame["open_time"].astype("int64") // 10**9
             if str(frame["open_time"].dtype).endswith("[ns]")
@@ -166,7 +176,12 @@ def bootstrap(state_root: Path, *, full: bool = False, repo_root: Path = ROOT) -
             source_version="v1",
         )
         result = collector.collect(request, f"first-launch-{pair}-{interval}")
-        label = f"{pair}/{interval} from {source}"
+        derived_from = DERIVED_INTERVALS.get((pair, interval))
+        label = (
+            f"{pair}/{interval} resampled from {source} ({derived_from})"
+            if derived_from
+            else f"{pair}/{interval} from {source}"
+        )
         if result.dataset_ref is None:
             report["skipped"].append(f"{label}: {result.status} {result.reason}")
         else:
@@ -186,6 +201,78 @@ def bootstrap(state_root: Path, *, full: bool = False, repo_root: Path = ROOT) -
         pipeline_service.publish(draft.id, 1)
         report["pipelines"].append(pipeline_id)
     return report
+
+
+# Default veto thresholds the operator can edit in the Composer: an anomaly gate scores 1 (normal)
+# or 0 (anomalous); the probability models are read at the 0.40 point their reports quote.
+GATE_THRESHOLDS = {"m06_anomaly_gate": 0.5}
+DEFAULT_PROBABILITY_THRESHOLD = 0.40
+
+
+def register_gated_pipelines(state_root: Path) -> list[str]:
+    """Publish `pipe_<pair>_<component>_<model>` for every runnable veto model of a pair.
+
+    Each is the technical pipeline of that pair plus one model feeding the gate; idempotent.
+    """
+    import copy
+
+    from indodax_lab.contracts.workbench import PipelineEdge, PipelineNode
+
+    root = Path(state_root).resolve()
+    models = ModelRegistry(root / "models")
+    strategy_service = StrategyService(StrategyStore(root / "strategies.sqlite"))
+    service = PipelineService(root / "pipelines.sqlite", strategy_service, models)
+    published_manifests = {
+        service.store.get_published(ref).pipeline_id: service.store.get_published(ref)
+        for ref in service.store.list_published()
+    }
+    veto_models = []
+    for entry in models.list_models():
+        if not (entry.registered and entry.runtime_eligible and entry.manifest_ref is not None):
+            continue
+        try:
+            predictor = models.load_verified(entry.manifest_ref)
+        except Exception:
+            continue
+        if predictor.veto_capable:
+            veto_models.append((entry.manifest_ref, predictor))
+
+    created: list[str] = []
+    for pipeline_id, base in sorted(published_manifests.items()):
+        if pipeline_id.count("_") != 2:  # only the plain technical pipelines pipe_<pair>_<component>
+            continue
+        _, short_pair, component = pipeline_id.split("_")
+        pair = f"{short_pair}_idr"
+        for ref, predictor in veto_models:
+            if pair not in predictor.manifest.universe:
+                continue
+            slug = predictor.model_id.split("_")[0].lower()
+            gated_id = f"{pipeline_id}_{slug}"
+            if gated_id in published_manifests:
+                continue
+            model_node = ref.id
+            nodes = [*base.nodes, PipelineNode(node_id="feats", kind="indicators_features", output_port="FeatureFrame"),
+                     PipelineNode(node_id=model_node, kind="ml", output_port="ProbabilityVector")]
+            strategy_node = next(n.node_id for n in base.nodes if n.kind == "ta")
+            edges = [*base.edges,
+                     PipelineEdge(source_node="ds_1", source_port="MarketObservation", target_node="feats", target_port="MarketObservation"),
+                     PipelineEdge(source_node="feats", source_port="FeatureFrame", target_node=model_node, target_port="FeatureFrame"),
+                     PipelineEdge(source_node=model_node, source_port="ProbabilityVector", target_node="gate", target_port="ProbabilityVector")]
+            assert strategy_node
+            threshold = GATE_THRESHOLDS.get(predictor.manifest.architecture, DEFAULT_PROBABILITY_THRESHOLD)
+            manifest = copy.deepcopy(base).model_copy(
+                update={
+                    "pipeline_id": gated_id,
+                    "nodes": tuple(nodes),
+                    "edges": tuple(edges),
+                    "component_refs": (*base.component_refs, ref),
+                    "ensemble_parameters": {"veto_threshold": threshold},
+                }
+            )
+            draft = service.create(manifest)
+            service.publish(draft.id, 1)
+            created.append(gated_id)
+    return created
 
 
 def _published_pipeline_ids(service: PipelineService) -> list[dict[str, Any]]:

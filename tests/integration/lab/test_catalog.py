@@ -32,8 +32,10 @@ def test_seeded_strategies_are_registered_and_the_rest_say_why_not(catalog: dict
 def test_trained_artifacts_are_listed_with_hashes_and_never_claimed_registered(catalog: dict) -> None:
     models = catalog["models"]
     assert models, "models/artifacts holds exported artifacts"
-    assert all(row["state"] == "TRAINED_NOT_REGISTERED" for row in models)
+    # The seeded root registers no model, so nothing may be claimed registered or runnable, and
+    # every row carries the exact reason it is not (ADR-015 states).
+    assert all(row["state"] in {"CONVERTIBLE_NOT_REGISTERED", "NOT_CONVERTED"} for row in models)
     with_weights = [row for row in models if row["files"]]
     assert with_weights
     assert all(len(f["sha256"]) == 64 for row in with_weights for f in row["files"])
-    assert all("portable_bundle_json_v2" in row["reason"] for row in models)
+    assert all(row["reason"] for row in models)

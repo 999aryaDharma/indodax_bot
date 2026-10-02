@@ -40,7 +40,7 @@ function useCatalog() {
   return { catalog, error };
 }
 
-const TONE: Record<string, Tone> = { REGISTERED: "good", EXECUTABLE_NOT_REGISTERED: "warn", TRAINED_NOT_REGISTERED: "warn", CATALOG_ONLY: "neutral", INVALID: "crit" };
+const TONE: Record<string, Tone> = { REGISTERED: "good", RUNNABLE: "good", REGISTERED_NOT_RUNNABLE: "warn", CONVERTIBLE_NOT_REGISTERED: "warn", NOT_CONVERTED: "neutral", EXECUTABLE_NOT_REGISTERED: "warn", TRAINED_NOT_REGISTERED: "warn", CATALOG_ONLY: "neutral", INVALID: "crit" };
 const label = (state: string) => state.replaceAll("_", " ");
 
 /** Every strategy spec on disk and whether the Research runtime can run it: the full picture, not only what is registered. */
@@ -92,11 +92,12 @@ export function ModelCatalogPanel() {
             { label: "OOS AUC", align: "num", cell: (row) => (row.oos_auc == null ? "—" : row.oos_auc.toFixed(3)) },
             { label: "Weights", align: "mono", cell: (row) => (row.files[0] ? `${row.files[0].name.split(".").pop()} · ${short(row.files[0].sha256, 6)}` : "none") },
             { label: "State", cell: (row) => <StatusBadge tone={TONE[row.state] ?? "neutral"}>{label(row.state)}</StatusBadge> },
+            { label: "Why", align: "muted", cell: (row) => row.reason ?? "registered and runnable" },
           ]}
         />
       )}
       <p className="panel-note panel-note--pad">
-        The governed registry loads one pinned, non-pickle format. These artifacts are listed from disk with their hashes and are not executable from Research until converted to it.
+        The governed registry loads only pinned, hash-verified, non-pickle formats (portable JSON, native XGBoost bytes, tree JSON, ONNX). These artifacts are listed from disk with their hashes; each row says whether it is runnable and, if not, exactly why.
       </p>
     </Panel>
   );

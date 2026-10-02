@@ -252,6 +252,11 @@ def create_local_research_app(
                 "models": read_model_catalog(
                     _ROOT_DIR / "models" / "artifacts",
                     {entry.model_id for entry in model_registry.list_models() if entry.registered},
+                    {
+                        entry.model_id
+                        for entry in model_registry.list_models()
+                        if entry.registered and entry.runtime_eligible
+                    },
                 ),
             },
             fee_resolver=lambda: resolve_fee_rates(_ROOT_DIR / "configs" / "costs" / "indodax_idr_v1.yaml"),

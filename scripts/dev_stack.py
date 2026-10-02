@@ -310,6 +310,15 @@ def ensure_first_launch(state_root: Path) -> None:
             from scripts.train_first_models import main as train
 
             train(["--state-root", str(state_root)])
+        else:
+            from scripts.train_first_models import ensure_extra_models
+
+            ensure_extra_models(state_root)
+        from scripts.bootstrap_first_launch import register_gated_pipelines
+
+        gated = register_gated_pipelines(state_root)
+        if gated:
+            print(f"  first launch: {len(gated)} gated pipelines ({', '.join(gated)})")
     except Exception as exc:  # noqa: BLE001 - never block the stack on bootstrap
         print(f"  note    first-launch bootstrap incomplete: {type(exc).__name__}: {exc}")
 

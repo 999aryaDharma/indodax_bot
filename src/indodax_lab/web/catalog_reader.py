@@ -83,39 +83,90 @@ def _model_identity(stem: str) -> tuple[str, str | None]:
     )
 
 
+_CONVERT_HINT = (
+    "the converted bundle is registered by scripts/train_first_models.py "
+    "(or installed from a model package)"
+)
+
+
+def _model_state(
+    stem: str,
+    full_id: str,
+    weights: list[Path],
+    registered: set[str],
+    runnable: set[str] | None,
+) -> tuple[str, str | None]:
+    if full_id in registered:
+        if runnable is None or full_id in runnable:
+            return "RUNNABLE", None
+        return (
+            "REGISTERED_NOT_RUNNABLE",
+            "a runtime requirement of this model is unmet on this host (library, feature set "
+            "or resource); see the Models registry entry for the exact reason",
+        )
+    suffixes = {path.suffix for path in weights}
+    if ".ubj" in suffixes and stem.startswith("m02_xgboost_") and stem.endswith("_v2") and "omni" not in stem:
+        return "CONVERTIBLE_NOT_REGISTERED", f"native XGBoost bytes with a full sidecar: {_CONVERT_HINT}"
+    if ".ubj" in suffixes:
+        return (
+            "NOT_CONVERTED",
+            "the artifact has no sidecar recording its feature order, scaling and calibration, "
+            "so it cannot be replayed faithfully",
+        )
+    if ".pt" in suffixes:
+        if stem.endswith("_v2") and not stem.endswith("_tuned_v2") and "_idr_" in stem:
+            return (
+                "NOT_CONVERTED",
+                "a weights-only v2 checkpoint: its architecture and preprocessing are not recorded "
+                "and the reported 2025 AUC could not be replicated from the repo's definitions, so "
+                "it is not converted to onnx_v1. Train the repo's own D03 instead "
+                "(scripts/train_first_models.py --dl)",
+            )
+        return (
+            "NOT_CONVERTED",
+            "a pickled checkpoint: the governed registry never unpickles model files",
+        )
+    return "NOT_CONVERTED", "no weights file is stored for this artifact"
+
+
 def read_model_catalog(
-    artifact_dir: Path, registered_model_ids: Iterable[str]
+    artifact_dir: Path,
+    registered_model_ids: Iterable[str],
+    runnable_model_ids: Iterable[str] | None = None,
 ) -> list[dict[str, Any]]:
+    """One row per model artifact on disk, with whether it is registered/runnable and why not.
+
+    ``runnable_model_ids=None`` treats every registered model as runnable.
+    """
     registered = set(registered_model_ids)
+    runnable = None if runnable_model_ids is None else set(runnable_model_ids)
     rows: list[dict[str, Any]] = []
     directory = Path(artifact_dir)
     if not directory.is_dir():
         return rows
-    for meta_path in sorted(directory.glob("*.json")):
-        stem = meta_path.stem
-        try:
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
+    stems = sorted(
+        {path.stem for path in directory.glob("*.json")}
+        | {path.stem for path in directory.iterdir() if path.suffix in WEIGHT_SUFFIXES}
+    )
+    for stem in stems:
+        meta: dict[str, Any] = {}
+        meta_path = directory / f"{stem}.json"
+        if meta_path.is_file():
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
         weights = [
             path for path in sorted(directory.glob(f"{stem}.*")) if path.suffix in WEIGHT_SUFFIXES
         ]
+        if not meta and not weights:
+            continue
         model_id, pair = _model_identity(stem)
+        full_id = meta.get("model_id") if isinstance(meta.get("model_id"), str) else None
+        full_id = full_id if full_id and "_" in full_id else (f"{model_id}_{pair}" if pair else model_id)
         metrics = meta.get("test_metrics_2025_oos") or meta.get("oos_2025") or {}
         auc = metrics.get("auc_roc", metrics.get("auc"))
-        if model_id in registered:
-            state, reason = "REGISTERED", None
-        elif weights:
-            state = "TRAINED_NOT_REGISTERED"
-            reason = (
-                f"weights are {weights[0].suffix} files; the governed registry loads only "
-                f"{GOVERNED_MODEL_FORMAT} (no pickle, no framework checkpoints)"
-            )
-        else:
-            state = "TRAINED_NOT_REGISTERED"
-            reason = (
-                f"exporter wrote metrics only; no {GOVERNED_MODEL_FORMAT} weights bundle exists"
-            )
+        state, reason = _model_state(stem, full_id, weights, registered, runnable)
         rows.append(
             {
                 "model_id": model_id,

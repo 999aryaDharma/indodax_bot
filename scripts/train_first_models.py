@@ -316,6 +316,21 @@ def register_legacy_xgboost(state_root: Path) -> dict:
     return out
 
 
+def ensure_extra_models(state_root: Path) -> dict:
+    """Idempotent top-up for a root that already has M01: add the M06 gates and converted M02s."""
+    fees = resolve_fee_rates(ROOT / "configs" / "costs" / "indodax_idr_v1.yaml")
+    if "blocked" in fees:
+        return {"blocked": fees["blocked"]}
+    cost = float(fees["buy_rate"]) + float(fees["sell_rate"])
+    have = {e.model_id for e in ModelRegistry(state_root / "models").list_models() if e.registered}
+    out: dict = {}
+    for pair in PAIR_ROOTS:
+        if f"M06_{pair}" not in have:
+            out[f"M06_{pair}"] = train_anomaly_gate(pair, state_root, cost)["model"]
+    out.update(register_legacy_xgboost(state_root))
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
