@@ -1,6 +1,6 @@
 # ADR-015 — Model veto gate and allowed model artifact formats
 
-Status: PROPOSED — awaiting owner approval. No implementation code may start before ACCEPTED.
+Status: ACCEPTED — owner approved 2026-10-03.
 Date: 2026-10-03; owner: arya; related: RP-02 handoff (`docs/sprints/handoffs/RP-02-HANDOFF.md`), ADR-005, ADR-006, ADR-009, `docs/specs/12-tabular-models-and-training.md`, `docs/specs/15-deep-learning-and-provenance.md`; supersedes: none.
 
 ## Context and evidence
