@@ -61,7 +61,7 @@ export function Panel({
       {(title || meta || actions) && (
         <header className="panel__head">
           {title && <h2>{title}</h2>}
-          {meta && <span className="panel__meta">{meta}</span>}
+          {meta && <span className={`panel__meta ${typeof meta === "string" && meta.length > 44 ? "panel__meta--long" : ""}`}>{meta}</span>}
           {actions && <div className="panel__actions">{actions}</div>}
         </header>
       )}

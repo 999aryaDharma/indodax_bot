@@ -40,7 +40,7 @@ it("keeps Pipelines as its own read page and unmounts editor state across worksp
   await act(async () => button("New manifest").click());
   await act(async () => button("Pipelines").click());
   expect(window.location.pathname).toBe("/research/pipelines");
-  expect(container.querySelector("h1")?.textContent).toBe("pipelines");
+  expect(container.querySelector("h1")?.textContent).toBe("Pipelines");
   expect(container.querySelector('input[aria-label="pipeline_id"]')).toBeNull();
   await act(async () => { window.history.replaceState({}, "", "/research/workbench"); window.dispatchEvent(new PopStateEvent("popstate")); });
   expect(container.querySelector("h1")?.textContent).toBe("Workbench");

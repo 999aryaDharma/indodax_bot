@@ -12,6 +12,8 @@ import { TournamentArena } from "../features/research/TournamentArena";
 import { ProductionReadPage } from "../features/production/route";
 import { DashboardContent, type DashboardResources, type HistoryRange } from "../features/production/Dashboard";
 import { ResearchReadPage } from "../features/research/ReadPages";
+import { DatasetsPage, ModelsPage, PipelinesPage, StrategiesPage } from "../features/research/Registries";
+import { AgentsResearchPage, BacktestsPage, CandidatesPage, ExperimentsPage, PortfolioShadowPage, PromotionsPage } from "../features/research/ResearchPages";
 import { WorkbenchPage } from "../features/research/Workbench";
 import { CommandPalette } from "../features/search/CommandPalette";
 import { GlobalSearchPage } from "../features/search/GlobalSearchPage";
@@ -282,6 +284,16 @@ export function App() {
             ? <WorkbenchPage />
             : active.label === "Tournament" && new URLSearchParams(search).get("view") !== "registry" && new URLSearchParams(search).get("selected") === null
               ? <TournamentArena onOpenCohort={(id) => navigate(`/research/tournament?selected=${encodeURIComponent(id)}`)} onOpenRegistry={() => navigate("/research/tournament?view=registry")} />
+              : active.path === "/research/strategies" ? <StrategiesPage />
+              : active.path === "/research/models" ? <ModelsPage />
+              : active.path === "/research/datasets" ? <DatasetsPage />
+              : active.path === "/research/pipelines" ? <PipelinesPage />
+              : active.path === "/research/candidates" ? <CandidatesPage />
+              : active.path === "/research/agents" ? <AgentsResearchPage />
+              : active.path === "/research/portfolio-shadow" ? <PortfolioShadowPage />
+              : active.path === "/research/promotions" ? <PromotionsPage />
+              : active.path === "/research/experiments" ? <ExperimentsPage />
+              : active.path === "/research/backtests" ? <BacktestsPage />
               : <ResearchReadPage collection={active.path.split("/").at(-1) as ResearchCollection} />
           : active.path === "/system/settings"
             ? new URLSearchParams(search).get("section") === "platform"

@@ -17,13 +17,13 @@ const button = (name: string) => [...container.querySelectorAll<HTMLButtonElemen
 it("opens Research deep links without issuing Production requests and exposes all read collections", async () => {
   const fetcher = vi.fn(async (url: string) => new Response(JSON.stringify({ status: "EMPTY", data: { collection: url.split("/").at(-1)?.split("?")[0], items: [], next_cursor: null, total_count: 0 } })));
   vi.stubGlobal("fetch", fetcher); await render();
-  expect(container.querySelector("h1")?.textContent).toBe("datasets");
+  expect(container.querySelector("h1")?.textContent).toBe("Datasets");
   expect(fetcher).toHaveBeenCalled(); expect(fetcher.mock.calls.every(([url]) => url.startsWith("/api/v1/research/"))).toBe(true);
   for (const slug of ["datasets", "pipelines", "backtests", "agents", "portfolio-shadow"]) expect(routes.some(r => r.path === `/research/${slug}`)).toBe(true);
   await act(async () => button("Strategies")!.click());
-  expect(window.location.pathname).toBe("/research/strategies"); expect(container.querySelector("h1")?.textContent).toBe("strategies");
+  expect(window.location.pathname).toBe("/research/strategies"); expect(container.querySelector("h1")?.textContent).toBe("Strategies");
   await act(async () => { window.history.replaceState({}, "", "/research/datasets"); window.dispatchEvent(new PopStateEvent("popstate")); });
-  expect(container.querySelector("h1")?.textContent).toBe("datasets");
+  expect(container.querySelector("h1")?.textContent).toBe("Datasets");
 });
 it("renders System routes and recovers read errors without substituting account truth", async () => {
   window.history.replaceState({}, "", "/system/settings?section=platform");
