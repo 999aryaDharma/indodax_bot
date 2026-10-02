@@ -178,19 +178,30 @@ class StrategyComponentMetadata(BaseModel):
     exit_contract: dict[str, Any]
 
 
-def _validate_frame_evidence(features: pd.DataFrame) -> None:
+def _validated_timestamps(features: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+    """Validate the causal evidence columns; return the parsed decision and ready times."""
     required = {"pair", "decision_ts", "row_ready_at", "eligible"}
     missing = required.difference(features.columns)
     if missing:
         raise ValueError(f"DECISION_FRAME_REQUIRED_COLUMNS:{','.join(sorted(missing))}")
+    parsed_columns = []
     for column in ("decision_ts", "row_ready_at"):
         parsed = pd.to_datetime(features[column], utc=True, errors="coerce")
         if parsed.isna().any():
             raise ValueError(f"INVALID_CAUSAL_TIMESTAMP:{column}")
-    if features["eligible"].isna().any() or not features["eligible"].isin([True, False]).all():
+        parsed_columns.append(parsed)
+    eligible = features["eligible"]
+    # A boolean column cannot hold NaN or anything but True/False: no need to scan it.
+    if eligible.dtype != bool and (eligible.isna().any() or not eligible.isin([True, False]).all()):
         raise ValueError("INVALID_ELIGIBILITY_EVIDENCE")
-    if features["pair"].isna().any() or features["pair"].astype(str).str.len().eq(0).any():
+    pair = features["pair"]
+    if pair.isna().any() or (pair.astype(str).to_numpy() == "").any():
         raise ValueError("INVALID_PAIR_EVIDENCE")
+    return parsed_columns[0], parsed_columns[1]
+
+
+def _validate_frame_evidence(features: pd.DataFrame) -> None:
+    _validated_timestamps(features)
 
 
 class DecisionFrame:
@@ -205,6 +216,8 @@ class DecisionFrame:
         feature_set_id: str | None = None,
         feature_set_version: str | None = None,
         available_cash_idr: Decimal | None = None,
+        *,
+        _prevalidated: bool = False,
     ) -> None:
         self.as_of = _ensure_utc(as_of, "as_of")
         if available_cash_idr is not None and (
@@ -218,8 +231,10 @@ class DecisionFrame:
         self.feature_set_id = feature_set_id
         self.feature_set_version = feature_set_version
 
-        # Invariant checks: causal evidence is mandatory for every nonempty frame.
-        if not features.empty:
+        # Invariant checks: causal evidence is mandatory for every nonempty frame. A frame
+        # built by ``create_decision_frame`` has just been validated and filtered by the
+        # same rules, so it skips the second pass over its own output.
+        if not features.empty and not _prevalidated:
             _validate_frame_evidence(features)
             dec_ts = pd.to_datetime(features["decision_ts"], utc=True, errors="coerce")
             ready_ts = pd.to_datetime(features["row_ready_at"], utc=True, errors="coerce")
@@ -230,7 +245,9 @@ class DecisionFrame:
             if not features["eligible"].all():
                 raise ValueError("FUTURE_OR_INELIGIBLE_ROWS_FORBIDDEN: contains ineligible rows")
 
-        self.features = features.copy(deep=True)
+        # A prevalidated frame is the private result of ``create_decision_frame`` (a fresh frame
+        # nobody else holds), so it needs no defensive copy.
+        self.features = features if _prevalidated else features.copy(deep=True)
         self.eligible_pairs = tuple(sorted(list(eligible_pairs)))
 
     def get_pair_features(self, pair: str) -> pd.DataFrame:
@@ -272,14 +289,12 @@ def create_decision_frame(
             available_cash_idr=available_cash_idr,
         )
 
-    df = features.copy()
-    _validate_frame_evidence(df)
+    # ``loc`` with a mask returns a new frame, so the caller's frame is never aliased or mutated.
+    decision_ts, row_ready_at = _validated_timestamps(features)
 
     # Exclude future decision timestamps
-    decision_ts = pd.to_datetime(df["decision_ts"], utc=True, errors="coerce")
-    row_ready_at = pd.to_datetime(df["row_ready_at"], utc=True, errors="coerce")
-    df = df.loc[
-        decision_ts.le(utc_as_of) & row_ready_at.le(utc_as_of) & df["eligible"].eq(True)
+    df = features.loc[
+        decision_ts.le(utc_as_of) & row_ready_at.le(utc_as_of) & features["eligible"].eq(True)
     ]
 
     eligible_pairs = (
@@ -296,6 +311,7 @@ def create_decision_frame(
         feature_set_id=feature_set_id,
         feature_set_version=feature_set_version,
         available_cash_idr=available_cash_idr,
+        _prevalidated=True,
     )
 
 

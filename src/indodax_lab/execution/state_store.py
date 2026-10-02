@@ -213,7 +213,16 @@ class ExecutionStateStore:
         initial_cash: Decimal = Decimal("0"),
         valuation_currency: str = "IDR",
         read_only: bool = False,
+        durability: str = "full",
     ) -> None:
+        # "full": a connection per use, synchronous=FULL (live and shadow state).
+        # "replay": one connection, synchronous=OFF - for scratch stores of re-runnable
+        # backtests only. Transactions and rollbacks are the same; a host crash may lose the
+        # last commits, which a replay simply re-runs.
+        if durability not in ("full", "replay") or (read_only and durability != "full"):
+            raise ValueError(f"DURABILITY_UNSUPPORTED:{durability!r}")
+        self._durability = durability
+        self._shared: sqlite3.Connection | None = None
         self.db_path = Path(db_path)
         self.read_only = read_only
         self.namespace = namespace
@@ -227,8 +236,34 @@ class ExecutionStateStore:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
 
+    def close(self) -> None:
+        """Release the shared connection of a replay store (a no-op for the other modes)."""
+        with self._lock:
+            if self._shared is not None:
+                self._shared.close()
+                self._shared = None
+
+    def __del__(self) -> None:
+        try:
+            if getattr(self, "_shared", None) is not None:
+                self._shared.close()
+        except Exception:
+            pass
+
     @contextlib.contextmanager
     def _connect(self, *, read_only: bool = False) -> Generator[sqlite3.Connection, None, None]:
+        if self._durability == "replay" and not read_only:
+            with self._lock:
+                if self._shared is None:
+                    conn = sqlite3.connect(str(self.db_path), timeout=30.0, check_same_thread=False)
+                    conn.row_factory = sqlite3.Row
+                    conn.execute("PRAGMA journal_mode=WAL;")
+                    conn.execute("PRAGMA synchronous=OFF;")
+                    conn.execute("PRAGMA foreign_keys=ON;")
+                    self._shared = conn
+                with self._shared:
+                    yield self._shared
+            return
         conn = (
             sqlite3.connect(self.db_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=30.0)
             if read_only

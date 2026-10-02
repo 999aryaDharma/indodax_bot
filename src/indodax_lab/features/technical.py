@@ -18,11 +18,12 @@ def _divide(numerator: pd.Series, denominator: pd.Series) -> pd.Series:
 
 def true_range(high: pd.Series, low: pd.Series, close: pd.Series) -> pd.Series:
     """Return Wilder true range, using high-low for the first observation."""
-    high, low, close = map(_float_series, (high, low, close))
-    previous_close = close.shift(1)
-    return pd.concat(
-        (high - low, (high - previous_close).abs(), (low - previous_close).abs()), axis=1
-    ).max(axis=1)
+    index = high.index
+    h, lo, c = (np.asarray(values, dtype="float64") for values in (high, low, close))
+    previous_close = np.concatenate(([np.nan], c[:-1]))
+    # fmax ignores NaN exactly as ``DataFrame.max(axis=1)`` does, without building frames.
+    values = np.fmax(np.fmax(h - lo, np.abs(h - previous_close)), np.abs(lo - previous_close))
+    return pd.Series(values, index=index, dtype="float64")
 
 
 def wilder_average(

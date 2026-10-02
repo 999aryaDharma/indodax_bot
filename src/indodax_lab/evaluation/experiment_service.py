@@ -996,6 +996,7 @@ class ExperimentService:
                     attempt_dir / f"child_{pair}.db",
                     namespace=child_id,
                     initial_cash=share,
+                    durability="replay",  # scratch evidence of a re-runnable replay
                 )
                 candidate = self._candidate_for(plan, pair)
                 kernel = RuntimeKernel(
@@ -1012,6 +1013,7 @@ class ExperimentService:
                     if heartbeat is not None and index % HEARTBEAT_EVERY_EVENTS == 0:
                         heartbeat()
                 snapshot = store.restore()
+                store.close()
                 order_ids = tuple(sorted(snapshot.orders))
                 child = ChildResult(
                     child_id=child_id, pair=pair, status="SUCCESS",

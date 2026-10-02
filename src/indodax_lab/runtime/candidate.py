@@ -23,6 +23,7 @@ evaluator never submits an order and never reads a wall clock.
 from __future__ import annotations
 
 import hashlib
+from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from datetime import timedelta
 from decimal import Decimal
@@ -192,9 +193,35 @@ def intent_id(plan_digest: str, event_id: str, output_node: str, ordinal: int) -
     return hashlib.sha256(canonical_bytes(payload)).hexdigest()
 
 
+_BAR_BYTES_LIMIT = 8192
+_bar_bytes_cache: OrderedDict[int, tuple[Any, bytes]] = OrderedDict()
+
+
+def _bar_bytes(bar: Any) -> bytes:
+    """Canonical bytes of one bar, cached by identity (the entry keeps the bar alive, so an
+    identity can never be reused by another object while it is cached)."""
+    key = id(bar)
+    hit = _bar_bytes_cache.get(key)
+    if hit is not None and hit[0] is bar:
+        return hit[1]
+    data = canonical_bytes(bar)
+    _bar_bytes_cache[key] = (bar, data)
+    if len(_bar_bytes_cache) > _BAR_BYTES_LIMIT:
+        _bar_bytes_cache.popitem(last=False)
+    return data
+
+
 def feature_state_digest(bars: Sequence[Any]) -> str:
-    """Content digest of the causal closed-bar feature window."""
-    return hashlib.sha256(canonical_bytes(tuple(bars))).hexdigest()
+    """Content digest of the causal closed-bar feature window.
+
+    Defined as ``sha256(canonical_bytes(tuple(bars)))``. The canonical encoding of a sequence of
+    models is the JSON array of their own canonical encodings, so it is assembled from per-bar
+    bytes that are computed once per bar instead of once per window.
+    """
+    items = tuple(bars)
+    if all(isinstance(item, BaseModel) for item in items):
+        return hashlib.sha256(b"[" + b",".join(_bar_bytes(item) for item in items) + b"]").hexdigest()
+    return hashlib.sha256(canonical_bytes(items)).hexdigest()
 
 
 # C02 and C07 feature columns produced by the feature replay extension.

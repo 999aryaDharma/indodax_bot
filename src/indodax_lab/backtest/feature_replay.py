@@ -444,15 +444,16 @@ def build_c02_feature_rows(
     highs = pd.Series([float(bar.high) for bar in bars], dtype="float64")
     lows = pd.Series([float(bar.low) for bar in bars], dtype="float64")
 
-    ema_fast = closes.ewm(span=fast_period, adjust=False).mean()
-    ema_slow = closes.ewm(span=slow_period, adjust=False).mean()
-    atr_values = atr_transform(highs, lows, closes, atr_period)
+    # Plain arrays: indexing a Series per row dominated the cost of every replayed bar.
+    ema_fast = closes.ewm(span=fast_period, adjust=False).mean().to_numpy()
+    ema_slow = closes.ewm(span=slow_period, adjust=False).mean().to_numpy()
+    atr_values = atr_transform(highs, lows, closes, atr_period).to_numpy()
 
     rows = []
     for index, bar in enumerate(bars):
-        fast_value = ema_fast.iloc[index]
-        slow_value = ema_slow.iloc[index]
-        atr_value = atr_values.iloc[index]
+        fast_value = ema_fast[index]
+        slow_value = ema_slow[index]
+        atr_value = atr_values[index]
         eligible = (
             math.isfinite(fast_value)
             and math.isfinite(slow_value)
@@ -541,14 +542,21 @@ def build_c07_feature_rows(
     adx_df = adx_di(highs, lows, closes, period=adx_period)
     atr_values = atr_transform(highs, lows, closes, atr_period)
 
+    bb_width_arr = bb_df["bb_width"].to_numpy()
+    bb_z_arr = bb_df["bb_z"].to_numpy()
+    rsi_arr = rsi_values.to_numpy()
+    adx_arr = adx_df["adx"].to_numpy()
+    di_spread_arr = adx_df["di_spread"].to_numpy()
+    atr_arr = atr_values.to_numpy()
+
     rows = []
     for index, bar in enumerate(bars):
-        bb_width_val = bb_df["bb_width"].iloc[index]
-        bb_z_val = bb_df["bb_z"].iloc[index]
-        rsi_val = rsi_values.iloc[index]
-        adx_val = adx_df["adx"].iloc[index]
-        di_spread_val = adx_df["di_spread"].iloc[index]
-        atr_val = atr_values.iloc[index]
+        bb_width_val = bb_width_arr[index]
+        bb_z_val = bb_z_arr[index]
+        rsi_val = rsi_arr[index]
+        adx_val = adx_arr[index]
+        di_spread_val = di_spread_arr[index]
+        atr_val = atr_arr[index]
 
         # Match causal regime observation at or before bar.close_time
         regime_val: str | None = None

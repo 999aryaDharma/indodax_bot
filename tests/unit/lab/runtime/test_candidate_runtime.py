@@ -669,3 +669,29 @@ def test_evaluate_emits_exit_intent_when_mark_hits_stop():
     assert len(exit_intents) == 1
     assert exit_intents[0].side == OrderSide.SELL
     assert exit_intents[0].pair == entry.pair
+
+
+# ---------------------------------------------------------------------------
+# The window digest is cached per bar but must stay byte-identical to the definition
+# ---------------------------------------------------------------------------
+
+
+def test_the_feature_state_digest_equals_the_canonical_bytes_of_the_window():
+    import hashlib
+
+    bars = _triggering_series(40)
+    for window in (bars, bars[:1], bars[5:30], []):
+        expected = hashlib.sha256(canonical_bytes(tuple(window))).hexdigest()
+        assert feature_state_digest(window) == expected
+        assert feature_state_digest(window) == expected  # warm cache gives the same answer
+    assert feature_state_digest(tuple(bars[:3])) == feature_state_digest(list(bars[:3]))
+
+
+def test_the_digest_cache_never_confuses_two_bars_with_the_same_identity_slot():
+    a, b = _bar(0, 100.0), _bar(0, 101.0)
+    assert feature_state_digest([a]) != feature_state_digest([b])
+    del a
+    c = _bar(0, 102.0)  # may reuse the freed object's memory slot
+    import hashlib
+
+    assert feature_state_digest([c]) == hashlib.sha256(canonical_bytes((c,))).hexdigest()
