@@ -166,7 +166,7 @@ Backend checks use the existing offline test environment and temporary databases
 
 | Kind | Registered | Source |
 |---|---|---|
-| Datasets | BTC/IDR and ETH/IDR 1h (Q4 2025), BTC/ETH/SOL 5m (Dec 2025) | real partitions in `lab-data-*`, published through the real collector (wire record, quality report, hashes). `--full` registers the whole history (experiments then take far longer: about 60 ms per 1h bar) |
+| Datasets | BTC/IDR and ETH/IDR 1h (Q4 2025), BTC/ETH/SOL 5m (Dec 2025) | real partitions in `lab-data-*`, published through the real collector (wire record, quality report, hashes). `--full` registers the whole history (experiments then take longer: about 7 ms per 1h bar, 34 ms before the replay speed-up) |
 | Strategies | C07 and C02 on BTC, ETH and SOL (six manifests) | the only components with an approved built-in implementation |
 | Pipelines | one published technical pipeline per strategy | `pipe_<pair>_<component>` |
 | Models | `M01_btc_idr`, `M01_eth_idr` (logistic, `portable_bundle_json_v2`); `M06_btc_idr`, `M06_eth_idr` (isolation-forest anomaly gate, `tree_ensemble_json_v1`); `M02_btc_idr`, `M02_eth_idr`, `M02_sol_idr` (the trained v2 XGBoost files converted, not retrained, `xgboost_ubj_v1`); with `train_first_models.py --dl`, `D03_<pair>` (the repo's ResNet-LSTM converted to `onnx_v1`) | M01/M06 trained from the real 1h candles (train 2021-2023, 2024 calibration, **2025 sealed**; M01 BTC AUC about 0.54, ETH about 0.51: weak, reported as is); M02 from `models/artifacts` with parity vectors from real feature rows |

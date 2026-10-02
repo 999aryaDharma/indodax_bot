@@ -54,7 +54,7 @@ DATA_ROOTS = {
 # (pair, interval) -> the stored interval it is derived from. A managed resample, never an edit of
 # the raw partitions: only complete hours are produced, the rest are left as visible gaps.
 DERIVED_INTERVALS = {("sol_idr", "1h"): "5m"}
-# Experiments replay every bar through the candidate runtime (about 60 ms per 1h bar), so the
+# Experiments replay every bar through the candidate runtime (about 7 ms per 1h bar), so the
 # registered default is a recent window that runs in minutes. `--full` registers the whole history
 # on the same dataset identity (the registry extends ranges); training reads the partitions itself.
 WINDOWS = {
