@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Table } from "@cloudflare/kumo";
 import { ArrowClockwise, Lock, Power, Prohibit } from "@phosphor-icons/react";
 import {
   getProductionEquityHistory,
@@ -193,28 +194,28 @@ export function RiskMonitor({ now, onNavigate }: { now: Date; onNavigate?: (path
       </section>
 
       <Panel title="Limits & thresholds" meta="Bar = usage · amber tick = warn at 70% · end of track = hard limit">
-        <table className="grid-table limits-table">
-          <tbody>
+        <Table className="grid-table limits-table">
+          <Table.Body>
             {items.length === 0 ? (
-              <tr className="empty-row"><td>{(limits.data?.data.evidence.reason ?? "No limits to display").replaceAll("_", " ")}</td></tr>
+              <Table.Row className="empty-row"><Table.Cell>{(limits.data?.data.evidence.reason ?? "No limits to display").replaceAll("_", " ")}</Table.Cell></Table.Row>
             ) : (
               items.map((item) => (
-                <tr key={item.key}>
-                  <td>{item.label}</td>
-                  <td className="bar-cell"><LimitBar utilization={item.utilization == null ? null : Number(item.utilization)} warnAt={warnAt} status={item.status} /></td>
-                  <td className="num">
+                <Table.Row key={item.key}>
+                  <Table.Cell>{item.label}</Table.Cell>
+                  <Table.Cell className="bar-cell"><LimitBar utilization={item.utilization == null ? null : Number(item.utilization)} warnAt={warnAt} status={item.status} /></Table.Cell>
+                  <Table.Cell className="num">
                     {item.status === "UNAVAILABLE" ? "UNAVAILABLE" : item.unit === "COUNT" ? `${Number(item.used)} / ${Number(item.limit)}` : `${pct(item.used, 1)} / ${pct(item.limit, 0)}`}
-                  </td>
-                  <td>
+                  </Table.Cell>
+                  <Table.Cell>
                     <StatusBadge tone={statusTone(item.status)}>
                       {item.status === "UNAVAILABLE" ? "UNAVAILABLE" : `${item.status.replace("_", " ")} · ${pct(item.utilization, 0)} used`}
                     </StatusBadge>
-                  </td>
-                </tr>
+                  </Table.Cell>
+                </Table.Row>
               ))
             )}
-          </tbody>
-        </table>
+          </Table.Body>
+        </Table>
       </Panel>
       <footer className="workspace-foot">
         Observed {now.toISOString().slice(11, 19)} UTC · limits come from the Production risk policy; utilization is computed from observed equity since this console began sampling.

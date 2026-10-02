@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Table } from "@cloudflare/kumo";
 import { Notice } from "../../components/Notice";
 import { ArrowClockwise, CaretDown, CaretRight, CheckCircle, HourglassMedium, Lock, MagnifyingGlass, Prohibit, Hand, Eye, CircleNotch } from "@phosphor-icons/react";
 import { getProductionReadiness } from "../../api/client";
@@ -49,28 +50,28 @@ function GateRow({ gate, open, onToggle }: { gate: GateView; open: boolean; onTo
       </button>
       {open && (
         <div className="gate-detail">
-          <table className="grid-table">
-            <thead>
-              <tr>
-                <th scope="col">Requirement</th>
-                <th scope="col" className="num">Current</th>
-                <th scope="col" className="num">Target</th>
-                <th scope="col">Basis</th>
-                <th scope="col">Status</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table className="grid-table">
+            <Table.Header>
+              <Table.Row>
+                <Table.Head>Requirement</Table.Head>
+                <Table.Head className="num">Current</Table.Head>
+                <Table.Head className="num">Target</Table.Head>
+                <Table.Head>Basis</Table.Head>
+                <Table.Head>Status</Table.Head>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
               {gate.requirements.map((row) => (
-                <tr key={row.key}>
-                  <td>{row.label}</td>
-                  <td className="num">{value(row, "current")}</td>
-                  <td className="num">{row.target === null ? "evidence" : value(row, "target")}</td>
-                  <td className="muted">{row.source === "NONE" ? "not recorded" : row.source.toLowerCase()}{row.evidence ? ` · ${row.evidence}` : ""}</td>
-                  <td><StatusBadge tone={REQ_BADGE[row.status].tone}>{REQ_BADGE[row.status].label}</StatusBadge></td>
-                </tr>
+                <Table.Row key={row.key}>
+                  <Table.Cell>{row.label}</Table.Cell>
+                  <Table.Cell className="num">{value(row, "current")}</Table.Cell>
+                  <Table.Cell className="num">{row.target === null ? "evidence" : value(row, "target")}</Table.Cell>
+                  <Table.Cell className="muted">{row.source === "NONE" ? "not recorded" : row.source.toLowerCase()}{row.evidence ? ` · ${row.evidence}` : ""}</Table.Cell>
+                  <Table.Cell><StatusBadge tone={REQ_BADGE[row.status].tone}>{REQ_BADGE[row.status].label}</StatusBadge></Table.Cell>
+                </Table.Row>
               ))}
-            </tbody>
-          </table>
+            </Table.Body>
+          </Table>
           <p className="panel-note">
             Meeting every target makes the gate eligible for review. It does not promote anything: promotion requires operator sign-off, recorded in the audit trail.
           </p>

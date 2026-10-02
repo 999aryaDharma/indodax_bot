@@ -17,10 +17,6 @@
 .panel__actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .panel--flush { padding: 0; }
 
-.segmented { display: inline-flex; padding: 2px; gap: 2px; border-radius: 6px; background: var(--surface-2); }
-.segmented button { padding: 3px 10px; border: 0; border-radius: 4px; background: transparent; color: var(--text-muted); font-size: .8125rem; font-family: "Geist Mono", ui-monospace, monospace; cursor: pointer; }
-.segmented button:hover { color: var(--text-primary); }
-.segmented button[aria-pressed="true"] { background: var(--surface); color: var(--text-primary); box-shadow: 0 0 0 1px var(--border); }
 
 .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
 .filter-select { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: .8125rem; }
@@ -327,5 +323,5 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--blue); width: 
 .main-nav [data-sidebar="menu-sub-button"], .main-nav .nav-item { display: flex; align-items: center; gap: 8px; }
 .sidebar-collapsed .main-nav .nav-label { display: none; }
 
-.segmented, .segmented * { font-family: inherit; }
+
 .context-switch .segmented { display: block; }

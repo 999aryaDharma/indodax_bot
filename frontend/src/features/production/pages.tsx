@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Notice } from "../../components/Notice";
-import { Input } from "@cloudflare/kumo";
+import { Input, Table as KumoTable } from "@cloudflare/kumo";
 import { ArrowClockwise, MagnifyingGlass } from "@phosphor-icons/react";
 import { FilterSelect, OrderStateBadge, ORDER_STATES, Segmented, StateChip } from "../../components/primitives";
 import { Button } from "../../components/Button";
@@ -251,42 +251,42 @@ export function Table<T>({
 }) {
   return (
     <div className="table-scroll">
-      <table className="read-table">
-        <thead>
-          <tr>
+      <KumoTable className="read-table">
+        <KumoTable.Header>
+          <KumoTable.Row>
             {columns.map((column) => (
-              <th
-                scope="col"
+              <KumoTable.Head
+               
                 className={column.numeric ? "numeric" : undefined}
                 key={column.label}
               >
                 {column.label}
-              </th>
+              </KumoTable.Head>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </KumoTable.Row>
+        </KumoTable.Header>
+        <KumoTable.Body>
           {rows.length ? (
             rows.map((row) => (
-              <tr key={rowKey(row)}>
+              <KumoTable.Row key={rowKey(row)}>
                 {columns.map((column) => (
-                  <td
+                  <KumoTable.Cell
                     data-label={column.label}
                     className={column.numeric ? "numeric" : undefined}
                     key={column.label}
                   >
                     {column.value(row)}
-                  </td>
+                  </KumoTable.Cell>
                 ))}
-              </tr>
+              </KumoTable.Row>
             ))
           ) : (
-            <tr className="empty-row">
-              <td colSpan={columns.length}>{emptyLabel}</td>
-            </tr>
+            <KumoTable.Row className="empty-row">
+              <KumoTable.Cell colSpan={columns.length}>{emptyLabel}</KumoTable.Cell>
+            </KumoTable.Row>
           )}
-        </tbody>
-      </table>
+        </KumoTable.Body>
+      </KumoTable>
     </div>
   );
 }
@@ -712,39 +712,39 @@ export function OrdersPage({
             }
           >
             <div className="grid-table-scroll">
-              <table className="grid-table">
-                <thead>
-                  <tr>
-                    <th scope="col">State</th>
-                    <th scope="col">Order</th>
-                    <th scope="col">Pair</th>
-                    <th scope="col">Side</th>
-                    <th scope="col" className="num">Price</th>
-                    <th scope="col" className="num">Quantity</th>
-                    <th scope="col" className="num">Filled</th>
-                    <th scope="col" className="num">Avg fill</th>
-                    <th scope="col" className="num">Age</th>
-                    <th scope="col">Venue order</th>
-                    <th scope="col">Client ID</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <KumoTable className="grid-table">
+                <KumoTable.Header>
+                  <KumoTable.Row>
+                    <KumoTable.Head>State</KumoTable.Head>
+                    <KumoTable.Head>Order</KumoTable.Head>
+                    <KumoTable.Head>Pair</KumoTable.Head>
+                    <KumoTable.Head>Side</KumoTable.Head>
+                    <KumoTable.Head className="num">Price</KumoTable.Head>
+                    <KumoTable.Head className="num">Quantity</KumoTable.Head>
+                    <KumoTable.Head className="num">Filled</KumoTable.Head>
+                    <KumoTable.Head className="num">Avg fill</KumoTable.Head>
+                    <KumoTable.Head className="num">Age</KumoTable.Head>
+                    <KumoTable.Head>Venue order</KumoTable.Head>
+                    <KumoTable.Head>Client ID</KumoTable.Head>
+                  </KumoTable.Row>
+                </KumoTable.Header>
+                <KumoTable.Body>
                   {rows.length ? (
                     rows.map((row) => (
-                      <tr
+                      <KumoTable.Row
                         key={row.internal_order_id}
                         data-clickable="true"
                         aria-selected={row.internal_order_id === openId}
                         className={row.state === "UNKNOWN" ? "is-unknown" : undefined}
                         onClick={() => setOpenId(row.internal_order_id)}
                       >
-                        <td>
+                        <KumoTable.Cell>
                           <OrderStateBadge state={row.state} />
                           {row.state === "UNKNOWN" && (
                             <span className="order-unknown">UNKNOWN · venue truth unresolved</span>
                           )}
-                        </td>
-                        <td className="mono">
+                        </KumoTable.Cell>
+                        <KumoTable.Cell className="mono">
                           <button
                             type="button"
                             className="link-button"
@@ -756,29 +756,29 @@ export function OrdersPage({
                           >
                             {row.internal_order_id}
                           </button>
-                        </td>
-                        <td>{row.pair.toUpperCase()}</td>
-                        <td>{row.side.toUpperCase()}</td>
-                        <td className="num">{row.limit_price ?? <Dash label="UNAVAILABLE (market order or not reported)" />}</td>
-                        <td className="num">{row.desired_qty}</td>
-                        <td className="num">{row.filled_qty}</td>
-                        <td className="num">{row.average_fill_price ?? <Dash label="No fills" />}</td>
-                        <td className="num">{row.created_at ? formatAge(row.created_at, now).replace(" ago", "") : <Dash />}</td>
-                        <td className="mono">{row.venue_order_id ?? <Dash />}</td>
-                        <td className="mono muted">{row.client_order_id ?? <Dash />}</td>
-                      </tr>
+                        </KumoTable.Cell>
+                        <KumoTable.Cell>{row.pair.toUpperCase()}</KumoTable.Cell>
+                        <KumoTable.Cell>{row.side.toUpperCase()}</KumoTable.Cell>
+                        <KumoTable.Cell className="num">{row.limit_price ?? <Dash label="UNAVAILABLE (market order or not reported)" />}</KumoTable.Cell>
+                        <KumoTable.Cell className="num">{row.desired_qty}</KumoTable.Cell>
+                        <KumoTable.Cell className="num">{row.filled_qty}</KumoTable.Cell>
+                        <KumoTable.Cell className="num">{row.average_fill_price ?? <Dash label="No fills" />}</KumoTable.Cell>
+                        <KumoTable.Cell className="num">{row.created_at ? formatAge(row.created_at, now).replace(" ago", "") : <Dash />}</KumoTable.Cell>
+                        <KumoTable.Cell className="mono">{row.venue_order_id ?? <Dash />}</KumoTable.Cell>
+                        <KumoTable.Cell className="mono muted">{row.client_order_id ?? <Dash />}</KumoTable.Cell>
+                      </KumoTable.Row>
                     ))
                   ) : (
-                    <tr className="empty-row">
-                      <td colSpan={11}>
+                    <KumoTable.Row className="empty-row">
+                      <KumoTable.Cell colSpan={11}>
                         {view.data.length
                           ? "No orders match these filters."
                           : "No order records were returned."}
-                      </td>
-                    </tr>
+                      </KumoTable.Cell>
+                    </KumoTable.Row>
                   )}
-                </tbody>
-              </table>
+                </KumoTable.Body>
+              </KumoTable>
             </div>
             <div className="table-note">
               <span>

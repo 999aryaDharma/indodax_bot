@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Notice } from "../../components/Notice";
-import { Input } from "@cloudflare/kumo";
+import { Input, Table } from "@cloudflare/kumo";
 import { Button } from "../../components/Button";
 import { getSystemRead, type SystemPage, type SystemView } from "../../api/system";
 import type { ApiEnvelope } from "../../api/types";
@@ -49,9 +49,9 @@ export function SystemReadPage({ page }: { page: SystemPage }) {
         <h2>{source.evidence.source}</h2><p role="status">{lastKnown ? "LAST KNOWN · STALE" : `${source.evidence.status} · ${source.evidence.freshness}`}</p>
         {source.evidence.reason && <p className="resource-reason">{source.evidence.reason.replaceAll("_", " ")}</p>}
         <dl className="system-facts"><dt>Source revision</dt><dd>{source.evidence.source_revision ?? "UNAVAILABLE"}</dd><dt>Observed · WITA</dt><dd>{source.evidence.as_of ? formatWitaTimestamp(source.evidence.as_of) : "UNAVAILABLE"}</dd></dl>
-        {source.evidence.status === "AVAILABLE" && <div className="table-scroll"><table className="read-table"><thead><tr><th scope="col">Entry</th><th scope="col">Text</th><th scope="col">Detail</th></tr></thead><tbody>
-          {source.items.length ? source.items.map(item => <tr key={item.id}><td>{item.label}</td><td>{item.text}</td><td>{item.detail !== undefined ? <Button size="sm" onClick={() => setDetail(item.detail!)}>View detail</Button> : "UNAVAILABLE"}</td></tr>) : <tr><td colSpan={3}>No entries match this read.</td></tr>}
-        </tbody></table></div>}
+        {source.evidence.status === "AVAILABLE" && <div className="table-scroll"><Table className="read-table"><Table.Header><Table.Row><Table.Head>Entry</Table.Head><Table.Head>Text</Table.Head><Table.Head>Detail</Table.Head></Table.Row></Table.Header><Table.Body>
+          {source.items.length ? source.items.map(item => <Table.Row key={item.id}><Table.Cell>{item.label}</Table.Cell><Table.Cell>{item.text}</Table.Cell><Table.Cell>{item.detail !== undefined ? <Button size="sm" onClick={() => setDetail(item.detail!)}>View detail</Button> : "UNAVAILABLE"}</Table.Cell></Table.Row>) : <Table.Row><Table.Cell colSpan={3}>No entries match this read.</Table.Cell></Table.Row>}
+        </Table.Body></Table></div>}
         {source.next_cursor && <Button disabled={loading || lastKnown} onClick={() => setQuery({ page, filter, cursor: source.next_cursor! })}>Next page</Button>}
       </section>)}
       {detail !== null && <section className="data-panel" aria-label="Entry detail"><h2>Entry detail</h2><p className="system-detail">{detail}</p><Button size="sm" onClick={() => setDetail(null)}>Close detail</Button></section>}

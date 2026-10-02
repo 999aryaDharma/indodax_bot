@@ -1,4 +1,5 @@
 import { Fragment, useState, type ReactNode } from "react";
+import { Table } from "@cloudflare/kumo";
 import { Notice } from "../../components/Notice";
 import { ArrowClockwise, CaretLeft, CaretRight, CheckCircle, Lock, ShieldCheck, Warning, WarningCircle, XCircle } from "@phosphor-icons/react";
 import { getProductionAuditLog } from "../../api/client";
@@ -114,44 +115,44 @@ export function AuditExplorer({ now, onNavigate }: { now: Date; onNavigate?: (pa
             }
           >
             <div className="grid-table-scroll">
-              <table className="grid-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Timestamp (WITA)</th>
-                    <th scope="col">Actor</th>
-                    <th scope="col">Action</th>
-                    <th scope="col">Resource</th>
-                    <th scope="col">Reason</th>
-                    <th scope="col">Result</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table className="grid-table">
+                <Table.Header>
+                  <Table.Row>
+                    <Table.Head>Timestamp (WITA)</Table.Head>
+                    <Table.Head>Actor</Table.Head>
+                    <Table.Head>Action</Table.Head>
+                    <Table.Head>Resource</Table.Head>
+                    <Table.Head>Reason</Table.Head>
+                    <Table.Head>Result</Table.Head>
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
                   {view.entries.length === 0 && (
-                    <tr className="empty-row">
-                      <td colSpan={6}>No entries match these filters in this window.</td>
-                    </tr>
+                    <Table.Row className="empty-row">
+                      <Table.Cell colSpan={6}>No entries match these filters in this window.</Table.Cell>
+                    </Table.Row>
                   )}
                   {view.entries.map((entry: AuditEntryView) => (
                     <Fragment key={entry.seq}>
-                      <tr data-clickable="true" aria-selected={openSeq === entry.seq} onClick={() => setOpenSeq(openSeq === entry.seq ? null : entry.seq)}>
-                        <td className="mono">{formatWitaTimestamp(entry.at)}</td>
-                        <td className={entry.actor_class === "operator" ? undefined : "mono muted"}>{entry.actor}</td>
-                        <td className="mono">{entry.action}</td>
-                        <td className="mono">{entry.resource}</td>
-                        <td>{entry.reason}</td>
-                        <td><Result value={entry.result} /></td>
-                      </tr>
+                      <Table.Row data-clickable="true" aria-selected={openSeq === entry.seq} onClick={() => setOpenSeq(openSeq === entry.seq ? null : entry.seq)}>
+                        <Table.Cell className="mono">{formatWitaTimestamp(entry.at)}</Table.Cell>
+                        <Table.Cell className={entry.actor_class === "operator" ? undefined : "mono muted"}>{entry.actor}</Table.Cell>
+                        <Table.Cell className="mono">{entry.action}</Table.Cell>
+                        <Table.Cell className="mono">{entry.resource}</Table.Cell>
+                        <Table.Cell>{entry.reason}</Table.Cell>
+                        <Table.Cell><Result value={entry.result} /></Table.Cell>
+                      </Table.Row>
                       {openSeq === entry.seq && (
-                        <tr className="raw-row">
-                          <td colSpan={6}>
+                        <Table.Row className="raw-row">
+                          <Table.Cell colSpan={6}>
                             <pre aria-label={`Raw audit entry ${entry.seq}`}>{JSON.stringify(entry, null, 2)}</pre>
-                          </td>
-                        </tr>
+                          </Table.Cell>
+                        </Table.Row>
                       )}
                     </Fragment>
                   ))}
-                </tbody>
-              </table>
+                </Table.Body>
+              </Table>
             </div>
             <div className="table-note">
               <span>

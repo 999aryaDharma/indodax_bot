@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Notice } from "../../components/Notice";
-import { Input, InputArea } from "@cloudflare/kumo";
+import { Input, InputArea, Table } from "@cloudflare/kumo";
 import { HandPalm, Pause, Play, ShieldWarning } from "@phosphor-icons/react";
 import { Button } from "../../components/Button";
 import {
@@ -515,46 +515,46 @@ export function GuardedCommandPanel({
             Unadopted account holdings detected. Explicitly labels unadopted status, missing basis, and unavailable marks.
           </p>
           <div className="table-scroll">
-            <table className="read-table">
-              <thead>
-                <tr>
-                  <th>Currency</th>
-                  <th className="numeric">Amount</th>
-                  <th className="numeric">Cost Basis</th>
-                  <th className="numeric">Mark Price</th>
-                  <th>Adoption Status</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table className="read-table">
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>Currency</Table.Head>
+                  <Table.Head className="numeric">Amount</Table.Head>
+                  <Table.Head className="numeric">Cost Basis</Table.Head>
+                  <Table.Head className="numeric">Mark Price</Table.Head>
+                  <Table.Head>Adoption Status</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
                 {unadoptedAssets.map((asset) => (
-                  <tr key={asset.currency}>
-                    <td>{asset.currency.toUpperCase()}</td>
-                    <td className="numeric">{asset.amount}</td>
-                    <td className="numeric">
+                  <Table.Row key={asset.currency}>
+                    <Table.Cell>{asset.currency.toUpperCase()}</Table.Cell>
+                    <Table.Cell className="numeric">{asset.amount}</Table.Cell>
+                    <Table.Cell className="numeric">
                       {asset.cost_basis !== null ? (
                         asset.cost_basis
                       ) : (
                         <span className="badge-chip badge-unknown">UNKNOWN BASIS</span>
                       )}
-                    </td>
-                    <td className="numeric">
+                    </Table.Cell>
+                    <Table.Cell className="numeric">
                       {asset.mark_price !== null ? (
                         asset.mark_price
                       ) : (
                         <span className="badge-chip badge-unknown">UNAVAILABLE MARK</span>
                       )}
-                    </td>
-                    <td>
+                    </Table.Cell>
+                    <Table.Cell>
                       {!asset.adopted ? (
                         <span className="badge-chip badge-warning">UNADOPTED ASSET</span>
                       ) : (
                         <span className="badge-chip badge-active">ADOPTED</span>
                       )}
-                    </td>
-                  </tr>
+                    </Table.Cell>
+                  </Table.Row>
                 ))}
-              </tbody>
-            </table>
+              </Table.Body>
+            </Table>
           </div>
         </section>
       )}

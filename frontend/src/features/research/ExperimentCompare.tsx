@@ -1,4 +1,5 @@
 import { IconButton } from "../../components/primitives";
+import { Table } from "@cloudflare/kumo";
 import { Notice } from "../../components/Notice";
 import { useEffect, useState } from "react";
 import { X } from "@phosphor-icons/react";
@@ -78,36 +79,36 @@ export function ExperimentComparePanel({ ids, onClose }: { ids: string[]; onClos
       {state.status === "ready" && (
         <>
           <div className="table-scroll">
-            <table className="read-table">
-              <thead>
-                <tr>
-                  <th scope="col">Experiment</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Pairs</th>
-                  <th scope="col" className="numeric">Capital</th>
-                  <th scope="col">Result digest</th>
-                  <th scope="col">Plan digest</th>
-                  <th scope="col" className="numeric">Orders</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table className="read-table">
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>Experiment</Table.Head>
+                  <Table.Head>Status</Table.Head>
+                  <Table.Head>Pairs</Table.Head>
+                  <Table.Head className="numeric">Capital</Table.Head>
+                  <Table.Head>Result digest</Table.Head>
+                  <Table.Head>Plan digest</Table.Head>
+                  <Table.Head className="numeric">Orders</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
                 {state.data.experiments.map((item, index) => {
                   const manifest = record(item.manifest) ? item.manifest : {};
                   const result = record(item.result) ? item.result : {};
                   return (
-                    <tr key={String(item.id ?? index)}>
-                      <td>{String(item.id ?? item.experiment_id ?? UNREPORTED)}</td>
-                      <td>{String(item.status ?? UNREPORTED)}</td>
-                      <td>{Array.isArray(manifest.pairs) ? manifest.pairs.join(", ") : UNREPORTED}</td>
-                      <td className="numeric">{String(manifest.capital ?? UNREPORTED)}</td>
-                      <td title={String(result.result_digest ?? "")}>{short(result.result_digest)}</td>
-                      <td title={String(item.plan_digest ?? "")}>{short(item.plan_digest)}</td>
-                      <td className="numeric">{orderCount(item)}</td>
-                    </tr>
+                    <Table.Row key={String(item.id ?? index)}>
+                      <Table.Cell>{String(item.id ?? item.experiment_id ?? UNREPORTED)}</Table.Cell>
+                      <Table.Cell>{String(item.status ?? UNREPORTED)}</Table.Cell>
+                      <Table.Cell>{Array.isArray(manifest.pairs) ? manifest.pairs.join(", ") : UNREPORTED}</Table.Cell>
+                      <Table.Cell className="numeric">{String(manifest.capital ?? UNREPORTED)}</Table.Cell>
+                      <Table.Cell title={String(result.result_digest ?? "")}>{short(result.result_digest)}</Table.Cell>
+                      <Table.Cell title={String(item.plan_digest ?? "")}>{short(item.plan_digest)}</Table.Cell>
+                      <Table.Cell className="numeric">{orderCount(item)}</Table.Cell>
+                    </Table.Row>
                   );
                 })}
-              </tbody>
-            </table>
+              </Table.Body>
+            </Table>
           </div>
           <h3>Comparability checks</h3>
           <ul className="check-list">

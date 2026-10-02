@@ -1,4 +1,5 @@
 import { TabStrip } from "../../components/primitives";
+import { Table } from "@cloudflare/kumo";
 import { Notice } from "../../components/Notice";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../components/Button";
@@ -40,32 +41,32 @@ function CohortBoard({ cohort, onOpenCohort }: { cohort: ShadowCohort; onOpenCoh
       ) : (
         <>
           <div className="table-scroll">
-            <table className="read-table">
-              <thead>
-                <tr>
-                  <th scope="col">Rank</th><th scope="col">Agent</th><th scope="col" className="numeric">Net return</th>
-                  <th scope="col" className="numeric">Max drawdown</th><th scope="col" className="numeric">Trades</th>
-                  <th scope="col" className="numeric">Forward days</th>
-                </tr>
-              </thead>
-              <tbody>
-                {cohort.entries.length === 0 && <tr className="empty-row"><td colSpan={6}>No agent is ranked yet.</td></tr>}
+            <Table className="read-table">
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>Rank</Table.Head><Table.Head>Agent</Table.Head><Table.Head className="numeric">Net return</Table.Head>
+                  <Table.Head className="numeric">Max drawdown</Table.Head><Table.Head className="numeric">Trades</Table.Head>
+                  <Table.Head className="numeric">Forward days</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
+                {cohort.entries.length === 0 && <Table.Row className="empty-row"><Table.Cell colSpan={6}>No agent is ranked yet.</Table.Cell></Table.Row>}
                 {cohort.entries.map((row) => {
                   const net = metric(row.net_return);
                   const drawdown = metric(row.max_drawdown);
                   return (
-                    <tr key={row.agent_id} data-agent={row.agent_id}>
-                      <th scope="row">{row.rank}</th>
-                      <td>{row.agent_id}</td>
-                      <td className="numeric">{net.text}{net.reason && <small className="muted"> · {net.reason}</small>}</td>
-                      <td className="numeric">{drawdown.text}{drawdown.reason && <small className="muted"> · {drawdown.reason}</small>}</td>
-                      <td className="numeric">{row.closed_trades_count}</td>
-                      <td className="numeric">{row.forward_days}</td>
-                    </tr>
+                    <Table.Row key={row.agent_id} data-agent={row.agent_id}>
+                      <Table.Head>{row.rank}</Table.Head>
+                      <Table.Cell>{row.agent_id}</Table.Cell>
+                      <Table.Cell className="numeric">{net.text}{net.reason && <small className="muted"> · {net.reason}</small>}</Table.Cell>
+                      <Table.Cell className="numeric">{drawdown.text}{drawdown.reason && <small className="muted"> · {drawdown.reason}</small>}</Table.Cell>
+                      <Table.Cell className="numeric">{row.closed_trades_count}</Table.Cell>
+                      <Table.Cell className="numeric">{row.forward_days}</Table.Cell>
+                    </Table.Row>
                   );
                 })}
-              </tbody>
-            </table>
+              </Table.Body>
+            </Table>
           </div>
           {cohort.excluded_entries.length > 0 && (
             <ul className="arena-excluded" aria-label="Excluded agents">
@@ -88,27 +89,27 @@ function ExperimentBoardView({ board }: { board: ExperimentBoard }) {
         <span className="muted">dataset {board.dataset_ref?.id ?? "unknown"}@{board.dataset_ref?.version ?? "?"} · same data, same pair</span>
       </header>
       <div className="table-scroll">
-        <table className="read-table">
-          <thead>
-            <tr>
-              <th scope="col">Rank</th><th scope="col">Experiment</th><th scope="col" className="numeric">Return on capital</th>
-              <th scope="col" className="numeric">Gross realized PnL</th><th scope="col" className="numeric">Closed trades</th>
-              <th scope="col" className="numeric">Win rate</th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table className="read-table">
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>Rank</Table.Head><Table.Head>Experiment</Table.Head><Table.Head className="numeric">Return on capital</Table.Head>
+              <Table.Head className="numeric">Gross realized PnL</Table.Head><Table.Head className="numeric">Closed trades</Table.Head>
+              <Table.Head className="numeric">Win rate</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
             {board.entries.map((entry) => (
-              <tr key={entry.experiment_id} data-experiment={entry.experiment_id}>
-                <th scope="row">{entry.rank}</th>
-                <td>{entry.name ?? entry.experiment_id}<small className="muted"> · {entry.experiment_id}</small></td>
-                <td className="numeric">{formatPct(entry.return_pct)}</td>
-                <td className="numeric">{formatIdr(entry.realized_pnl)}</td>
-                <td className="numeric">{entry.closed_trades}{entry.open_remnants > 0 && <small className="muted"> · {entry.open_remnants} open</small>}</td>
-                <td className="numeric">{entry.win_rate === null ? UNAVAILABLE : formatPct(String(Number(entry.win_rate) * 100)).replace(/^\+/, "")}</td>
-              </tr>
+              <Table.Row key={entry.experiment_id} data-experiment={entry.experiment_id}>
+                <Table.Head>{entry.rank}</Table.Head>
+                <Table.Cell>{entry.name ?? entry.experiment_id}<small className="muted"> · {entry.experiment_id}</small></Table.Cell>
+                <Table.Cell className="numeric">{formatPct(entry.return_pct)}</Table.Cell>
+                <Table.Cell className="numeric">{formatIdr(entry.realized_pnl)}</Table.Cell>
+                <Table.Cell className="numeric">{entry.closed_trades}{entry.open_remnants > 0 && <small className="muted"> · {entry.open_remnants} open</small>}</Table.Cell>
+                <Table.Cell className="numeric">{entry.win_rate === null ? UNAVAILABLE : formatPct(String(Number(entry.win_rate) * 100)).replace(/^\+/, "")}</Table.Cell>
+              </Table.Row>
             ))}
-          </tbody>
-        </table>
+          </Table.Body>
+        </Table>
       </div>
     </section>
   );

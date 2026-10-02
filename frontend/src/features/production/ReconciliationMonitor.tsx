@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Table } from "@cloudflare/kumo";
 import { Notice } from "../../components/Notice";
 import { ArrowClockwise, CheckCircle, Clock, GitCommit, Timer, WarningCircle } from "@phosphor-icons/react";
 import { getProductionReconciliationDetail } from "../../api/client";
@@ -133,28 +134,28 @@ export function ReconciliationMonitor({ now }: { now: Date }) {
 
       {detail && detail.checks.length > 0 && (
         <Panel title="Internal vs Venue" meta={`${detail.checks.length} checks · ${mismatched.length} deltas`}>
-          <table className="grid-table">
-            <thead>
-              <tr>
-                <th scope="col">Check</th>
-                <th scope="col" className="num">Internal</th>
-                <th scope="col" className="num">Venue</th>
-                <th scope="col" className="num">Delta</th>
-                <th scope="col">Result</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table className="grid-table">
+            <Table.Header>
+              <Table.Row>
+                <Table.Head>Check</Table.Head>
+                <Table.Head className="num">Internal</Table.Head>
+                <Table.Head className="num">Venue</Table.Head>
+                <Table.Head className="num">Delta</Table.Head>
+                <Table.Head>Result</Table.Head>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
               {detail.checks.map((check: ReconCheckView) => (
-                <tr key={check.key} className={check.result === "MISMATCH" ? "is-unknown" : undefined}>
-                  <td>{check.label}</td>
-                  <td className="num">{check.internal ?? "—"}</td>
-                  <td className="num">{check.venue ?? "—"}</td>
-                  <td className={`num ${check.result === "MISMATCH" ? "critical-text" : ""}`}>{check.delta ?? "—"}</td>
-                  <td>{resultBadge(check.result)}</td>
-                </tr>
+                <Table.Row key={check.key} className={check.result === "MISMATCH" ? "is-unknown" : undefined}>
+                  <Table.Cell>{check.label}</Table.Cell>
+                  <Table.Cell className="num">{check.internal ?? "—"}</Table.Cell>
+                  <Table.Cell className="num">{check.venue ?? "—"}</Table.Cell>
+                  <Table.Cell className={`num ${check.result === "MISMATCH" ? "critical-text" : ""}`}>{check.delta ?? "—"}</Table.Cell>
+                  <Table.Cell>{resultBadge(check.result)}</Table.Cell>
+                </Table.Row>
               ))}
-            </tbody>
-          </table>
+            </Table.Body>
+          </Table>
           {mismatched.length > 0 && (
             <p className="panel-note">
               Only mismatched rows are flagged. No automatic correction is offered: ledger changes require a separate, audited backend procedure.
@@ -178,28 +179,28 @@ export function ReconciliationMonitor({ now }: { now: Date }) {
             </div>
           </Panel>
           <Panel title="Recent runs">
-            <table className="grid-table">
-              <thead>
-                <tr>
-                  <th scope="col">Time (WITA)</th>
-                  <th scope="col" className="num">Revision</th>
-                  <th scope="col" className="num">Duration</th>
-                  <th scope="col">Result</th>
-                  <th scope="col">Deltas</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table className="grid-table">
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>Time (WITA)</Table.Head>
+                  <Table.Head className="num">Revision</Table.Head>
+                  <Table.Head className="num">Duration</Table.Head>
+                  <Table.Head>Result</Table.Head>
+                  <Table.Head>Deltas</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
                 {(view === "live" ? runs.slice(0, 5) : runs).map((run) => (
-                  <tr key={run.revision}>
-                    <td className="mono">{formatWitaClock(new Date(run.at))}</td>
-                    <td className="num">{run.revision}</td>
-                    <td className="num">{run.duration_ms} ms</td>
-                    <td>{resultBadge(run.result)}</td>
-                    <td className={run.deltas.length ? "critical-text" : "muted"}>{run.deltas.length ? run.deltas.join(", ") : run.reason ? run.reason.replaceAll("_", " ") : "0"}</td>
-                  </tr>
+                  <Table.Row key={run.revision}>
+                    <Table.Cell className="mono">{formatWitaClock(new Date(run.at))}</Table.Cell>
+                    <Table.Cell className="num">{run.revision}</Table.Cell>
+                    <Table.Cell className="num">{run.duration_ms} ms</Table.Cell>
+                    <Table.Cell>{resultBadge(run.result)}</Table.Cell>
+                    <Table.Cell className={run.deltas.length ? "critical-text" : "muted"}>{run.deltas.length ? run.deltas.join(", ") : run.reason ? run.reason.replaceAll("_", " ") : "0"}</Table.Cell>
+                  </Table.Row>
                 ))}
-              </tbody>
-            </table>
+              </Table.Body>
+            </Table>
           </Panel>
         </div>
       )}

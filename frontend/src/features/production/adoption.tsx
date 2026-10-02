@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Notice } from "../../components/Notice";
-import { Checkbox, Input } from "@cloudflare/kumo";
+import { Checkbox, Input, Table } from "@cloudflare/kumo";
 import { CheckCircle, HandCoins, XCircle } from "@phosphor-icons/react";
 import { Button } from "../../components/Button";
 import { postAdoptionDecide, postAdoptionPropose } from "../../api/client";
@@ -22,35 +22,35 @@ const orUnavailable = (value: string | null) => value ?? "UNAVAILABLE";
 function AssetsTable({ assets, caption }: { assets: AdoptionAssetView[]; caption: string }) {
   return (
     <div className="table-scroll">
-      <table className="read-table">
+      <Table className="read-table">
         <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Pair</th>
-            <th scope="col">Strategy</th>
-            <th scope="col" className="numeric">Quantity</th>
-            <th scope="col" className="numeric">Baseline price</th>
-            <th scope="col">Cost basis</th>
-          </tr>
-        </thead>
-        <tbody>
+        <Table.Header>
+          <Table.Row>
+            <Table.Head>Pair</Table.Head>
+            <Table.Head>Strategy</Table.Head>
+            <Table.Head className="numeric">Quantity</Table.Head>
+            <Table.Head className="numeric">Baseline price</Table.Head>
+            <Table.Head>Cost basis</Table.Head>
+          </Table.Row>
+        </Table.Header>
+        <Table.Body>
           {assets.map((asset) => (
-            <tr key={asset.pair}>
-              <td>{asset.pair.toUpperCase()}</td>
-              <td>{asset.strategy_id}</td>
-              <td className="numeric">{asset.quantity}</td>
-              <td className="numeric">{orUnavailable(asset.baseline_price)}</td>
-              <td>
+            <Table.Row key={asset.pair}>
+              <Table.Cell>{asset.pair.toUpperCase()}</Table.Cell>
+              <Table.Cell>{asset.strategy_id}</Table.Cell>
+              <Table.Cell className="numeric">{asset.quantity}</Table.Cell>
+              <Table.Cell className="numeric">{orUnavailable(asset.baseline_price)}</Table.Cell>
+              <Table.Cell>
                 {asset.cost_basis === null ? (
                   <span className="badge-chip badge-unknown">UNKNOWN BASIS</span>
                 ) : (
                   `${asset.cost_basis} · ${asset.cost_basis_validity}`
                 )}
-              </td>
-            </tr>
+              </Table.Cell>
+            </Table.Row>
           ))}
-        </tbody>
-      </table>
+        </Table.Body>
+      </Table>
     </div>
   );
 }
@@ -116,28 +116,28 @@ function PendingProposal({
         <>
           <h4>Remaining unadopted holdings</h4>
           <div className="table-scroll">
-            <table className="read-table">
-              <thead>
-                <tr>
-                  <th scope="col">Asset</th>
-                  <th scope="col" className="numeric">Quantity</th>
-                  <th scope="col" className="numeric">Mark price</th>
-                  <th scope="col" className="numeric">Exposure</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table className="read-table">
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>Asset</Table.Head>
+                  <Table.Head className="numeric">Quantity</Table.Head>
+                  <Table.Head className="numeric">Mark price</Table.Head>
+                  <Table.Head className="numeric">Exposure</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
                 {proposal.unadopted_assets.map((asset) => (
-                  <tr key={asset.asset}>
-                    <td>{asset.asset.toUpperCase()}</td>
-                    <td className="numeric">{asset.total_qty}</td>
-                    <td className="numeric">
+                  <Table.Row key={asset.asset}>
+                    <Table.Cell>{asset.asset.toUpperCase()}</Table.Cell>
+                    <Table.Cell className="numeric">{asset.total_qty}</Table.Cell>
+                    <Table.Cell className="numeric">
                       {asset.mark_price ?? <span className="badge-chip badge-unknown">UNAVAILABLE MARK</span>}
-                    </td>
-                    <td className="numeric">{asset.exposure_notional}</td>
-                  </tr>
+                    </Table.Cell>
+                    <Table.Cell className="numeric">{asset.exposure_notional}</Table.Cell>
+                  </Table.Row>
                 ))}
-              </tbody>
-            </table>
+              </Table.Body>
+            </Table>
           </div>
         </>
       )}
@@ -264,41 +264,41 @@ export function AdoptionWorkflow({
         <>
           <h4>Propose adoption</h4>
           <div className="table-scroll">
-            <table className="read-table">
-              <thead>
-                <tr>
-                  <th scope="col">Adopt</th>
-                  <th scope="col">Asset</th>
-                  <th scope="col" className="numeric">Available</th>
-                  <th scope="col">Strategy</th>
-                  <th scope="col" className="numeric">Quantity</th>
-                  <th scope="col" className="numeric">Mark price (IDR)</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table className="read-table">
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>Adopt</Table.Head>
+                  <Table.Head>Asset</Table.Head>
+                  <Table.Head className="numeric">Available</Table.Head>
+                  <Table.Head>Strategy</Table.Head>
+                  <Table.Head className="numeric">Quantity</Table.Head>
+                  <Table.Head className="numeric">Mark price (IDR)</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
                 {holdings.map((balance) => {
                   const row = rowFor(balance);
                   const code = balance.currency.toUpperCase();
                   return (
-                    <tr key={balance.currency}>
-                      <td>
+                    <Table.Row key={balance.currency}>
+                      <Table.Cell>
                         <Checkbox
                           aria-label={`Adopt ${code}`}
                           checked={row.selected}
                           onCheckedChange={(checked) => patch(balance.currency, row, { selected: checked })}
                         />
-                      </td>
-                      <td>{code}</td>
-                      <td className="numeric">{balance.available}</td>
-                      <td>
+                      </Table.Cell>
+                      <Table.Cell>{code}</Table.Cell>
+                      <Table.Cell className="numeric">{balance.available}</Table.Cell>
+                      <Table.Cell>
                         <Input
                           aria-label={`Strategy for ${code}`}
                           value={row.strategy}
                           disabled={!row.selected}
                           onChange={(event) => patch(balance.currency, row, { strategy: event.target.value })}
                         />
-                      </td>
-                      <td className="numeric">
+                      </Table.Cell>
+                      <Table.Cell className="numeric">
                         <Input
                           aria-label={`Quantity for ${code}`}
                           inputMode="decimal"
@@ -306,8 +306,8 @@ export function AdoptionWorkflow({
                           disabled={!row.selected}
                           onChange={(event) => patch(balance.currency, row, { quantity: event.target.value })}
                         />
-                      </td>
-                      <td className="numeric">
+                      </Table.Cell>
+                      <Table.Cell className="numeric">
                         <Input
                           aria-label={`Mark price for ${code}`}
                           inputMode="decimal"
@@ -315,12 +315,12 @@ export function AdoptionWorkflow({
                           disabled={!row.selected}
                           onChange={(event) => patch(balance.currency, row, { mark: event.target.value })}
                         />
-                      </td>
-                    </tr>
+                      </Table.Cell>
+                    </Table.Row>
                   );
                 })}
-              </tbody>
-            </table>
+              </Table.Body>
+            </Table>
           </div>
           <div className="command-actions">
             <Button variant="secondary" onClick={propose} disabled={busy || !reasonReady || !valid}>

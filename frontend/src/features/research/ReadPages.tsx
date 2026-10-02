@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Notice as BannerNotice } from "../../components/Notice";
-import { Checkbox, Input } from "@cloudflare/kumo";
+import { Checkbox, Input, Table } from "@cloudflare/kumo";
 import { Button } from "../../components/Button";
 import { ExperimentComparePanel } from "./ExperimentCompare";
 import { FirstRunGuide } from "./FirstRunGuide";
@@ -79,7 +79,7 @@ function Coverage({ data }: { data: ResearchCoverage }) {
   return <section className="data-panel"><div className="panel-heading"><h2>Dataset coverage</h2></div>
     <Facts item={{ dataset_id: data.dataset_id, artifact_ref: data.artifact_ref }} />
     <p className="research-period">Requested period · {data.requested_start} — {data.requested_end}</p>
-    <div className="table-scroll"><table className="read-table"><thead><tr>{["Pair", "Requested bars", "Actual bars", "Missing", "Eligible"].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{Object.entries(data.per_pair).map(([pair, row]) => <tr key={pair}><th scope="row">{pair}</th>{["requested_bars", "actual_bars", "missing", "eligible"].map(key => <td key={key}>{row[key] == null ? "UNKNOWN" : typeof row[key] === "boolean" ? row[key] ? "YES" : "NO" : String(row[key])}</td>)}</tr>)}</tbody></table></div>
+    <div className="table-scroll"><Table className="read-table"><Table.Header><Table.Row>{["Pair", "Requested bars", "Actual bars", "Missing", "Eligible"].map(label => <Table.Head key={label}>{label}</Table.Head>)}</Table.Row></Table.Header><Table.Body>{Object.entries(data.per_pair).map(([pair, row]) => <Table.Row key={pair}><Table.Head>{pair}</Table.Head>{["requested_bars", "actual_bars", "missing", "eligible"].map(key => <Table.Cell key={key}>{row[key] == null ? "UNKNOWN" : typeof row[key] === "boolean" ? row[key] ? "YES" : "NO" : String(row[key])}</Table.Cell>)}</Table.Row>)}</Table.Body></Table></div>
     {!Object.keys(data.per_pair).length && <p className="resource-reason">No pair coverage supplied.</p>}
     {Object.entries(data.per_pair).map(([pair, row]) => <section key={pair} className="research-pair-evidence"><h3 className="subsection-heading">{pair} · actual coverage</h3><Facts item={row} /><dl className="resource-facts">{["actual_start", "actual_end", "bar_count", "duplicate_count"].map(key => <div key={key}><dt>{key.replaceAll("_", " ")}</dt><dd>{row[key] == null ? "UNKNOWN" : String(row[key])}</dd></div>)}</dl><p className="resource-reason">Missing intervals · {row.missing_intervals === undefined ? "UNKNOWN" : (row.missing_intervals as string[][]).length === 0 ? "None reported" : (row.missing_intervals as string[][]).map(interval => interval.join(" — ")).join("; ")}</p></section>)}
     <h3 className="subsection-heading">Top exclusions</h3>{data.top_exclusions?.length ? data.top_exclusions.slice(0, 10).map((row, index) => <Facts key={index} item={row} />) : <p className="resource-reason">{data.top_exclusions === null ? "UNKNOWN · exclusions not computed." : "No exclusions supplied."}</p>}
@@ -114,30 +114,30 @@ function ResultsPanel({ results }: { results: ExperimentResultArtifact }) {
         Execution metrics only. Live trading fees remain UNKNOWN and production authority remains isolated.
       </p>
       <div className="table-scroll">
-        <table className="read-table">
-          <thead>
-            <tr>
-              <th scope="col">Pair</th>
-              <th scope="col">Child ID</th>
-              <th scope="col">Status</th>
-              <th scope="col">Capital</th>
-              <th scope="col">Orders</th>
-              <th scope="col">Error</th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table className="read-table">
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>Pair</Table.Head>
+              <Table.Head>Child ID</Table.Head>
+              <Table.Head>Status</Table.Head>
+              <Table.Head>Capital</Table.Head>
+              <Table.Head>Orders</Table.Head>
+              <Table.Head>Error</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
             {(results.children ?? []).map((child: ExperimentChildResult) => (
-              <tr key={child.child_id || child.pair}>
-                <th scope="row">{child.pair}</th>
-                <td>{child.child_id}</td>
-                <td>{child.status}</td>
-                <td>{child.capital != null ? String(child.capital) : "—"}</td>
-                <td>{child.order_ids?.length ?? 0}</td>
-                <td>{child.error_message ?? "None"}</td>
-              </tr>
+              <Table.Row key={child.child_id || child.pair}>
+                <Table.Head>{child.pair}</Table.Head>
+                <Table.Cell>{child.child_id}</Table.Cell>
+                <Table.Cell>{child.status}</Table.Cell>
+                <Table.Cell>{child.capital != null ? String(child.capital) : "—"}</Table.Cell>
+                <Table.Cell>{child.order_ids?.length ?? 0}</Table.Cell>
+                <Table.Cell>{child.error_message ?? "None"}</Table.Cell>
+              </Table.Row>
             ))}
-          </tbody>
-        </table>
+          </Table.Body>
+        </Table>
       </div>
       {(!results.children || results.children.length === 0) && (
         <p className="resource-reason">No child execution results reported.</p>
@@ -164,34 +164,34 @@ function LeaderboardPanel({
         Rank is not Production qualification. 90-day forward duration, 100 closed trades, and zero incidents are required.
       </BannerNotice>
       <div className="table-scroll">
-        <table className="read-table">
-          <thead>
-            <tr>
-              <th scope="col">Rank</th>
-              <th scope="col">Agent ID</th>
-              <th scope="col">Score</th>
-              <th scope="col">Sharpe</th>
-              <th scope="col">Max DD</th>
-              <th scope="col">Win Rate</th>
-              <th scope="col">Trades</th>
-              <th scope="col">Days</th>
-              <th scope="col">Qualified</th>
-              <th scope="col">Action</th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table className="read-table">
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>Rank</Table.Head>
+              <Table.Head>Agent ID</Table.Head>
+              <Table.Head>Score</Table.Head>
+              <Table.Head>Sharpe</Table.Head>
+              <Table.Head>Max DD</Table.Head>
+              <Table.Head>Win Rate</Table.Head>
+              <Table.Head>Trades</Table.Head>
+              <Table.Head>Days</Table.Head>
+              <Table.Head>Qualified</Table.Head>
+              <Table.Head>Action</Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
             {(data.leaderboard ?? []).map((row) => (
-              <tr key={String(row.agent_id)}>
-                <th scope="row">{String(row.rank ?? "—")}</th>
-                <td>{String(row.agent_id)}</td>
-                <td>{row.score != null ? String(row.score) : "—"}</td>
-                <td>{row.sharpe_ratio != null ? String(row.sharpe_ratio) : "—"}</td>
-                <td>{row.max_drawdown != null ? String(row.max_drawdown) : "—"}</td>
-                <td>{row.win_rate != null ? String(row.win_rate) : "—"}</td>
-                <td>{row.closed_trades != null ? String(row.closed_trades) : "—"}</td>
-                <td>{row.forward_days != null ? String(row.forward_days) : "—"}</td>
-                <td>{typeof row.is_qualified === "boolean" ? (row.is_qualified ? "YES" : "NO") : "UNKNOWN"}</td>
-                <td>
+              <Table.Row key={String(row.agent_id)}>
+                <Table.Head>{String(row.rank ?? "—")}</Table.Head>
+                <Table.Cell>{String(row.agent_id)}</Table.Cell>
+                <Table.Cell>{row.score != null ? String(row.score) : "—"}</Table.Cell>
+                <Table.Cell>{row.sharpe_ratio != null ? String(row.sharpe_ratio) : "—"}</Table.Cell>
+                <Table.Cell>{row.max_drawdown != null ? String(row.max_drawdown) : "—"}</Table.Cell>
+                <Table.Cell>{row.win_rate != null ? String(row.win_rate) : "—"}</Table.Cell>
+                <Table.Cell>{row.closed_trades != null ? String(row.closed_trades) : "—"}</Table.Cell>
+                <Table.Cell>{row.forward_days != null ? String(row.forward_days) : "—"}</Table.Cell>
+                <Table.Cell>{typeof row.is_qualified === "boolean" ? (row.is_qualified ? "YES" : "NO") : "UNKNOWN"}</Table.Cell>
+                <Table.Cell>
                   <Button
                     variant="secondary"
                     onClick={() => onQualify(String(row.agent_id))}
@@ -199,11 +199,11 @@ function LeaderboardPanel({
                   >
                     Qualify
                   </Button>
-                </td>
-              </tr>
+                </Table.Cell>
+              </Table.Row>
             ))}
-          </tbody>
-        </table>
+          </Table.Body>
+        </Table>
       </div>
       {(!data.leaderboard || data.leaderboard.length === 0) && (
         <p className="resource-reason">No agents ranked in this cohort.</p>
@@ -212,24 +212,24 @@ function LeaderboardPanel({
         <section className="research-pair-evidence">
           <h3 className="subsection-heading">Cohort Exclusions</h3>
           <div className="table-scroll">
-            <table className="read-table">
-              <thead>
-                <tr>
-                  <th scope="col">Agent ID</th>
-                  <th scope="col">Reason</th>
-                  <th scope="col">Excluded At</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table className="read-table">
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>Agent ID</Table.Head>
+                  <Table.Head>Reason</Table.Head>
+                  <Table.Head>Excluded At</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
                 {data.exclusions.map((ex, i) => (
-                  <tr key={i}>
-                    <td>{String(ex.agent_id ?? "—")}</td>
-                    <td>{String(ex.reason ?? "—")}</td>
-                    <td>{String(ex.excluded_at_utc ?? ex.as_of ?? "—")}</td>
-                  </tr>
+                  <Table.Row key={i}>
+                    <Table.Cell>{String(ex.agent_id ?? "—")}</Table.Cell>
+                    <Table.Cell>{String(ex.reason ?? "—")}</Table.Cell>
+                    <Table.Cell>{String(ex.excluded_at_utc ?? ex.as_of ?? "—")}</Table.Cell>
+                  </Table.Row>
                 ))}
-              </tbody>
-            </table>
+              </Table.Body>
+            </Table>
           </div>
         </section>
       )}
@@ -609,20 +609,20 @@ function CollectionPage({ collection }: { collection: ResearchCollection }) {
           </div>
           <p className="resource-reason">Current page filter · {list.response.data.total_count} records reported by source</p>
           <div className="table-scroll">
-            <table className="read-table">
-              <thead>
-                <tr>
-                  {collection === "experiments" && <th scope="col">Compare</th>}
-                  <th scope="col">Identity</th>
-                  <th scope="col">Name</th>
-                  <th scope="col">Status</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table className="read-table">
+              <Table.Header>
+                <Table.Row>
+                  {collection === "experiments" && <Table.Head>Compare</Table.Head>}
+                  <Table.Head>Identity</Table.Head>
+                  <Table.Head>Name</Table.Head>
+                  <Table.Head>Status</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
                 {rows.map(item => (
-                  <tr key={researchIdentity(item)}>
+                  <Table.Row key={researchIdentity(item)}>
                     {collection === "experiments" && (
-                      <td>
+                      <Table.Cell>
                         <span title={["SUCCESS", "FAILED"].includes(String(item.status)) ? undefined : "Only finished experiments can be compared"}>
                         <Checkbox
                           aria-label={`Select ${researchIdentity(item)} for comparison`}
@@ -640,9 +640,9 @@ function CollectionPage({ collection }: { collection: ResearchCollection }) {
                           }}
                         />
                         </span>
-                      </td>
+                      </Table.Cell>
                     )}
-                    <td>
+                    <Table.Cell>
                       <Button
                         variant="secondary"
                         onClick={() => {
@@ -656,13 +656,13 @@ function CollectionPage({ collection }: { collection: ResearchCollection }) {
                       >
                         {researchIdentity(item)}
                       </Button>
-                    </td>
-                    <td>{String(item.name ?? "UNKNOWN")}</td>
-                    <td>{String(item.status ?? "UNKNOWN")}</td>
-                  </tr>
+                    </Table.Cell>
+                    <Table.Cell>{String(item.name ?? "UNKNOWN")}</Table.Cell>
+                    <Table.Cell>{String(item.status ?? "UNKNOWN")}</Table.Cell>
+                  </Table.Row>
                 ))}
-              </tbody>
-            </table>
+              </Table.Body>
+            </Table>
           </div>
           {!rows.length && <p className="resource-reason">{list.response.data.items.length ? "No records match current page filter." : "No records in this collection."}</p>}
           {collection === "experiments" && (

@@ -1,4 +1,5 @@
 import { IconButton } from "../../components/primitives";
+import { Table } from "@cloudflare/kumo";
 import { Notice } from "../../components/Notice";
 import { useEffect, useState } from "react";
 import { X } from "@phosphor-icons/react";
@@ -109,32 +110,32 @@ export function OrderDetailDrawer({ order, onClose }: { order: OrderView; onClos
       )}
       {fills.status === "ready" && fills.fills.length > 0 && (
         <div className="table-scroll">
-          <table className="read-table">
-            <thead>
-              <tr>
-                <th scope="col">Fill</th>
-                <th scope="col" className="numeric">Price</th>
-                <th scope="col" className="numeric">Quantity</th>
-                <th scope="col" className="numeric">Fee</th>
-                <th scope="col">Filled · WITA</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table className="read-table">
+            <Table.Header>
+              <Table.Row>
+                <Table.Head>Fill</Table.Head>
+                <Table.Head className="numeric">Price</Table.Head>
+                <Table.Head className="numeric">Quantity</Table.Head>
+                <Table.Head className="numeric">Fee</Table.Head>
+                <Table.Head>Filled · WITA</Table.Head>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
               {fills.fills.map((fill, index) => (
-                <tr key={fill.fill_id ?? index}>
-                  <td>{fill.fill_id ?? UNREPORTED}</td>
-                  <td className="numeric">{fill.price ?? UNREPORTED}</td>
-                  <td className="numeric">{fill.qty ?? UNREPORTED}</td>
-                  <td className="numeric">
+                <Table.Row key={fill.fill_id ?? index}>
+                  <Table.Cell>{fill.fill_id ?? UNREPORTED}</Table.Cell>
+                  <Table.Cell className="numeric">{fill.price ?? UNREPORTED}</Table.Cell>
+                  <Table.Cell className="numeric">{fill.qty ?? UNREPORTED}</Table.Cell>
+                  <Table.Cell className="numeric">
                     {fill.fee === undefined
                       ? UNREPORTED
                       : `${fill.fee}${fill.fee_currency ? ` ${fill.fee_currency.toUpperCase()}` : ""}`}
-                  </td>
-                  <td>{fill.filled_at ? formatWitaTimestamp(fill.filled_at) : UNREPORTED}</td>
-                </tr>
+                  </Table.Cell>
+                  <Table.Cell>{fill.filled_at ? formatWitaTimestamp(fill.filled_at) : UNREPORTED}</Table.Cell>
+                </Table.Row>
               ))}
-            </tbody>
-          </table>
+            </Table.Body>
+          </Table>
         </div>
       )}
       {fills.status === "ready" && fills.total !== null && fills.total > fills.searched && (
