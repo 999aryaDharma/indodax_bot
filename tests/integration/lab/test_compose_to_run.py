@@ -252,3 +252,27 @@ def test_a_run_keeps_its_lease_alive_while_it_replays(
     assert ran.json()["data"]["status"] == "SUCCESS"
     # one at publication, plus one every 25 replayed bars (the seeded dataset has 120)
     assert len([job for job in beats if job == f"rw3_{experiment_id}"]) >= 5
+
+
+def test_recovering_an_experiment_that_is_not_running_is_refused(client: TestClient) -> None:
+    dataset = items(client, "datasets")[0]
+    pipeline_ref = publish(client, composed_manifest(client, "pipe_recover_refused"))
+    created = client.post(
+        "/research/experiments",
+        json={
+            "manifest": {
+                "name": "rec",
+                "dataset_ref": dataset["artifact_ref"],
+                "pipeline_ref": pipeline_ref,
+                "policy_version": "1.0.0",
+                "seed": 1,
+                "pairs": ["btc_idr"],
+                "capital": "10000000",
+            }
+        },
+    )
+    experiment_id = created.json()["data"]["experiment_id"]
+    refused = client.post(f"/research/experiments/{experiment_id}/recover")
+    assert refused.status_code == 400
+    assert refused.json()["detail"].startswith("RECOVER_NOT_RUNNING")
+    assert client.post("/research/experiments/not-real/recover").status_code == 404

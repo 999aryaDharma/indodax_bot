@@ -811,6 +811,31 @@ class ExperimentService:
         except Exception as exc:
             return self._fail(record, claimed, f"{type(exc).__name__}:{exc}")
 
+    def recover_stale(self, experiment_id: str | None = None) -> list[str]:
+        """Resume RUNNING experiments whose worker is gone (job lease expired).
+
+        ``experiment_id`` limits the sweep to one experiment.
+
+        A live lease is never taken over; the queue's claim semantics decide.
+        Returns the ids that were resumed (each ends terminal or is re-fenced).
+        """
+        recovered: list[str] = []
+        now = self._clock()
+        for record in self._experiments.list(ExperimentStatus.RUNNING):
+            if experiment_id is not None and record.experiment_id != experiment_id:
+                continue
+            job_id = f"rw3_{record.experiment_id}"
+            try:
+                job = self.queue.get_job(job_id)
+            except KeyError:
+                continue
+            expired = job.lease_expires_at is None or job.lease_expires_at <= now
+            if job.status != JobStatus.RUNNING or not expired:
+                continue
+            self.run_queued_backtest(record.experiment_id)
+            recovered.append(record.experiment_id)
+        return recovered
+
     def _enter_running(self, record: ExperimentRecord, job_id: str) -> ExperimentRecord | None:
         """Move to RUNNING via compare-and-set; None if the state changed underneath."""
         current = record

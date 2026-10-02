@@ -454,3 +454,46 @@ def test_rw3_01_program_8(tmp_path: Path) -> None:
     assert tuple(report_b.closed_trades) == ()
     assert report_b.win_rate_status == "UNAVAILABLE"
     assert "no_closed_trades" in report_b.win_rate_reason
+
+
+def _orphan_running(service, exp_id: str):
+    """A worker that claimed the job, entered RUNNING, then vanished."""
+    from indodax_lab.evaluation.experiment_service import WORKER_ID
+
+    service.queue_backtest(exp_id)
+    job_id = f"rw3_{exp_id}"
+    claimed = service.queue.claim_job(WORKER_ID, as_of=service._clock(), only_job_id=job_id)
+    assert claimed is not None
+    assert service._enter_running(service.get(exp_id), job_id) is not None
+    assert service.get(exp_id).status == "RUNNING"
+
+
+def test_recover_stale_resumes_orphaned_running_experiment(tmp_path: Path) -> None:
+    """A run whose worker is gone and whose lease expired is resumed to a terminal state."""
+    service, now = _service(
+        tmp_path, candidate_factory=_stub_candidate_factory(PLAN_SEED_DIGEST)
+    )
+    exp = service.create(_manifest())
+    service.validate(exp.experiment_id)
+    service.event_source = lambda pair: _events(pair, ["100", "101"])
+    _orphan_running(service, exp.experiment_id)
+
+    now[0] = NOW + timedelta(days=1)
+    recovered = service.recover_stale()
+
+    assert recovered == [exp.experiment_id]
+    assert service.get(exp.experiment_id).status == "SUCCESS"
+
+
+def test_recover_stale_leaves_live_lease_alone(tmp_path: Path) -> None:
+    """A RUNNING experiment with a live lease is never taken over."""
+    service, _ = _service(
+        tmp_path, candidate_factory=_stub_candidate_factory(PLAN_SEED_DIGEST)
+    )
+    exp = service.create(_manifest())
+    service.validate(exp.experiment_id)
+    service.event_source = lambda pair: _events(pair, ["100"])
+    _orphan_running(service, exp.experiment_id)
+
+    assert service.recover_stale() == []
+    assert service.get(exp.experiment_id).status == "RUNNING"

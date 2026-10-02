@@ -77,6 +77,14 @@ describe("Research reads", () => {
     const error = new DOMException("Aborted", "AbortError"); vi.stubGlobal("fetch", vi.fn().mockRejectedValue(error));
     await expect(getResearchCollection("datasets")).rejects.toBe(error);
   });
+  it("asks the server to resume a stalled experiment", async () => {
+    const { recoverExperiment } = await import("./research");
+    respond({ experiment_id: "exp-test", status: "RUNNING" });
+    const res = await recoverExperiment("exp-test");
+    expect(res.data?.status).toBe("RUNNING");
+    expect(fetch).toHaveBeenCalledWith("/api/v1/research/experiments/exp-test/recover", expect.objectContaining({ method: "POST" }));
+  });
+
   it("executes durable experiment operations (validate, run, cancel, results, download)", async () => {
     const { validateExperiment, runExperiment, cancelExperiment, getExperimentResults, downloadExperimentArtifact } = await import("./research");
 

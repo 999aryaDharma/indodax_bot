@@ -217,6 +217,28 @@ export async function compileRuntimePlan(
   return body.data as { ordered_feature_names: string[]; timeframe: string; universe: string[] };
 }
 
+export async function recoverExperiment(id: string, signal?: AbortSignal): Promise<ResearchEnvelope<ResearchItem>> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/research/experiments/${encodeURIComponent(id)}/recover`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError(response.status === 404 ? "NOT_FOUND" : "REQUEST_FAILED", `Resume experiment failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !validItem(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: body.data };
+}
+
 export async function cancelExperiment(id: string, reason = "OPERATOR_CANCEL", signal?: AbortSignal): Promise<ResearchEnvelope<ResearchItem>> {
   let response: Response;
   try {

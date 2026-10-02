@@ -360,6 +360,33 @@ class DurableExperimentAdapter:
         threading.Thread(target=work, name=f"experiment-{experiment_id}", daemon=True).start()
         return self._record_to_dict(self.service.get(experiment_id))
 
+    def recover(self, experiment_id: str) -> dict[str, Any]:
+        """Resume a RUNNING experiment whose worker is gone; a live lease is left alone."""
+        record = self.service.get(experiment_id)  # KeyError -> 404 at the router
+        status = getattr(record.status, "value", record.status)
+        if status != "RUNNING":
+            raise HTTPException(status_code=400, detail=f"RECOVER_NOT_RUNNING:{status}")
+
+        def work() -> None:
+            try:
+                self.service.recover_stale(experiment_id)
+            except Exception:
+                logging.getLogger(__name__).exception("recover %s failed", experiment_id)
+
+        threading.Thread(target=work, name=f"recover-{experiment_id}", daemon=True).start()
+        return self._record_to_dict(self.service.get(experiment_id))
+
+    def recover_all_in_background(self) -> None:
+        """Startup sweep: runs orphaned by a previous process are resumed once their lease lapses."""
+
+        def work() -> None:
+            try:
+                self.service.recover_stale()
+            except Exception:
+                logging.getLogger(__name__).exception("stale experiment recovery failed")
+
+        threading.Thread(target=work, name="experiment-recover-all", daemon=True).start()
+
     def run(self, experiment_id: str) -> dict[str, Any]:
         try:
             self.service.run_backtest(experiment_id)

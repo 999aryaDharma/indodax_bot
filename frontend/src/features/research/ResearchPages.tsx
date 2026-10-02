@@ -10,6 +10,7 @@ import {
   recoverAgent,
   researchIdentity,
   retireAgent,
+  recoverExperiment,
   runExperiment,
   startAgent,
   transitionCandidate,
@@ -531,6 +532,9 @@ export function ExperimentsPage() {
             <span className="muted">Completed configuration cannot be edited. Changing it means a new experiment.</span>
             <Button variant="secondary" size="sm" disabled={action.busy} onClick={() => void action.run("Validate", () => validateExperiment(id))}>Validate</Button>
             <Button variant="primary" size="sm" disabled={action.busy} onClick={() => void action.run("Run", () => runExperiment(id))}>Run</Button>
+            {str(selected.status) === "RUNNING" && (
+              <Button variant="secondary" size="sm" disabled={action.busy} onClick={() => void action.run("Resume", () => recoverExperiment(id))}>Resume</Button>
+            )}
             <Button variant="secondary" size="sm" disabled={action.busy} onClick={() => void action.run("Cancel", () => cancelExperiment(id))}>Cancel</Button>
             <Button variant="secondary" size="sm" disabled={action.busy} onClick={() => void action.run("Load results", () => getExperimentResults(id))}>Reload results</Button>
           </ActionBar>

@@ -161,6 +161,7 @@ def create_local_research_app(
                 dataset_registry=dataset_registry,
             )
             experiment_adapter = DurableExperimentAdapter(service=experiment_service)
+            experiment_adapter.recover_all_in_background()
 
         candidate_adapter = None
         agent_adapter = None

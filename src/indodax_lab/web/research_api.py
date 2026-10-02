@@ -999,6 +999,18 @@ def create_research_app(
             ) from err
         return {"status": "AVAILABLE", "data": updated}
 
+    @app.post("/research/experiments/{experiment_id}/recover")
+    def recover_experiment(experiment_id: str) -> dict[str, Any]:
+        backend = _require_experiments()
+        if backend != "adapter" or not hasattr(experiment_adapter, "recover"):
+            raise HTTPException(status_code=501, detail="RECOVER_NOT_SUPPORTED")
+        try:
+            return {"status": "AVAILABLE", "data": experiment_adapter.recover(experiment_id)}
+        except KeyError as err:
+            raise HTTPException(
+                status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{experiment_id}"
+            ) from err
+
     @app.post("/research/experiments/{experiment_id}/cancel")
     def cancel_experiment(
         experiment_id: str, payload: dict[str, Any] | None = None
