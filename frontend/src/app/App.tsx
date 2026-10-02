@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pulse, ArrowClockwise, Circle, Compass, Gauge, ListBullets, ShieldCheck, CaretRight, ChartBar, SidebarSimple, Sun, Moon, MagnifyingGlass } from "@phosphor-icons/react";
 import { Sidebar } from "@cloudflare/kumo";
 import { Button } from "../components/Button";
-import { SelectField } from "../components/primitives";
+import { Segmented, SelectField } from "../components/primitives";
 import { ControlPlaneError, getProductionApprovals, getProductionEquityHistory, getProductionRiskLimits, getProductionSnapshot, getProductionValuation, overviewDataForDisplay, snapshotResource } from "../api/client";
 import type { ApiEnvelope, ProductionOverview } from "../api/types";
 import { canReadProduction, capabilityState, entryPathFor, environmentForRoute, environments, mobileRoutes, navigationFor, routeForPath, routes, type Environment } from "./context";
@@ -249,7 +249,7 @@ export function App() {
     <aside className="sidebar">
       <div className="brand"><span className="brand-mark"><ChartBar size={17} /></span><span>INDODAX SYSTEMATIC<small>{active.context === "Research Workbench" ? "Research Workbench" : active.context === "System" ? "System Console" : "Production Console"}</small></span></div>
       <div className={`context-switch ${environment === "Research Workbench" ? "research-context" : ""}`}><span>Environment</span>
-        <div className="environment-toggle" role="group" aria-label="Environment">{environments.map((env) => <button key={env} type="button" aria-pressed={environment === env} className={environment === env ? "selected" : ""} title={env === "Production Main" ? "Production Main: live agents, orders and account" : "Research Workbench: isolated experiments, shadow agents and tournaments"} onClick={() => switchEnvironment(env)}>{env === "Production Main" ? "Main" : "Research"}</button>)}</div></div>
+        <Segmented label="Environment" value={environment} onChange={(env) => switchEnvironment(env as Environment)} options={environments.map((env) => ({ value: env, label: env === "Production Main" ? "Main" : "Research" }))} /></div>
       <nav aria-label="Main navigation" className="main-nav"><Sidebar.Provider contained defaultOpen collapsible="none" className="kumo-sidebar-host">
         <Sidebar className="kumo-sidebar">
           <Sidebar.Content>
@@ -319,7 +319,7 @@ export function App() {
     <div className="main-column" id="main-content" tabIndex={-1}>
       <header className="global-bar"><div className="crumb"><span>{active.context === "Production Main" ? "Production Console" : active.context}</span><CaretRight size={12} /><strong>{active.label}</strong></div>
         <div className="mobile-context"><SelectField hideLabel size="sm" label="Workspace" value={active.context} onChange={next => navigate(next === "Research Workbench" ? "/research/workbench" : next === "System" ? "/system/infrastructure" : "/production/overview")} options={["Production Main", "Research Workbench", "System"].map(name => ({ value: name, label: name }))} /></div>
-        {active.label === "System Overview" && <div className="scope-control" role="group" aria-label="Positions and orders pair scope">{[["all", "All pairs"], ["btc_idr", "BTC/IDR"], ["eth_idr", "ETH/IDR"]].map(([value, label]) => <button key={value} type="button" aria-pressed={scope === value} onClick={() => setScope(value)}>{label}</button>)}</div>}
+        {active.label === "System Overview" && <Segmented label="Positions and orders pair scope" value={scope} onChange={setScope} options={[{ value: "all", label: "All pairs" }, { value: "btc_idr", label: "BTC/IDR" }, { value: "eth_idr", label: "ETH/IDR" }]} />}
         <div className="global-states"><button className="icon-button search-trigger" type="button" aria-label="Search (Ctrl K)" title="Search · Ctrl K" onClick={() => setPaletteOpen(true)}><MagnifyingGlass size={15} /><kbd>Ctrl K</kbd></button><time aria-label={`WITA (UTC+8), ${formatWitaClock(now)}`} title="Asia/Makassar (UTC+8)">WITA {formatWitaClock(now)}</time>{active.context === "Production Main" ? <ContextStatus status={productionStatus} now={now} /> : <span className="environment-badge">{active.context === "Research Workbench" ? "ISOLATED" : "SYSTEM"}</span>}<button className="icon-button" type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`} title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}>{theme === "light" ? <Moon size={16} /> : <Sun size={16} />}</button><span className="operator-avatar" title={active.label === "Workbench" ? "Research draft editing; no Production authority" : "Read-only surface"}>{active.label === "Workbench" ? "LAB" : "RO"}</span></div></header>
       {active.context === "Production Main" && !(active.label === "Reconciliation" && banner?.title === "RECONCILIATION MISMATCH") && <SafetyBanner state={banner} onNavigate={navigate} />}
       {active.path === "/search"

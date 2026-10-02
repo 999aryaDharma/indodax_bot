@@ -114,7 +114,7 @@ it("renders the Settings sections and keeps platform system evidence one tab awa
   window.history.replaceState({}, "", "/system/settings");
   offlineFetch(); await render();
   expect(container.querySelector("h1")?.textContent).toBe("Settings");
-  const tabs = () => [...container.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const tabs = () => [...container.querySelectorAll<HTMLElement>('[aria-label="Settings sections"] [role="tab"]')];
   expect(tabs().map(t => t.textContent)).toEqual(["Operator profile", "Notifications", "Console", "API access", "Security", "Platform"]);
   expect(tabs().find(t => t.textContent === "Console")!.getAttribute("aria-selected")).toBe("true");
   await act(async () => tabs().find(t => t.textContent === "Security")!.click());
@@ -168,14 +168,14 @@ const navLabels = () => [...container.querySelectorAll<HTMLElement>('nav[aria-la
 it("shows only the active environment in the sidebar and switches with the toggle", async () => {
   window.history.replaceState({}, "", "/production/orders");
   offlineFetch(); await render();
-  expect(toggle("Main").getAttribute("aria-pressed")).toBe("true");
-  expect(toggle("Research").getAttribute("aria-pressed")).toBe("false");
+  expect(toggle("Main").getAttribute("aria-selected")).toBe("true");
+  expect(toggle("Research").getAttribute("aria-selected")).toBe("false");
   expect(navLabels()).toContain("Orders");
   expect(navLabels()).not.toContain("Tournament");
 
   await act(async () => toggle("Research").click());
   expect(window.location.pathname).toBe("/research/workbench");
-  expect(toggle("Research").getAttribute("aria-pressed")).toBe("true");
+  expect(toggle("Research").getAttribute("aria-selected")).toBe("true");
   expect(navLabels()).toContain("Tournament");
   expect(navLabels()).not.toContain("Orders");
   expect(container.querySelector(".app-shell")?.getAttribute("data-environment")).toBe("Research Workbench");
@@ -193,7 +193,7 @@ it("keeps the environment while visiting shared System pages and search", async 
   expect(button("Settings")).toBeUndefined();
   await act(async () => { window.history.pushState({}, "", "/system/settings"); window.dispatchEvent(new PopStateEvent("popstate")); });
   expect(window.location.pathname).toBe("/system/settings");
-  expect(toggle("Research").getAttribute("aria-pressed")).toBe("true");
+  expect(toggle("Research").getAttribute("aria-selected")).toBe("true");
   expect(navLabels()).toContain("Tournament");
   expect(navLabels()).not.toContain("Orders");
 });
@@ -205,7 +205,7 @@ it("jumping to a Production page from the palette flips the toggle to Main", asy
   const input = palette()!.querySelector("input")!;
   await typeInto(input, "fills");
   await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
-  expect(toggle("Main").getAttribute("aria-pressed")).toBe("true");
+  expect(toggle("Main").getAttribute("aria-selected")).toBe("true");
   expect(navLabels()).toContain("Fills");
 });
 

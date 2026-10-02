@@ -326,3 +326,6 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--blue); width: 
 .main-nav .nav-item svg { flex: none; }
 .main-nav [data-sidebar="menu-sub-button"], .main-nav .nav-item { display: flex; align-items: center; gap: 8px; }
 .sidebar-collapsed .main-nav .nav-label { display: none; }
+
+.segmented, .segmented * { font-family: inherit; }
+.context-switch .segmented { display: block; }
