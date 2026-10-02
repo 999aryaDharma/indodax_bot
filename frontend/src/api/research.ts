@@ -128,7 +128,7 @@ export async function validateExperiment(id: string, signal?: AbortSignal): Prom
 export async function runExperiment(id: string, signal?: AbortSignal): Promise<ResearchEnvelope<ResearchItem>> {
   let response: Response;
   try {
-    response = await fetch(`/api/v1/research/experiments/${encodeURIComponent(id)}/run`, {
+    response = await fetch(`/api/v1/research/experiments/${encodeURIComponent(id)}/run?background=true`, {
       method: "POST",
       headers: { Accept: "application/json" },
       credentials: "omit",

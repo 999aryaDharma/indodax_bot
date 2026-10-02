@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Checkbox } from "@cloudflare/kumo";
 import { Notice } from "../../components/Notice";
 import {
@@ -411,6 +411,13 @@ export function ExperimentsPage() {
   const action = useAction(experiments.reload);
   const all = experiments.data?.data.items ?? [];
   const rows = all.filter((row) => filter === "ALL" || str(row.status) === filter);
+  const inFlight = all.some((row) => ["QUEUED", "RUNNING"].includes(str(row.status)));
+  useEffect(() => {
+    if (!inFlight) return undefined;
+    // A replay takes minutes and finishes on the server on its own: follow it without a manual refresh.
+    const timer = window.setInterval(experiments.reload, 5000);
+    return () => window.clearInterval(timer);
+  }, [inFlight, experiments.reload]);
   const found = all.find((row) => researchIdentity(row) === selectedId);
   const fetched = useDetail("experiments", selectedId, found !== undefined);
   const selected = found ?? fetched ?? rows[0];

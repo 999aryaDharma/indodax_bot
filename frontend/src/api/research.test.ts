@@ -92,7 +92,7 @@ describe("Research reads", () => {
     const runRes = await runExperiment("exp-test");
     expect(runRes.status).toBe("AVAILABLE");
     expect(runRes.data?.status).toBe("SUCCESS");
-    expect(fetch).toHaveBeenCalledWith("/api/v1/research/experiments/exp-test/run", expect.objectContaining({ method: "POST" }));
+    expect(fetch).toHaveBeenCalledWith("/api/v1/research/experiments/exp-test/run?background=true", expect.objectContaining({ method: "POST" }));
 
     // cancel
     respond({ experiment_id: "exp-test", status: "CANCELLED" });

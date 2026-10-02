@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import threading
 import uuid
 from base64 import urlsafe_b64encode
 from dataclasses import asdict
@@ -336,6 +338,27 @@ class DurableExperimentAdapter:
             raise HTTPException(status_code=400, detail=str(err)) from err
         except Exception as err:
             raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def run_in_background(self, experiment_id: str) -> dict[str, Any]:
+        """Start the run on a worker thread and return at once (a long replay must not hold a request).
+
+        The record is read back after the worker has claimed the job, so the caller sees RUNNING
+        (or an immediate refusal); the final state arrives by reading the experiment again.
+        """
+        record = self.service.get(experiment_id)  # KeyError -> 404 below
+        if getattr(record.status, "value", record.status) != "VALIDATED":
+            raise HTTPException(
+                status_code=400, detail=f"RUN_NOT_VALIDATED:{getattr(record.status, 'value', record.status)}"
+            )
+
+        def work() -> None:
+            try:
+                self.service.run_backtest(experiment_id)
+            except Exception:  # the service records FAILED; keep the reason in the server log
+                logging.getLogger(__name__).exception("experiment %s failed", experiment_id)
+
+        threading.Thread(target=work, name=f"experiment-{experiment_id}", daemon=True).start()
+        return self._record_to_dict(self.service.get(experiment_id))
 
     def run(self, experiment_id: str) -> dict[str, Any]:
         try:

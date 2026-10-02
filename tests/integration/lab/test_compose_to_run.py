@@ -154,3 +154,101 @@ def test_an_unpublished_pipeline_cannot_be_compiled(client: TestClient) -> None:
 
 def test_a_malformed_request_is_a_400(client: TestClient) -> None:
     assert client.post("/research/pipelines/plans", json={"pipeline_ref": {}}).status_code == 400
+
+
+def test_a_background_run_returns_at_once_and_finishes_on_its_own(client: TestClient) -> None:
+    import time
+
+    pipeline_ref = publish(client, composed_manifest(client, "pipe_background"))
+    dataset = items(client, "datasets")[0]
+    client.post(
+        "/research/pipelines/plans",
+        json={"pipeline_ref": pipeline_ref, "dataset_ref": dataset["artifact_ref"], "seed": 7},
+    )
+    created = client.post(
+        "/research/experiments",
+        json={
+            "manifest": {
+                "name": "bg",
+                "dataset_ref": dataset["artifact_ref"],
+                "pipeline_ref": pipeline_ref,
+                "policy_version": "1.0.0",
+                "seed": 7,
+                "pairs": ["btc_idr"],
+                "capital": "10000000",
+            }
+        },
+    )
+    experiment_id = created.json()["data"]["experiment_id"]
+    client.post(f"/research/experiments/{experiment_id}/validate")
+    started = client.post(f"/research/experiments/{experiment_id}/run?background=true")
+    assert started.status_code == 200
+    deadline = time.time() + 120
+    status = started.json()["data"]["status"]
+    while status not in {"SUCCESS", "FAILED"} and time.time() < deadline:
+        time.sleep(0.5)
+        status = client.get(f"/research/experiments/{experiment_id}").json()["data"]["status"]
+    assert status == "SUCCESS"
+
+
+def test_a_background_run_of_an_unvalidated_experiment_is_refused(client: TestClient) -> None:
+    dataset = items(client, "datasets")[0]
+    pipeline_ref = publish(client, composed_manifest(client, "pipe_bg_refused"))
+    created = client.post(
+        "/research/experiments",
+        json={
+            "manifest": {
+                "name": "bg2",
+                "dataset_ref": dataset["artifact_ref"],
+                "pipeline_ref": pipeline_ref,
+                "policy_version": "1.0.0",
+                "seed": 1,
+                "pairs": ["btc_idr"],
+                "capital": "10000000",
+            }
+        },
+    )
+    experiment_id = created.json()["data"]["experiment_id"]
+    refused = client.post(f"/research/experiments/{experiment_id}/run?background=true")
+    assert refused.status_code == 400
+    assert refused.json()["detail"].startswith("RUN_NOT_VALIDATED")
+
+
+def test_a_run_keeps_its_lease_alive_while_it_replays(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from indodax_lab.orchestration.queue import SqliteJobQueue
+
+    beats: list[str] = []
+    original = SqliteJobQueue.heartbeat
+
+    def counting(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        beats.append(args[0])
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(SqliteJobQueue, "heartbeat", counting)
+    pipeline_ref = publish(client, composed_manifest(client, "pipe_lease"))
+    dataset = items(client, "datasets")[0]
+    client.post(
+        "/research/pipelines/plans",
+        json={"pipeline_ref": pipeline_ref, "dataset_ref": dataset["artifact_ref"], "seed": 7},
+    )
+    experiment_id = client.post(
+        "/research/experiments",
+        json={
+            "manifest": {
+                "name": "lease",
+                "dataset_ref": dataset["artifact_ref"],
+                "pipeline_ref": pipeline_ref,
+                "policy_version": "1.0.0",
+                "seed": 7,
+                "pairs": ["btc_idr"],
+                "capital": "10000000",
+            }
+        },
+    ).json()["data"]["experiment_id"]
+    client.post(f"/research/experiments/{experiment_id}/validate")
+    ran = client.post(f"/research/experiments/{experiment_id}/run")
+    assert ran.json()["data"]["status"] == "SUCCESS"
+    # one at publication, plus one every 25 replayed bars (the seeded dataset has 120)
+    assert len([job for job in beats if job == f"rw3_{experiment_id}"]) >= 5

@@ -152,7 +152,7 @@ describe("Research interactive reads", () => {
     // Click run backtest
     await click("Run backtest");
     expect(container.textContent).toContain("Backtest run completed.");
-    expect(fetcher).toHaveBeenCalledWith("/api/v1/research/experiments/exp-ui-1/run", expect.objectContaining({ method: "POST" }));
+    expect(fetcher).toHaveBeenCalledWith("/api/v1/research/experiments/exp-ui-1/run?background=true", expect.objectContaining({ method: "POST" }));
 
     // Results panel rendered
     expect(container.textContent).toContain("Experiment execution results · exp-ui-1");

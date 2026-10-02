@@ -80,6 +80,8 @@ def _equal_share(capital: Decimal, count: int) -> Decimal:
     return share
 
 
+HEARTBEAT_EVERY_EVENTS = 25
+
 class ExperimentStatus(StrEnum):
     DRAFT = "DRAFT"
     VALIDATED = "VALIDATED"
@@ -763,7 +765,14 @@ class ExperimentService:
         record = running
 
         try:
-            children, evidence = self._execute_children(record, share, claimed.attempts)
+            children, evidence = self._execute_children(
+                record,
+                share,
+                claimed.attempts,
+                heartbeat=lambda: self.queue.heartbeat(
+                    job_id, WORKER_ID, claimed.generation, as_of=self._clock()
+                ),
+            )
         except Exception as exc:
             return self._fail(record, claimed, f"{type(exc).__name__}:{exc}")
 
@@ -908,7 +917,11 @@ class ExperimentService:
         return _PlanBoundCandidate(CandidateRuntime.load_plan(plan), plan.plan_digest)
 
     def _execute_children(
-        self, record: ExperimentRecord, share: Decimal, attempt: int
+        self,
+        record: ExperimentRecord,
+        share: Decimal,
+        attempt: int,
+        heartbeat: Callable[[], Any] | None = None,
     ) -> tuple[list[ChildResult], dict[str, dict[str, Any]]]:
         from indodax_lab.execution.simulator_venue import SimulatorVenueAdapter
 
@@ -954,8 +967,12 @@ class ExperimentService:
                     venue_name="simulator",
                     risk_stage=lambda intents, _state: tuple(intents),
                 )
-                for event in events:
+                for index, event in enumerate(events):
                     kernel.process(event)
+                    # A long replay must keep its lease: without this a run over 60 s was fenced out
+                    # at publication and the experiment stayed RUNNING forever.
+                    if heartbeat is not None and index % HEARTBEAT_EVERY_EVENTS == 0:
+                        heartbeat()
                 snapshot = store.restore()
                 order_ids = tuple(sorted(snapshot.orders))
                 child = ChildResult(

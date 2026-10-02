@@ -974,9 +974,21 @@ def create_research_app(
         return {"status": "AVAILABLE", "data": cloned}
 
     @app.post("/research/experiments/{experiment_id}/run")
-    def run_experiment(experiment_id: str) -> dict[str, Any]:
+    def run_experiment(
+        experiment_id: str, background: bool = Query(default=False)
+    ) -> dict[str, Any]:
         backend = _require_experiments()
         if backend == "adapter":
+            if background and hasattr(experiment_adapter, "run_in_background"):
+                try:
+                    return {
+                        "status": "AVAILABLE",
+                        "data": experiment_adapter.run_in_background(experiment_id),
+                    }
+                except KeyError as err:
+                    raise HTTPException(
+                        status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{experiment_id}"
+                    ) from err
             updated = experiment_adapter.run(experiment_id)
             return {"status": "AVAILABLE", "data": updated}
         try:
