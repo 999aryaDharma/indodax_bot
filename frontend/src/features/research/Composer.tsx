@@ -379,7 +379,7 @@ export function ComposerPage({ onNavigate }: { onNavigate?: (path: string) => vo
               {(focus === "ml" || focus === "dl") && (
                 <>
                   <SelectField label={focus === "ml" ? "ML model" : "DL model"} value={selection[focus] ? "set" : ""} placeholder={modelItems.length ? "None" : "No models registered"} disabled={modelItems.length === 0} onChange={(next) => pickModel(focus, next)} options={modelItems.map((item) => ({ value: researchIdentity(item), label: `${str(obj(item.manifest).model_id ?? item.artifact_id)} v${str(item.version)}` }))} />
-                  <p className="panel-note">{modelItems.length === 0 ? "No governed model is registered." : "Model components are validated here, but the Research runtime cannot execute them yet: Run will refuse with the reason."}</p>
+                  <p className="panel-note">{modelItems.length === 0 ? "No governed model is registered." : "A model can only veto the strategy's entries (it never adds one or changes size), and exits are never gated. Without a published threshold or a matching feature schema, Run refuses with the reason."}</p>
                 </>
               )}
               {focus === "ensemble" && (

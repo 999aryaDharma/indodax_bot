@@ -112,6 +112,7 @@ def create_local_research_app(
             plans_dir=root / "runtime_plans",
             git_sha=_git_sha(),
             environment_digest="local-research",
+            models=model_registry,
         )
 
         read_repo = ResearchReadRepository(
@@ -148,6 +149,7 @@ def create_local_research_app(
                     plan,
                     pipeline=pipe_manifest,
                     strategy_resolver=resolve_strategy,
+                    models=model_registry,
                 )
 
             experiment_service = ExperimentService(

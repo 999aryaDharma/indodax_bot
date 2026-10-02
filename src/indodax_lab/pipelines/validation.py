@@ -517,7 +517,21 @@ def _check_ensemble(
     add: AddIssue,
 ) -> None:
     ensemble_nodes = [node for node in node_by_id.values() if node.kind == "ensemble"]
-    params = manifest.ensemble_parameters
+    params = dict(manifest.ensemble_parameters)
+    # The veto threshold of a model feeding the gate directly (ADR-015) is not an ensemble
+    # parameter: it is validated on its own and never makes the other parameters "declared".
+    if "veto_threshold" in params:
+        veto = params.pop("veto_threshold")
+        if (
+            isinstance(veto, bool)
+            or not isinstance(veto, (int, float))
+            or not math.isfinite(veto)
+            or not 0 < veto < 1
+        ):
+            add(
+                "PIPELINE_VETO_THRESHOLD_INVALID",
+                "veto_threshold must be a finite number in (0, 1)",
+            )
     if len(ensemble_nodes) > 1:
         add(
             "PIPELINE_ENSEMBLE_NOT_UNIQUE",

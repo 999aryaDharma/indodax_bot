@@ -73,7 +73,11 @@ class RuntimeKernel:
         self._venue = venue
         self._venue_name = venue_name
         self._risk_stage = risk_stage or deny_all_stage
-        self._feature_window = max(1, feature_window)
+        # A candidate with models needs a longer causal window than the default (ADR-015).
+        required = getattr(candidate_runtime, "required_window", None)
+        self._feature_window = max(1, feature_window, required if isinstance(required, int) else 0)
+        # Model-gate decisions, one record per decision, for the run's evidence.
+        self.gate_audit: list[dict[str, Any]] = []
         self._bars: list[Any] = []
         self._exits = ExitState()
         self._cursor: MarketCursor | None = None
@@ -125,7 +129,25 @@ class RuntimeKernel:
             )
 
         state = self._runtime_state(event)
-        intents = tuple(self._candidate.evaluate(event, state))
+        evaluate_audited = getattr(self._candidate, "evaluate_with_audit", None)
+        if evaluate_audited is not None:
+            evaluated, gate_decisions = evaluate_audited(event, state)
+            intents = tuple(evaluated)
+            for decision in gate_decisions:
+                self.gate_audit.append(
+                    {
+                        "event_id": event.event_id,
+                        "decision_ts": event.event_time.isoformat(),
+                        "gate": decision.node_id,
+                        "passed": decision.passed,
+                        "probability": decision.probability,
+                        "threshold": decision.threshold,
+                        "reason": decision.reason,
+                        "models": [list(item) for item in decision.models],
+                    }
+                )
+        else:
+            intents = tuple(self._candidate.evaluate(event, state))
         approved = tuple(self._risk_stage(intents, state))
         # One event may approve several intents: give each a stable per-event
         # ordinal so restarts derive identical but distinct order identities.

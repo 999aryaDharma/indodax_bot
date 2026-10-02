@@ -636,3 +636,55 @@ def test_rw2_03_clone_identity_fencing_and_published_fork(tmp_path) -> None:
     assert fork_ref.id == published.id
     assert fork_ref.version.startswith(f"{published.version}-clone-")
     assert fork_ref.sha256 != published.sha256
+
+
+def _ml_gate(strategy_ref: ArtifactRef, ml_ref: ArtifactRef, **kwargs) -> PipelineManifest:
+    """TA + one ML model feeding the gate directly (ADR-015 veto), no ensemble node."""
+    nodes = (
+        PipelineNode(node_id="ds_1", kind="dataset_input", output_port="MarketObservation"),
+        PipelineNode(node_id="feats", kind="indicators_features", output_port="FeatureFrame"),
+        PipelineNode(node_id=strategy_ref.id, kind="ta", output_port="DecisionProposal"),
+        PipelineNode(node_id=ml_ref.id, kind="ml", output_port="ProbabilityVector"),
+        PipelineNode(node_id="gate", kind="gate_veto", output_port="SignalIntent"),
+        PipelineNode(node_id="sizing", kind="sizing", output_port="SignalIntent"),
+        PipelineNode(node_id="exits", kind="exits", output_port="SignalIntent"),
+    )
+    edges = (
+        _edge("ds_1", "MarketObservation", "feats", "MarketObservation"),
+        _edge("ds_1", "MarketObservation", strategy_ref.id, "MarketObservation"),
+        _edge("feats", "FeatureFrame", ml_ref.id, "FeatureFrame"),
+        _edge(strategy_ref.id, "DecisionProposal", "gate", "DecisionProposal"),
+        _edge(ml_ref.id, "ProbabilityVector", "gate", "ProbabilityVector"),
+        _edge("gate", "SignalIntent", "sizing", "SignalIntent"),
+        _edge("sizing", "SignalIntent", "exits", "SignalIntent"),
+    )
+    return _build(nodes, edges, (strategy_ref, ml_ref), **kwargs)
+
+
+def test_a_veto_threshold_on_a_model_gate_without_an_ensemble_validates(tmp_path) -> None:
+    service, strategies, models = _workspace(tmp_path)
+    strategy_ref = _publish_strategy(strategies, "C07")
+    ml_ref = _register_model(models, "veto_ml")
+    ok = service.validate(_ml_gate(strategy_ref, ml_ref, ensemble_parameters={"veto_threshold": 0.6}))
+    assert ok.valid is True, ok.errors
+
+
+@pytest.mark.parametrize("value", [0, 1, 1.5, -0.2, "0.6", True, float("nan")])
+def test_an_invalid_veto_threshold_is_rejected(tmp_path, value) -> None:
+    service, strategies, models = _workspace(tmp_path)
+    strategy_ref = _publish_strategy(strategies, "C07")
+    ml_ref = _register_model(models, "veto_ml_bad")
+    report = service.validate(
+        _ml_gate(strategy_ref, ml_ref, ensemble_parameters={"veto_threshold": value})
+    )
+    assert "PIPELINE_VETO_THRESHOLD_INVALID" in _codes(report)
+
+
+def test_a_veto_threshold_does_not_excuse_other_orphaned_parameters(tmp_path) -> None:
+    service, strategies, models = _workspace(tmp_path)
+    strategy_ref = _publish_strategy(strategies, "C07")
+    ml_ref = _register_model(models, "veto_ml_orphan")
+    report = service.validate(
+        _ml_gate(strategy_ref, ml_ref, ensemble_parameters={"veto_threshold": 0.6, "mode": "soft_vote"})
+    )
+    assert "PIPELINE_ENSEMBLE_PARAMS_ORPHANED" in _codes(report)

@@ -260,8 +260,16 @@ class _PlanBoundCandidate:
         self.plan_digest = plan_digest
         self.candidate_digest: str | None = None
 
+    @property
+    def required_window(self) -> int | None:
+        return self._runtime.required_window
+
     def evaluate(self, event: Any, state: Any) -> tuple:
         return tuple(self._runtime.evaluate(event, state))
+
+    def evaluate_with_audit(self, event: Any, state: Any) -> tuple:
+        intents, audit = self._runtime.evaluate_with_audit(event, state)
+        return tuple(intents), audit
 
 
 def _locked(method: Callable[..., Any]) -> Callable[..., Any]:
@@ -1005,7 +1013,7 @@ class ExperimentService:
                     capital=share, order_ids=order_ids,
                 )
                 evidence_by_child[child_id] = self._persist_child_evidence(
-                    attempt_dir, child, snapshot, kernel._venue
+                    attempt_dir, child, snapshot, kernel._venue, kernel.gate_audit
                 )
             except Exception as exc:
                 child = ChildResult(
@@ -1017,7 +1025,12 @@ class ExperimentService:
         return children, evidence_by_child
 
     def _persist_child_evidence(
-        self, attempt_dir: Path, child: ChildResult, snapshot: Any, venue: Any
+        self,
+        attempt_dir: Path,
+        child: ChildResult,
+        snapshot: Any,
+        venue: Any,
+        gate_audit: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         receipts: list[dict[str, Any]] = []
         held = getattr(venue, "_receipts", None)
@@ -1040,6 +1053,9 @@ class ExperimentService:
                 json.dumps(dict(snapshot.positions), sort_keys=True, default=str)
             ),
         }
+        if gate_audit:
+            # Present only for a gated run, so technical-only result digests stay as they were.
+            evidence["gate_audit"] = gate_audit
         path = attempt_dir / f"{child.child_id.replace(':', '_')}.evidence.json"
         path.write_bytes(_canon(evidence))
         # Round-trip through canonical JSON so the digest input is exactly

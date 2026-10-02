@@ -59,19 +59,26 @@ describe("composer manifest", () => {
     expect(into("ensemble")).toEqual(["M02", "D04"]);
     expect(into("gate")).toEqual(["BTC-C07", "ensemble"]);
     expect(manifest!.component_refs.map((component) => component.id)).toEqual(["BTC-C07", "M02", "D04"]);
-    expect(manifest!.ensemble_parameters).toEqual({ method: "soft_vote", threshold: 0.62 });
+    expect(manifest!.ensemble_parameters).toEqual({
+      mode: "soft_vote",
+      inputs: ["M02", "D04"],
+      weights: { M02: 0.5, D04: 0.5 },
+      threshold: 0.62,
+    });
   });
 
-  it("feeds a single model straight to the gate when no ensemble is wanted", () => {
-    const { manifest } = buildManifest({ ...base(), ml: { id: "M02", ref: ref("M02", "model_artifact") }, ensemble: "none" });
-    expect(manifest!.nodes.some((node) => node.kind === "ensemble")).toBe(false);
-    expect(manifest!.edges.filter((edge) => edge.target_node === "gate").map((edge) => edge.source_node)).toEqual(["BTC-C07", "M02"]);
-    expect(manifest!.ensemble_parameters).toEqual({});
+  it("feeds a single model straight to the gate and carries its veto threshold", () => {
+    for (const ensemble of ["none", "soft_vote"] as const) {
+      const { manifest } = buildManifest({ ...base(), ml: { id: "M02", ref: ref("M02", "model_artifact") }, ensemble });
+      expect(manifest!.nodes.some((node) => node.kind === "ensemble")).toBe(false);
+      expect(manifest!.edges.filter((edge) => edge.target_node === "gate").map((edge) => edge.source_node)).toEqual(["BTC-C07", "M02"]);
+      expect(manifest!.ensemble_parameters).toEqual({ veto_threshold: 0.62 });
+    }
   });
 
   it("derives the graph layers from the manifest so form and graph agree", () => {
     const { manifest } = buildManifest({ ...base(), ml: { id: "M02", ref: ref("M02", "model_artifact") } });
-    expect(layersOf(manifest!).map((layer) => layer.label)).toEqual(["Dataset", "Technical", "Models", "Ensemble", "Risk and execution"]);
+    expect(layersOf(manifest!).map((layer) => layer.label)).toEqual(["Dataset", "Technical", "Models", "Risk and execution"]);
     expect(layersOf(buildManifest(base()).manifest!).map((layer) => layer.label)).toEqual(["Dataset", "Technical", "Risk and execution"]);
   });
 });

@@ -3,12 +3,14 @@
 The experiment service runs a `VerifiedRuntimePlan`, not a pipeline. This is the step that was
 missing between composing a pipeline and running it: it pins the byte hashes of every artifact the
 run will read and records the feature schema the runtime must reproduce. It only accepts what the
-Research runtime can actually execute today (one built-in technical strategy); anything else is
-refused with a reason instead of producing a plan that fails later.
+Research runtime can actually execute today (one built-in technical strategy, optionally gated by
+registered models that can only veto its entries, ADR-015); anything else is refused with a reason
+instead of producing a plan that fails later.
 """
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -20,6 +22,7 @@ from indodax_lab.contracts.workbench import (
     verify_runtime_plan_bytes,
 )
 from indodax_lab.runtime.candidate import _C02_FEATURE_COLUMNS, _C07_FEATURE_COLUMNS
+from indodax_lab.runtime.model_gate import ModelGate, ModelGateError, default_feature_registry
 from indodax_lab.strategies.registry import component_id_for_strategy
 
 FEATURES_BY_COMPONENT: dict[str, tuple[str, ...]] = {
@@ -50,7 +53,9 @@ class RuntimePlanCompiler:
         plans_dir: Path,
         git_sha: str,
         environment_digest: str,
+        models: Any | None = None,
     ) -> None:
+        self._models = models
         self._pipeline = pipeline_lookup
         self._dataset = dataset_lookup
         self._strategy = strategy_lookup
@@ -73,11 +78,15 @@ class RuntimePlanCompiler:
 
         components = list(pipeline.component_refs)
         strategies = [ref for ref in components if ref.kind == "strategy_manifest"]
-        others = [ref.kind for ref in components if ref.kind != "strategy_manifest"]
-        if others:
+        model_refs = [ref for ref in components if ref.kind == "model"]
+        others = [
+            ref.kind for ref in components if ref.kind not in ("strategy_manifest", "model")
+        ]
+        if others or (model_refs and self._models is None):
+            kinds = sorted(set(others) | ({"model"} if model_refs and self._models is None else set()))
             raise PlanCompilationError(
-                f"COMPONENT_NOT_EXECUTABLE:{','.join(sorted(set(others)))}: the Research runtime "
-                "runs technical strategies only; model components are not executable yet"
+                f"COMPONENT_NOT_EXECUTABLE:{','.join(kinds)}: the Research runtime runs technical "
+                "strategies, optionally gated by registered models, and nothing else"
             )
         if len(strategies) != 1:
             raise PlanCompilationError(f"EXACTLY_ONE_STRATEGY_REQUIRED:found {len(strategies)}")
@@ -101,6 +110,34 @@ class RuntimePlanCompiler:
                 f"DATASET_TIMEFRAME_NOT_SUPPORTED_BY_STRATEGY:{dataset.timeframe}"
             )
 
+        schema_hash = strategy.required_feature_schema_hash
+        if model_refs:
+            try:
+                gate = ModelGate.build(pipeline, self._models, model_refs)
+            except ModelGateError as exc:
+                raise PlanCompilationError(str(exc)) from exc
+            except Exception as exc:
+                raise PlanCompilationError(f"MODEL_NOT_RUNNABLE:{type(exc).__name__}:{exc}") from exc
+            assert gate is not None
+            interval = default_feature_registry().decision_interval
+            if dataset.timeframe != interval:
+                raise PlanCompilationError(
+                    f"MODEL_TIMEFRAME_MISMATCH:{dataset.timeframe} (model features are {interval})"
+                )
+            for name, predictor in gate.predictors.items():
+                universe = {u.lower().replace("-", "_") for u in predictor.manifest.universe}
+                if universe and dataset.pair not in universe:
+                    raise PlanCompilationError(
+                        f"MODEL_UNIVERSE_MISMATCH:{name} is trained for {sorted(universe)}, "
+                        f"not {dataset.pair}"
+                    )
+            features = tuple(
+                dict.fromkeys((*features, *gate.required_features))
+            )
+            schema_hash = hashlib.sha256(
+                canonical_bytes({"version": "v1", "features": list(features)})
+            ).hexdigest()
+
         plan = RuntimePlan(
             plan_id=f"plan_{pipeline.pipeline_id}_{dataset_ref.sha256[:8]}_{seed}",
             version="1.0.0",
@@ -108,7 +145,7 @@ class RuntimePlanCompiler:
             timeframe=dataset.timeframe,
             dataset_refs=(dataset_ref,),
             pipeline_ref=pipeline_ref,
-            feature_schema_hash=strategy.required_feature_schema_hash,
+            feature_schema_hash=schema_hash,
             ordered_feature_names=features,
             sizing_policy_ref=pipeline.sizing_policy_ref,
             exit_policy_ref=pipeline.exit_policy_ref,

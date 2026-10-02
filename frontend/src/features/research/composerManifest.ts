@@ -69,7 +69,8 @@ export function buildManifest(selection: ComposerSelection): { manifest: Pipelin
   }
 
   let probability: PipelineNode | null = probabilityNodes[0] ?? null;
-  if (probabilityNodes.length > 1 || (probabilityNodes.length === 1 && selection.ensemble === "soft_vote")) {
+  // Two models need the soft-vote ensemble; one model feeds the gate directly and vetoes by threshold.
+  if (probabilityNodes.length > 1) {
     const ensemble: PipelineNode = { node_id: "ensemble", kind: "ensemble", output_port: "ProbabilityVector" };
     nodes.push(ensemble);
     probabilityNodes.forEach((node) => link(node, ensemble.node_id));
@@ -97,9 +98,21 @@ export function buildManifest(selection: ComposerSelection): { manifest: Pipelin
       edges,
       component_refs: [selection.strategy.ref, ...modelRefs],
       dataset_timeframe_constraints: { [selection.dataset.pair]: [selection.dataset.timeframe] },
-      ensemble_parameters: probabilityNodes.length && selection.ensemble === "soft_vote" ? { method: "soft_vote", threshold: selection.threshold } : {},
+      ensemble_parameters: ensembleParameters(probabilityNodes, selection.threshold),
       ...selection.policies,
     },
+  };
+}
+
+/** Soft vote over several models; a single model carries only the threshold its gate vetoes below. */
+function ensembleParameters(models: PipelineNode[], threshold: number): Record<string, unknown> {
+  if (models.length === 0) return {};
+  if (models.length === 1) return { veto_threshold: threshold };
+  return {
+    mode: "soft_vote",
+    inputs: models.map((node) => node.node_id),
+    weights: Object.fromEntries(models.map((node) => [node.node_id, 1 / models.length])),
+    threshold,
   };
 }
 

@@ -44,6 +44,13 @@ from indodax_lab.runtime.exits import (
     ExitState,
     exit_decisions,
 )
+from indodax_lab.runtime.model_gate import (
+    GATE_WINDOW_BARS,
+    TA_WINDOW_BARS,
+    GateAudit,
+    ModelGate,
+    ModelGateError,
+)
 from indodax_lab.strategies.base import RegisteredStrategy, create_decision_frame
 
 # ---------------------------------------------------------------------------
@@ -227,6 +234,7 @@ class CandidateRuntime:
         strategy_resolver: Callable[[ArtifactRef], RegisteredStrategy] | None = None,
         models: ModelRegistry | None = None,
         regimes: Sequence[Any] | None = None,
+        feature_registry: Any | None = None,
     ) -> None:
         self._plan = plan
         self._candidate = candidate
@@ -255,6 +263,23 @@ class CandidateRuntime:
         # Resolve registered pipeline nodes once by digest (strategy + models).
         self._strategy = self._resolve_strategy(pipeline, strategy_resolver)
         self._model_refs = self._verify_models(pipeline, models)
+        try:
+            self._gate = ModelGate.build(
+                pipeline, models, self._model_refs, feature_registry=feature_registry
+            )
+        except ModelGateError as exc:
+            raise CandidateRuntimeError(str(exc)) from exc
+        if self._gate is not None:
+            absent = [
+                name
+                for name in self._gate.required_features
+                if name not in self._plan.plan.ordered_feature_names
+            ]
+            if absent:
+                raise CandidateRuntimeError(
+                    f"RUNTIME_FEATURE_SCHEMA_MISMATCH: plan ordered feature schema lacks the "
+                    f"model features {absent}"
+                )
 
     # -- loading ------------------------------------------------------------
 
@@ -390,6 +415,12 @@ class CandidateRuntime:
         Verifies candidate and feature identity before evaluation; rejects
         with a specific reason code on any mismatch. Never submits an order.
         """
+        return self.evaluate_with_audit(event, state)[0]
+
+    def evaluate_with_audit(
+        self, event: CanonicalMarketEvent, state: RuntimeState
+    ) -> tuple[tuple[SignalIntent, ...], tuple[GateAudit, ...]]:
+        """``evaluate`` plus the model-gate decisions taken for this event (ADR-015)."""
         self._verify_state(state)
         self._verify_availability(event)
 
@@ -409,22 +440,34 @@ class CandidateRuntime:
         self._verify_feature_identity(feature_frame)
 
         intents: list[SignalIntent] = []
+        audit: list[GateAudit] = []
 
-        # Entry decisions from the registered strategy (TA path).
+        # Entry decisions from the registered strategy (TA path). A declared model can only veto
+        # them (ADR-015): it never adds an entry, and an unanswerable model blocks, not passes.
         if self._strategy is not None and feature_frame is not None:
             frame = create_decision_frame(
                 features=feature_frame,
                 as_of=observation.close_time,
             )
-            for ordinal, raw in enumerate(self._strategy.decide(frame)):
-                intents.append(self._assemble_entry_intent(event, raw, ordinal))
+            raw_entries = tuple(self._strategy.decide(frame))
+            output_node = None
+            if self._gate is not None:
+                output_node = f"gate_veto:{self._gate.node_id}"
+                if raw_entries:
+                    window = list(state.feature_state.bars) if state.feature_state else []
+                    decision = self._gate.evaluate([*window, observation])
+                    audit.append(decision)
+                    if not decision.passed:
+                        raw_entries = ()
+            for ordinal, raw in enumerate(raw_entries):
+                intents.append(self._assemble_entry_intent(event, raw, ordinal, output_node))
 
         # Exit decisions from the persistible exit state (stop-first).
         exit_state = state.exit_state or ExitState()
         for decision in exit_decisions(exit_state, observation):
             intents.append(self._assemble_exit_intent(event, decision, len(intents)))
 
-        return tuple(intents)
+        return tuple(intents), tuple(audit)
 
     # -- verification helpers ---------------------------------------------------
 
@@ -472,6 +515,9 @@ class CandidateRuntime:
         window = state.feature_state
         bars = list(window.bars) if window is not None else []
         bars.append(event.observation)
+        if self._gate is not None:
+            # Technical features keep their own window; the models read the long one separately.
+            bars = bars[-TA_WINDOW_BARS:]
 
         expected = tuple(self._plan.plan.ordered_feature_names)
         is_c07 = any(
@@ -502,6 +548,8 @@ class CandidateRuntime:
             and getattr(getattr(self._strategy, "specification", None), "strategy_id", "") == "C07"
         )
         feature_family = _C07_FEATURE_COLUMNS if is_c07 else _C02_FEATURE_COLUMNS
+        if self._gate is not None:
+            expected = tuple(name for name in expected if name in feature_family)
         computed = tuple(
             column for column in feature_frame.columns if column in feature_family
         )
@@ -514,9 +562,13 @@ class CandidateRuntime:
     # -- intent assembly ---------------------------------------------------------
 
     def _assemble_entry_intent(
-        self, event: CanonicalMarketEvent, raw: SignalIntent, ordinal: int
+        self,
+        event: CanonicalMarketEvent,
+        raw: SignalIntent,
+        ordinal: int,
+        output_node: str | None = None,
     ) -> SignalIntent:
-        output_node = f"sizing:{self._plan.plan.sizing_policy_ref.id}"
+        output_node = output_node or f"sizing:{self._plan.plan.sizing_policy_ref.id}"
         return SignalIntent(
             intent_id=intent_id(self._plan.plan_digest, event.event_id, output_node, ordinal),
             decision_ts=event.event_time,
@@ -546,6 +598,11 @@ class CandidateRuntime:
         )
 
     # -- properties -----------------------------------------------------------------
+
+    @property
+    def required_window(self) -> int | None:
+        """Closed bars the evaluator needs in its feature state; ``None`` keeps the kernel default."""
+        return GATE_WINDOW_BARS if self._gate is not None else None
 
     @property
     def plan_digest(self) -> str:
