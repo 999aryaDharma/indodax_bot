@@ -130,7 +130,7 @@ function Unavailable({
 }
 
 const pairLabel = (pair: string) => pair.toUpperCase().replaceAll("_", "/");
-const WORKING = new Set(["ACKNOWLEDGED", "OPEN", "PARTIAL", "PARTIALLY_FILLED", "CANCEL_PENDING", "UNKNOWN", "PENDING", "SUBMITTED"]);
+const WORKING = new Set(["NEW", "SUBMITTING", "ACKNOWLEDGED", "PARTIALLY_FILLED", "CANCEL_PENDING", "UNKNOWN"]);
 
 export function DashboardContent({
   resources = {},

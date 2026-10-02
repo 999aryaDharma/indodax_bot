@@ -19,6 +19,11 @@ from indodax_lab.api.contracts.production import (
 from indodax_lab.api.routers.production import router as production_router
 from indodax_lab.api.routers.production_commands import router as production_commands_router
 from indodax_lab.api.routers.production_insight import router as production_insight_router
+from indodax_lab.api.services.health_words import (
+    market_health_word,
+    risk_state_word,
+    venue_health_word,
+)
 from indodax_lab.api.services.production_insight import ProductionInsightService
 from indodax_lab.api.services.production_read import ProductionReadService, VenueAccountProvider
 
@@ -118,6 +123,13 @@ def create_app(
         equity_store=equity_store,
         policy_reader=risk_policy_reader,
     )
+    insight = app.state.insight_service
+    if venue_health is not None:
+        service.venue_health_reader = lambda: venue_health_word(venue_health)
+    if mark_source is not None:
+        service.market_health_reader = lambda: market_health_word(mark_source)
+    if risk_policy_reader is not None:
+        service.risk_state_reader = lambda: risk_state_word(insight)
 
     @app.middleware("http")
     async def install_trusted_principal(request: Request, call_next):

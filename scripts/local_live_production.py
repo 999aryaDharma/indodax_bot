@@ -32,6 +32,10 @@ from indodax_lab.api.contracts.production import (  # noqa: E402
 )
 from indodax_lab.api.dependencies import require_production_control  # noqa: E402
 from indodax_lab.api.services.agents_approvals import make_approval_gate  # noqa: E402
+from indodax_lab.api.services.observation import (  # noqa: E402
+    EquityHistoryStore,
+    PublicTickerMarks,
+)
 from indodax_lab.api.services.venue_fills import (  # noqa: E402
     VenueFillsReader,
 )
@@ -42,21 +46,17 @@ from indodax_lab.api.services.venue_health import (  # noqa: E402
 from indodax_lab.backtest.costs import OrderSide  # noqa: E402
 from indodax_lab.control.approval import AgentKind, ManualApprovalStore, TradePlan  # noqa: E402
 from indodax_lab.execution.indodax_readonly import VenueAccountSnapshot  # noqa: E402
-from indodax_lab.api.services.observation import (  # noqa: E402
-    EquityHistoryStore,
-    PublicTickerMarks,
-)
 from indodax_lab.execution.oms import OmsStateMachine  # noqa: E402
-from scripts.local_observation import (  # noqa: E402
-    SANDBOX_POLICY,
-    observation_root,
-    start_sampler_on_startup,
-)
 from indodax_lab.portfolio.adoption import AdoptionStore  # noqa: E402
 from scripts.local_demo_production import (  # noqa: E402
     DemoModeStore,
     DemoRiskEngine,
     demo_principal_resolver,
+)
+from scripts.local_observation import (  # noqa: E402
+    SANDBOX_POLICY,
+    observation_root,
+    start_sampler_on_startup,
 )
 
 SANDBOX_HEADER = ("X-Indodax-Local-Sandbox", "commands-do-not-reach-live-trading")

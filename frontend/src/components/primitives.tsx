@@ -14,11 +14,13 @@ export type Tone = "info" | "good" | "warn" | "crit" | "neutral" | "research" | 
 const ORDER_STATES: Record<string, { tone: Tone; icon: ReactNode }> = {
   ACKNOWLEDGED: { tone: "info", icon: <CheckCircle size={12} weight="bold" /> },
   OPEN: { tone: "info", icon: <CheckCircle size={12} weight="bold" /> },
-  PARTIAL: { tone: "info", icon: <CircleNotch size={12} weight="bold" /> },
+  NEW: { tone: "neutral", icon: <CircleNotch size={12} weight="bold" /> },
+  SUBMITTING: { tone: "info", icon: <CircleNotch size={12} weight="bold" /> },
+  PARTIALLY_FILLED: { tone: "info", icon: <CircleNotch size={12} weight="bold" /> },
   CANCEL_PENDING: { tone: "warn", icon: <HourglassMedium size={12} weight="bold" /> },
   UNKNOWN: { tone: "crit", icon: <WarningCircle size={12} weight="bold" /> },
   FILLED: { tone: "neutral", icon: <Checks size={12} weight="bold" /> },
-  CANCELED: { tone: "neutral", icon: <X size={12} weight="bold" /> },
+  CANCELLED: { tone: "neutral", icon: <X size={12} weight="bold" /> },
   REJECTED: { tone: "neutral", icon: <Prohibit size={12} weight="bold" /> },
 };
 

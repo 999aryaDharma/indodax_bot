@@ -34,7 +34,9 @@ from indodax_lab.api.contracts.production import (  # noqa: E402  # noqa: E402
     ResourceEvidence,
 )
 from indodax_lab.api.services.agents_approvals import make_approval_gate  # noqa: E402
+from indodax_lab.api.services.observation import EquityHistoryStore  # noqa: E402
 from indodax_lab.backtest.costs import OrderSide  # noqa: E402
+from indodax_lab.backtest.risk import RiskPolicy  # noqa: E402
 from indodax_lab.control.approval import ManualApprovalStore, TradePlan  # noqa: E402
 from indodax_lab.control.mode import ExecutionMode  # noqa: E402
 from indodax_lab.execution.indodax_readonly import (  # noqa: E402
@@ -43,8 +45,6 @@ from indodax_lab.execution.indodax_readonly import (  # noqa: E402
 )
 from indodax_lab.execution.oms import OmsStateMachine  # noqa: E402
 from indodax_lab.execution.state_store import ExecutionSnapshot  # noqa: E402
-from indodax_lab.api.services.observation import EquityHistoryStore  # noqa: E402
-from indodax_lab.backtest.risk import RiskPolicy  # noqa: E402
 from indodax_lab.portfolio.adoption import AdoptionStore  # noqa: E402
 from scripts.local_observation import (  # noqa: E402
     DemoMarks,
@@ -154,20 +154,98 @@ class DemoExecutionStore:
             feed_cursor=None,
             last_transaction_id=None,
             halted=False,
-            cash=Decimal("1000000"),
-            positions={"btc_idr": {"base_qty": Decimal("0.02"), "cost_basis": Decimal("20000000")}},
-            orders={
-                "demo-ord-1": {
-                    "venue_order_id": "demo-venue-1",
-                    "pair": "btc_idr",
-                    "side": "buy",
-                    "desired_qty": Decimal("0.02"),
-                    "filled_qty": Decimal("0.02"),
-                    "state": "FILLED",
-                }
+            cash=Decimal("94110000"),
+            positions={
+                "btc_idr": {"base_qty": Decimal("0.00421"), "cost_basis": Decimal("4300000")},
+                "eth_idr": {"base_qty": Decimal("0.072"), "cost_basis": Decimal("3600000")},
             },
+            orders=_demo_orders(),
             reservations={},
         )
+
+
+def _demo_orders() -> dict[str, dict[str, Any]]:
+    """Fake OMS rows shaped like a real day: working, filled and cancelled orders."""
+    now = datetime.now(UTC)
+
+    def row(venue, pair, side, qty, filled, state, price, avg, age_min, client):
+        created = (now - timedelta(minutes=age_min)).isoformat()
+        return {
+            "venue_order_id": venue,
+            "client_order_id": client,
+            "pair": pair,
+            "side": side,
+            "desired_qty": Decimal(qty),
+            "filled_qty": Decimal(filled),
+            "state": state,
+            "limit_price": Decimal(price),
+            "average_fill_price": Decimal(avg) if avg else None,
+            "created_at": created,
+            "updated_at": created,
+        }
+
+    return {
+        "demo-ord-1": row(
+            "demo-venue-1",
+            "btc_idr",
+            "buy",
+            "0.02",
+            "0.02",
+            "FILLED",
+            "1000000000",
+            "1000000000",
+            840,
+            "cl_demo_0001",
+        ),
+        "ord_29314": row(
+            None,
+            "btc_idr",
+            "buy",
+            "0.00780",
+            "0",
+            "ACKNOWLEDGED",
+            "1020000000",
+            None,
+            2,
+            "cl_7f3a91c2",
+        ),
+        "ord_29313": row(
+            "v-29313",
+            "eth_idr",
+            "buy",
+            "0.15900",
+            "0.06200",
+            "PARTIALLY_FILLED",
+            "51200000",
+            "51199000",
+            11,
+            "cl_5be0d417",
+        ),
+        "ord_29310": row(
+            "v-29310",
+            "btc_idr",
+            "buy",
+            "0.00421",
+            "0.00421",
+            "FILLED",
+            "1024000000",
+            "1024000000",
+            194,
+            "cl_a91c07de",
+        ),
+        "ord_29302": row(
+            "v-29302",
+            "btc_idr",
+            "sell",
+            "0.00210",
+            "0",
+            "CANCELLED",
+            "1041000000",
+            None,
+            302,
+            "cl_c07d9912",
+        ),
+    }
 
 
 def _fills() -> FillsView:
@@ -279,7 +357,9 @@ def _demo_agents(store: ManualApprovalStore):
     return reader
 
 
-def create_demo_app(state_root: Path | None = None, telegram: Any = None, observe: bool | None = None):
+def create_demo_app(
+    state_root: Path | None = None, telegram: Any = None, observe: bool | None = None
+):
     observe = state_root is None if observe is None else observe
     root = Path(state_root or tempfile.mkdtemp(prefix="indodax_demo_")).resolve()
     root.mkdir(parents=True, exist_ok=True)

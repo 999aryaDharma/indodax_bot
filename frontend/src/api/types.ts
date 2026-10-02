@@ -41,7 +41,7 @@ export type ProductionOverview = {
   venue_health: ServiceState;
   reconciliation_status: ResourceStatus;
   unknown_orders_count: number | null;
-  risk_status: "HALTED" | "UNKNOWN";
+  risk_status: "HALTED" | "UNKNOWN" | "HEALTHY" | "WARNING" | "CRITICAL";
 };
 
 export type BalanceView = {

@@ -271,7 +271,7 @@ export function App() {
               ? <ApprovalsPage now={now} />
               : active.label === "Indodax"
                 ? <VenueHealthPage now={now} />
-                : <ProductionReadPage label={active.label} now={now} />
+                : <ProductionReadPage label={active.label} now={now} onNavigate={navigate} />
         : active.context === "Research Workbench"
           ? active.label === "Workbench"
             ? <WorkbenchPage />

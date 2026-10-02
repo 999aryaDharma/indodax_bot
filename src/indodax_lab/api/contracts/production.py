@@ -122,7 +122,7 @@ class ProductionOverview(ReadModel):
     market_health: Literal["HEALTHY", "WARNING", "CRITICAL", "UNKNOWN"] = "UNKNOWN"
     reconciliation_status: ResourceStatus = "UNAVAILABLE"
     unknown_orders_count: int | None = None
-    risk_status: Literal["HALTED", "UNKNOWN"] = "UNKNOWN"
+    risk_status: Literal["HALTED", "UNKNOWN", "HEALTHY", "WARNING", "CRITICAL"] = "UNKNOWN"
     release_id: str | None = None
     last_audit_event: dict[str, object] | None = None
 

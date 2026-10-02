@@ -3,13 +3,19 @@ import { ControlPlaneError, getProductionAudit, getProductionFillsPage, getProdu
 import type { ApiEnvelope, AuditView, FillsView, OrdersView, PortfolioView, PositionsView, ProductionOverview, ReconciliationView, ReleaseView, RiskView } from "../../api/types";
 import { capabilityState } from "../../app/context";
 import { useControlState } from "./controlState";
+import { RiskMonitor } from "./RiskMonitor";
 import { AuditPage, FillsPage, OperationsPage, OrdersPage, PortfolioPage, PositionsPage, ReconciliationPage, ReleasesPage, RiskPage } from "./pages";
 import type { ReadState } from "./pages";
 
 type Data = PortfolioView | PositionsView | OrdersView | FillsView | ReconciliationView | RiskView | ReleaseView | AuditView | ProductionOverview;
 type Envelope = ApiEnvelope<Data>;
 
-export function ProductionReadPage({ label, now }: { label: string; now: Date }) {
+export function ProductionReadPage({ label, now, onNavigate }: { label: string; now: Date; onNavigate?: (path: string) => void }) {
+  if (label === "Risk") return <RiskMonitor now={now} onNavigate={onNavigate} />;
+  return <ReadPageInner label={label} now={now} />;
+}
+
+function ReadPageInner({ label, now }: { label: string; now: Date }) {
   const [response, setResponse] = useState<Envelope | null>(null);
   const [state, setState] = useState<ReadState>("loading");
   const [message, setMessage] = useState<string | null>(null);

@@ -42,6 +42,9 @@ class VenueAccountProvider(Protocol):
     def get_account_snapshot(self) -> VenueAccountSnapshot: ...
 
 
+_HEALTH_WORDS = ("HEALTHY", "WARNING", "CRITICAL")
+
+
 class ProductionReadService:
     """Build immutable views from explicitly injected Production-owned read sources."""
 
@@ -81,6 +84,10 @@ class ProductionReadService:
         self.max_account_snapshot_age = policy.max_snapshot_age
         self.clock = clock or (lambda: datetime.now(UTC))
         self.max_orders = max_orders
+        # Optional observers set by the composition root after construction; any may raise.
+        self.venue_health_reader: Callable[[], str] | None = None
+        self.market_health_reader: Callable[[], str] | None = None
+        self.risk_state_reader: Callable[[], str] | None = None
 
     @staticmethod
     def _evidence(
@@ -188,9 +195,11 @@ class ProductionReadService:
             )
         overview = ProductionOverview(
             mode=mode.effective_mode,
+            venue_health=self._observed(self.venue_health_reader, _HEALTH_WORDS),
+            market_health=self._observed(self.market_health_reader, _HEALTH_WORDS),
             reconciliation_status=reconciliation.evidence.status,
             unknown_orders_count=unknown_orders,
-            risk_status=risk.status,
+            risk_status=self._risk_status(risk),
             release_id=release.release_id,
             last_audit_event=audit.last_event,
         )
@@ -231,6 +240,22 @@ class ProductionReadService:
             release=release,
             audit=audit,
         )
+
+    @staticmethod
+    def _observed(reader: Callable[[], str] | None, allowed: tuple[str, ...]) -> str:
+        """A health word from an optional observer; anything unexpected is UNKNOWN."""
+        if reader is None:
+            return "UNKNOWN"
+        try:
+            value = reader()
+        except Exception:
+            return "UNKNOWN"
+        return value if value in allowed else "UNKNOWN"
+
+    def _risk_status(self, risk: RiskView) -> str:
+        if risk.status == "HALTED":
+            return "HALTED"
+        return self._observed(self.risk_state_reader, _HEALTH_WORDS)
 
     def _operational_view(self, reader, fallback):
         """Validate detached owner views, never infer freshness from request time."""

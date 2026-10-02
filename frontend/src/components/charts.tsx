@@ -105,8 +105,8 @@ export function EquityChart({ points, now }: { points: SeriesPoint[]; now: Date 
             </text>
           </g>
         ))}
-        {xTicks.map((tick) => (
-          <text key={tick} x={model.x(tick)} y={H - 6} textAnchor="middle" className="chart-axis">
+        {xTicks.map((tick, i) => (
+          <text key={tick} x={model.x(tick)} y={H - 6} textAnchor={i === 0 ? "start" : i === xTicks.length - 1 ? "end" : "middle"} className="chart-axis">
             {formatWitaClock(new Date(tick)).slice(0, 5)}
           </text>
         ))}
@@ -150,5 +150,59 @@ export function LimitBar({ utilization, warnAt, status }: { utilization: number 
       <i style={{ width: `${pct}%` }} />
       <b style={{ left: `${warnAt * 100}%` }} />
     </span>
+  );
+}
+
+/** Running drawdown with the warn (70%) and hard-limit lines drawn at their policy values. */
+export function DrawdownChart({
+  points,
+  hardLimit,
+  warnAt,
+}: {
+  points: SeriesPoint[];
+  hardLimit: number | null;
+  warnAt: number;
+}) {
+  if (points.length < 2) {
+    return <p className="chart-empty" role="status">Not enough observations to draw drawdown.</p>;
+  }
+  const t = points.map((p) => Date.parse(p.at));
+  let peak = -Infinity;
+  const dd = points.map((p) => {
+    peak = Math.max(peak, Number(p.equity));
+    return peak > 0 ? (peak - Number(p.equity)) / peak : 0;
+  });
+  const top = Math.max(hardLimit ?? 0, ...dd) * 1.15 || 0.05;
+  const t0 = t[0];
+  const t1 = t[t.length - 1] === t0 ? t0 + 1 : t[t.length - 1];
+  const x = (time: number) => PAD.l + ((time - t0) / (t1 - t0)) * (W - PAD.l - PAD.r);
+  const y = (value: number) => PAD.t + (value / top) * (H - PAD.t - PAD.b);
+  const line = dd.map((d, i) => `${x(t[i]).toFixed(1)},${y(d).toFixed(1)}`).join(" ");
+  const ticks = [0, 1, 2, 3].map((i) => (top * i) / 3);
+  const xTicks = [0, 1, 2, 3, 4].map((i) => t0 + ((t1 - t0) * i) / 4);
+  return (
+    <div className="equity-chart">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Drawdown from 0 to ${(Math.max(...dd) * 100).toFixed(2)} percent`}>
+        {ticks.map((tick) => (
+          <g key={tick}>
+            <line x1={PAD.l} x2={W - PAD.r} y1={y(tick)} y2={y(tick)} className="chart-grid" />
+            <text x={PAD.l - 8} y={y(tick) + 3} textAnchor="end" className="chart-axis">{(tick * 100).toFixed(0)}%</text>
+          </g>
+        ))}
+        {xTicks.map((tick, i) => (
+          <text key={tick} x={x(tick)} y={H - 6} textAnchor={i === 0 ? "start" : i === xTicks.length - 1 ? "end" : "middle"} className="chart-axis">{formatWitaClock(new Date(tick)).slice(0, 5)}</text>
+        ))}
+        <polygon points={`${x(t0)},${y(0)} ${line} ${x(t1)},${y(0)}`} className="chart-area" />
+        <polyline points={line} className="chart-line" />
+        {hardLimit !== null && (
+          <>
+            <line x1={PAD.l} x2={W - PAD.r} y1={y(hardLimit * warnAt)} y2={y(hardLimit * warnAt)} className="chart-warn" />
+            <text x={W - PAD.r} y={y(hardLimit * warnAt) - 3} textAnchor="end" className="chart-axis chart-axis--warn">Warn {(hardLimit * warnAt * 100).toFixed(1)}%</text>
+            <line x1={PAD.l} x2={W - PAD.r} y1={y(hardLimit)} y2={y(hardLimit)} className="chart-hard" />
+            <text x={W - PAD.r} y={y(hardLimit) - 3} textAnchor="end" className="chart-axis chart-axis--hard">Hard limit {(hardLimit * 100).toFixed(0)}%</text>
+          </>
+        )}
+      </svg>
+    </div>
   );
 }

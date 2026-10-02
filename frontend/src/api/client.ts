@@ -122,7 +122,7 @@ function isOverview(value: unknown): value is ProductionOverview {
     (value.unknown_orders_count === null ||
       (Number.isSafeInteger(value.unknown_orders_count) &&
         Number(value.unknown_orders_count) >= 0)) &&
-    (value.risk_status === "HALTED" || value.risk_status === "UNKNOWN")
+    ["HALTED", "UNKNOWN", "HEALTHY", "WARNING", "CRITICAL"].includes(String(value.risk_status))
   );
 }
 
