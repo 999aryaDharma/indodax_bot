@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 import os
+import threading
+import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -17,12 +20,14 @@ from indodax_lab.api.contracts.production import (
     ReconciliationView,
     ReleaseView,
 )
+from indodax_lab.api.services.observation import EquityHistoryStore, PublicTickerMarks
 from indodax_lab.api.services.venue_fills import VenueFillsReader
 from indodax_lab.api.services.venue_health import InstrumentedVenueClient, VenueHealthRecorder
 from indodax_lab.execution.indodax_readonly import IndodaxReadOnlyClient, VenueAccountSnapshot
 from indodax_lab.runtimes.production.read_sources import (
     TRADING_CREDENTIAL_NAMES,
     discover_read_only_sources,
+    risk_policy_reader,
 )
 
 
@@ -55,6 +60,7 @@ def create_production_app_from_env(
     release_reader: Callable[[], ReleaseView] | None = None,
     fills_reader: Callable[[], FillsView] | None = None,
     audit_reader: Callable[[], AuditView] | None = None,
+    mark_source: Any = None,
 ) -> FastAPI:
     """Compose Production reads; no credentials are read until this is explicitly called.
 
@@ -105,6 +111,14 @@ def create_production_app_from_env(
     client = InstrumentedVenueClient(client_factory(api_key=api_key, secret_key=secret_key), health)
     if fills_reader is None and callable(getattr(client._inner, "get_trade_fills", None)):
         fills_reader = VenueFillsReader(client)
+    equity_store = None
+    observation_root = (env.get("OBSERVATION_STATE_ROOT") or "").strip()
+    if observation_root:
+        obs = Path(observation_root).resolve()
+        prod = configured_root.resolve()
+        if obs == prod or prod in obs.parents or obs in prod.parents:
+            raise ValueError("OBSERVATION_ROOT_MUST_BE_SEPARATE_FROM_PRODUCTION_STATE")
+        equity_store = EquityHistoryStore(obs / "equity.sqlite3")
     account_provider = ProductionIndodaxAccountProvider(client)
     return create_app(
         production_namespace=namespace,
@@ -118,8 +132,30 @@ def create_production_app_from_env(
         fills_reader=fills_reader,
         audit_reader=audit_reader,
         venue_health=health,
+        mark_source=mark_source if mark_source is not None else PublicTickerMarks(),
+        equity_store=equity_store,
+        risk_policy_reader=risk_policy_reader(configured_root),
         principal_resolver=tailscale_principal_resolver(allowlist),
     )
+
+
+def start_equity_sampler(service: Any, interval_seconds: float | None = None) -> threading.Thread:
+    """Daemon thread recording an observed equity point per interval; never raises."""
+    seconds = interval_seconds
+    if seconds is None:
+        seconds = float(os.environ.get("OBSERVATION_SAMPLE_SECONDS", "60"))
+
+    def loop() -> None:
+        while True:
+            try:
+                service.sample()
+            except Exception:  # noqa: BLE001 - observation must never take the console down
+                logging.getLogger(__name__).warning("equity sample failed", exc_info=True)
+            time.sleep(seconds)
+
+    thread = threading.Thread(target=loop, name="equity-sampler", daemon=True)
+    thread.start()
+    return thread
 
 
 def main() -> None:
@@ -134,8 +170,10 @@ def main() -> None:
 
     import uvicorn
 
+    app = create_production_app_from_env()
+    start_equity_sampler(app.state.insight_service)
     uvicorn.run(
-        create_production_app_from_env(),
+        app,
         host="127.0.0.1",
         port=port,
         proxy_headers=False,

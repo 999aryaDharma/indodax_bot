@@ -18,6 +18,8 @@ from indodax_lab.api.contracts.production import (
 )
 from indodax_lab.api.routers.production import router as production_router
 from indodax_lab.api.routers.production_commands import router as production_commands_router
+from indodax_lab.api.routers.production_insight import router as production_insight_router
+from indodax_lab.api.services.production_insight import ProductionInsightService
 from indodax_lab.api.services.production_read import ProductionReadService, VenueAccountProvider
 
 
@@ -45,6 +47,9 @@ def create_app(
     approval_store: Any = None,
     agent_reader: Callable[[], AgentsView] | None = None,
     venue_health: Any = None,
+    mark_source: Any = None,
+    equity_store: Any = None,
+    risk_policy_reader: Callable[[], Any] | None = None,
 ) -> FastAPI:
     """Build Production reads from explicit Production-owned configuration.
 
@@ -89,6 +94,7 @@ def create_app(
     app = FastAPI(title="Indodax Systematic Production API", version="1.0.0")
     app.add_middleware(RequestContextMiddleware)
     app.include_router(production_router)
+    app.include_router(production_insight_router)
     if enable_commands:
         app.include_router(production_commands_router)
     app.state.resolve_production_service = lambda: service
@@ -106,6 +112,12 @@ def create_app(
     app.state.approval_store = approval_store
     app.state.agent_reader = agent_reader
     app.state.venue_health = venue_health
+    app.state.insight_service = ProductionInsightService(
+        service,
+        mark_source=mark_source,
+        equity_store=equity_store,
+        policy_reader=risk_policy_reader,
+    )
 
     @app.middleware("http")
     async def install_trusted_principal(request: Request, call_next):

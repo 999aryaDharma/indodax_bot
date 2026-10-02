@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { ArrowClockwise } from "@phosphor-icons/react";
+import { ArrowClockwise, MagnifyingGlass } from "@phosphor-icons/react";
+import { FilterSelect, OrderStateBadge, ORDER_STATES, Segmented, StateChip } from "../../components/primitives";
 import { Button } from "../../components/Button";
 import type {
   ApiEnvelope,
@@ -156,22 +157,28 @@ export function Evidence({
   evidence,
   now,
   children,
+  title,
+  meta,
+  actions,
 }: {
   evidence: ResourceEvidence;
   now: Date;
   children: ReactNode;
+  title?: ReactNode;
+  meta?: ReactNode;
+  actions?: ReactNode;
 }) {
   const available =
     evidence.status === "AVAILABLE" || evidence.status === "PARTIAL";
   return (
-    <section className={`data-panel evidence-${evidence.status.toLowerCase()}`}>
-      <div className="panel-heading">
-        <h2>Production evidence</h2>
-        <div className="evidence-states">
-          <StatusValue label="Source state" value={evidence.status} />
-          <StatusValue label="Freshness" value={evidence.freshness} />
-        </div>
-      </div>
+    <section className={`panel panel--flush evidence-${evidence.status.toLowerCase()}`}>
+      {(title || meta || actions) && (
+        <header className="panel__head">
+          {title && <h2>{title}</h2>}
+          {meta && <span className="panel__meta">{meta}</span>}
+          {actions && <div className="panel__actions">{actions}</div>}
+        </header>
+      )}
       {evidence.freshness === "STALE" && (
         <div className="read-notice stale-evidence" role="alert">
           <strong>STALE PRODUCTION SNAPSHOT</strong>
@@ -188,32 +195,43 @@ export function Evidence({
         </p>
       )}
       {available && children}
-      <dl className="evidence-details">
-        <dt>Source</dt>
-        <dd>{evidence.source}</dd>
-        <dt>Freshness</dt>
-        <dd>{evidence.freshness}</dd>
-        <dt>Source updated</dt>
-        <dd>
-          {evidence.source_updated_at
-            ? `${formatWitaTimestamp(evidence.source_updated_at)} WITA · age ${formatAge(evidence.source_updated_at, now)}`
-            : "UNAVAILABLE"}
-        </dd>
-        <dt>Observed</dt>
-        <dd>
-          {evidence.as_of
-            ? `${formatWitaTimestamp(evidence.as_of)} WITA`
-            : "UNAVAILABLE"}
-        </dd>
-        <dt>Source revision</dt>
-        <dd>{evidence.source_revision ?? "UNAVAILABLE"}</dd>
-        {evidence.reason && available && (
-          <>
-            <dt>Note</dt>
-            <dd>{evidence.reason.replaceAll("_", " ")}</dd>
-          </>
-        )}
-      </dl>
+      <footer className="provenance">
+        <StatusValue label="Source state" value={evidence.status} />
+        <StatusValue label="Freshness" value={evidence.freshness} />
+        <code>{evidence.source}</code>
+        <span>
+          {evidence.as_of ? `observed ${formatWitaTimestamp(evidence.as_of)} WITA` : "observed UNAVAILABLE"}
+        </span>
+        <details>
+          <summary>Source details</summary>
+          <dl>
+            <dt>Source</dt>
+            <dd>{evidence.source}</dd>
+            <dt>Freshness</dt>
+            <dd>{evidence.freshness}</dd>
+            <dt>Source updated</dt>
+            <dd>
+              {evidence.source_updated_at
+                ? `${formatWitaTimestamp(evidence.source_updated_at)} WITA · age ${formatAge(evidence.source_updated_at, now)}`
+                : "UNAVAILABLE"}
+            </dd>
+            <dt>Observed</dt>
+            <dd>
+              {evidence.as_of
+                ? `${formatWitaTimestamp(evidence.as_of)} WITA`
+                : "UNAVAILABLE"}
+            </dd>
+            <dt>Source revision</dt>
+            <dd>{evidence.source_revision ?? "UNAVAILABLE"}</dd>
+            {evidence.reason && available && (
+              <>
+                <dt>Note</dt>
+                <dd>{evidence.reason.replaceAll("_", " ")}</dd>
+              </>
+            )}
+          </dl>
+        </details>
+      </footer>
     </section>
   );
 }
@@ -593,6 +611,17 @@ export function PositionsPage({
   );
 }
 
+const WORKING_STATES = new Set(["ACKNOWLEDGED", "OPEN", "PARTIAL", "PARTIALLY_FILLED", "CANCEL_PENDING", "UNKNOWN", "PENDING", "SUBMITTED"]);
+const REFERENCE_STATES = ["ACKNOWLEDGED", "PARTIAL", "CANCEL_PENDING", "UNKNOWN", "FILLED", "CANCELED", "REJECTED"];
+
+function Dash({ label = "UNAVAILABLE" }: { label?: string }) {
+  return (
+    <span className="muted" title={label} aria-label={label}>
+      —
+    </span>
+  );
+}
+
 export function OrdersPage({
   response,
   state,
@@ -605,92 +634,175 @@ export function OrdersPage({
   const [openId, setOpenId] = useState<string | null>(() =>
     typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("order"),
   );
+  const [scope, setScope] = useState<"working" | "history" | "all">("all");
+  const [pair, setPair] = useState("All");
+  const [stateFilter, setStateFilter] = useState("All");
+  const [query, setQuery] = useState("");
   const view = state === "ready" ? response?.data : undefined;
   const openOrder = view?.data.find((row) => row.internal_order_id === openId);
   const canLoadMore =
     view?.total !== null &&
     view?.total !== undefined &&
     view.data.length < view.total;
+  const counts = view?.state_counts ?? {};
+  const pairs = ["All", ...Array.from(new Set(view?.data.map((row) => row.pair.toUpperCase()) ?? [])).sort()];
+  const states = ["All", ...Array.from(new Set([...REFERENCE_STATES, ...Object.keys(counts)]))];
+  const needle = query.trim().toLowerCase();
+  const rows = (view?.data ?? []).filter((row) => {
+    if (scope === "working" && !WORKING_STATES.has(row.state)) return false;
+    if (scope === "history" && WORKING_STATES.has(row.state)) return false;
+    if (pair !== "All" && row.pair.toUpperCase() !== pair) return false;
+    if (stateFilter !== "All" && row.state !== stateFilter) return false;
+    if (!needle) return true;
+    return [row.internal_order_id, row.client_order_id, row.venue_order_id].some((id) => id?.toLowerCase().includes(needle));
+  });
   return (
     <PageLayout
       title="Orders"
-      summary="OMS and venue identity · UNKNOWN state is explicit"
+      summary="Order lifecycle from the OMS. State shown here is authoritative backend state; this console does not modify it."
       state={state}
       message={message}
       reload={reload}
     >
       {view && (
-        <Evidence evidence={view.evidence} now={now}>
-          <Table
-            columns={[
-              {
-                label: "OMS order",
-                value: (row) => (
-                  <button
-                    type="button"
-                    className="link-button"
-                    aria-label={`Open order ${row.internal_order_id}`}
-                    onClick={() => setOpenId(row.internal_order_id)}
-                  >
-                    {row.internal_order_id}
-                  </button>
-                ),
-              },
-              {
-                label: "Venue order",
-                value: (row) => row.venue_order_id ?? "UNAVAILABLE",
-              },
-              { label: "Pair", value: (row) => row.pair.toUpperCase() },
-              { label: "Side", value: (row) => row.side.toUpperCase() },
-              {
-                label: "Quantity",
-                value: (row) => row.desired_qty,
-                numeric: true,
-              },
-              {
-                label: "Filled",
-                value: (row) => row.filled_qty,
-                numeric: true,
-              },
-              {
-                label: "State",
-                value: (row) =>
-                  row.state === "UNKNOWN" ? (
-                    <span className="order-unknown">
-                      UNKNOWN · venue truth unresolved
-                    </span>
-                  ) : (
-                    row.state
-                  ),
-              },
-            ]}
-            rows={view.data}
-            rowKey={(row) => row.internal_order_id}
-            emptyLabel="No order records were returned."
-          />
-          <div className="table-footer">
-            <span>
-              {view.total === null
-                ? "Total count unavailable"
-                : `${view.data.length} of ${view.total} orders`}
-            </span>
-            {canLoadMore && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={loadMore}
-                disabled={loadingMore}
-              >
-                {loadingMore ? "Loading…" : "Load more orders"}
-              </Button>
-            )}
+        <>
+          <div className="filter-bar" role="search" aria-label="Order filters">
+            <FilterSelect label="Pair" value={pair} options={pairs} onChange={setPair} />
+            <FilterSelect label="State" value={stateFilter} options={states} onChange={setStateFilter} />
+            <label className="filter-search">
+              <MagnifyingGlass size={14} aria-hidden="true" />
+              <input
+                type="search"
+                value={query}
+                placeholder="Search order, client, venue ID"
+                aria-label="Search order, client or venue ID"
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </label>
           </div>
-          {message && (
-            <div className="read-notice is-critical" role="alert">
-              {message}
+          <div className="state-row" aria-label="State reference">
+            <span>State reference</span>
+            {REFERENCE_STATES.map((name) => (
+              <StateChip
+                key={name}
+                tone={ORDER_STATES[name].tone}
+                icon={ORDER_STATES[name].icon}
+                label={name}
+                count={counts[name] ?? 0}
+              />
+            ))}
+          </div>
+          <Evidence
+            evidence={view.evidence}
+            now={now}
+            title="Orders"
+            actions={
+              <Segmented
+                label="Order scope"
+                value={scope}
+                onChange={setScope}
+                options={[
+                  { value: "working", label: "Working" },
+                  { value: "history", label: "History" },
+                  { value: "all", label: "All" },
+                ]}
+              />
+            }
+          >
+            <div className="grid-table-scroll">
+              <table className="grid-table">
+                <thead>
+                  <tr>
+                    <th scope="col">State</th>
+                    <th scope="col">Order</th>
+                    <th scope="col">Pair</th>
+                    <th scope="col">Side</th>
+                    <th scope="col" className="num">Price</th>
+                    <th scope="col" className="num">Quantity</th>
+                    <th scope="col" className="num">Filled</th>
+                    <th scope="col" className="num">Avg fill</th>
+                    <th scope="col" className="num">Age</th>
+                    <th scope="col">Venue order</th>
+                    <th scope="col">Client ID</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.length ? (
+                    rows.map((row) => (
+                      <tr
+                        key={row.internal_order_id}
+                        data-clickable="true"
+                        aria-selected={row.internal_order_id === openId}
+                        className={row.state === "UNKNOWN" ? "is-unknown" : undefined}
+                        onClick={() => setOpenId(row.internal_order_id)}
+                      >
+                        <td>
+                          <OrderStateBadge state={row.state} />
+                          {row.state === "UNKNOWN" && (
+                            <span className="order-unknown">UNKNOWN · venue truth unresolved</span>
+                          )}
+                        </td>
+                        <td className="mono">
+                          <button
+                            type="button"
+                            className="link-button"
+                            aria-label={`Open order ${row.internal_order_id}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setOpenId(row.internal_order_id);
+                            }}
+                          >
+                            {row.internal_order_id}
+                          </button>
+                        </td>
+                        <td>{row.pair.toUpperCase()}</td>
+                        <td>{row.side.toUpperCase()}</td>
+                        <td className="num">{row.limit_price ?? <Dash label="UNAVAILABLE (market order or not reported)" />}</td>
+                        <td className="num">{row.desired_qty}</td>
+                        <td className="num">{row.filled_qty}</td>
+                        <td className="num">{row.average_fill_price ?? <Dash label="No fills" />}</td>
+                        <td className="num">{row.created_at ? formatAge(row.created_at, now).replace(" ago", "") : <Dash />}</td>
+                        <td className="mono">{row.venue_order_id ?? <Dash />}</td>
+                        <td className="mono muted">{row.client_order_id ?? <Dash />}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr className="empty-row">
+                      <td colSpan={11}>
+                        {view.data.length
+                          ? "No orders match these filters."
+                          : "No order records were returned."}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
-          )}
-        </Evidence>
+            <div className="table-note">
+              <span>
+                {view.total === null
+                  ? "Total count unavailable"
+                  : `Showing ${rows.length} of ${view.total} orders`}
+              </span>
+              <span>Click a row to inspect the order lifecycle</span>
+              {canLoadMore && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={loadMore}
+                  disabled={loadingMore}
+                >
+                  {loadingMore ? "Loading…" : "Load more orders"}
+                </Button>
+              )}
+            </div>
+            {message && (
+              <div className="read-notice is-critical" role="alert">
+                {message}
+              </div>
+            )}
+          </Evidence>
+        </>
       )}
       {openOrder && <OrderDetailDrawer order={openOrder} onClose={() => setOpenId(null)} />}
     </PageLayout>

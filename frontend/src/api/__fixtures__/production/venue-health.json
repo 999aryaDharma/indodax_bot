@@ -1,34 +1,34 @@
 {
-  "as_of": "2026-10-02T03:49:44.183067Z",
+  "as_of": "2026-10-02T06:13:46.450471Z",
   "data": {
     "by_method": [
       {
         "count": 2,
         "errors": 0,
-        "last_at": "2026-10-02T03:49:44.010120Z",
+        "last_at": "2026-10-02T06:13:46.315632Z",
         "method": "get_account_snapshot"
       },
       {
         "count": 1,
         "errors": 1,
-        "last_at": "2026-10-02T03:49:44.010120Z",
+        "last_at": "2026-10-02T06:13:46.315632Z",
         "method": "get_trade_fills"
       }
     ],
     "error_rate": "0.3333333333333333333333333333",
     "errors_total": 1,
     "evidence": {
-      "as_of": "2026-10-02T03:49:44.183067Z",
+      "as_of": "2026-10-02T06:13:46.450471Z",
       "freshness": "FRESH",
       "reason": null,
       "source": "production.venue_health",
       "source_revision": "3:1",
-      "source_updated_at": "2026-10-02T03:49:44.010120Z",
+      "source_updated_at": "2026-10-02T06:13:46.315632Z",
       "status": "AVAILABLE"
     },
-    "last_error_at": "2026-10-02T03:49:44.010120Z",
+    "last_error_at": "2026-10-02T06:13:46.315632Z",
     "last_error_kind": "TimeoutError",
-    "last_success_at": "2026-10-02T03:49:44.010120Z",
+    "last_success_at": "2026-10-02T06:13:46.315632Z",
     "latency_p50_ms": 120.0,
     "latency_p95_ms": 400.0,
     "permission_scope": "UNAVAILABLE",
@@ -40,7 +40,7 @@
     "revision": "3:1",
     "source": "production.venue_health"
   },
-  "request_id": "453ea316-13ab-40aa-9f5d-f3d038826905",
+  "request_id": "dc92802e-46a0-47b2-822b-6f9ab435eef1",
   "source_revision": "3:1",
   "status": "AVAILABLE"
 }

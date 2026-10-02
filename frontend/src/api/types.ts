@@ -81,11 +81,16 @@ export type OrderView = {
   desired_qty: string;
   filled_qty: string;
   state: string;
+  limit_price?: string | null;
+  average_fill_price?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
 };
 export type OrdersView = {
   evidence: ResourceEvidence;
   data: OrderView[];
   total: number | null;
+  state_counts?: Record<string, number>;
   offset?: number;
   limit?: number;
 };

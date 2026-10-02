@@ -2,6 +2,7 @@ import React, { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "@cloudflare/kumo/styles/standalone";
 import "./styles/tokens.css";
+import "./styles/console.css";
 import { App } from "./app/App";
 
 class ErrorBoundary extends Component<

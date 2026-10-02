@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-10-02T03:49:44.101333Z",
+  "as_of": "2026-10-02T06:13:46.384302Z",
   "data": {
     "data": [
       {
@@ -15,12 +15,12 @@
       }
     ],
     "evidence": {
-      "as_of": "2026-10-02T03:49:44.102813Z",
+      "as_of": "2026-10-02T06:13:46.385299Z",
       "freshness": "FRESH",
       "reason": null,
       "source": "production.fill_history",
       "source_revision": "contract-1",
-      "source_updated_at": "2026-10-02T03:49:44.102813Z",
+      "source_updated_at": "2026-10-02T06:13:46.385299Z",
       "status": "AVAILABLE"
     },
     "limit": 50,
@@ -28,10 +28,10 @@
     "total": 1
   },
   "provenance": {
-    "revision": "c89b4acd63192281b60ab85c6c09cedc01a13c878d762e865245a74e771d47f1",
+    "revision": "cc95b1b888c780853497504d5f11412efc5d931c8799967412ff60000f839f46",
     "source": "production-read-service"
   },
-  "request_id": "505a2244-701d-45af-b3b7-bce71b93e61f",
-  "source_revision": "c89b4acd63192281b60ab85c6c09cedc01a13c878d762e865245a74e771d47f1",
+  "request_id": "0d57e30e-ea30-47e0-ace5-cd1fcea5d192",
+  "source_revision": "cc95b1b888c780853497504d5f11412efc5d931c8799967412ff60000f839f46",
   "status": "AVAILABLE"
 }

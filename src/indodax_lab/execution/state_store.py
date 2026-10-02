@@ -113,6 +113,24 @@ class FillCommitResult:
     error: str | None = None
 
 
+def _order_timing_and_price(row: sqlite3.Row) -> dict[str, Any]:
+    """Limit/average price and created/updated time for read models; absent values stay None."""
+    try:
+        payload = json.loads(row["payload_json"])
+    except (TypeError, ValueError):
+        payload = {}
+
+    def _dec(value: Any) -> Decimal | None:
+        return Decimal(str(value)) if value not in (None, "") else None
+
+    return {
+        "limit_price": _dec(row["limit_price"]),
+        "average_fill_price": _dec(payload.get("average_fill_price")),
+        "created_at": payload.get("created_at"),
+        "updated_at": payload.get("updated_at") or row["updated_at_utc"],
+    }
+
+
 @dataclass(frozen=True)
 class ExecutionSnapshot:
     namespace: str
@@ -1094,6 +1112,7 @@ class ExecutionStateStore:
                     "desired_qty": Decimal(r["desired_qty"]),
                     "filled_qty": Decimal(r["filled_qty"]),
                     "state": r["state"],
+                    **_order_timing_and_price(r),
                 }
                 for r in cur.fetchall()
             }

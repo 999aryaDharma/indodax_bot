@@ -1,30 +1,38 @@
 {
-  "as_of": "2026-10-02T03:49:44.093973Z",
+  "as_of": "2026-10-02T06:13:46.377908Z",
   "data": {
     "data": [
       {
+        "average_fill_price": "1019500000",
         "client_order_id": "cl-00001",
+        "created_at": "2026-09-30T03:50:00Z",
         "desired_qty": "0.01",
         "filled_qty": "0.01",
         "internal_order_id": "ord-00001",
+        "limit_price": "1020000000",
         "pair": "btc_idr",
         "side": "buy",
         "state": "FILLED",
+        "updated_at": "2026-09-30T04:00:00Z",
         "venue_order_id": "venue-1"
       },
       {
+        "average_fill_price": null,
         "client_order_id": null,
+        "created_at": "2026-09-30T04:10:00Z",
         "desired_qty": "1",
         "filled_qty": "0",
         "internal_order_id": "ord-00002",
+        "limit_price": "51200000",
         "pair": "eth_idr",
         "side": "sell",
         "state": "OPEN",
+        "updated_at": "2026-09-30T04:10:00Z",
         "venue_order_id": null
       }
     ],
     "evidence": {
-      "as_of": "2026-10-02T03:49:44.093973Z",
+      "as_of": "2026-10-02T06:13:46.377908Z",
       "freshness": "UNKNOWN",
       "reason": "RECONCILIATION_AND_SOURCE_FRESHNESS_UNAVAILABLE",
       "source": "production.execution_state",
@@ -34,13 +42,17 @@
     },
     "limit": 50,
     "offset": 0,
+    "state_counts": {
+      "FILLED": 1,
+      "OPEN": 1
+    },
     "total": 2
   },
   "provenance": {
-    "revision": "b3870200915c1afabe004cde5e5abe22a6abcbbe6c9ff728237dd336c7d036be",
+    "revision": "f094d7e643cc4520f6a4b896efd619ad4901d852620379f8eb4cc2d8b1a39a6b",
     "source": "production-read-service"
   },
-  "request_id": "ee47495f-5c09-4c45-a929-d91ffd6796a4",
-  "source_revision": "b3870200915c1afabe004cde5e5abe22a6abcbbe6c9ff728237dd336c7d036be",
+  "request_id": "8f4d9ddb-21f4-4fe1-a1ac-e68ffb6fc923",
+  "source_revision": "f094d7e643cc4520f6a4b896efd619ad4901d852620379f8eb4cc2d8b1a39a6b",
   "status": "PARTIAL"
 }

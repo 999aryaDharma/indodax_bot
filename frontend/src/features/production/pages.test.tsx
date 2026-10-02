@@ -13,7 +13,7 @@ describe("Production read pages", () => {
     expect(html).toContain("UNKNOWN · venue truth unresolved");
     expect(html).toContain("production-main");
     expect(html).toContain("0.25");
-    expect(html).toContain("class=\"numeric\"");
+    expect(html).toContain("class=\"num\"");
   });
 
   it("calls out stale evidence before displaying last-reported values", () => {

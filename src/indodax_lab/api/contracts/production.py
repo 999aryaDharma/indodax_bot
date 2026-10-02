@@ -72,12 +72,17 @@ class OrderView(ReadModel):
     desired_qty: Decimal
     filled_qty: Decimal
     state: str
+    limit_price: Decimal | None = None
+    average_fill_price: Decimal | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 class OrdersView(ReadModel):
     evidence: ResourceEvidence
     data: tuple[OrderView, ...] = ()
     total: int | None = None
+    state_counts: dict[str, int] = Field(default_factory=dict)
 
 
 class FillsView(ReadModel):
@@ -391,3 +396,67 @@ __all__ = [
     "SessionView",
 ]
 
+
+
+class AssetValuationView(ReadModel):
+    currency: str
+    total: Decimal
+    mark_price: Decimal | None = None
+    value: Decimal | None = None
+    weight: Decimal | None = None  # share of equity, 0..1
+
+
+class ValuationView(ReadModel):
+    evidence: ResourceEvidence
+    quote_currency: str | None = None
+    equity: Decimal | None = None
+    cash: Decimal | None = None
+    exposure: Decimal | None = None
+    exposure_fraction: Decimal | None = None
+    assets: tuple[AssetValuationView, ...] = ()
+    unpriced: tuple[str, ...] = ()
+    marks_source: str | None = None
+    marks_as_of: datetime | None = None
+
+
+class EquityPointView(ReadModel):
+    at: datetime
+    equity: Decimal
+    cash: Decimal
+    exposure: Decimal
+
+
+class EquityHistoryView(ReadModel):
+    evidence: ResourceEvidence
+    range: str
+    points: tuple[EquityPointView, ...] = ()
+    observed_since: datetime | None = None
+    peak: Decimal | None = None
+    peak_at: datetime | None = None
+    drawdown: Decimal | None = None
+    day_open: Decimal | None = None
+    day_open_basis: str | None = None
+    week_open: Decimal | None = None
+    week_open_basis: str | None = None
+    daily_pnl: Decimal | None = None
+    daily_pnl_fraction: Decimal | None = None
+    total_points: int = 0
+
+
+class RiskLimitItemView(ReadModel):
+    key: str
+    label: str
+    used: Decimal | None = None
+    limit: Decimal | None = None
+    unit: Literal["FRACTION", "COUNT"] = "FRACTION"
+    utilization: Decimal | None = None
+    status: Literal["WITHIN_LIMIT", "WARN", "BREACH", "UNAVAILABLE"] = "UNAVAILABLE"
+    basis: str | None = None
+
+
+class RiskLimitsView(ReadModel):
+    evidence: ResourceEvidence
+    policy_id: str | None = None
+    policy_version: str | None = None
+    warn_at: Decimal = Decimal("0.7")
+    items: tuple[RiskLimitItemView, ...] = ()

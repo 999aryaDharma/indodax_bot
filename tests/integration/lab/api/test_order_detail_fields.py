@@ -68,4 +68,9 @@ def test_missing_client_order_id_stays_null_and_nothing_else_is_invented(tmp_pat
         "desired_qty",
         "filled_qty",
         "state",
+        "limit_price",
+        "average_fill_price",
+        "created_at",
+        "updated_at",
     }
+    assert all(data[0][key] is None for key in ("limit_price", "average_fill_price", "created_at", "updated_at"))

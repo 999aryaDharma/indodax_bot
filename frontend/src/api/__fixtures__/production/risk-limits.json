@@ -1,0 +1,86 @@
+{
+  "as_of": "2026-10-02T06:13:46.470541Z",
+  "data": {
+    "evidence": {
+      "as_of": "2026-10-02T06:13:46.468963Z",
+      "freshness": "FRESH",
+      "reason": null,
+      "source": "production.risk_policy",
+      "source_revision": "risk-prod-v2:2",
+      "source_updated_at": "2026-10-02T06:13:46.468963Z",
+      "status": "AVAILABLE"
+    },
+    "items": [
+      {
+        "basis": "PREVIOUS_CLOSE",
+        "key": "daily_loss",
+        "label": "Daily loss",
+        "limit": "0.05",
+        "status": "WITHIN_LIMIT",
+        "unit": "FRACTION",
+        "used": "0",
+        "utilization": "0E+2"
+      },
+      {
+        "basis": "FIRST_OBSERVATION",
+        "key": "weekly_loss",
+        "label": "Weekly loss",
+        "limit": "0.10",
+        "status": "WITHIN_LIMIT",
+        "unit": "FRACTION",
+        "used": "0",
+        "utilization": "0E+2"
+      },
+      {
+        "basis": "OBSERVED_PEAK",
+        "key": "drawdown",
+        "label": "Drawdown",
+        "limit": "0.15",
+        "status": "WITHIN_LIMIT",
+        "unit": "FRACTION",
+        "used": "0.01033816425120772946859903382",
+        "utilization": "0.06892109500805152979066022547"
+      },
+      {
+        "basis": null,
+        "key": "gross_exposure",
+        "label": "Gross exposure",
+        "limit": "1.0",
+        "status": "WARN",
+        "unit": "FRACTION",
+        "used": "0.9900990099009900990099009901",
+        "utilization": "0.9900990099009900990099009901"
+      },
+      {
+        "basis": null,
+        "key": "single_asset",
+        "label": "Single-asset concentration",
+        "limit": "0.20",
+        "status": "BREACH",
+        "unit": "FRACTION",
+        "used": "0.4950495049504950495049504950",
+        "utilization": "2.475247524752475247524752475"
+      },
+      {
+        "basis": null,
+        "key": "open_positions",
+        "label": "Open positions",
+        "limit": "3",
+        "status": "WITHIN_LIMIT",
+        "unit": "COUNT",
+        "used": "2",
+        "utilization": "0.6666666666666666666666666667"
+      }
+    ],
+    "policy_id": "risk-prod-v2",
+    "policy_version": "2",
+    "warn_at": "0.7"
+  },
+  "provenance": {
+    "revision": "risk-prod-v2:2",
+    "source": "production.risk_policy"
+  },
+  "request_id": "745d9620-134a-4274-9bd6-e88474eceb2f",
+  "source_revision": "risk-prod-v2:2",
+  "status": "AVAILABLE"
+}

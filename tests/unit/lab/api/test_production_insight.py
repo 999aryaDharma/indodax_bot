@@ -1,0 +1,158 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from indodax_lab.api.contracts.production import BalanceView, PortfolioView, ResourceEvidence
+from indodax_lab.api.services.observation import (
+    EquityHistoryStore,
+    EquityPoint,
+    MarkSnapshot,
+    MarksUnavailable,
+)
+from indodax_lab.api.services.production_insight import ProductionInsightService
+from indodax_lab.backtest.risk import RiskPolicy
+
+NOW = datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
+
+
+def portfolio(available: bool = True) -> PortfolioView:
+    evidence = ResourceEvidence(
+        status="AVAILABLE" if available else "UNAVAILABLE",
+        source="production.venue_account",
+        reason=None if available else "VENUE_ACCOUNT_UNAVAILABLE",
+    )
+    if not available:
+        return PortfolioView(evidence=evidence)
+    return PortfolioView(
+        evidence=evidence,
+        balances=(
+            BalanceView(
+                currency="idr", available=Decimal("1000"), hold=Decimal("0"), total=Decimal("1000")
+            ),
+            BalanceView(
+                currency="btc", available=Decimal("1"), hold=Decimal("0"), total=Decimal("1")
+            ),
+        ),
+        quote_currency="idr",
+        balance_authority="AVAILABLE",
+    )
+
+
+class Marks:
+    source = "test.marks"
+
+    def __init__(self, price: str | None) -> None:
+        self.price = price
+
+    def get_marks(self) -> MarkSnapshot:
+        if self.price is None:
+            raise MarksUnavailable("TimeoutError")
+        return MarkSnapshot({"btc_idr": Decimal(self.price)}, NOW, self.source)
+
+
+def service(
+    tmp_path: Path,
+    *,
+    available: bool = True,
+    price: str | None = "9000",
+    policy: RiskPolicy | None = None,
+    store: bool = True,
+) -> ProductionInsightService:
+    read = SimpleNamespace(portfolio_view=lambda: portfolio(available))
+    history = (
+        EquityHistoryStore(tmp_path / "e.sqlite3", min_interval=timedelta(0)) if store else None
+    )
+    return ProductionInsightService(
+        read,  # type: ignore[arg-type]
+        mark_source=Marks(price),
+        equity_store=history,
+        policy_reader=(lambda: policy) if policy else None,
+        clock=lambda: NOW,
+    )
+
+
+def test_valuation_values_assets_at_marks(tmp_path: Path) -> None:
+    view = service(tmp_path).valuation()
+    assert view.evidence.status == "AVAILABLE"
+    assert view.equity == Decimal("10000")
+    assert view.exposure_fraction == Decimal("0.9")
+    assert view.assets[0].weight == Decimal("0.9")
+
+
+def test_valuation_reports_missing_marks_instead_of_guessing(tmp_path: Path) -> None:
+    view = service(tmp_path, price=None).valuation()
+    assert view.evidence.status == "PARTIAL"
+    assert view.equity is None
+    assert view.evidence.reason == "MARKS_UNAVAILABLE:TimeoutError"
+
+
+def test_valuation_unavailable_without_portfolio_authority(tmp_path: Path) -> None:
+    view = service(tmp_path, available=False).valuation()
+    assert view.evidence.status == "UNAVAILABLE"
+    assert view.evidence.reason == "VENUE_ACCOUNT_UNAVAILABLE"
+
+
+def test_sample_records_once_per_interval(tmp_path: Path) -> None:
+    svc = service(tmp_path)
+    assert svc.sample() is True
+    assert svc.history("24h").total_points == 1
+
+
+def test_sample_skipped_when_equity_is_unknown(tmp_path: Path) -> None:
+    assert service(tmp_path, price=None).sample() is False
+
+
+def test_history_states_why_it_is_empty(tmp_path: Path) -> None:
+    assert (
+        service(tmp_path, store=False).history("24h").evidence.reason
+        == "OBSERVATION_STORE_NOT_CONFIGURED"
+    )
+    assert service(tmp_path).history("24h").evidence.reason == "NO_OBSERVATIONS_YET"
+    with pytest.raises(ValueError, match="RANGE_UNKNOWN"):
+        service(tmp_path).history("5y")
+
+
+def test_limits_unavailable_without_a_policy(tmp_path: Path) -> None:
+    view = service(tmp_path).risk_limits()
+    assert view.evidence.status == "UNAVAILABLE"
+    assert view.evidence.reason == "RISK_POLICY_NOT_PROVIDED"
+    assert view.items == ()
+
+
+def test_limits_flag_warn_and_breach_from_observed_equity(tmp_path: Path) -> None:
+    policy = RiskPolicy(
+        policy_id="p",
+        version="1",
+        max_daily_loss_fraction=Decimal("0.05"),
+        max_drawdown_halt_fraction=Decimal("0.15"),
+    )
+    svc = service(tmp_path, policy=policy)
+    store = svc._store
+    assert store is not None
+    store.record(EquityPoint(NOW - timedelta(days=1), Decimal("11000"), Decimal("0"), Decimal("0")))
+    store.record(
+        EquityPoint(NOW - timedelta(hours=1), Decimal("12000"), Decimal("0"), Decimal("0"))
+    )
+    store.record(
+        EquityPoint(NOW - timedelta(minutes=1), Decimal("10000"), Decimal("1000"), Decimal("9000"))
+    )
+    items = {item.key: item for item in svc.risk_limits().items}
+    assert items["daily_loss"].status == "BREACH"  # 11000 -> 10000 is 9.1% against 5%
+    assert items["drawdown"].used == (Decimal("12000") - Decimal("10000")) / Decimal("12000")
+    assert items["drawdown"].status == "BREACH"  # 16.7% against 15%
+    assert items["single_asset"].used == Decimal("0.9")
+    assert items["open_positions"].unit == "COUNT"
+
+
+def test_limits_without_observations_stay_unavailable_per_item(tmp_path: Path) -> None:
+    policy = RiskPolicy(policy_id="p", version="1")
+    view = service(tmp_path, policy=policy).risk_limits()
+    by_key = {item.key: item for item in view.items}
+    assert by_key["daily_loss"].status == "UNAVAILABLE"
+    assert by_key["gross_exposure"].status == "BREACH" or by_key["gross_exposure"].status == "WARN"
+    assert view.evidence.status == "PARTIAL"

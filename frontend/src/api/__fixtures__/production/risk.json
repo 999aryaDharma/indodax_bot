@@ -1,9 +1,9 @@
 {
-  "as_of": "2026-10-02T03:49:44.114074Z",
+  "as_of": "2026-10-02T06:13:46.396681Z",
   "data": {
     "drawdown": null,
     "evidence": {
-      "as_of": "2026-10-02T03:49:44.114074Z",
+      "as_of": "2026-10-02T06:13:46.396681Z",
       "freshness": "UNKNOWN",
       "reason": "RISK_LIMIT_SNAPSHOT_UNAVAILABLE",
       "source": "production.risk_engine",
@@ -16,10 +16,10 @@
     "utilization": null
   },
   "provenance": {
-    "revision": "4f53a876d68cfdfa5d229c0c8393dc61e01b596add28c9dd6ffcabba2e2712c4",
+    "revision": "891213dc8a51add784db91fd6b260f769336a45d3c52fd39a379b2fa89556634",
     "source": "production-read-service"
   },
-  "request_id": "33db6e5a-869a-4e34-b042-27ca024e89f3",
-  "source_revision": "4f53a876d68cfdfa5d229c0c8393dc61e01b596add28c9dd6ffcabba2e2712c4",
+  "request_id": "b6095596-c5a2-4572-abaa-130250492026",
+  "source_revision": "891213dc8a51add784db91fd6b260f769336a45d3c52fd39a379b2fa89556634",
   "status": "PARTIAL"
 }

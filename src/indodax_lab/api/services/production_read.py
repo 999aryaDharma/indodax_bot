@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -382,6 +383,10 @@ class ProductionReadService:
                     desired_qty=values["desired_qty"],
                     filled_qty=values["filled_qty"],
                     state=values["state"],
+                    limit_price=values.get("limit_price"),
+                    average_fill_price=values.get("average_fill_price"),
+                    created_at=values.get("created_at"),
+                    updated_at=values.get("updated_at"),
                 )
                 for order_id, values in sorted(snapshot.orders.items())[
                     orders_offset : orders_offset + orders_limit
@@ -392,7 +397,14 @@ class ProductionReadService:
             )
             return (
                 PositionsView(evidence=evidence, data=positions_data),
-                OrdersView(evidence=evidence, data=orders_data, total=len(snapshot.orders)),
+                OrdersView(
+                    evidence=evidence,
+                    data=orders_data,
+                    total=len(snapshot.orders),
+                    state_counts=dict(
+                        Counter(str(v.get("state")) for v in snapshot.orders.values())
+                    ),
+                ),
                 unknown_orders,
             )
         except Exception:
@@ -421,6 +433,10 @@ class ProductionReadService:
             return True
         except (OSError, RuntimeError, ValueError):
             return False
+
+    def portfolio_view(self) -> PortfolioView:
+        """Current venue portfolio view for composed read services."""
+        return self._venue_portfolio(self.clock().astimezone(UTC))
 
     def _venue_portfolio(self, as_of: datetime) -> PortfolioView:
         """Read the Production account snapshot from its explicit read-only authority."""

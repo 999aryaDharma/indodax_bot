@@ -38,7 +38,9 @@ from indodax_lab.api.contracts.production import (
     ReleaseView,
     ResourceEvidence,
 )
+from indodax_lab.api.services.observation import EquityHistoryStore, EquityPoint, MarkSnapshot
 from indodax_lab.api.services.venue_health import VenueHealthRecorder
+from indodax_lab.backtest.risk import RiskPolicy
 from indodax_lab.backtest.costs import OrderSide
 from indodax_lab.control.approval import ManualApprovalStore, TradePlan
 from indodax_lab.control.mode import ExecutionMode
@@ -108,6 +110,10 @@ class _ExecutionStore:
                     "desired_qty": Decimal("0.01"),
                     "filled_qty": Decimal("0.01"),
                     "state": "FILLED",
+                    "limit_price": Decimal("1020000000"),
+                    "average_fill_price": Decimal("1019500000"),
+                    "created_at": "2026-09-30T03:50:00+00:00",
+                    "updated_at": "2026-09-30T04:00:00+00:00",
                 },
                 "ord-00002": {
                     "venue_order_id": None,
@@ -116,6 +122,10 @@ class _ExecutionStore:
                     "desired_qty": Decimal("1"),
                     "filled_qty": Decimal("0"),
                     "state": "OPEN",
+                    "limit_price": Decimal("51200000"),
+                    "average_fill_price": None,
+                    "created_at": "2026-09-30T04:10:00+00:00",
+                    "updated_at": "2026-09-30T04:10:00+00:00",
                 },
             },
         )
@@ -134,6 +144,17 @@ def _shape(value: Any) -> Any:
     if isinstance(value, (int, float)):
         return "number"
     return "string"
+
+
+class _FixedMarks:
+    source = "contract.marks"
+
+    def get_marks(self) -> MarkSnapshot:
+        return MarkSnapshot(
+            {"btc_idr": Decimal("1000000000"), "eth_idr": Decimal("50000000")},
+            datetime.now(UTC),
+            self.source,
+        )
 
 
 def build_contract_app(root: Path) -> tuple[Any, FakeVenue]:
@@ -205,6 +226,14 @@ def build_contract_app(root: Path) -> tuple[Any, FakeVenue]:
         ttl_seconds=60,
     )
 
+    equity_store = EquityHistoryStore(root / "observations" / "equity.sqlite3", min_interval=timedelta(0))
+    for hours_ago, equity in ((30, "101000000"), (26, "102000000"), (5, "103500000"), (1, "102430000")):
+        equity_store.record(
+            EquityPoint(
+                now - timedelta(hours=hours_ago), Decimal(equity), Decimal("1000000"), Decimal("101430000")
+            )
+        )
+
     health = VenueHealthRecorder()
     health.record("get_account_snapshot", True, 120.0, None)
     health.record("get_account_snapshot", True, 95.0, None)
@@ -214,6 +243,9 @@ def build_contract_app(root: Path) -> tuple[Any, FakeVenue]:
         production_state_root=root,
         venue_account_source=venue,
         venue_health=health,
+        mark_source=_FixedMarks(),
+        equity_store=equity_store,
+        risk_policy_reader=lambda: RiskPolicy(policy_id="risk-prod-v2", version="2"),
         lifecycle_manager=lifecycle,
         approval_store=approvals,
         mode_store=_ModeStore(),
@@ -268,6 +300,9 @@ def build_contract_responses(root: Path) -> dict[str, Any]:
         ("agents", "/agents"),
         ("approvals", "/approvals"),
         ("venue-health", "/venue-health"),
+        ("valuation", "/valuation"),
+        ("equity-history", "/equity-history?range=24h"),
+        ("risk-limits", "/risk-limits"),
     ):
         get(name, path)
 

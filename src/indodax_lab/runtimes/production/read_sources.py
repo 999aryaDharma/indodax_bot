@@ -13,6 +13,7 @@ from typing import Any
 EXECUTION_DB = "execution_state.sqlite3"
 MODE_JOURNAL = "mode.json"
 KILL_SWITCH_SENTINEL = "kill_switch.sentinel"
+RISK_POLICY_FILE = "risk_policy.json"
 TRADING_CREDENTIAL_NAMES = ("INDODAX_API_KEY", "INDODAX_SECRET_KEY")
 
 
@@ -58,3 +59,20 @@ def discover_read_only_sources(root: Path, namespace: str) -> dict[str, Any]:
 
         sources["risk_engine"] = RiskEngine(kill_switch_path=sentinel)
     return sources
+
+
+def risk_policy_reader(root: Path):
+    """Callable returning the Production risk policy file if present and valid, else None."""
+
+    def read():
+        path = root / RISK_POLICY_FILE
+        if not path.is_file():
+            return None
+        from indodax_lab.backtest.risk import RiskPolicy
+
+        try:
+            return RiskPolicy.model_validate_json(path.read_text(encoding="utf-8"))
+        except ValueError:
+            return None
+
+    return read

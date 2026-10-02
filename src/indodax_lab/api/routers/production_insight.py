@@ -1,0 +1,55 @@
+"""Read-only valuation, equity-history and risk-limit routes."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+
+from indodax_lab.api.auth import ensure_request_id
+from indodax_lab.api.contracts.common import ApiEnvelope, Provenance
+from indodax_lab.api.dependencies import require_production_read
+from indodax_lab.api.services.production_insight import RANGES, ProductionInsightService
+
+router = APIRouter(prefix="/api/v1/production", tags=["production"])
+Policy = Annotated[Any, Depends(require_production_read)]
+
+
+def _insight(request: Request) -> ProductionInsightService:
+    service = getattr(request.app.state, "insight_service", None)
+    if not isinstance(service, ProductionInsightService):
+        raise HTTPException(status_code=503, detail={"code": "INSIGHT_SERVICE_UNAVAILABLE"})
+    return service
+
+
+def _envelope(request: Request, data: Any, source: str) -> dict[str, Any]:
+    status = "AVAILABLE" if data.evidence.status == "AVAILABLE" else "UNAVAILABLE"
+    revision = data.evidence.source_revision or "unversioned"
+    return ApiEnvelope(
+        request_id=ensure_request_id(request),
+        as_of=datetime.now(UTC),
+        source_revision=revision,
+        status=status,
+        data=data,
+        provenance=Provenance(source=source, revision=revision),
+    ).model_dump(mode="json")
+
+
+@router.get("/valuation")
+def read_valuation(request: Request, _policy: Policy) -> dict[str, Any]:
+    return _envelope(request, _insight(request).valuation(), "production.valuation")
+
+
+@router.get("/equity-history")
+def read_equity_history(
+    request: Request,
+    _policy: Policy,
+    range: Annotated[str, Query(pattern="^(" + "|".join(RANGES) + ")$")] = "24h",  # noqa: A002
+) -> dict[str, Any]:
+    return _envelope(request, _insight(request).history(range), "production.equity_history")
+
+
+@router.get("/risk-limits")
+def read_risk_limits(request: Request, _policy: Policy) -> dict[str, Any]:
+    return _envelope(request, _insight(request).risk_limits(), "production.risk_policy")
