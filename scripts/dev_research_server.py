@@ -1,14 +1,26 @@
-"""Local Research catalog/draft process with its own durable sandbox root."""
+"""Development standalone server for Indodax Research Workbench (APP-04, APP-12).
+
+Mounts durable SQLite services for:
+- Datasets, Strategies, Models, and Pipelines
+- Durable ExperimentService & SQLite job queue (when enable_experiments=True)
+- Research Read Repository & Pipeline Draft Repository
+- DurableExperimentAdapter
+"""
+
+from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import tempfile
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
-import uvicorn
-from fastapi import Request
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 _SRC_DIR = Path(__file__).resolve().parent.parent / "src"
@@ -16,7 +28,13 @@ if str(_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(_SRC_DIR))
 
 from indodax_lab.data.dataset_registry import DatasetRegistry  # noqa: E402
+from indodax_lab.evaluation.candidates import CandidateRegistry  # noqa: E402
+from indodax_lab.evaluation.experiment_service import ExperimentService  # noqa: E402
+from indodax_lab.evaluation.promotion_requests import PromotionService  # noqa: E402
 from indodax_lab.models.registry import ModelRegistry  # noqa: E402
+from indodax_lab.paper.agents import AgentFactory  # noqa: E402
+from indodax_lab.paper.portfolio_shadow import PortfolioShadowService  # noqa: E402
+from indodax_lab.paper.tournament_service import TournamentService  # noqa: E402
 from indodax_lab.pipelines.registry import PipelineService  # noqa: E402
 from indodax_lab.strategies.store import StrategyService, StrategyStore  # noqa: E402
 from indodax_lab.web.research_api import (  # noqa: E402
@@ -25,27 +43,176 @@ from indodax_lab.web.research_api import (  # noqa: E402
     ResearchReadRepository,
     create_research_app,
 )
+from indodax_lab.web.research_services import (  # noqa: E402
+    DurableAgentAdapter,
+    DurableCandidateAdapter,
+    DurableExperimentAdapter,
+    DurablePortfolioShadowAdapter,
+    DurablePromotionAdapter,
+    DurableTournamentAdapter,
+)
 
 
-def create_local_research_app(state_root: Path):
-    root = state_root.resolve()
-    strategies = StrategyService(StrategyStore(root / "strategies.sqlite"))
-    pipelines = None
+def create_local_research_app(
+    state_root: Path | None = None,
+    enable_experiments: bool = False,
+    enable_lifecycle: bool = False,
+) -> FastAPI:
+    if state_root is None:
+        state_root = Path(tempfile.gettempdir()) / "indodax-local-app" / "research"
+    root = Path(state_root).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+
+    strategy_store = StrategyStore(root / "strategies.sqlite")
+    strategy_service = StrategyService(strategy_store)
+    model_registry = ModelRegistry(root / "models")
+    pipeline_service = None
+
     try:
-        models = ModelRegistry(root / "models")
-        pipelines = PipelineService(root / "pipelines.sqlite", strategies, models)
-        repository = ResearchReadRepository(
-            dataset_registry=DatasetRegistry(root / "datasets"),
-            strategy_service=strategies,
-            model_registry=models,
-            pipeline_service=pipelines,
-            service_backed=True,
+        pipeline_service = PipelineService(
+            root / "pipelines.sqlite", strategy_service, model_registry
         )
-        app = create_research_app(repository, draft_repo=PipelineDraftRepository(service=pipelines))
+        dataset_dir = (
+            root / "datasets" if (root / "datasets").exists() else (root / "datasets.sqlite")
+        )
+        dataset_registry = DatasetRegistry(dataset_dir)
+
+        read_repo = ResearchReadRepository(
+            dataset_registry=dataset_registry,
+            strategy_service=strategy_service,
+            model_registry=model_registry,
+            pipeline_service=pipeline_service,
+            service_backed=True,
+            db_root=root,
+        )
+        draft_repo = PipelineDraftRepository(service=pipeline_service)
+
+        experiment_adapter = None
+        if enable_experiments:
+            def _resolve_pipeline_or_plan(ref: Any) -> Any:
+                plan_file = root / "runtime_plans" / f"{ref.id}.json"
+                if plan_file.exists():
+                    from indodax_lab.contracts.workbench import VerifiedRuntimePlan
+
+                    return VerifiedRuntimePlan.model_validate_json(
+                        plan_file.read_text(encoding="utf-8")
+                    )
+                return pipeline_service.store.get_published(ref)
+
+            def _candidate_factory(plan: Any, pair: str) -> Any:
+                from indodax_lab.runtime.candidate import CandidateRuntime
+                from indodax_lab.strategies.registry import StrategyRegistry
+
+                pipe_manifest = pipeline_service.store.get_published(plan.plan.pipeline_ref)
+                reg = StrategyRegistry()
+                strat = None
+                for yaml_name in ("C07_v1.yaml", "C02_v1.yaml"):
+                    yaml_path = Path("configs/strategies") / yaml_name
+                    if yaml_path.exists():
+                        spec = reg.load_specification_from_yaml(yaml_path)
+                        s = reg.register_builtin(spec)
+                        if strat is None:
+                            strat = s
+                return CandidateRuntime.load_plan(
+                    plan,
+                    pipeline=pipe_manifest,
+                    strategy_resolver=lambda r: strat,
+                )
+
+            experiment_service = ExperimentService(
+                run_root=root / "experiments",
+                queue_path=root / "exp_queue.sqlite",
+                clock=lambda: datetime.now(UTC),
+                dataset_resolver=lambda ref: dataset_registry.get(ref),
+                pipeline_resolver=_resolve_pipeline_or_plan,
+                candidate_factory=_candidate_factory,
+                policy_versions={"1.0.0"},
+                dataset_registry=dataset_registry,
+            )
+            experiment_adapter = DurableExperimentAdapter(service=experiment_service)
+
+        candidate_adapter = None
+        agent_adapter = None
+        tournament_adapter = None
+        shadow_adapter = None
+        promotion_adapter = None
+
+        if enable_lifecycle:
+            def cand_resolver(ref):
+                if ref.kind == "pipeline":
+                    return pipeline_service.store.get_published(ref)
+                return b"{}"
+
+            candidate_registry = CandidateRegistry(
+                root / "candidates",
+                artifact_resolver=cand_resolver,
+                clock=lambda: datetime.now(UTC),
+            )
+            agent_factory = AgentFactory(
+                root / "agents",
+                candidate_resolver=lambda ref: candidate_registry.verify(ref),
+                clock=lambda: datetime.now(UTC),
+            )
+            tournament_service = TournamentService(
+                root / "tournaments",
+                agent_factory=agent_factory,
+                clock=lambda: datetime.now(UTC),
+            )
+            evidence_file = root / "tournaments" / "evidence.json"
+            if evidence_file.exists():
+                ev_data = json.loads(evidence_file.read_text(encoding="utf-8"))
+                for aid, ev in ev_data.items():
+                    net_ret = (
+                        Decimal(str(ev["net_return"])) if ev.get("net_return") else None
+                    )
+                    max_dd = (
+                        Decimal(str(ev["max_drawdown"])) if ev.get("max_drawdown") else None
+                    )
+                    tournament_service.record_agent_evidence(
+                        aid,
+                        candidate_digest=ev.get("candidate_digest"),
+                        forward_days=ev.get("forward_days", 0),
+                        closed_trades_count=ev.get("closed_trades_count", 0),
+                        net_return=net_ret,
+                        max_drawdown=max_dd,
+                    )
+            shadow_service = PortfolioShadowService(
+                root=root / "portfolio_shadow",
+                agent_factory=agent_factory,
+                clock=lambda: datetime.now(UTC),
+            )
+            promotion_service = PromotionService(
+                root / "promotions",
+                clock=lambda: datetime.now(UTC),
+                candidate_registry=candidate_registry,
+            )
+
+            candidate_adapter = DurableCandidateAdapter(candidate_registry)
+            agent_adapter = DurableAgentAdapter(agent_factory)
+            tournament_adapter = DurableTournamentAdapter(tournament_service)
+            shadow_adapter = DurablePortfolioShadowAdapter(shadow_service)
+            promotion_adapter = DurablePromotionAdapter(promotion_service)
+
+            read_repo.candidate_adapter = candidate_adapter
+            read_repo.agent_adapter = agent_adapter
+            read_repo.tournament_adapter = tournament_adapter
+            read_repo.shadow_adapter = shadow_adapter
+            read_repo.promotion_adapter = promotion_adapter
+
+        app = create_research_app(
+            read_repo,
+            draft_repo=draft_repo,
+            experiment_adapter=experiment_adapter,
+            candidate_adapter=candidate_adapter,
+            agent_adapter=agent_adapter,
+            tournament_adapter=tournament_adapter,
+            shadow_adapter=shadow_adapter,
+            promotion_adapter=promotion_adapter,
+        )
     except Exception:
-        if pipelines is not None:
-            pipelines.store.close()
-        strategies.store.close()
+        if pipeline_service is not None:
+            pipeline_service.store.close()
+        strategy_store.close()
         raise
 
     @asynccontextmanager
@@ -53,8 +220,9 @@ def create_local_research_app(state_root: Path):
         try:
             yield
         finally:
-            pipelines.store.close()
-            strategies.store.close()
+            if pipeline_service is not None:
+                pipeline_service.store.close()
+            strategy_store.close()
 
     app.router.lifespan_context = lifespan
 
@@ -64,9 +232,19 @@ def create_local_research_app(state_root: Path):
         if (
             len(parts) >= 2
             and parts[0] == "research"
-            and parts[1] in VALID_COLLECTIONS - repository.catalog.collections
+            and parts[1] in VALID_COLLECTIONS - read_repo.catalog.collections
         ):
-            # Legacy memory-backed endpoints are not durable execution or financial evidence.
+            if parts[1] in {"experiments", "backtests"} and enable_experiments:
+                return await call_next(request)
+            lifecycle_collections = {
+                "candidates",
+                "agents",
+                "tournament",
+                "portfolio-shadow",
+                "promotions",
+            }
+            if parts[1] in lifecycle_collections and enable_lifecycle:
+                return await call_next(request)
             return JSONResponse(status_code=503, content={"detail": "RESEARCH_SOURCE_UNAVAILABLE"})
         return await call_next(request)
 
@@ -83,9 +261,44 @@ if __name__ == "__main__":
         type=Path,
         default=Path(tempfile.gettempdir()) / "indodax-local-app" / "research",
     )
+    parser.add_argument(
+        "--experiments",
+        action="store_true",
+        default=True,
+        help="Enable durable experiment execution",
+    )
+    parser.add_argument(
+        "--lifecycle",
+        action="store_true",
+        default=True,
+        help="Enable durable research lifecycle adapters",
+    )
+    parser.add_argument(
+        "--seed",
+        action="store_true",
+        default=False,
+        help="Seed sample research data (strategies, datasets, pipelines, experiments, lifecycle)",
+    )
     args = parser.parse_args()
+
+    if args.seed:
+        # `python scripts/x.py` puts scripts/ (not the repo root) first on sys.path.
+        _ROOT_DIR = Path(__file__).resolve().parent.parent
+        if str(_ROOT_DIR) not in sys.path:
+            sys.path.insert(0, str(_ROOT_DIR))
+        from scripts.seed_local_research import seed_research_workspace
+
+        seed_research_workspace(args.state_root)
+
+    import uvicorn
+
+    print(f"Starting local Research Workbench server on http://127.0.0.1:{args.port} ...")
     uvicorn.run(
-        create_local_research_app(args.state_root),
+        create_local_research_app(
+            args.state_root,
+            enable_experiments=args.experiments,
+            enable_lifecycle=args.lifecycle,
+        ),
         host="127.0.0.1",
         port=args.port,
         proxy_headers=False,

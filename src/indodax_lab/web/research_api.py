@@ -15,7 +15,17 @@ from pydantic import BaseModel, ConfigDict, Field
 from indodax_lab.contracts.identity import ArtifactRef, manifest_digest
 from indodax_lab.contracts.workbench import PipelineEdge, PipelineManifest, PipelineNode
 from indodax_lab.pipelines.validation import canonicalize, import_yaml
-from indodax_lab.web.research_services import DurablePipelineDraftAdapter, ResearchCatalog
+from indodax_lab.web.research_arenas import build_experiment_arena, build_shadow_arena
+from indodax_lab.web.research_services import (
+    DurableAgentAdapter,
+    DurableCandidateAdapter,
+    DurableExperimentAdapter,
+    DurablePipelineDraftAdapter,
+    DurablePortfolioShadowAdapter,
+    DurablePromotionAdapter,
+    DurableTournamentAdapter,
+    ResearchCatalog,
+)
 
 T = TypeVar("T")
 
@@ -31,6 +41,8 @@ VALID_COLLECTIONS = frozenset(
         "tournament",
         "agents",
         "portfolio-shadow",
+        "promotions",
+        "promotion-requests",
     }
 )
 
@@ -140,6 +152,8 @@ class ResearchReadRepository:
         agent_factory: Any = None,
         shadow_service: Any = None,
         tournament_service: Any = None,
+        candidate_registry: Any = None,
+        promotion_service: Any = None,
         db_root: Path | None = None,
         *,
         dataset_registry: Any = None,
@@ -147,6 +161,11 @@ class ResearchReadRepository:
         model_registry: Any = None,
         pipeline_service: Any = None,
         service_backed: bool = False,
+        candidate_adapter: DurableCandidateAdapter | None = None,
+        agent_adapter: DurableAgentAdapter | None = None,
+        tournament_adapter: DurableTournamentAdapter | None = None,
+        shadow_adapter: DurablePortfolioShadowAdapter | None = None,
+        promotion_adapter: DurablePromotionAdapter | None = None,
     ) -> None:
         self.agent_store = agent_store
         self.shadow_store = shadow_store
@@ -154,7 +173,31 @@ class ResearchReadRepository:
         self.agent_factory = agent_factory
         self.shadow_service = shadow_service
         self.tournament_service = tournament_service
+        self.candidate_registry = candidate_registry
+        self.promotion_service = promotion_service
         self.db_root = db_root
+        self.service_backed = service_backed
+
+        self.candidate_adapter = candidate_adapter
+        if self.candidate_adapter is None and candidate_registry is not None:
+            self.candidate_adapter = DurableCandidateAdapter(candidate_registry)
+
+        self.agent_adapter = agent_adapter
+        if self.agent_adapter is None and agent_factory is not None:
+            self.agent_adapter = DurableAgentAdapter(agent_factory)
+
+        self.tournament_adapter = tournament_adapter
+        if self.tournament_adapter is None and tournament_service is not None:
+            self.tournament_adapter = DurableTournamentAdapter(tournament_service)
+
+        self.shadow_adapter = shadow_adapter
+        if self.shadow_adapter is None and shadow_service is not None:
+            self.shadow_adapter = DurablePortfolioShadowAdapter(shadow_service)
+
+        self.promotion_adapter = promotion_adapter
+        if self.promotion_adapter is None and promotion_service is not None:
+            self.promotion_adapter = DurablePromotionAdapter(promotion_service)
+
         self.catalog = (
             ResearchCatalog(dataset_registry, strategy_service, model_registry, pipeline_service)
             if service_backed or any(owner is not None for owner in (
@@ -220,8 +263,38 @@ class ResearchReadRepository:
         if self.catalog is not None and collection in self.catalog.collections:
             return self.catalog.list_collection(collection, limit, cursor)
 
-        # Dedicated logic for tournament
+        if collection == "candidates":
+            if self.candidate_adapter is not None:
+                return self.candidate_adapter.list(limit=limit, cursor=cursor)
+            if self.service_backed:
+                raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
+
+        if collection == "agents":
+            if self.agent_adapter is not None:
+                return self.agent_adapter.list(limit=limit, cursor=cursor)
+            if self.agent_store is not None and hasattr(self.agent_store, "list_agents"):
+                raw_agents = self.agent_store.list_agents(limit=limit, cursor=cursor)
+                items = [
+                    {
+                        "id": a.agent_id,
+                        "agent_id": a.agent_id,
+                        "candidate_id": a.candidate_id,
+                        "candidate_digest": a.candidate_digest,
+                        "namespace": a.namespace,
+                        "strategy_id": a.strategy_id,
+                        "status": a.status,
+                        "pair": a.pair,
+                    }
+                    for a in raw_agents
+                ]
+                next_cur = items[-1]["id"] if len(items) == limit else None
+                return items, next_cur, len(items)
+            if self.service_backed:
+                raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
+
         if collection == "tournament":
+            if self.tournament_adapter is not None:
+                return self.tournament_adapter.list_cohorts(limit=limit, cursor=cursor)
             if self.leaderboard_store is not None:
                 all_ranks = self.leaderboard_store.get_all(limit=limit, cursor=cursor)
                 items = [
@@ -240,26 +313,20 @@ class ResearchReadRepository:
                 ]
                 next_cur = items[-1]["id"] if len(items) == limit else None
                 return items, next_cur, len(items)
+            if self.service_backed:
+                raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
 
-        # Dedicated logic for agents
-        if collection == "agents":
-            if self.agent_store is not None and hasattr(self.agent_store, "list_agents"):
-                raw_agents = self.agent_store.list_agents(limit=limit, cursor=cursor)
-                items = [
-                    {
-                        "id": a.agent_id,
-                        "agent_id": a.agent_id,
-                        "candidate_id": a.candidate_id,
-                        "candidate_digest": a.candidate_digest,
-                        "namespace": a.namespace,
-                        "strategy_id": a.strategy_id,
-                        "status": a.status,
-                        "pair": a.pair,
-                    }
-                    for a in raw_agents
-                ]
-                next_cur = items[-1]["id"] if len(items) == limit else None
-                return items, next_cur, len(items)
+        if collection == "portfolio-shadow":
+            if self.shadow_adapter is not None:
+                return self.shadow_adapter.list_runs(limit=limit, cursor=cursor)
+            if self.service_backed:
+                raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
+
+        if collection in ("promotions", "promotion-requests"):
+            if self.promotion_adapter is not None:
+                return self.promotion_adapter.list(limit=limit, cursor=cursor)
+            if self.service_backed:
+                raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
 
         items_dict = self._collections[collection]
         sorted_keys = sorted(items_dict.keys())
@@ -278,7 +345,15 @@ class ResearchReadRepository:
         if collection not in VALID_COLLECTIONS:
             return None
 
+        if collection == "candidates":
+            if self.candidate_adapter is not None:
+                return self.candidate_adapter.get(item_id)
+            if self.service_backed:
+                raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
+
         if collection == "agents":
+            if self.agent_adapter is not None:
+                return self.agent_adapter.get(item_id)
             if self.agent_store is not None and hasattr(self.agent_store, "get_agent"):
                 agent = self.agent_store.get_agent(item_id)
                 if agent:
@@ -292,6 +367,26 @@ class ResearchReadRepository:
                         "pair": agent.pair,
                         "status": agent.status,
                     }
+            if self.service_backed:
+                raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
+
+        if collection == "tournament":
+            if self.tournament_adapter is not None:
+                return self.tournament_adapter.get_cohort(item_id)
+            if self.service_backed:
+                raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
+
+        if collection == "portfolio-shadow":
+            if self.shadow_adapter is not None:
+                return self.shadow_adapter.get_run(item_id)
+            if self.service_backed:
+                raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
+
+        if collection in ("promotions", "promotion-requests"):
+            if self.promotion_adapter is not None:
+                return self.promotion_adapter.get(item_id)
+            if self.service_backed:
+                raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
 
         return self._collections[collection].get(item_id)
 
@@ -596,13 +691,28 @@ def create_research_app(
     repository: ResearchReadRepository,
     draft_repo: PipelineDraftRepository | None = None,
     experiment_repo: ExperimentRepository | None = None,
+    experiment_adapter: DurableExperimentAdapter | None = None,
+    candidate_adapter: DurableCandidateAdapter | None = None,
+    agent_adapter: DurableAgentAdapter | None = None,
+    tournament_adapter: DurableTournamentAdapter | None = None,
+    shadow_adapter: DurablePortfolioShadowAdapter | None = None,
+    promotion_adapter: DurablePromotionAdapter | None = None,
 ) -> FastAPI:
     """Build FastAPI application exposing read models and workbench endpoints for research."""
     app = FastAPI(title="Indodax Research Workbench API", version="1.0.0")
     if draft_repo is None:
         draft_repo = PipelineDraftRepository()
-    if experiment_repo is None:
-        experiment_repo = ExperimentRepository()
+
+    if candidate_adapter is not None:
+        repository.candidate_adapter = candidate_adapter
+    if agent_adapter is not None:
+        repository.agent_adapter = agent_adapter
+    if tournament_adapter is not None:
+        repository.tournament_adapter = tournament_adapter
+    if shadow_adapter is not None:
+        repository.shadow_adapter = shadow_adapter
+    if promotion_adapter is not None:
+        repository.promotion_adapter = promotion_adapter
 
     @app.get("/research/coverage/{dataset_id}")
     def get_dataset_coverage(dataset_id: str) -> dict[str, Any]:
@@ -717,9 +827,43 @@ def create_research_app(
             raise HTTPException(status_code=400, detail="PIPELINE_MANIFEST_INVALID") from e
         return {"status": "AVAILABLE", "data": draft}
 
-    # Experiment Endpoints (RW8-02)
+    def _require_experiments():
+        if experiment_adapter is not None:
+            return "adapter"
+        if experiment_repo is not None:
+            return "repo"
+        raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
+
+    # Experiment Endpoints (APP-12 / RW8-02)
+    @app.get("/research/experiments")
+    def list_experiments(
+        limit: int = Query(default=50, ge=1, le=500),
+        cursor: str | None = Query(default=None),
+    ) -> dict[str, Any]:
+        backend = _require_experiments()
+        if backend == "adapter":
+            items, next_cursor, total = experiment_adapter.list(limit=limit, cursor=cursor)
+        else:
+            items = list(experiment_repo._experiments.values())
+            next_cursor = None
+            total = len(items)
+        return {
+            "status": "AVAILABLE",
+            "data": {
+                "collection": "experiments",
+                "items": items,
+                "next_cursor": next_cursor,
+                "total_count": total,
+            },
+        }
+
     @app.post("/research/experiments")
     def create_experiment(payload: dict[str, Any]) -> dict[str, Any]:
+        backend = _require_experiments()
+        if backend == "adapter":
+            exp = experiment_adapter.create(payload)
+            return {"status": "AVAILABLE", "data": exp}
+
         pipeline_manifest = payload.get("pipeline_manifest")
         draft_id = payload.get("pipeline_draft_id")
         if draft_id is not None:
@@ -741,15 +885,48 @@ def create_research_app(
         exp = experiment_repo.create_experiment(payload)
         return {"status": "AVAILABLE", "data": exp}
 
+    @app.post("/research/experiments/compare")
+    def compare_experiments(payload: dict[str, Any]) -> dict[str, Any]:
+        backend = _require_experiments()
+        if backend == "adapter":
+            experiment_ids = payload.get("experiment_ids", [])
+            comp = experiment_adapter.compare(experiment_ids)
+            return {"status": "AVAILABLE", "data": comp}
+        raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
+
     @app.get("/research/experiments/{experiment_id}")
     def get_experiment(experiment_id: str) -> dict[str, Any]:
-        exp = experiment_repo.get_experiment(experiment_id)
+        backend = _require_experiments()
+        if backend == "adapter":
+            exp = experiment_adapter.get(experiment_id)
+        else:
+            exp = experiment_repo.get_experiment(experiment_id)
         if exp is None:
             raise HTTPException(status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{experiment_id}")
         return {"status": "AVAILABLE", "data": exp}
 
+    @app.post("/research/experiments/{experiment_id}/validate")
+    def validate_experiment(experiment_id: str) -> dict[str, Any]:
+        backend = _require_experiments()
+        if backend == "adapter":
+            val = experiment_adapter.validate(experiment_id)
+            return {"status": "AVAILABLE", "data": val}
+        exp = experiment_repo.get_experiment(experiment_id)
+        if exp is None:
+            raise HTTPException(status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{experiment_id}")
+        exp["status"] = "VALIDATED"
+        exp["validation"] = {"valid": True, "reasons": []}
+        return {"status": "AVAILABLE", "data": exp}
+
     @app.post("/research/experiments/{experiment_id}/clone")
-    def clone_experiment(experiment_id: str) -> dict[str, Any]:
+    def clone_experiment(
+        experiment_id: str, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        backend = _require_experiments()
+        if backend == "adapter":
+            changes = payload or {}
+            cloned = experiment_adapter.clone(experiment_id, changes)
+            return {"status": "AVAILABLE", "data": cloned}
         try:
             cloned = experiment_repo.clone_experiment(experiment_id)
         except KeyError as err:
@@ -760,6 +937,10 @@ def create_research_app(
 
     @app.post("/research/experiments/{experiment_id}/run")
     def run_experiment(experiment_id: str) -> dict[str, Any]:
+        backend = _require_experiments()
+        if backend == "adapter":
+            updated = experiment_adapter.run(experiment_id)
+            return {"status": "AVAILABLE", "data": updated}
         try:
             updated = experiment_repo.run_experiment(experiment_id)
         except KeyError as err:
@@ -767,6 +948,246 @@ def create_research_app(
                 status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{experiment_id}"
             ) from err
         return {"status": "AVAILABLE", "data": updated}
+
+    @app.post("/research/experiments/{experiment_id}/cancel")
+    def cancel_experiment(
+        experiment_id: str, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        backend = _require_experiments()
+        if backend == "adapter":
+            reason = payload.get("reason", "OPERATOR_CANCEL") if payload else "OPERATOR_CANCEL"
+            cancelled = experiment_adapter.cancel(experiment_id, reason=reason)
+            return {"status": "AVAILABLE", "data": cancelled}
+        exp = experiment_repo.get_experiment(experiment_id)
+        if exp is None:
+            raise HTTPException(status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{experiment_id}")
+        exp["status"] = "CANCELLED"
+        return {"status": "AVAILABLE", "data": exp}
+
+    @app.get("/research/experiments/{experiment_id}/results")
+    def get_experiment_results(experiment_id: str) -> dict[str, Any]:
+        backend = _require_experiments()
+        if backend == "adapter":
+            res = experiment_adapter.results(experiment_id)
+            return {"status": "AVAILABLE", "data": res}
+        raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
+
+    @app.get("/research/experiments/{experiment_id}/download")
+    def download_experiment_artifact(experiment_id: str) -> Any:
+        from fastapi.responses import JSONResponse
+
+        backend = _require_experiments()
+        if backend == "adapter":
+            doc = experiment_adapter.download(experiment_id)
+            return JSONResponse(content=doc)
+        raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
+
+    def _require_candidate_adapter() -> DurableCandidateAdapter:
+        if candidate_adapter is not None:
+            return candidate_adapter
+        if repository.candidate_adapter is not None:
+            return repository.candidate_adapter
+        raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
+
+    def _require_agent_adapter() -> DurableAgentAdapter:
+        if agent_adapter is not None:
+            return agent_adapter
+        if repository.agent_adapter is not None:
+            return repository.agent_adapter
+        raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
+
+    def _require_tournament_adapter() -> DurableTournamentAdapter:
+        if tournament_adapter is not None:
+            return tournament_adapter
+        if repository.tournament_adapter is not None:
+            return repository.tournament_adapter
+        raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
+
+    def _require_shadow_adapter() -> DurablePortfolioShadowAdapter:
+        if shadow_adapter is not None:
+            return shadow_adapter
+        if repository.shadow_adapter is not None:
+            return repository.shadow_adapter
+        raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
+
+    def _require_promotion_adapter() -> DurablePromotionAdapter:
+        if promotion_adapter is not None:
+            return promotion_adapter
+        if repository.promotion_adapter is not None:
+            return repository.promotion_adapter
+        raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
+
+    # Candidates dedicated endpoints
+    @app.post("/research/candidates/package")
+    def package_candidate(payload: dict[str, Any]) -> dict[str, Any]:
+        adapter = _require_candidate_adapter()
+        exp_id = payload.get("experiment_id")
+        rev_ref = payload.get("review_ref")
+        exp_ev = payload.get("experiment_evidence")
+        if not exp_id or not rev_ref or not exp_ev:
+            raise HTTPException(status_code=400, detail="EXPERIMENT_EVIDENCE_REQUIRED")
+        cand = adapter.package(exp_id, rev_ref, exp_ev)
+        return {"status": "AVAILABLE", "data": cand}
+
+    @app.post("/research/candidates/{candidate_id}/transition")
+    def transition_candidate(candidate_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        adapter = _require_candidate_adapter()
+        event = payload.get("event")
+        note = payload.get("note", "")
+        evidence_refs = payload.get("evidence_refs", ())
+        if not event:
+            raise HTTPException(status_code=400, detail="EVENT_REQUIRED")
+        rec = adapter.transition(candidate_id, event, evidence_refs=evidence_refs, note=note)
+        return {"status": "AVAILABLE", "data": rec}
+
+    # Agents dedicated endpoints
+    @app.post("/research/agents/{agent_id}/start")
+    def start_agent(agent_id: str) -> dict[str, Any]:
+        adapter = _require_agent_adapter()
+        res = adapter.start(agent_id)
+        return {"status": "AVAILABLE", "data": res}
+
+    @app.post("/research/agents/{agent_id}/pause")
+    def pause_agent(agent_id: str) -> dict[str, Any]:
+        adapter = _require_agent_adapter()
+        res = adapter.pause(agent_id)
+        return {"status": "AVAILABLE", "data": res}
+
+    @app.post("/research/agents/{agent_id}/recover")
+    def recover_agent(agent_id: str) -> dict[str, Any]:
+        adapter = _require_agent_adapter()
+        res = adapter.recover(agent_id)
+        return {"status": "AVAILABLE", "data": res}
+
+    @app.post("/research/agents/{agent_id}/retire")
+    def retire_agent(agent_id: str) -> dict[str, Any]:
+        adapter = _require_agent_adapter()
+        res = adapter.retire(agent_id)
+        return {"status": "AVAILABLE", "data": res}
+
+    # Tournament dedicated endpoints
+    @app.post("/research/tournament/cohorts")
+    def create_cohort(payload: dict[str, Any]) -> dict[str, Any]:
+        adapter = _require_tournament_adapter()
+        cohort = adapter.create_cohort(payload)
+        return {"status": "AVAILABLE", "data": cohort}
+
+    @app.get("/research/tournament/{cohort_id}/leaderboard")
+    def get_leaderboard(cohort_id: str) -> dict[str, Any]:
+        adapter = _require_tournament_adapter()
+        lb = adapter.leaderboard(cohort_id)
+        return {"status": "AVAILABLE", "data": lb}
+
+    @app.post("/research/tournament/agents/{agent_id}/qualify")
+    def qualify_agent(agent_id: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        adapter = _require_tournament_adapter()
+        pref = payload.get("policy_ref") if payload else None
+        decision = adapter.qualify(agent_id, policy_ref=pref)
+        return {"status": "AVAILABLE", "data": decision}
+
+    # Portfolio Shadow dedicated endpoints
+    @app.post("/research/portfolio-shadow")
+    def create_portfolio_shadow(payload: dict[str, Any]) -> dict[str, Any]:
+        adapter = _require_shadow_adapter()
+        run = adapter.create(payload)
+        return {"status": "AVAILABLE", "data": run}
+
+    @app.post("/research/portfolio-shadow/{run_id}/reconcile")
+    def reconcile_portfolio_shadow(run_id: str) -> dict[str, Any]:
+        adapter = _require_shadow_adapter()
+        report = adapter.reconcile(run_id)
+        return {"status": "AVAILABLE", "data": report}
+
+    # Promotions dedicated endpoints
+    @app.get("/research/promotions")
+    def list_promotions(
+        limit: int = Query(default=50, ge=1, le=500),
+        cursor: str | None = Query(default=None),
+    ) -> dict[str, Any]:
+        adapter = _require_promotion_adapter()
+        items, next_cursor, total = adapter.list(limit=limit, cursor=cursor)
+        return {
+            "status": "AVAILABLE",
+            "data": {
+                "collection": "promotions",
+                "items": items,
+                "next_cursor": next_cursor,
+                "total_count": total,
+            },
+        }
+
+    @app.get("/research/promotions/{request_id}")
+    def get_promotion(request_id: str) -> dict[str, Any]:
+        adapter = _require_promotion_adapter()
+        req = adapter.get(request_id)
+        if req is None:
+            raise HTTPException(status_code=404, detail=f"REQUEST_NOT_FOUND:{request_id}")
+        return {"status": "AVAILABLE", "data": req}
+
+    @app.post("/research/promotions")
+    def submit_promotion(payload: dict[str, Any]) -> dict[str, Any]:
+        adapter = _require_promotion_adapter()
+        req = adapter.submit(payload)
+        return {"status": "AVAILABLE", "data": req}
+
+    @app.post("/research/promotions/{request_id}/export")
+    def export_promotion(
+        request_id: str, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        adapter = _require_promotion_adapter()
+        author = payload.get("author", "research_operator") if payload else "research_operator"
+        doc = adapter.export(request_id, author=author)
+        return {"status": "AVAILABLE", "data": doc}
+
+    # Backtests: read-only projection of experiments that finished with a stored result.
+    def _finished_experiments() -> list[dict[str, Any]]:
+        if experiment_adapter is None:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE")
+        finished: list[dict[str, Any]] = []
+        cursor: str | None = None
+        seen: set[str] = set()
+        while True:
+            items, cursor, _total = experiment_adapter.list(limit=500, cursor=cursor)
+            finished.extend(
+                {**item, "name": (item.get("manifest") or {}).get("name")}
+                for item in items
+                if item.get("status") == "SUCCESS" and item.get("result") is not None
+            )
+            if not items or cursor is None or cursor in seen:
+                break
+            seen.add(cursor)
+        return sorted(finished, key=lambda item: item["id"])
+
+    @app.get("/research/arenas")
+    def get_arenas() -> dict[str, Any]:
+        """Per-pair tournament boards for both arenas; each reports its own availability."""
+        experiment_arena: dict[str, Any]
+        can_rank = callable(getattr(experiment_adapter, "trade_report", None))
+        if experiment_adapter is None or not can_rank:
+            experiment_arena = {"status": "UNAVAILABLE", "reason": "EXPERIMENT_SOURCE_UNAVAILABLE"}
+        else:
+            experiment_arena = build_experiment_arena(
+                _finished_experiments(), experiment_adapter.trade_report
+            )
+        tournament = tournament_adapter or repository.tournament_adapter
+        if tournament is None:
+            shadow_arena: dict[str, Any] = {
+                "status": "UNAVAILABLE",
+                "reason": "TOURNAMENT_SOURCE_UNAVAILABLE",
+            }
+        else:
+            cohorts: list[dict[str, Any]] = []
+            cursor: str | None = None
+            while True:
+                items, cursor, _total = tournament.list_cohorts(limit=500, cursor=cursor)
+                cohorts.extend(items)
+                if not items or cursor is None:
+                    break
+            shadow_arena = build_shadow_arena(cohorts, tournament.leaderboard)
+        return {
+            "status": "AVAILABLE",
+            "data": {"experiment": experiment_arena, "shadow": shadow_arena},
+        }
 
     @app.get("/research/{collection}")
     def get_collection(
@@ -776,6 +1197,40 @@ def create_research_app(
     ) -> dict[str, Any]:
         if collection not in VALID_COLLECTIONS:
             raise HTTPException(status_code=404, detail=f"UNKNOWN_COLLECTION:{collection}")
+
+        if collection == "backtests":
+            rows = _finished_experiments()
+            total = len(rows)
+            if cursor:
+                rows = [row for row in rows if row["id"] > cursor]
+            page = rows[:limit]
+            return {
+                "status": "AVAILABLE",
+                "data": {
+                    "collection": collection,
+                    "items": page,
+                    "next_cursor": page[-1]["id"] if len(rows) > limit else None,
+                    "total_count": total,
+                },
+            }
+
+        if collection == "experiments":
+            backend = _require_experiments()
+            if backend == "adapter":
+                items, next_cursor, total = experiment_adapter.list(limit=limit, cursor=cursor)
+            else:
+                items = list(experiment_repo._experiments.values())
+                next_cursor = None
+                total = len(items)
+            return {
+                "status": "AVAILABLE",
+                "data": {
+                    "collection": collection,
+                    "items": items,
+                    "next_cursor": next_cursor,
+                    "total_count": total,
+                },
+            }
 
         items, next_cursor, total = repository.list_collection(
             collection, limit=limit, cursor=cursor
@@ -795,9 +1250,27 @@ def create_research_app(
         if collection not in VALID_COLLECTIONS:
             raise HTTPException(status_code=404, detail=f"UNKNOWN_COLLECTION:{collection}")
 
+        if collection == "backtests":
+            match = next((row for row in _finished_experiments() if row["id"] == item_id), None)
+            if match is None:
+                raise HTTPException(
+                    status_code=404, detail=f"ITEM_NOT_FOUND:{collection}/{item_id}"
+                )
+            return {"status": "AVAILABLE", "data": match}
+
+        if collection == "experiments":
+            backend = _require_experiments()
+            if backend == "adapter":
+                item = experiment_adapter.get(item_id)
+            else:
+                item = experiment_repo.get_experiment(item_id)
+            if item is None:
+                raise HTTPException(
+                    status_code=404, detail=f"ITEM_NOT_FOUND:{collection}/{item_id}"
+                )
+            return {"status": "AVAILABLE", "data": item}
+
         item = repository.get_item(collection, item_id)
-        if item is None and collection == "experiments":
-            item = experiment_repo.get_experiment(item_id)
         if item is None:
             raise HTTPException(status_code=404, detail=f"ITEM_NOT_FOUND:{collection}/{item_id}")
 
@@ -807,6 +1280,13 @@ def create_research_app(
 
 
 __all__ = [
+    "DurableAgentAdapter",
+    "DurableCandidateAdapter",
+    "DurableExperimentAdapter",
+    "DurablePipelineDraftAdapter",
+    "DurablePortfolioShadowAdapter",
+    "DurablePromotionAdapter",
+    "DurableTournamentAdapter",
     "ExperimentRepository",
     "LeaderboardStore",
     "PaperAgentStore",

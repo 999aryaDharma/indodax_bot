@@ -405,7 +405,15 @@ class PortfolioShadowService:
                 revision=revision,
             )
 
+    def list_runs(self) -> list[PortfolioRun]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT run_id FROM runs ORDER BY created_at ASC"
+            ).fetchall()
+            return [self.get_run(row["run_id"]) for row in rows]
+
     # -- processing -----------------------------------------------------------
+
 
     def process(
         self,

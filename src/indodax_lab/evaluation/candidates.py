@@ -106,7 +106,11 @@ class CandidateRegistry:
         self._root.mkdir(parents=True, exist_ok=True)
         self._clock = clock
         self._resolve_raw = artifact_resolver
-        self._db = sqlite3.connect(str(self._root / "candidates.sqlite"), timeout=30.0)
+        self._db = sqlite3.connect(
+            str(self._root / "candidates.sqlite"),
+            timeout=30.0,
+            check_same_thread=False,
+        )
         self._db.row_factory = sqlite3.Row
         with self._db:
             self._db.execute(
@@ -523,3 +527,9 @@ class CandidateRegistry:
             lifecycle=lifecycle,
             events=events,
         )
+
+    def list_candidates(self) -> list[CandidateManifest]:
+        rows = self._db.execute(
+            "SELECT manifest_json FROM candidates ORDER BY candidate_id ASC, version ASC"
+        ).fetchall()
+        return [CandidateManifest.model_validate_json(row["manifest_json"]) for row in rows]

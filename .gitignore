@@ -47,3 +47,6 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Local application preview state (scripts/dev_stack.py)
+.local-app/

@@ -268,9 +268,17 @@ class PromotionService:
         self._root = Path(root) if root is not None else None
         if self._root is not None:
             self._root.mkdir(parents=True, exist_ok=True)
-            self._db = sqlite3.connect(str(self._root / "promotion.sqlite"), timeout=30.0)
+            self._db = sqlite3.connect(
+                str(self._root / "promotion.sqlite"),
+                timeout=30.0,
+                check_same_thread=False,
+            )
         else:
-            self._db = sqlite3.connect(":memory:", timeout=30.0)
+            self._db = sqlite3.connect(
+                ":memory:",
+                timeout=30.0,
+                check_same_thread=False,
+            )
         self._db.row_factory = sqlite3.Row
         self._clock = clock
         self._resolver = artifact_resolver

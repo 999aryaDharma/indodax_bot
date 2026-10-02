@@ -1,13 +1,52 @@
 """Thin Research HTTP adapters over canonical durable owners (APP-01)."""
 
+from __future__ import annotations
+
+import json
+import uuid
 from base64 import urlsafe_b64encode
 from dataclasses import asdict
+from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
 
 from indodax_lab.contracts.identity import ArtifactRef, manifest_digest
-from indodax_lab.contracts.workbench import PipelineManifest
+from indodax_lab.contracts.workbench import CandidateManifest, PipelineManifest
+from indodax_lab.evaluation.candidates import (
+    CandidateRegistry,
+    ExperimentEvidence,
+)
+from indodax_lab.evaluation.experiment_service import (
+    ExperimentManifest,
+    ExperimentRecord,
+    ExperimentService,
+    ExperimentStatus,
+)
+from indodax_lab.evaluation.promotion_requests import (
+    PromotionRequest,
+    PromotionService,
+)
+from indodax_lab.paper.agents import (
+    AgentError,
+    AgentFactory,
+    AgentRecord,
+)
+from indodax_lab.paper.portfolio_shadow import (
+    OverlappingPairOwnerError,
+    PortfolioRun,
+    PortfolioShadowError,
+    PortfolioShadowManifest,
+    PortfolioShadowService,
+)
+from indodax_lab.paper.tournament_service import (
+    CohortManifest,
+    CohortNotFoundError,
+    DuplicateCandidateCohortError,
+    TournamentService,
+)
 from indodax_lab.pipelines.validation import PipelineValidationError, canonicalize
 
 
@@ -206,3 +245,641 @@ class DurablePipelineDraftAdapter:
         except Exception as error:
             raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from error
         return self._record(ref, canonicalize(manifest))
+
+
+class DurableExperimentAdapter:
+    """Binds durable ExperimentService and storage to HTTP routers (APP-12)."""
+
+    def __init__(self, service: ExperimentService) -> None:
+        self.service = service
+
+    @staticmethod
+    def _without_host_path(result: dict[str, Any]) -> dict[str, Any]:
+        """Results are addressed by checksum; the server-side file path stays server-side."""
+        return {key: value for key, value in result.items() if key != "artifact_path"}
+
+    @classmethod
+    def _record_to_dict(cls, record: ExperimentRecord) -> dict[str, Any]:
+        data = record.model_dump(mode="json")
+        data["id"] = record.experiment_id
+        if isinstance(data.get("result"), dict):
+            data["result"] = cls._without_host_path(data["result"])
+        return data
+
+    def create(self, payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            raw = payload.get("manifest", payload)
+            if not isinstance(raw, dict):
+                raise ValueError("INVALID_MANIFEST_PAYLOAD")
+
+            manifest_data = dict(raw)
+            if isinstance(manifest_data.get("dataset_ref"), dict):
+                manifest_data["dataset_ref"] = ArtifactRef.model_validate(
+                    manifest_data["dataset_ref"]
+                )
+            if isinstance(manifest_data.get("pipeline_ref"), dict):
+                manifest_data["pipeline_ref"] = ArtifactRef.model_validate(
+                    manifest_data["pipeline_ref"]
+                )
+            if isinstance(manifest_data.get("capital"), (int, float, str)):
+                manifest_data["capital"] = Decimal(str(manifest_data["capital"]))
+            if isinstance(manifest_data.get("pairs"), list):
+                manifest_data["pairs"] = tuple(manifest_data["pairs"])
+
+            manifest = ExperimentManifest.model_validate(manifest_data)
+            record = self.service.create(manifest)
+            return self._record_to_dict(record)
+        except HTTPException:
+            raise
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(
+                status_code=400, detail=f"EXPERIMENT_MANIFEST_INVALID:{err}"
+            ) from err
+
+    def get(self, experiment_id: str) -> dict[str, Any] | None:
+        try:
+            record = self.service.get(experiment_id)
+            return self._record_to_dict(record)
+        except KeyError:
+            return None
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def list(
+        self,
+        limit: int = 50,
+        cursor: str | None = None,
+        status: ExperimentStatus | str | None = None,
+    ) -> tuple[list[dict[str, Any]], str | None, int]:
+        try:
+            records = self.service.list_experiments(status=status)
+            rows = [self._record_to_dict(r) for r in sorted(records, key=lambda r: r.experiment_id)]
+            remaining = [row for row in rows if cursor is None or row["experiment_id"] > cursor]
+            page = remaining[:limit]
+            next_cursor = page[-1]["experiment_id"] if len(remaining) > limit else None
+            return page, next_cursor, len(rows)
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def validate(self, experiment_id: str) -> dict[str, Any]:
+        try:
+            self.service.validate(experiment_id)
+            record = self.service.get(experiment_id)
+            return self._record_to_dict(record)
+        except KeyError as err:
+            raise HTTPException(
+                status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{experiment_id}"
+            ) from err
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def run(self, experiment_id: str) -> dict[str, Any]:
+        try:
+            self.service.run_backtest(experiment_id)
+            record = self.service.get(experiment_id)
+            return self._record_to_dict(record)
+        except KeyError as err:
+            raise HTTPException(
+                status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{experiment_id}"
+            ) from err
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def clone(self, experiment_id: str, changes: dict[str, Any] | None = None) -> dict[str, Any]:
+        try:
+            cloned = self.service.clone(experiment_id, changes or {})
+            return self._record_to_dict(cloned)
+        except KeyError as err:
+            raise HTTPException(
+                status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{experiment_id}"
+            ) from err
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def cancel(self, experiment_id: str, reason: str = "OPERATOR_CANCEL") -> dict[str, Any]:
+        try:
+            cancelled = self.service.cancel(experiment_id, request_id=reason)
+            return self._record_to_dict(cancelled)
+        except KeyError as err:
+            raise HTTPException(
+                status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{experiment_id}"
+            ) from err
+        except ValueError as err:
+            if "TERMINAL_CANCEL_REJECTED" in str(err) or "REQUEST_ID_CONFLICT" in str(err):
+                raise HTTPException(status_code=409, detail=str(err)) from err
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def results(self, experiment_id: str) -> dict[str, Any]:
+        try:
+            res = self.service.result(experiment_id)
+            return self._without_host_path(res.model_dump(mode="json"))
+        except KeyError as err:
+            raise HTTPException(
+                status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{experiment_id}"
+            ) from err
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def download(self, experiment_id: str) -> dict[str, Any]:
+        try:
+            res = self.service.result(experiment_id)
+            content = Path(res.artifact_path).read_bytes()
+            return json.loads(content.decode("utf-8"))
+        except KeyError as err:
+            raise HTTPException(
+                status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{experiment_id}"
+            ) from err
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def trade_report(self, experiment_id: str) -> dict[str, Any]:
+        """FIFO-matched fills and closed trades of a finished experiment (no host paths)."""
+        try:
+            return self.service.trade_report(experiment_id).model_dump(mode="json")
+        except KeyError as err:
+            raise HTTPException(
+                status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{experiment_id}"
+            ) from err
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def compare(self, experiment_ids: list[str]) -> dict[str, Any]:
+        try:
+            comparison = self.service.compare(experiment_ids)
+            experiments = [self.get(eid) for eid in experiment_ids]
+            return {
+                "comparison": comparison.model_dump(mode="json"),
+                "equal": comparison.equal,
+                "digests": list(comparison.digests),
+                "assumptions": [dict(a) for a in comparison.assumptions],
+                "reasons": list(comparison.reasons),
+                "experiments": experiments,
+            }
+        except KeyError as err:
+            raise HTTPException(status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{err}") from err
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+
+class DurableCandidateAdapter:
+    """Binds durable CandidateRegistry to HTTP routers (APP-13)."""
+
+    def __init__(self, registry: CandidateRegistry) -> None:
+        self.registry = registry
+
+    def _manifest_to_dict(self, manifest: CandidateManifest) -> dict[str, Any]:
+        digest = manifest_digest(manifest)
+        try:
+            record = self.registry.record(manifest.candidate_id, manifest.version)
+            lifecycle = record.lifecycle
+            events = [dict(e) for e in record.events]
+        except Exception:
+            lifecycle = "REGISTERED"
+            events = []
+        return {
+            "id": f"{manifest.candidate_id}@{manifest.version}",
+            "candidate_id": manifest.candidate_id,
+            "version": manifest.version,
+            "status": lifecycle,
+            "name": f"Candidate {manifest.candidate_id}",
+            "digest": digest,
+            "candidate_digest": digest,
+            "runtime_plan_ref": manifest.runtime_plan_ref.model_dump(),
+            "pipeline_ref": manifest.pipeline_ref.model_dump(),
+            "completed_experiment_ref": manifest.completed_experiment_ref.model_dump(),
+            "manifest": manifest.model_dump(mode="json"),
+            "events": events,
+            "is_qualified": lifecycle != "RETIRED",
+        }
+
+    def list(
+        self, limit: int = 50, cursor: str | None = None
+    ) -> tuple[list[dict[str, Any]], str | None, int]:
+        try:
+            manifests = self.registry.list_candidates()
+            rows = [self._manifest_to_dict(m) for m in manifests]
+            remaining = [r for r in rows if cursor is None or r["id"] > cursor]
+            page = remaining[:limit]
+            next_cursor = page[-1]["id"] if len(remaining) > limit else None
+            return page, next_cursor, len(rows)
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def get(self, candidate_id: str, version: str | None = None) -> dict[str, Any] | None:
+        try:
+            if "@" in candidate_id and version is None:
+                cid, ver = candidate_id.split("@", 1)
+            else:
+                cid = candidate_id
+                ver = version or self.registry._latest_version(cid)
+            manifest = self.registry._load_manifest(cid, ver)
+            return self._manifest_to_dict(manifest)
+        except KeyError:
+            return None
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def package(
+        self,
+        experiment_id: str,
+        review_ref: str,
+        experiment: ExperimentEvidence | dict[str, Any],
+    ) -> dict[str, Any]:
+        try:
+            if isinstance(experiment, dict):
+                evidence = ExperimentEvidence.model_validate(experiment)
+            else:
+                evidence = experiment
+            manifest = self.registry.package(
+                experiment_id, review_ref, experiment=evidence
+            )
+            return self._manifest_to_dict(manifest)
+        except HTTPException:
+            raise
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def transition(
+        self,
+        candidate_id: str,
+        event: str,
+        evidence_refs: tuple[ArtifactRef, ...] | list[dict[str, Any]] = (),
+        note: str = "",
+    ) -> dict[str, Any]:
+        try:
+            refs = tuple(
+                ArtifactRef.model_validate(r) if isinstance(r, dict) else r
+                for r in evidence_refs
+            )
+            record = self.registry.transition(
+                candidate_id, event, evidence_refs=refs, note=note
+            )
+            return record.model_dump(mode="json")
+        except KeyError as err:
+            raise HTTPException(
+                status_code=404, detail=f"CANDIDATE_NOT_FOUND:{candidate_id}"
+            ) from err
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+
+class DurableAgentAdapter:
+    """Binds durable AgentFactory to HTTP routers (APP-13)."""
+
+    def __init__(self, factory: AgentFactory) -> None:
+        self.factory = factory
+
+    @staticmethod
+    def _record_to_dict(record: AgentRecord) -> dict[str, Any]:
+        return {
+            "id": record.agent_id,
+            "agent_id": record.agent_id,
+            "version": record.version,
+            "name": f"Agent {record.agent_id}",
+            "status": record.lifecycle,
+            "namespace": record.namespace,
+            "cohort_id": record.cohort_id,
+            "candidate_id": record.candidate_ref.id,
+            "candidate_digest": record.candidate_ref.sha256,
+            "artifact_ref": record.candidate_ref.model_dump(),
+            "cursor": record.cursor,
+            "coverage_gap": record.coverage_gap,
+            "incident_refs": list(record.incident_refs),
+            "initial_cash": str(record.initial_cash),
+            "venue_name": record.venue_name,
+            "is_qualified": False,  # Running / rank != qualification
+        }
+
+    def list(
+        self, limit: int = 50, cursor: str | None = None
+    ) -> tuple[list[dict[str, Any]], str | None, int]:
+        try:
+            records = self.factory.list_agents()
+            rows = [self._record_to_dict(r) for r in sorted(records, key=lambda r: r.agent_id)]
+            remaining = [r for r in rows if cursor is None or r["id"] > cursor]
+            page = remaining[:limit]
+            next_cursor = page[-1]["id"] if len(remaining) > limit else None
+            return page, next_cursor, len(rows)
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def get(self, agent_id: str, version: str = "v1") -> dict[str, Any] | None:
+        try:
+            record = self.factory.get(agent_id, version)
+            return self._record_to_dict(record)
+        except AgentError as err:
+            if "AGENT_NOT_FOUND" in str(err):
+                return None
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def start(self, agent_id: str, version: str = "v1") -> dict[str, Any]:
+        try:
+            record = self.factory.start(agent_id, version)
+            return self._record_to_dict(record)
+        except AgentError as err:
+            if "AGENT_NOT_FOUND" in str(err):
+                raise HTTPException(status_code=404, detail=str(err)) from err
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def pause(self, agent_id: str, version: str = "v1") -> dict[str, Any]:
+        try:
+            record = self.factory.pause(agent_id, version)
+            return self._record_to_dict(record)
+        except AgentError as err:
+            if "AGENT_NOT_FOUND" in str(err):
+                raise HTTPException(status_code=404, detail=str(err)) from err
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def recover(self, agent_id: str, version: str = "v1") -> dict[str, Any]:
+        try:
+            report = self.factory.recover(agent_id, version)
+            data = report.model_dump(mode="json")
+            data["id"] = agent_id
+            return data
+        except AgentError as err:
+            if "AGENT_NOT_FOUND" in str(err):
+                raise HTTPException(status_code=404, detail=str(err)) from err
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def retire(self, agent_id: str, version: str = "v1") -> dict[str, Any]:
+        try:
+            record = self.factory.retire(agent_id, version)
+            return self._record_to_dict(record)
+        except AgentError as err:
+            if "AGENT_NOT_FOUND" in str(err):
+                raise HTTPException(status_code=404, detail=str(err)) from err
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+
+class DurableTournamentAdapter:
+    """Binds durable TournamentService to HTTP routers (APP-13)."""
+
+    def __init__(self, service: TournamentService) -> None:
+        self.service = service
+
+    @staticmethod
+    def _cohort_to_dict(manifest: CohortManifest) -> dict[str, Any]:
+        digest = manifest_digest(manifest)
+        return {
+            "id": manifest.cohort_id,
+            "cohort_id": manifest.cohort_id,
+            "version": manifest.version,
+            "name": f"Tournament Cohort {manifest.cohort_id}",
+            "status": "ACTIVE",
+            "digest": digest,
+            "initial_virtual_cash": str(manifest.initial_virtual_cash),
+            "max_drawdown_limit": str(manifest.max_drawdown_limit),
+            "agent_ids": list(manifest.agent_ids),
+            "is_qualified": False,  # Tournament rank != qualification
+            "manifest": manifest.model_dump(mode="json"),
+        }
+
+    def list_cohorts(
+        self, limit: int = 50, cursor: str | None = None
+    ) -> tuple[list[dict[str, Any]], str | None, int]:
+        try:
+            cohorts = self.service.list_cohorts()
+            rows = [self._cohort_to_dict(c) for c in cohorts]
+            remaining = [r for r in rows if cursor is None or r["id"] > cursor]
+            page = remaining[:limit]
+            next_cursor = page[-1]["id"] if len(remaining) > limit else None
+            return page, next_cursor, len(rows)
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def get_cohort(self, cohort_id: str) -> dict[str, Any] | None:
+        try:
+            cohort = self.service.get_cohort(cohort_id)
+            if cohort is None:
+                return None
+            return self._cohort_to_dict(cohort)
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def create_cohort(self, payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            data = dict(payload)
+            if "initial_virtual_cash" in data:
+                data["initial_virtual_cash"] = Decimal(str(data["initial_virtual_cash"]))
+            if "max_drawdown_limit" in data:
+                data["max_drawdown_limit"] = Decimal(str(data["max_drawdown_limit"]))
+            manifest = CohortManifest.model_validate(data)
+            record = self.service.create(manifest)
+            return record.model_dump(mode="json")
+        except DuplicateCandidateCohortError as err:
+            raise HTTPException(status_code=409, detail=str(err)) from err
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def leaderboard(
+        self, cohort_id: str, as_of: datetime | None = None
+    ) -> dict[str, Any]:
+        try:
+            lb = self.service.leaderboard(cohort_id)
+            return lb.model_dump(mode="json")
+        except CohortNotFoundError as err:
+            raise HTTPException(status_code=404, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def qualify(
+        self,
+        agent_id: str,
+        policy_ref: ArtifactRef | dict | None = None,
+        as_of: datetime | None = None,
+    ) -> dict[str, Any]:
+        try:
+            ref = (
+                ArtifactRef.model_validate(policy_ref)
+                if isinstance(policy_ref, dict)
+                else policy_ref
+            )
+            decision = self.service.qualify(agent_id, policy_ref=ref)
+            return decision.model_dump(mode="json")
+        except KeyError as err:
+            raise HTTPException(status_code=404, detail=f"AGENT_NOT_FOUND:{agent_id}") from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+
+class DurablePortfolioShadowAdapter:
+    """Binds durable PortfolioShadowService to HTTP routers (APP-13)."""
+
+    def __init__(self, service: PortfolioShadowService) -> None:
+        self.service = service
+
+    @staticmethod
+    def _run_to_dict(run: PortfolioRun) -> dict[str, Any]:
+        return {
+            "id": run.run_id,
+            "run_id": run.run_id,
+            "manifest_id": run.manifest_id,
+            "namespace_id": run.namespace_id,
+            "name": f"Portfolio Shadow {run.manifest_id}",
+            "status": "ACTIVE",
+            "cash_balance": str(run.cash_balance),
+            "reserved_cash": str(run.reserved_cash),
+            "available_cash": str(run.available_cash),
+            "realized_pnl": str(run.realized_pnl),
+            "revision": run.revision,
+            "candidate_set": list(run.candidate_set),
+            "is_qualified": False,  # Simulated shadow is not production qualified
+        }
+
+    def list_runs(
+        self, limit: int = 50, cursor: str | None = None
+    ) -> tuple[list[dict[str, Any]], str | None, int]:
+        try:
+            runs = self.service.list_runs()
+            rows = [self._run_to_dict(r) for r in runs]
+            remaining = [r for r in rows if cursor is None or r["id"] > cursor]
+            page = remaining[:limit]
+            next_cursor = page[-1]["id"] if len(remaining) > limit else None
+            return page, next_cursor, len(rows)
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def get_run(self, run_id: str) -> dict[str, Any] | None:
+        try:
+            run = self.service.get_run(run_id)
+            return self._run_to_dict(run)
+        except KeyError:
+            return None
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def create(self, payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            manifest = PortfolioShadowManifest.model_validate(payload)
+            run = self.service.create(manifest)
+            return self._run_to_dict(run)
+        except OverlappingPairOwnerError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except PortfolioShadowError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def reconcile(self, run_id: str) -> dict[str, Any]:
+        try:
+            report = self.service.reconcile(run_id)
+            return report.model_dump(mode="json")
+        except KeyError as err:
+            raise HTTPException(status_code=404, detail=f"RUN_NOT_FOUND:{run_id}") from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+
+class DurablePromotionAdapter:
+    """Binds durable PromotionService to HTTP routers (APP-13)."""
+
+    def __init__(self, service: PromotionService) -> None:
+        self.service = service
+
+    @staticmethod
+    def _req_to_dict(req: PromotionRequest) -> dict[str, Any]:
+        return {
+            "id": req.request_id,
+            "request_id": req.request_id,
+            "candidate_id": req.candidate_ref.id,
+            "candidate_version": req.candidate_ref.version,
+            "candidate_digest": req.candidate_digest,
+            "name": f"Promotion {req.candidate_ref.id}",
+            "status": req.status,
+            "actor": req.actor,
+            "request_digest": manifest_digest(req),
+            "created_at_utc": req.requested_at_utc.isoformat(),
+            "candidate_ref": req.candidate_ref.model_dump(),
+            "evidence_refs": [r.model_dump() for r in req.evidence_refs],
+            "authority_disclaimer": req.authority_disclaimer,
+            "is_qualified": False,  # Request is NOT deployed/activated
+        }
+
+    def list(
+        self, limit: int = 50, cursor: str | None = None
+    ) -> tuple[list[dict[str, Any]], str | None, int]:
+        try:
+            reqs = self.service.list_requests()
+            rows = [self._req_to_dict(r) for r in reqs]
+            remaining = [r for r in rows if cursor is None or r["id"] > cursor]
+            page = remaining[:limit]
+            next_cursor = page[-1]["id"] if len(remaining) > limit else None
+            return page, next_cursor, len(rows)
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def get(self, request_id: str) -> dict[str, Any] | None:
+        try:
+            req = self.service.get_request(request_id)
+            return self._req_to_dict(req)
+        except KeyError:
+            return None
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def submit(self, payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            cand_ref = ArtifactRef.model_validate(payload["candidate_ref"])
+            evidence_refs = tuple(
+                ArtifactRef.model_validate(r) for r in payload.get("evidence_refs", ())
+            )
+            req_id = payload.get("request_id") or f"req_{uuid.uuid4().hex[:12]}"
+            req = self.service.request(
+                candidate_ref=cand_ref,
+                evidence_refs=evidence_refs,
+                actor=payload.get("actor", "operator"),
+                reason=payload.get("reason", ""),
+                request_id=req_id,
+            )
+            return self._req_to_dict(req)
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def export(self, request_id: str, author: str = "research_operator") -> dict[str, Any]:
+        try:
+            artifact = self.service.export(request_id)
+            return artifact.model_dump(mode="json")
+        except KeyError as err:
+            raise HTTPException(status_code=404, detail=f"REQUEST_NOT_FOUND:{request_id}") from err
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err

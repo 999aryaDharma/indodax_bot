@@ -252,9 +252,17 @@ class TournamentService:
         self._root = Path(root) if root is not None else None
         if self._root is not None:
             self._root.mkdir(parents=True, exist_ok=True)
-            self._db = sqlite3.connect(str(self._root / "tournament.sqlite"), timeout=30.0)
+            self._db = sqlite3.connect(
+                str(self._root / "tournament.sqlite"),
+                timeout=30.0,
+                check_same_thread=False,
+            )
         else:
-            self._db = sqlite3.connect(":memory:", timeout=30.0)
+            self._db = sqlite3.connect(
+                ":memory:",
+                timeout=30.0,
+                check_same_thread=False,
+            )
         self._db.row_factory = sqlite3.Row
         self._agent_factory = agent_factory
         self._clock = clock
@@ -421,6 +429,19 @@ class TournamentService:
         manifest = CohortManifest.model_validate_json(row["manifest_json"])
         self._cohorts[cohort_id] = manifest
         return manifest
+
+    def get_cohort(self, cohort_id: str) -> CohortManifest | None:
+        try:
+            return self._load_cohort(cohort_id)
+        except CohortNotFoundError:
+            return None
+
+    def list_cohorts(self) -> list[CohortManifest]:
+        rows = self._db.execute(
+            "SELECT manifest_json FROM cohorts ORDER BY cohort_id ASC, version ASC"
+        ).fetchall()
+        return [CohortManifest.model_validate_json(row["manifest_json"]) for row in rows]
+
 
     def leaderboard(self, cohort_id: str) -> Leaderboard:
         """Compute Top 10 leaderboard with drawdown limit filter and separate qualification."""
