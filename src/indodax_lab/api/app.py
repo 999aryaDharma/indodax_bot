@@ -19,6 +19,7 @@ from indodax_lab.api.contracts.production import (
 from indodax_lab.api.routers.production import router as production_router
 from indodax_lab.api.routers.production_commands import router as production_commands_router
 from indodax_lab.api.routers.production_insight import router as production_insight_router
+from indodax_lab.api.services.audit_log import audit_log_reader
 from indodax_lab.api.services.health_words import (
     market_health_word,
     risk_state_word,
@@ -59,6 +60,7 @@ def create_app(
     reconciler: Any = None,
     incident_store: Any = None,
     readiness_reader: Callable[[], Any] | None = None,
+    audit_log: Any = None,
 ) -> FastAPI:
     """Build Production reads from explicit Production-owned configuration.
 
@@ -88,6 +90,11 @@ def create_app(
     ):
         raise ValueError("PRODUCTION_ACCOUNT_PROVIDER_REQUIRED")
 
+    if audit_log is not None:
+        if command_audit_sink is None:
+            command_audit_sink = audit_log
+        if audit_reader is None:
+            audit_reader = audit_log_reader(audit_log)
     if reconciler is not None and reconciliation_reader is None:
         reconciliation_reader = reconciler.as_reader()
     service = ProductionReadService(
@@ -126,8 +133,9 @@ def create_app(
     app.state.reconciler = reconciler
     app.state.incident_store = incident_store
     app.state.readiness_reader = readiness_reader
+    app.state.audit_log = audit_log
     app.state.incident_detector = (
-        IncidentDetector(incident_store) if incident_store is not None else None
+        IncidentDetector(incident_store, audit=audit_log) if incident_store is not None else None
     )
     app.state.insight_service = ProductionInsightService(
         service,

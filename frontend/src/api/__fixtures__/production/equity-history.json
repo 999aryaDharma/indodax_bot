@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-10-02T07:06:31.938951Z",
+  "as_of": "2026-10-02T07:13:56.975168Z",
   "data": {
     "daily_pnl": "430000.00",
     "daily_pnl_fraction": "0.004216",
@@ -7,26 +7,26 @@
     "day_open_basis": "PREVIOUS_CLOSE",
     "drawdown": "0.010338",
     "evidence": {
-      "as_of": "2026-10-02T07:06:31.936749Z",
+      "as_of": "2026-10-02T07:13:56.973909Z",
       "freshness": "FRESH",
       "reason": "OBSERVED_SINCE_FIRST_SAMPLE",
       "source": "production.equity_history",
       "source_revision": null,
-      "source_updated_at": "2026-10-02T07:06:31.936749Z",
+      "source_updated_at": "2026-10-02T07:13:56.973909Z",
       "status": "AVAILABLE"
     },
-    "observed_since": "2026-10-01T01:06:31.679034Z",
+    "observed_since": "2026-10-01T01:13:56.672613Z",
     "peak": "103500000.00",
-    "peak_at": "2026-10-02T02:06:31.679034Z",
+    "peak_at": "2026-10-02T02:13:56.672613Z",
     "points": [
       {
-        "at": "2026-10-02T02:06:31.679034Z",
+        "at": "2026-10-02T02:13:56.672613Z",
         "cash": "1000000.00",
         "equity": "103500000.00",
         "exposure": "101430000.00"
       },
       {
-        "at": "2026-10-02T06:06:31.679034Z",
+        "at": "2026-10-02T06:13:56.672613Z",
         "cash": "1000000.00",
         "equity": "102430000.00",
         "exposure": "101430000.00"
@@ -41,7 +41,7 @@
     "revision": "unversioned",
     "source": "production.equity_history"
   },
-  "request_id": "76445e06-e9e5-43b8-833f-56a1346e8db5",
+  "request_id": "ee5782b6-491b-4b8e-98d3-5e03068103b4",
   "source_revision": "unversioned",
   "status": "AVAILABLE"
 }

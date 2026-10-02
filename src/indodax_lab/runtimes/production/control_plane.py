@@ -18,6 +18,7 @@ from indodax_lab.api.contracts.production import (
     ReconciliationView,
     ReleaseView,
 )
+from indodax_lab.api.services.audit_log import AuditLogStore
 from indodax_lab.api.services.incidents import IncidentStore
 from indodax_lab.api.services.observation import EquityHistoryStore, PublicTickerMarks
 from indodax_lab.api.services.observation_cycle import start_observation_thread
@@ -116,6 +117,7 @@ def create_production_app_from_env(
     account_provider = ProductionIndodaxAccountProvider(client)
     equity_store = None
     incident_store = None
+    audit_log = None
     reconciler = None
     observation_root = (env.get("OBSERVATION_STATE_ROOT") or "").strip()
     if observation_root:
@@ -125,6 +127,7 @@ def create_production_app_from_env(
             raise ValueError("OBSERVATION_ROOT_MUST_BE_SEPARATE_FROM_PRODUCTION_STATE")
         equity_store = EquityHistoryStore(obs / "equity.sqlite3")
         incident_store = IncidentStore(obs / "incidents.sqlite3")
+        audit_log = AuditLogStore(obs / "audit.sqlite3")
         reconciler = ObservedReconciler(
             venue=account_provider,
             execution_store=execution_store,
@@ -147,6 +150,7 @@ def create_production_app_from_env(
         equity_store=equity_store,
         reconciler=reconciler,
         incident_store=incident_store,
+        audit_log=audit_log,
         risk_policy_reader=risk_policy_reader(configured_root),
         readiness_reader=registry_reader(configured_root),
         principal_resolver=tailscale_principal_resolver(allowlist),

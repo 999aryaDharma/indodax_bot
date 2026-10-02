@@ -55,7 +55,28 @@ def record_command_audit(
     audit_sink: Any = None,
 ) -> str:
     """Durably record command audit; fail-closed if persistence fails."""
-    if audit_sink is not None:
+    rich_event_id: str | None = None
+    if audit_sink is not None and callable(getattr(audit_sink, "record", None)):
+        # A durable store takes the full event; failing to persist it must block the command.
+        try:
+            rich_event_id = audit_sink.record(
+                {
+                    "request_id": request_id,
+                    "actor": actor,
+                    "actor_class": actor_class,
+                    "command_type": command_type,
+                    "status": status,
+                    "reason": reason,
+                    "expected_revision": expected_revision,
+                    "effective_revision": effective_revision,
+                    "payload_hash": payload_hash,
+                    "resource": f"production/commands/{command_type}",
+                    "details": details or {},
+                }
+            )
+        except Exception as e:
+            raise CommandAuditError(f"AUDIT_SINK_FAILURE: {e}") from e
+    elif audit_sink is not None:
         if callable(audit_sink):
             try:
                 audit_sink(
@@ -69,7 +90,7 @@ def record_command_audit(
 
     import uuid
 
-    event_id = audit_event_id or f"audit-cmd-{uuid.uuid4().hex[:12]}"
+    event_id = audit_event_id or rich_event_id or f"audit-cmd-{uuid.uuid4().hex[:12]}"
     record = {
         "event_id": event_id,
         "actor": actor,
@@ -88,4 +109,3 @@ def record_command_audit(
     }
     logger.info(json.dumps(record, sort_keys=True, separators=(",", ":"), default=str))
     return event_id
-

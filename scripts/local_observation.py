@@ -102,20 +102,173 @@ def seed_demo_incidents(store: Any) -> None:
 
     def run(days, key, severity, title, subsystem, seconds, detail, extra=()):
         started = at(days)
-        incident_id = store.open_incident(Condition(key, severity, title, subsystem, detail), started)
+        incident_id = store.open_incident(
+            Condition(key, severity, title, subsystem, detail), started
+        )
         for minutes, sev, sub, message, payload in extra:
-            store.add_event(started + timedelta(minutes=minutes), sev, sub, message, payload, incident_id)
+            store.add_event(
+                started + timedelta(minutes=minutes), sev, sub, message, payload, incident_id
+            )
         store.close_incident(incident_id, started + timedelta(seconds=seconds), {"demo": True})
 
-    run(12, "reconciliation_mismatch", "HALT", "Reconciliation mismatch: new orders halted",
-        "reconciler", 852, {"check": "idr_cash", "internal": 78220000, "venue": 78120000},
-        [(0.25, "HALT", "reconciler", "Private API reconciliation failed · idr_cash delta -100000",
-          {"check": "idr_cash", "delta": -100000, "action": "HALT_NEW_ORDERS"}),
-         (0.3, "CONTROL", "control", "Execution transitioned SHADOW → HALTED", {"to": "HALTED"})])
-    run(0.9, "venue_degraded", "WARN", "Private API rate limit burst", "venue", 93,
-        {"venue_health": "WARNING", "status_429": 3})
-    run(0.2, "venue_degraded", "WARN", "Venue latency exceeded p95 threshold", "venue", 39,
-        {"venue_health": "WARNING", "p95_ms": 1900})
+    run(
+        12,
+        "reconciliation_mismatch",
+        "HALT",
+        "Reconciliation mismatch: new orders halted",
+        "reconciler",
+        852,
+        {"check": "idr_cash", "internal": 78220000, "venue": 78120000},
+        [
+            (
+                0.25,
+                "HALT",
+                "reconciler",
+                "Private API reconciliation failed · idr_cash delta -100000",
+                {"check": "idr_cash", "delta": -100000, "action": "HALT_NEW_ORDERS"},
+            ),
+            (0.3, "CONTROL", "control", "Execution transitioned SHADOW → HALTED", {"to": "HALTED"}),
+        ],
+    )
+    run(
+        0.9,
+        "venue_degraded",
+        "WARN",
+        "Private API rate limit burst",
+        "venue",
+        93,
+        {"venue_health": "WARNING", "status_429": 3},
+    )
+    run(
+        0.2,
+        "venue_degraded",
+        "WARN",
+        "Venue latency exceeded p95 threshold",
+        "venue",
+        39,
+        {"venue_health": "WARNING", "p95_ms": 1900},
+    )
+
+
+def seed_demo_audit(log: Any) -> None:
+    """Fake audit trail in the shape of a real day; entries are hash-chained like real ones."""
+    if log.entries(limit=1)[1]:
+        return
+    now = datetime.now(UTC)
+    rows = [
+        (
+            780,
+            "operator_arya",
+            "operator",
+            "INCIDENT_ACKNOWLEDGED",
+            "inc_0044",
+            "Reviewed venue latency spike",
+            "OK",
+        ),
+        (
+            700,
+            "system",
+            "system",
+            "MODE_TRANSITION",
+            "SHADOW → SHADOW",
+            "No change after recovery check",
+            "OK",
+        ),
+        (
+            640,
+            "system",
+            "system",
+            "RUNTIME_VERIFIED",
+            "release demo-release-v1",
+            "Scheduled 5-min verification",
+            "OK",
+        ),
+        (
+            560,
+            "system",
+            "system",
+            "RECONCILIATION_PASSED",
+            "revision 842",
+            "Internal and venue state equal",
+            "OK",
+        ),
+        (
+            540,
+            "system",
+            "system",
+            "BACKUP_UPLOAD",
+            "snapshot_0921_0830",
+            "Upload exceeded 60 s; retry queued",
+            "FAILED",
+        ),
+        (
+            480,
+            "operator_arya",
+            "operator",
+            "APPROVED_ORDER",
+            "ord_29310",
+            "Within risk policy; deviation 0.15%",
+            "OK",
+        ),
+        (
+            420,
+            "operator_arya",
+            "operator",
+            "REJECTED_ORDER",
+            "ord_29304",
+            "Price deviation above operator limit",
+            "OK",
+        ),
+        (
+            330,
+            "system",
+            "system",
+            "RISK_POLICY_LOADED",
+            "risk-prod-v2",
+            "Daily policy refresh",
+            "OK",
+        ),
+        (
+            260,
+            "system",
+            "system",
+            "CLOCK_OFFSET_WARNING",
+            "market-gateway",
+            "Offset reached 212 ms; auto-recovered",
+            "WARN",
+        ),
+        (
+            200,
+            "operator_arya",
+            "operator",
+            "KILL_SWITCH_TEST",
+            "kill_switch",
+            "Dry run only; no state change",
+            "OK",
+        ),
+        (
+            120,
+            "system",
+            "system",
+            "RELEASE_STARTED",
+            "demo-release-v1",
+            "Service restart after deploy",
+            "OK",
+        ),
+    ]
+    for minutes_ago, actor, actor_class, action, resource, reason, result in sorted(
+        rows, reverse=True
+    ):
+        log.append(
+            actor=actor,
+            actor_class=actor_class,
+            action=action,
+            resource=resource,
+            reason=reason,
+            result=result,
+            source="demo",
+            at=now - timedelta(minutes=minutes_ago),
+        )
 
 
 def start_sampler_on_startup(app: Any, interval_seconds: float = 10.0) -> None:

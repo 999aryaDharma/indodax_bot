@@ -27,12 +27,12 @@ from indodax_lab.api.capabilities import Capability  # noqa: E402
 from indodax_lab.api.contracts.production import (  # noqa: E402  # noqa: E402
     AgentsView,
     AgentView,
-    AuditView,
     FillsView,
     ReleaseView,
     ResourceEvidence,
 )
 from indodax_lab.api.services.agents_approvals import make_approval_gate  # noqa: E402
+from indodax_lab.api.services.audit_log import AuditLogStore  # noqa: E402
 from indodax_lab.api.services.incidents import IncidentStore  # noqa: E402
 from indodax_lab.api.services.observation import EquityHistoryStore  # noqa: E402
 from indodax_lab.api.services.observed_reconciliation import (  # noqa: E402
@@ -54,6 +54,7 @@ from indodax_lab.portfolio.adoption import AdoptionStore  # noqa: E402
 from scripts.local_observation import (  # noqa: E402
     DEMO_READINESS,
     DemoMarks,
+    seed_demo_audit,
     seed_demo_history,
     seed_demo_incidents,
     seed_demo_reconciliation,
@@ -405,6 +406,8 @@ def create_demo_app(
         cadence=timedelta(seconds=10),
     )
     seed_demo_reconciliation(reconciler)
+    audit_log = AuditLogStore(root / "observations" / "audit.sqlite3")
+    seed_demo_audit(audit_log)
     incident_store = IncidentStore(root / "observations" / "incidents.sqlite3")
     seed_demo_incidents(incident_store)
     app = create_app(
@@ -421,10 +424,6 @@ def create_demo_app(
             release_id="demo-release-v1",
         ),
         fills_reader=_fills,
-        audit_reader=lambda: AuditView(
-            evidence=_evidence("production.audit"),
-            last_event={"event_id": "demo-audit-1", "kind": "DEMO_DATA"},
-        ),
         enable_commands=True,
         adoption_store=AdoptionStore(root / "adoption.sqlite3"),
         approval_store=approvals,
@@ -434,6 +433,7 @@ def create_demo_app(
         equity_store=equity_store,
         reconciler=reconciler,
         incident_store=incident_store,
+        audit_log=audit_log,
         readiness_reader=lambda: DEMO_READINESS,
         risk_policy_reader=lambda: DEMO_POLICY,
     )

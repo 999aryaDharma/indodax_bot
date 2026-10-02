@@ -558,3 +558,37 @@ class ReadinessView(ReadModel):
     unmet_gates: tuple[str, ...] = ()
     next_review: str | None = None
     registry_present: bool = False
+
+
+class AuditEntryView(ReadModel):
+    seq: int
+    at: datetime
+    actor: str
+    actor_class: str
+    action: str
+    resource: str
+    reason: str
+    result: str
+    correlation_id: str | None = None
+    source: str
+    details: dict[str, Any] = Field(default_factory=dict)
+    entry_hash: str
+
+
+class AuditLogView(ReadModel):
+    evidence: ResourceEvidence
+    entries: tuple[AuditEntryView, ...] = ()
+    total: int = 0
+    offset: int = 0
+    limit: int = 50
+    hours: int = 24
+    summary_entries: int = 0
+    summary_operator: int = 0
+    summary_system: int = 0
+    summary_failed: int = 0
+    chain_integrity: Literal["VERIFIED", "BROKEN", "UNKNOWN"] = "UNKNOWN"
+    chain_checked: int = 0
+    chain_broken_at: int | None = None
+    actors: tuple[str, ...] = ()
+    actions: tuple[str, ...] = ()
+    results: tuple[str, ...] = ()

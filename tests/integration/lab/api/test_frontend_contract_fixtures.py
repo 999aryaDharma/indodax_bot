@@ -38,6 +38,7 @@ from indodax_lab.api.contracts.production import (
     ReleaseView,
     ResourceEvidence,
 )
+from indodax_lab.api.services.audit_log import AuditLogStore
 from indodax_lab.api.services.incidents import IncidentStore
 from indodax_lab.api.services.observation import EquityHistoryStore, EquityPoint, MarkSnapshot
 from indodax_lab.api.services.venue_health import VenueHealthRecorder
@@ -49,7 +50,7 @@ from indodax_lab.execution.indodax_readonly import VenueBalance
 from indodax_lab.execution.oms import OmsStateMachine
 from indodax_lab.portfolio.adoption import AdoptionStore
 from indodax_lab.portfolio.lifecycle import StrategyLifecycleManager
-from scripts.local_observation import DEMO_READINESS, seed_demo_incidents
+from scripts.local_observation import DEMO_READINESS, seed_demo_audit, seed_demo_incidents
 
 FIXTURE_DIR = (
     Path(__file__).resolve().parents[4] / "frontend" / "src" / "api" / "__fixtures__" / "production"
@@ -238,6 +239,8 @@ def build_contract_app(root: Path) -> tuple[Any, FakeVenue]:
 
     incident_store = IncidentStore(root / "observations" / "incidents.sqlite3")
     seed_demo_incidents(incident_store)
+    audit_log = AuditLogStore(root / "observations" / "audit.sqlite3")
+    seed_demo_audit(audit_log)
     health = VenueHealthRecorder()
     health.record("get_account_snapshot", True, 120.0, None)
     health.record("get_account_snapshot", True, 95.0, None)
@@ -250,6 +253,7 @@ def build_contract_app(root: Path) -> tuple[Any, FakeVenue]:
         mark_source=_FixedMarks(),
         equity_store=equity_store,
         incident_store=incident_store,
+        audit_log=audit_log,
         readiness_reader=lambda: DEMO_READINESS,
         risk_policy_reader=lambda: RiskPolicy(policy_id="risk-prod-v2", version="2"),
         lifecycle_manager=lifecycle,
@@ -311,6 +315,7 @@ def build_contract_responses(root: Path) -> dict[str, Any]:
         ("risk-limits", "/risk-limits"),
         ("incidents", "/incidents?days=30"),
         ("readiness", "/readiness"),
+        ("audit-log", "/audit/log?limit=50&hours=24"),
     ):
         get(name, path)
 

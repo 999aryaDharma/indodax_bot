@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -10,12 +10,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from indodax_lab.api.auth import ensure_request_id
 from indodax_lab.api.contracts.common import ApiEnvelope, Provenance
 from indodax_lab.api.contracts.production import (
+    AuditEntryView,
+    AuditLogView,
     IncidentsView,
     ReadinessView,
     ReconDetailView,
     ResourceEvidence,
 )
 from indodax_lab.api.dependencies import require_production_read
+from indodax_lab.api.services.audit_log import SOURCE as AUDIT_SOURCE
 from indodax_lab.api.services.incidents import SOURCE as INCIDENT_SOURCE
 from indodax_lab.api.services.incidents import build_incidents_view
 from indodax_lab.api.services.observed_reconciliation import build_detail
@@ -61,6 +64,79 @@ def read_reconciliation_detail(request: Request, _policy: Policy) -> dict[str, A
     else:
         data = build_detail(reconciler)
     return _envelope(request, data, "console.observed_reconciliation")
+
+
+@router.get("/audit/log")
+def read_audit_log(
+    request: Request,
+    _policy: Policy,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    hours: Annotated[int, Query(ge=1, le=24 * 365)] = 24,
+    actor: str | None = None,
+    action: str | None = None,
+    result: str | None = None,
+) -> dict[str, Any]:
+    store = getattr(request.app.state, "audit_log", None)
+    now = datetime.now(UTC)
+    if store is None:
+        data = AuditLogView(
+            evidence=ResourceEvidence(
+                status="UNAVAILABLE",
+                source=AUDIT_SOURCE,
+                as_of=now,
+                reason="AUDIT_LOG_NOT_CONFIGURED",
+            )
+        )
+        return _envelope(request, data, AUDIT_SOURCE)
+    since = now - timedelta(hours=hours)
+    entries, total = store.entries(
+        limit=limit, offset=offset, since=since, actor=actor, action=action, result=result
+    )
+    intact, checked, broken_at = store.verify_chain()
+    summary = store.summary(since)
+    data = AuditLogView(
+        evidence=ResourceEvidence(
+            status="AVAILABLE",
+            source=AUDIT_SOURCE,
+            as_of=now,
+            source_updated_at=now,
+            freshness="FRESH",
+            reason="HASH_CHAINED_APPEND_ONLY_LOG",
+        ),
+        entries=tuple(
+            AuditEntryView(
+                seq=e.seq,
+                at=e.at,
+                actor=e.actor,
+                actor_class=e.actor_class,
+                action=e.action,
+                resource=e.resource,
+                reason=e.reason,
+                result=e.result,
+                correlation_id=e.correlation_id,
+                source=e.source,
+                details=dict(e.details),
+                entry_hash=e.entry_hash,
+            )
+            for e in entries
+        ),
+        total=total,
+        offset=offset,
+        limit=limit,
+        hours=hours,
+        summary_entries=summary["entries"],
+        summary_operator=summary["operator"],
+        summary_system=summary["system"],
+        summary_failed=summary["failed"],
+        chain_integrity="VERIFIED" if intact else "BROKEN",
+        chain_checked=checked,
+        chain_broken_at=broken_at,
+        actors=tuple(store.distinct("actor")),
+        actions=tuple(store.distinct("action")),
+        results=tuple(store.distinct("result")),
+    )
+    return _envelope(request, data, AUDIT_SOURCE)
 
 
 @router.get("/readiness")

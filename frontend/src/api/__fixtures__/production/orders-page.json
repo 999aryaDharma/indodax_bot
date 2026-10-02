@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-10-02T07:06:31.832440Z",
+  "as_of": "2026-10-02T07:13:56.873137Z",
   "data": {
     "data": [
       {
@@ -32,7 +32,7 @@
       }
     ],
     "evidence": {
-      "as_of": "2026-10-02T07:06:31.832440Z",
+      "as_of": "2026-10-02T07:13:56.873137Z",
       "freshness": "UNKNOWN",
       "reason": "RECONCILIATION_AND_SOURCE_FRESHNESS_UNAVAILABLE",
       "source": "production.execution_state",
@@ -49,10 +49,10 @@
     "total": 2
   },
   "provenance": {
-    "revision": "3b17384e0361c96433100632c5b9953f225419015d0e4ce4949d977a6abb3f60",
+    "revision": "95720c783265e0713a72b961351ff621bfc706ddae35ce2e380638fbcd2502a8",
     "source": "production-read-service"
   },
-  "request_id": "dbc699f9-5c0c-47bc-8d46-e027e7a76112",
-  "source_revision": "3b17384e0361c96433100632c5b9953f225419015d0e4ce4949d977a6abb3f60",
+  "request_id": "bc3fc181-0309-4ea3-b8bf-67c18f27e123",
+  "source_revision": "95720c783265e0713a72b961351ff621bfc706ddae35ce2e380638fbcd2502a8",
   "status": "PARTIAL"
 }

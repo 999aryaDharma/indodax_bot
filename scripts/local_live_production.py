@@ -32,6 +32,7 @@ from indodax_lab.api.contracts.production import (  # noqa: E402
 )
 from indodax_lab.api.dependencies import require_production_control  # noqa: E402
 from indodax_lab.api.services.agents_approvals import make_approval_gate  # noqa: E402
+from indodax_lab.api.services.audit_log import AuditLogStore  # noqa: E402
 from indodax_lab.api.services.incidents import IncidentStore  # noqa: E402
 from indodax_lab.api.services.observation import (  # noqa: E402
     EquityHistoryStore,
@@ -224,6 +225,9 @@ def create_live_app(
         risk_policy_reader=lambda: SANDBOX_POLICY,
         incident_store=IncidentStore(
             (observation_root("live") if observe else root / "observations") / "incidents.sqlite3"
+        ),
+        audit_log=AuditLogStore(
+            (observation_root("live") if observe else root / "observations") / "audit.sqlite3"
         ),
     )
     if observe:

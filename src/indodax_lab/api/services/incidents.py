@@ -178,8 +178,14 @@ def incident_label(incident_id: int) -> str:
 class IncidentDetector:
     """Turns successive observations into opened/closed incidents and standalone events."""
 
-    def __init__(self, store: IncidentStore, clock: Callable[[], datetime] | None = None) -> None:
+    def __init__(
+        self,
+        store: IncidentStore,
+        clock: Callable[[], datetime] | None = None,
+        audit: Any = None,
+    ) -> None:
         self._store = store
+        self._audit = audit
         self._clock = clock or (lambda: datetime.now(UTC))
         self._last_mode: str | None = None
 
@@ -258,6 +264,22 @@ class IncidentDetector:
             )
         return found
 
+    def _audit_entry(
+        self, action: str, resource: str, reason: str, result: str, at: datetime
+    ) -> None:
+        if self._audit is None:
+            return
+        self._audit.append(
+            actor="system",
+            actor_class="system",
+            action=action,
+            resource=resource,
+            reason=reason,
+            result=result,
+            source="console-observer",
+            at=at,
+        )
+
     def observe(self, obs: Mapping[str, Any]) -> None:
         now = self._clock().astimezone(UTC)
         active = {c.key: c for c in self.conditions(obs)}
@@ -265,9 +287,19 @@ class IncidentDetector:
         for key, condition in active.items():
             if key not in opened:
                 opened[key] = self._store.open_incident(condition, now)
+                self._audit_entry(
+                    "INCIDENT_OPENED",
+                    incident_label(opened[key]),
+                    condition.title,
+                    "WARN" if condition.severity == "WARN" else "FAILED",
+                    now,
+                )
         for key, incident_id in list(opened.items()):
             if key not in active and key in self._store.open_by_key():
                 self._store.close_incident(incident_id, now, {"observed": dict(obs)})
+                self._audit_entry(
+                    "INCIDENT_CLEARED", incident_label(incident_id), f"{key} cleared", "OK", now
+                )
         mode = obs.get("mode")
         if mode and self._last_mode and mode != self._last_mode:
             self._store.add_event(
@@ -276,6 +308,9 @@ class IncidentDetector:
                 "control",
                 f"Execution mode {self._last_mode} → {mode}",
                 {"from": self._last_mode, "to": mode},
+            )
+            self._audit_entry(
+                "MODE_TRANSITION", f"{self._last_mode} → {mode}", "Observed mode change", "OK", now
             )
         if mode:
             self._last_mode = str(mode)
