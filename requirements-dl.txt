@@ -1,3 +1,6 @@
 # Optional deep learning dependencies for Indodax Research Lab (DL-01)
 # Isolated from core CI runtime.
 torch>=2.0.0
+# ONNX conversion + parity (ADR-015, onnx_v1). onnx 1.17 keeps protobuf<5 compatible with the rest of the env.
+onnx==1.17.0
+onnxruntime>=1.20,<2

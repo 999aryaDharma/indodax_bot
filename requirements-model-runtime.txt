@@ -1,0 +1,8 @@
+# What the Research runtime host (ASUS, Python 3.10, CPU only) needs to RUN registered models (ADR-015).
+# It never trains. Each line is optional: a model whose library is missing is listed as REGISTERED but
+# not RUNNABLE, with the reason, instead of being loaded some other way.
+numpy>=1.26
+pandas>=2.1
+# portable_bundle_json_v2 (M01) and tree_ensemble_json_v1 (M03-M06) need only numpy.
+xgboost>=2.1,<4        # xgboost_ubj_v1 (M02)
+onnxruntime>=1.20,<2   # onnx_v1 (D01-D04)

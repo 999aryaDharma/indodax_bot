@@ -34,6 +34,7 @@ from indodax_lab.contracts.identity import ArtifactRef, canonical_bytes
 from indodax_lab.contracts.workbench import ModelManifest
 from indodax_lab.models.artifacts import PortableBundle, PortableBundleLoader
 from indodax_lab.models.dl.checkpoint import check_torch_availability
+from indodax_lab.models.onnx_bundle import OnnxBundle, OnnxLoader, check_onnxruntime_availability
 from indodax_lab.models.tree_bundle import TreeEnsembleBundle, TreeEnsembleLoader
 from indodax_lab.models.xgb_bundle import (
     XgboostUbjBundle,
@@ -100,6 +101,7 @@ _LOADER_FUNCTIONS: dict[str, Callable[[bytes], Any]] = {
     "portable_bundle_json_v2": PortableBundleLoader().load_from_bytes,
     "xgboost_ubj_v1": XgboostUbjLoader().load_from_bytes,
     "tree_ensemble_json_v1": TreeEnsembleLoader().load_from_bytes,
+    "onnx_v1": OnnxLoader().load_from_bytes,
 }
 LOADER_ALLOWLIST: Mapping[str, Callable[[bytes], Any]] = MappingProxyType(_LOADER_FUNCTIONS)
 ARCHITECTURE_LOADERS: Mapping[str, str] = MappingProxyType(
@@ -110,6 +112,10 @@ ARCHITECTURE_LOADERS: Mapping[str, str] = MappingProxyType(
         "m04_quantile_risk": "tree_ensemble_json_v1",
         "m05_meta_label": "tree_ensemble_json_v1",
         "m06_anomaly_gate": "tree_ensemble_json_v1",
+        "d01_mlp": "onnx_v1",
+        "d02_tcn": "onnx_v1",
+        "d03_resnet_lstm": "onnx_v1",
+        "d04_itransformer": "onnx_v1",
     }
 )
 
@@ -122,6 +128,10 @@ ARCHITECTURE_BUNDLE_KINDS: Mapping[str, str] = MappingProxyType(
         "m05_meta_label": "rf_classifier",
         "m06_anomaly_gate": "isolation_forest",
         "m04_quantile_risk": "gbr_quantile",
+        "d01_mlp": "d01_mlp",
+        "d02_tcn": "d02_tcn",
+        "d03_resnet_lstm": "d03_resnet_lstm",
+        "d04_itransformer": "d04_itransformer",
     }
 )
 
@@ -173,6 +183,9 @@ def unmet_runtime_requirements(
         elif normalized_key == "xgboost":
             if not check_xgboost_availability():
                 reasons.append("XGBOOST_UNAVAILABLE")
+        elif normalized_key == "onnxruntime":
+            if not check_onnxruntime_availability():
+                reasons.append("ONNXRUNTIME_UNAVAILABLE")
         elif normalized_key == "feature_set":
             if value not in RUNNABLE_FEATURE_SETS:
                 reasons.append(f"FEATURE_SET_UNSUPPORTED:{value}")
@@ -265,7 +278,7 @@ class ModelPredictor:
         *,
         manifest: ModelManifest,
         model_ref: ArtifactRef,
-        bundle: PortableBundle | XgboostUbjBundle | TreeEnsembleBundle,
+        bundle: PortableBundle | XgboostUbjBundle | TreeEnsembleBundle | OnnxBundle,
         loader_id: str,
     ) -> None:
         self._manifest = manifest
@@ -288,6 +301,16 @@ class ModelPredictor:
     @property
     def loader_id(self) -> str:
         return self._loader_id
+
+    @property
+    def sequence_length(self) -> int:
+        """Rows of feature history one prediction consumes (1 for every flat model)."""
+        return int(getattr(self._bundle, "sequence_length", 1))
+
+    @property
+    def latency_ms(self) -> float:
+        """Per-decision inference latency measured when the bundle was loaded (0 if not measured)."""
+        return float(getattr(self._bundle, "latency_ms", 0.0))
 
     @property
     def veto_capable(self) -> bool:
@@ -533,15 +556,18 @@ class ModelRegistry:
             )
         # Exactly one verified artifact, enforced above — no first-ref convention.
         bundle = resolve_loader(loader_id)(artifact_bytes[0])
-        if not isinstance(bundle, (PortableBundle, XgboostUbjBundle, TreeEnsembleBundle)):
+        if not isinstance(bundle, (PortableBundle, XgboostUbjBundle, TreeEnsembleBundle, OnnxBundle)):
             raise ModelManifestInvalidError(
                 f"loader {loader_id!r} did not produce a verified model bundle"
             )
         expected_kind = ARCHITECTURE_BUNDLE_KINDS.get(manifest.architecture)
-        if expected_kind is not None and getattr(bundle, "kind", None) != expected_kind:
+        actual_kind = getattr(bundle, "kind", None) or getattr(bundle, "provenance", {}).get(
+            "architecture"
+        )
+        if expected_kind is not None and actual_kind != expected_kind:
             raise ModelManifestInvalidError(
                 f"BUNDLE_KIND_MISMATCH: architecture {manifest.architecture!r} needs a "
-                f"{expected_kind!r} bundle, the stored bytes are {getattr(bundle, 'kind', None)!r}"
+                f"{expected_kind!r} bundle, the stored bytes are {actual_kind!r}"
             )
         if tuple(bundle.feature_names) != tuple(manifest.ordered_feature_schema):
             raise FeatureSchemaMismatchError(

@@ -290,3 +290,72 @@ def test_a_quantile_risk_model_is_refused_as_a_veto_input_and_an_anomaly_gate_is
     intents, audit = runtime.evaluate_with_audit(_event(len(bars) - 1, bars[-1]), _state(plan, bars[:-1]))
     assert audit[0].probability in (0.0, 1.0) and audit[0].passed == (audit[0].probability == 1.0)
     assert len(_entries(intents)) == int(audit[0].passed)
+
+
+def _onnx_model(registry: ModelRegistry, *, sequence: int, model_id: str = "D03_gate"):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("onnx")
+    pytest.importorskip("onnxruntime")
+    from indodax_lab.models.dl.d03_resnet_lstm import ResNetLSTMConfig, ResNetLSTMModel
+    from indodax_lab.models.onnx_export import export_torch_module
+
+    torch.manual_seed(2)
+    names = list(FEATURES)
+    module = ResNetLSTMModel(ResNetLSTMConfig(input_dim=len(names), conv_channels=(6, 6), lstm_hidden_dim=6))
+    rng = np.random.default_rng(5)
+    windows = rng.normal(size=(6, sequence, len(names)))
+    data = export_torch_module(
+        module, model_id=model_id, version="1.0.0", architecture="d03_resnet_lstm", feature_names=names,
+        feature_set="tabular_bar_v1", sequence_length=sequence,
+        feature_means={n: 0.0 for n in names}, feature_stds={n: 1.0 for n in names},
+        calibration={"a": 1.0, "b": 0.0}, parity_windows=windows, source_sha256="ef" * 32,
+    )
+    ref = registry.put_bytes(data, kind="model", artifact_id=f"{model_id}_bundle", version="1.0.0")
+    return registry.register(
+        ModelManifest(
+            model_id=model_id, architecture="d03_resnet_lstm", version="1.0.0", artifact_refs=(ref,),
+            ordered_feature_schema=tuple(names), universe=(PAIR,),
+            runtime_requirements={"onnxruntime": "1", "feature_set": "tabular_bar_v1"},
+        )
+    )
+
+
+def test_a_sequence_model_reads_the_last_rows_of_its_feature_history(tmp_path) -> None:
+    from indodax_lab.features.builder import build_feature_frame
+    from indodax_lab.runtime.feature_providers import _ohlcv
+    from indodax_lab.runtime.model_gate import default_feature_registry
+
+    registry = ModelRegistry(tmp_path / "models")
+    ref = _onnx_model(registry, sequence=8)
+    plan = _plan_with(("ema_fast", "ema_slow", "atr_14", *FEATURES))
+    runtime = CandidateRuntime.load_plan(
+        plan, pipeline=_pipeline([ref], {"veto_threshold": 0.01}),
+        strategy_resolver=_always_buy_strategy, models=registry,
+    )
+    bars = _series(430)
+    intents, audit = runtime.evaluate_with_audit(_event(len(bars) - 1, bars[-1]), _state(plan, bars[:-1]))
+    assert len(_entries(intents)) == int(audit[0].passed)
+
+    frame = build_feature_frame(_ohlcv(bars), registry=default_feature_registry(), dataset_snapshot_id="x")
+    window = frame[list(FEATURES)].iloc[-8:].to_numpy(dtype=float)
+    expected = registry.load_verified(ref)._bundle.predict_windows(window[np.newaxis])[0]  # noqa: SLF001
+    assert audit[0].probability == pytest.approx(expected, abs=1e-6)
+
+    # Too little history for eight valid rows: a named warmup, no entry.
+    short = _series(55)
+    _, audit = runtime.evaluate_with_audit(_event(len(short) - 1, short[-1]), _state(plan, short[:-1]))
+    assert audit[0].reason == "MODEL_FEATURES_WARMUP"
+
+
+def test_a_model_slower_than_the_inference_budget_is_refused(tmp_path, monkeypatch) -> None:
+    from indodax_lab.runtime import model_gate
+
+    registry = ModelRegistry(tmp_path / "models")
+    ref = _onnx_model(registry, sequence=4, model_id="D03_slow")
+    monkeypatch.setattr(model_gate, "INFERENCE_BUDGET_MS", 1e-9)
+    plan = _plan_with(("ema_fast", "ema_slow", "atr_14", *FEATURES))
+    with pytest.raises(CandidateRuntimeError, match="RUNTIME_MODEL_OVER_BUDGET"):
+        CandidateRuntime.load_plan(
+            plan, pipeline=_pipeline([ref], {"veto_threshold": 0.01}),
+            strategy_resolver=_always_buy_strategy, models=registry,
+        )

@@ -35,6 +35,9 @@ GATE_WINDOW_BARS = TABULAR_WINDOW
 # entries as the technical-only run and differs only by the veto.
 TA_WINDOW_BARS = 50
 VETO_THRESHOLD_KEY = "veto_threshold"
+# Per-decision inference budget on the host that loads the model (measured when the bundle loads).
+# The 4-core, 3.8 GB Research host has to fit this next to its other work (ADR-015).
+INFERENCE_BUDGET_MS = 250.0
 
 _DEFAULT_REGISTRY_PATH = (
     Path(__file__).resolve().parents[3] / "configs" / "features" / "tabular_bar_v1.yaml"
@@ -90,6 +93,12 @@ class ModelGate:
             for name in predictor.manifest.ordered_feature_schema:
                 if name not in names:
                     names.append(name)
+        self._rows_needed: dict[str, int] = {}
+        for predictor in self.predictors.values():
+            feature_set = feature_set_of(predictor)
+            self._rows_needed[feature_set] = max(
+                self._rows_needed.get(feature_set, 1), predictor.sequence_length
+            )
         try:
             self._providers: dict[str, FeatureProvider] = {
                 feature_set: provider_for(feature_set, names, feature_registry)
@@ -167,6 +176,12 @@ class ModelGate:
             )
         assert models is not None  # refs are only non-empty after _verify_models resolved them
         predictors = {name: models.load_verified(ref_by_node[name]) for name in members}
+        slow = [n for n, p in predictors.items() if p.latency_ms > INFERENCE_BUDGET_MS]
+        if slow:
+            raise ModelGateError(
+                "RUNTIME_MODEL_OVER_BUDGET",
+                f"{slow} exceed the {INFERENCE_BUDGET_MS:g} ms per-decision inference budget on this host",
+            )
         not_veto = [name for name, predictor in predictors.items() if not predictor.veto_capable]
         if not_veto:
             raise ModelGateError(
@@ -185,10 +200,10 @@ class ModelGate:
         def veto(reason: str, probability: float | None = None, models: tuple = ()) -> GateAudit:
             return GateAudit(self.node_id, False, probability, self.threshold, reason, models)
 
-        values: dict[str, dict[str, float]] = {}
+        values: dict[str, list[dict[str, float]]] = {}
         for feature_set, provider in self._providers.items():
             try:
-                computed, reason = provider.compute(bars)
+                computed, reason = provider.compute(bars, self._rows_needed[feature_set])
             except Exception as exc:  # a failing feature path blocks the entry, never passes it
                 return veto(f"MODEL_GATE_BLOCKED:{type(exc).__name__}")
             if computed is None:
@@ -198,8 +213,11 @@ class ModelGate:
         try:
             for predictor in self.predictors.values():
                 schema = tuple(predictor.manifest.ordered_feature_schema)
-                own = values[feature_set_of(predictor)]
-                frame = FeatureFrame(feature_names=schema, rows=(tuple(own[n] for n in schema),))
+                history = values[feature_set_of(predictor)][-predictor.sequence_length :]
+                frame = FeatureFrame(
+                    feature_names=schema,
+                    rows=tuple(tuple(row[n] for n in schema) for row in history),
+                )
                 per_model.append(
                     (
                         predictor.model_id,

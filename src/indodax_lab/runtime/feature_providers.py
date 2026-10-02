@@ -64,7 +64,10 @@ class FeatureProvider:
     feature_set: str
     names: tuple[str, ...]
     window: int
-    compute: Callable[[Sequence[Any]], tuple[dict[str, float] | None, str | None]]
+    # compute(bars, rows) -> the last ``rows`` feature rows (oldest first) or a named reason
+    compute: Callable[
+        [Sequence[Any], int], tuple[list[dict[str, float]] | None, str | None]
+    ]
 
 
 def _ohlcv(bars: Sequence[Any]) -> pd.DataFrame:
@@ -99,18 +102,24 @@ def tabular_provider(names: Sequence[str], registry: FeatureRegistry) -> Feature
     sub = registry.model_copy(update={"features": tuple(known[name] for name in names)})
     wanted = tuple(names)
 
-    def compute(bars: Sequence[Any]) -> tuple[dict[str, float] | None, str | None]:
+    def compute(
+        bars: Sequence[Any], rows: int
+    ) -> tuple[list[dict[str, float]] | None, str | None]:
         frame = build_feature_frame(
             _ohlcv(list(bars)[-TABULAR_WINDOW:]), registry=sub, dataset_snapshot_id="runtime"
         )
-        row = frame.iloc[-1]
-        values = {name: float(row[name]) for name in wanted}
-        if all(math.isfinite(v) for v in values.values()):
-            return values, None
-        codes = tuple(row["reason_codes"])
-        if "INSUFFICIENT_LOOKBACK" in codes or "MISSING_REQUIRED_FEATURE" in codes:
+        if len(frame) < rows:
             return None, "MODEL_FEATURES_WARMUP"
-        return None, f"MODEL_FEATURES_UNAVAILABLE:{','.join(codes) or 'NON_FINITE'}"
+        tail = frame.iloc[-rows:]
+        out = [{name: float(row[name]) for name in wanted} for _, row in tail.iterrows()]
+        if all(math.isfinite(v) for values in out for v in values.values()):
+            return out, None
+        codes = set()
+        for _, row in tail.iterrows():
+            codes.update(row["reason_codes"])
+        if codes & {"INSUFFICIENT_LOOKBACK", "MISSING_REQUIRED_FEATURE"} or not codes:
+            return None, "MODEL_FEATURES_WARMUP"
+        return None, f"MODEL_FEATURES_UNAVAILABLE:{','.join(sorted(codes))}"
 
     return FeatureProvider(TABULAR, wanted, TABULAR_WINDOW, compute)
 
@@ -171,16 +180,19 @@ def legacy_provider(names: Sequence[str]) -> FeatureProvider:
         )
     wanted = tuple(names)
 
-    def compute(bars: Sequence[Any]) -> tuple[dict[str, float] | None, str | None]:
+    def compute(
+        bars: Sequence[Any], rows: int
+    ) -> tuple[list[dict[str, float]] | None, str | None]:
         window = list(bars)[-LEGACY_WINDOW:]
-        if len(window) < LEGACY_MIN_BARS:
+        if len(window) < LEGACY_MIN_BARS + rows - 1:
             return None, "MODEL_FEATURES_WARMUP"
         frame = compute_legacy_features(_ohlcv(window))
-        row = frame.iloc[-1]
-        values = {name: float(row[name]) for name in wanted}
-        if not all(math.isfinite(v) for v in values.values()):
+        out = [
+            {name: float(row[name]) for name in wanted} for _, row in frame.iloc[-rows:].iterrows()
+        ]
+        if not all(math.isfinite(v) for values in out for v in values.values()):
             return None, "MODEL_FEATURES_UNAVAILABLE:NON_FINITE"
-        return values, None
+        return out, None
 
     return FeatureProvider(LEGACY, wanted, LEGACY_WINDOW, compute)
 

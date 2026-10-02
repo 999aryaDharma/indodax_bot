@@ -245,6 +245,7 @@ def test_rw2_02_1(tmp_path) -> None:
         "portable_bundle_json_v2",
         "xgboost_ubj_v1",
         "tree_ensemble_json_v1",
+        "onnx_v1",
     }
     assert set(ARCHITECTURE_LOADERS) == {
         "m01_logistic",
@@ -253,6 +254,10 @@ def test_rw2_02_1(tmp_path) -> None:
         "m04_quantile_risk",
         "m05_meta_label",
         "m06_anomaly_gate",
+        "d01_mlp",
+        "d02_tcn",
+        "d03_resnet_lstm",
+        "d04_itransformer",
     }
     assert all(not entry.registered for entry in registry.list_models())
 
@@ -598,6 +603,10 @@ def test_architecture_loaders_is_frozen_and_pinned_set_still_resolves(tmp_path) 
         "m04_quantile_risk",
         "m05_meta_label",
         "m06_anomaly_gate",
+        "d01_mlp",
+        "d02_tcn",
+        "d03_resnet_lstm",
+        "d04_itransformer",
     }
 
     # The pinned set still resolves end to end after the refused mutations.
