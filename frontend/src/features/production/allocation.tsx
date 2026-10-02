@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Notice } from "../../components/Notice";
 import { Input } from "@cloudflare/kumo";
+import { SelectField } from "../../components/primitives";
 import { ArrowCounterClockwise, CheckCircle, PlusCircle, XCircle } from "@phosphor-icons/react";
 import { Button } from "../../components/Button";
 import { postAllocationDecide, postAllocationPropose } from "../../api/client";
@@ -145,17 +146,15 @@ export function AllocationWorkflow({
         Propose, review and approve against the exact proposal hash. Active policy is changed only by an approved proposal.
       </p>
       <div className="field-grid">
-        <label className="field">
-          <span>Purpose</span>
-          <select
-            aria-label="Allocation purpose"
-            value={purpose}
-            onChange={(event) => setPurpose(event.target.value as Purpose)}
-          >
-            <option value="ALLOCATION_UPDATE">Allocation update</option>
-            <option value="NEW_RISK_PERIOD">New risk period</option>
-          </select>
-        </label>
+        <SelectField
+          label="Allocation purpose"
+          value={purpose}
+          onChange={(next) => setPurpose(next as Purpose)}
+          options={[
+            { value: "ALLOCATION_UPDATE", label: "Allocation update" },
+            { value: "NEW_RISK_PERIOD", label: "New risk period" },
+          ]}
+        />
         {POLICY_FIELDS.map(([key, label]) => (
           <label className="field" key={key}>
             <span>{label}</span>

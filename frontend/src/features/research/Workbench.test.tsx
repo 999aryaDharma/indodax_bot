@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { WorkbenchPage } from "./Workbench";
 import type { PipelineManifest } from "../../api/researchWorkbench";
+import { chooseValue } from "../../test/kumoSelect";
 let container: HTMLDivElement, root: Root;
 beforeEach(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); container = document.createElement("div"); document.body.append(container); root = createRoot(container); });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
@@ -27,6 +28,7 @@ const click = async (name: string) => { expect(button(name), name).toBeTruthy();
 const field = (name: string) => container.querySelector(`[aria-label="${name}"]`) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 const input = async (name: string, value: string) => {
   const target = field(name); expect(target, name).toBeTruthy();
+  if (!["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) { await chooseValue(target, value); return; }
   const prototype = target.tagName === "SELECT" ? HTMLSelectElement.prototype : target.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   await act(async () => { Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(target, value); target.dispatchEvent(new Event(target.tagName === "SELECT" ? "change" : "input", { bubbles: true })); });
 };

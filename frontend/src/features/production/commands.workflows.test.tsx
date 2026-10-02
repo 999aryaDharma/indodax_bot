@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { chooseOption } from "../../test/kumoSelect";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -383,7 +384,7 @@ describe("allocation workflow", () => {
     responses = [proposalReceipt()];
     await render();
     await typeReason("New risk period after reviewed incident");
-    await setValue(byLabel<HTMLSelectElement>("Allocation purpose")!, "NEW_RISK_PERIOD");
+    await chooseOption(byLabel("Allocation purpose")!, "New risk period");
     await fill({ "Incident review reference": "inc-42", "Release reference": "rel-prod-v1", "New initial equity": "1145000" });
     await click(button("Propose Allocation Update"));
     await click(button("Confirm & Execute"));

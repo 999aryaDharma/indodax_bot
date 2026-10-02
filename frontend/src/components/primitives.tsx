@@ -166,7 +166,7 @@ export function SelectField({
       placeholder={placeholder}
       disabled={disabled}
       onValueChange={(next) => onChange(next == null ? "" : String(next))}
-      items={options}
+      items={options.map((option) => ({ value: option.value, label: <span data-option-value={option.value}>{option.label}</span> }))}
     />
   );
 }
