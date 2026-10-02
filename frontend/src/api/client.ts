@@ -36,6 +36,7 @@ import type {
   ValuationView,
   EquityHistoryView,
   RiskLimitsView,
+  ReconDetailView,
 } from "./types";
 
 const baseUrl = "/api/v1";
@@ -841,3 +842,46 @@ export const getProductionEquityHistory = (range: string, signal?: AbortSignal) 
   getEnvelope(`/production/equity-history?range=${encodeURIComponent(range)}`, isEquityHistory, signal);
 export const getProductionRiskLimits = (signal?: AbortSignal) =>
   getEnvelope("/production/risk-limits", isRiskLimits, signal);
+
+const RESULTS = ["MATCH", "MISMATCH", "UNAVAILABLE"];
+function isReconDetail(value: unknown): value is ReconDetailView {
+  return (
+    isRecord(value) &&
+    isEvidence(value.evidence) &&
+    (value.cadence_seconds === null || Number.isSafeInteger(value.cadence_seconds)) &&
+    (value.result === null || RESULTS.includes(String(value.result))) &&
+    isNullableString(value.action_taken) &&
+    isNullableTimestamp(value.last_run_at) &&
+    (value.revision === null || Number.isSafeInteger(value.revision)) &&
+    isNullableNumber(value.duration_ms) &&
+    (value.consecutive_ok === null || Number.isSafeInteger(value.consecutive_ok)) &&
+    isNullableTimestamp(value.last_healthy_at) &&
+    Array.isArray(value.checks) &&
+    value.checks.every(
+      (check) =>
+        isRecord(check) &&
+        typeof check.key === "string" &&
+        typeof check.label === "string" &&
+        isNullableString(check.internal) &&
+        isNullableString(check.venue) &&
+        isNullableString(check.delta) &&
+        RESULTS.includes(String(check.result)),
+    ) &&
+    Array.isArray(value.runs) &&
+    value.runs.every(
+      (run) =>
+        isRecord(run) &&
+        Number.isSafeInteger(run.revision) &&
+        isTimestamp(run.at) &&
+        Number.isFinite(run.duration_ms) &&
+        RESULTS.includes(String(run.result)) &&
+        Array.isArray(run.deltas) &&
+        isNullableString(run.reason),
+    ) &&
+    isNullableNumber(value.duration_p95_ms) &&
+    isNullableNumber(value.duration_max_ms)
+  );
+}
+
+export const getProductionReconciliationDetail = (signal?: AbortSignal) =>
+  getEnvelope("/production/reconciliation/detail", isReconDetail, signal);

@@ -404,3 +404,35 @@ export type RiskLimitsView = {
   warn_at: string;
   items: RiskLimitItemView[];
 };
+
+export type ReconCheckView = {
+  key: string;
+  label: string;
+  internal: string | null;
+  venue: string | null;
+  delta: string | null;
+  result: "MATCH" | "MISMATCH" | "UNAVAILABLE";
+};
+export type ReconRunView = {
+  revision: number;
+  at: string;
+  duration_ms: number;
+  result: "MATCH" | "MISMATCH" | "UNAVAILABLE";
+  deltas: string[];
+  reason: string | null;
+};
+export type ReconDetailView = {
+  evidence: ResourceEvidence;
+  cadence_seconds: number | null;
+  result: "MATCH" | "MISMATCH" | "UNAVAILABLE" | null;
+  action_taken: string | null;
+  last_run_at: string | null;
+  revision: number | null;
+  duration_ms: number | null;
+  consecutive_ok: number | null;
+  last_healthy_at: string | null;
+  checks: ReconCheckView[];
+  runs: ReconRunView[];
+  duration_p95_ms: number | null;
+  duration_max_ms: number | null;
+};

@@ -133,3 +133,22 @@
 .limits-table td { padding: 10px 16px; }
 .limits-table .bar-cell { width: 42%; }
 @media (max-width: 1100px) { .risk-top, .risk-mid { grid-template-columns: 1fr; } .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* reconciliation + safety banner */
+.good-text { color: var(--green); }
+.critical-text { color: var(--critical); }
+.summary-strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.summary-strip > div { padding: 12px 16px; border-right: 1px solid var(--border); min-width: 0; }
+.summary-strip > div:last-child { border-right: 0; }
+.summary-strip span { display: block; color: var(--text-muted); font-size: .8125rem; }
+.summary-strip strong { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; font: 500 .9375rem "Geist Mono", ui-monospace, monospace; }
+.duration-bars { display: flex; align-items: flex-end; gap: 2px; height: 96px; padding-top: 4px; }
+.duration-bars i { flex: 1; min-width: 2px; border-radius: 1px 1px 0 0; background: var(--bar-neutral); opacity: .75; }
+.duration-bars i.is-fail { background: var(--critical); opacity: 1; }
+.duration-bars i.is-unavailable { background: var(--border-strong); }
+.bars-axis { display: flex; justify-content: space-between; margin-top: 6px; color: var(--text-muted); font: .75rem "Geist Mono", ui-monospace, monospace; }
+.safety-banner { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--critical); border-radius: 8px; background: var(--critical-bg); color: var(--text-primary); }
+.safety-banner strong { color: var(--critical); }
+.safety-banner p { margin: 4px 0 0; color: var(--text-secondary); font-size: .8125rem; }
+.safety-banner svg { flex: 0 0 auto; color: var(--critical); margin-top: 2px; }
+@media (max-width: 1100px) { .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } .summary-strip > div { border-bottom: 1px solid var(--border); } }

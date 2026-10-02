@@ -4,6 +4,7 @@ import type { ApiEnvelope, AuditView, FillsView, OrdersView, PortfolioView, Posi
 import { capabilityState } from "../../app/context";
 import { useControlState } from "./controlState";
 import { RiskMonitor } from "./RiskMonitor";
+import { ReconciliationMonitor } from "./ReconciliationMonitor";
 import { AuditPage, FillsPage, OperationsPage, OrdersPage, PortfolioPage, PositionsPage, ReconciliationPage, ReleasesPage, RiskPage } from "./pages";
 import type { ReadState } from "./pages";
 
@@ -12,6 +13,7 @@ type Envelope = ApiEnvelope<Data>;
 
 export function ProductionReadPage({ label, now, onNavigate }: { label: string; now: Date; onNavigate?: (path: string) => void }) {
   if (label === "Risk") return <RiskMonitor now={now} onNavigate={onNavigate} />;
+  if (label === "Reconciliation") return <ReconciliationMonitor now={now} />;
   return <ReadPageInner label={label} now={now} />;
 }
 
