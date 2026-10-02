@@ -41,8 +41,10 @@ it("Fills deep link reads the real backend fill history and renders it with prov
   const fetcher = vi.fn(async () => new Response(JSON.stringify(body)));
   vi.stubGlobal("fetch", fetcher);
   await render();
-  expect(fetcher).toHaveBeenCalledTimes(1);
-  expect(fetcher.mock.calls[0]).toContainEqual("/api/v1/production/fills/page?offset=0&limit=50");
+  // The context bar polls overview, reconciliation and risk; the page itself reads fills once.
+  const urls = (fetcher.mock.calls as unknown as [string][]).map(([url]) => url);
+  expect(urls.filter((url) => url.includes("/fills/page"))).toEqual(["/api/v1/production/fills/page?offset=0&limit=50"]);
+  expect(urls.every((url) => url.startsWith("/api/v1/production/"))).toBe(true);
   expect(container.querySelector("h1")?.textContent).toBe("Fills");
   expect(container.textContent).toContain("fill-1");
   expect(container.textContent).toContain("BTC_IDR");

@@ -16,6 +16,7 @@ import { WorkbenchPage } from "../features/research/Workbench";
 import { CommandPalette } from "../features/search/CommandPalette";
 import { GlobalSearchPage } from "../features/search/GlobalSearchPage";
 import { SettingsPage, SettingsTabs, isSettingsSection } from "../features/settings/SettingsPage";
+import { ContextStatus, SafetyBanner, safetyState, useProductionStatus } from "./status";
 import { applyPreferences, loadPreferences, savePreferences, type Preferences } from "./preferences";
 import { SystemReadPage } from "../features/system/ReadPages";
 import type { ResearchCollection } from "../api/research";
@@ -130,6 +131,8 @@ export function App() {
   const lastPaths = useRef<Partial<Record<Environment, string>>>({});
   const environment = environmentForRoute(active, lastEnvironment);
   const pendingApprovals = usePendingApprovals(environment === "Production Main");
+  const productionStatus = useProductionStatus(active.context === "Production Main" && canReadProduction(active));
+  const banner = safetyState(productionStatus);
   useEffect(() => {
     setLastEnvironment(environment);
     if (active.context === environment && active.path !== "/search") lastPaths.current[environment] = active.path;
@@ -259,7 +262,8 @@ export function App() {
       <header className="global-bar"><div className="crumb"><span>{active.context === "Production Main" ? "Production Console" : active.context}</span><CaretRight size={12} /><strong>{active.label}</strong></div>
         <select className="mobile-context" aria-label="Workspace" value={active.context} onChange={event => navigate(event.target.value === "Research Workbench" ? "/research/workbench" : event.target.value === "System" ? "/system/infrastructure" : "/production/overview")}><option>Production Main</option><option>Research Workbench</option><option>System</option></select>
         {active.label === "System Overview" && <div className="scope-control" role="group" aria-label="Positions and orders pair scope">{[["all", "All pairs"], ["btc_idr", "BTC/IDR"], ["eth_idr", "ETH/IDR"]].map(([value, label]) => <button key={value} type="button" aria-pressed={scope === value} onClick={() => setScope(value)}>{label}</button>)}</div>}
-        <div className="global-states"><button className="icon-button search-trigger" type="button" aria-label="Search (Ctrl K)" title="Search · Ctrl K" onClick={() => setPaletteOpen(true)}><MagnifyingGlass size={15} /><kbd>Ctrl K</kbd></button><time aria-label={`WITA (UTC+8), ${formatWitaClock(now)}`} title="Asia/Makassar (UTC+8)">WITA {formatWitaClock(now)}</time><span className="environment-badge">{active.context === "Research Workbench" ? "ISOLATED" : active.context === "System" ? "SYSTEM" : "READ ONLY"}</span><button className="icon-button" type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`} title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}>{theme === "light" ? <Moon size={16} /> : <Sun size={16} />}</button><span className="operator-avatar" title={active.label === "Workbench" ? "Research draft editing; no Production authority" : "Read-only surface"}>{active.label === "Workbench" ? "LAB" : "RO"}</span></div></header>
+        <div className="global-states"><button className="icon-button search-trigger" type="button" aria-label="Search (Ctrl K)" title="Search · Ctrl K" onClick={() => setPaletteOpen(true)}><MagnifyingGlass size={15} /><kbd>Ctrl K</kbd></button><time aria-label={`WITA (UTC+8), ${formatWitaClock(now)}`} title="Asia/Makassar (UTC+8)">WITA {formatWitaClock(now)}</time>{active.context === "Production Main" ? <ContextStatus status={productionStatus} now={now} /> : <span className="environment-badge">{active.context === "Research Workbench" ? "ISOLATED" : "SYSTEM"}</span>}<button className="icon-button" type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`} title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}>{theme === "light" ? <Moon size={16} /> : <Sun size={16} />}</button><span className="operator-avatar" title={active.label === "Workbench" ? "Research draft editing; no Production authority" : "Read-only surface"}>{active.label === "Workbench" ? "LAB" : "RO"}</span></div></header>
+      {active.context === "Production Main" && !(active.label === "Reconciliation" && banner?.title === "RECONCILIATION MISMATCH") && <SafetyBanner state={banner} onNavigate={navigate} />}
       {active.path === "/search"
         ? <GlobalSearchPage query={new URLSearchParams(search).get("q") ?? ""} kind={new URLSearchParams(search).get("kind")} onNavigate={navigate} />
         : canReadProduction(active)

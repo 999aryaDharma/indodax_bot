@@ -169,3 +169,12 @@
 .pnl-up { color: var(--green); }
 .pnl-down { color: var(--critical); }
 .panel-note--pad { padding: 0 16px 12px; }
+
+.recon-pill { display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary); font-family: "Geist Mono", ui-monospace, monospace; font-size: .8125rem; }
+.recon-pill.is-ok svg { color: var(--green); }
+.recon-pill.is-failed { color: var(--critical); font-weight: 600; }
+.global-bar .environment-badge { display: inline-flex; align-items: center; gap: 5px; }
+.safety-banner.is-warning { border-color: var(--amber); background: var(--amber-bg); }
+.safety-banner.is-warning strong, .safety-banner.is-warning svg { color: var(--amber); }
+.safety-banner .console-button { margin-left: auto; align-self: center; }
+.global-safety { margin: 12px 24px 0; }
