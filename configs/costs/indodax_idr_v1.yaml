@@ -351,7 +351,7 @@ intervals:
   # The actual policy start date is not inferred backwards; earlier historical minimum remains
   # governed by the preceding evidence interval until a dated official source is captured.
   - schedule_id: indodax_idr_2026_current_buy_maker
-    evidence_verified: false
+    evidence_verified: true
     market: spot_idr
     side: buy
     role: maker
@@ -362,10 +362,10 @@ intervals:
     exchange_fee_rate: '0.000111'
     min_notional: '25000'
     precision: 0
-    sources: ['PMK 50/2025', 'Indodax Help Center current Pro minimum observed 2026-09-21', 'Indodax: Penurunan Biaya CFX, 2026-02-27']
+    sources: ['PMK 50/2025', 'Indodax Help Center current Pro minimum observed 2026-09-21', 'Indodax: Penurunan Biaya CFX, 2026-02-27', 'Verified by the owner (arya) against the sources above, 2026-10-02']
 
   - schedule_id: indodax_idr_2026_current_buy_taker
-    evidence_verified: false
+    evidence_verified: true
     market: spot_idr
     side: buy
     role: taker
@@ -376,10 +376,10 @@ intervals:
     exchange_fee_rate: '0.000111'
     min_notional: '25000'
     precision: 0
-    sources: ['PMK 50/2025', 'Indodax Help Center current Pro minimum observed 2026-09-21', 'Indodax: Penurunan Biaya CFX, 2026-02-27']
+    sources: ['PMK 50/2025', 'Indodax Help Center current Pro minimum observed 2026-09-21', 'Indodax: Penurunan Biaya CFX, 2026-02-27', 'Verified by the owner (arya) against the sources above, 2026-10-02']
 
   - schedule_id: indodax_idr_2026_current_sell_maker
-    evidence_verified: false
+    evidence_verified: true
     market: spot_idr
     side: sell
     role: maker
@@ -390,10 +390,10 @@ intervals:
     exchange_fee_rate: '0.000111'
     min_notional: '25000'
     precision: 0
-    sources: ['PMK 50/2025', 'Indodax Help Center current Pro minimum observed 2026-09-21', 'Indodax: Penurunan Biaya CFX, 2026-02-27']
+    sources: ['PMK 50/2025', 'Indodax Help Center current Pro minimum observed 2026-09-21', 'Indodax: Penurunan Biaya CFX, 2026-02-27', 'Verified by the owner (arya) against the sources above, 2026-10-02']
 
   - schedule_id: indodax_idr_2026_current_sell_taker
-    evidence_verified: false
+    evidence_verified: true
     market: spot_idr
     side: sell
     role: taker
@@ -404,4 +404,4 @@ intervals:
     exchange_fee_rate: '0.000111'
     min_notional: '25000'
     precision: 0
-    sources: ['PMK 50/2025', 'Indodax Help Center current Pro minimum observed 2026-09-21', 'Indodax: Penurunan Biaya CFX, 2026-02-27']
+    sources: ['PMK 50/2025', 'Indodax Help Center current Pro minimum observed 2026-09-21', 'Indodax: Penurunan Biaya CFX, 2026-02-27', 'Verified by the owner (arya) against the sources above, 2026-10-02']
