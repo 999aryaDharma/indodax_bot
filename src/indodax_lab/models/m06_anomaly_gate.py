@@ -252,6 +252,29 @@ class M06AnomalyGate:
         # -score_samples: standard convention where higher values are more anomalous
         return -self._clf.score_samples(X_ord)
 
+    def export_portable(
+        self,
+        *,
+        feature_set: str,
+        parity_rows: list[list[float]],
+        provenance: dict[str, Any],
+    ) -> bytes:
+        """Portable `tree_ensemble_json_v1` bundle: the forest plus the frozen training threshold."""
+        from indodax_lab.models.tree_export import export_isolation_forest
+
+        if self._clf is None or self._bundle is None or self._threshold is None:
+            raise RuntimeError("M06AnomalyGate is not fitted yet. Call train() first.")
+        return export_isolation_forest(
+            self._clf,
+            threshold=self._threshold,
+            model_id=self.config.model_id,
+            version=self.config.version,
+            feature_names=self._bundle.feature_names,
+            feature_set=feature_set,
+            parity_rows=parity_rows,
+            provenance={"bundle_hash": self._bundle.bundle_hash, **provenance},
+        )
+
     def evaluate(self, X: pd.DataFrame) -> list[AnomalyDecision]:
         """Evaluate observations against the frozen training anomaly threshold (M06-01-AC0, AC1).
 

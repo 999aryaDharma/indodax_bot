@@ -190,6 +190,33 @@ class M03RFRegimeTrainer:
         # AC1: predict_proba is pure inference — no state mutation
         return self._clf.predict_proba(X_ordered)
 
+    def export_portable(
+        self,
+        *,
+        feature_set: str,
+        positive_classes: list[int],
+        parity_rows: list[list[float]],
+        provenance: dict[str, Any],
+    ) -> bytes:
+        """Portable `tree_ensemble_json_v1` bundle of the fitted forest (ADR-015).
+
+        ``positive_classes`` are the regime classes the entry veto treats as favourable.
+        """
+        from indodax_lab.models.tree_export import export_rf_classifier
+
+        if self._clf is None or self._bundle is None:
+            raise RuntimeError("M03RFRegimeTrainer is not fitted yet. Call train() first.")
+        return export_rf_classifier(
+            self._clf,
+            model_id=self.config.model_id,
+            version=self.config.version,
+            feature_names=self._bundle.feature_names,
+            feature_set=feature_set,
+            positive_classes=positive_classes,
+            parity_rows=parity_rows,
+            provenance={"bundle_hash": self._bundle.bundle_hash, **provenance},
+        )
+
     def predict_regime_for_unknown(
         self,
         feature_names: list[str],

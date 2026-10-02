@@ -6,7 +6,9 @@ Per pair (BTC/IDR and ETH/IDR, 1h):
     evidence-verified current Indodax schedule), else 0 -- the label alone looks forward;
   * split: train 2021-2023, holdout/calibration 2024 (inside the training job), and 2025 is NEVER
     shown to the trainer; it is scored afterwards and written to the report as sealed OOS evidence;
-  * output: a `portable_bundle_json_v2` model registered in the Research ModelRegistry.
+  * output: a `portable_bundle_json_v2` model registered in the Research ModelRegistry;
+  * also registered: an M06 anomaly gate per pair (`tree_ensemble_json_v1`, unsupervised, same
+    training window) and the converted M02 v2 XGBoost artifacts (`xgboost_ubj_v1`).
 
     python scripts/train_first_models.py --state-root .local-app/research
 """
@@ -155,6 +157,76 @@ def train_pair(pair: str, state_root: Path, round_trip_cost: float) -> dict:
     }
 
 
+ANOMALY_FEATURES = ("atr_pct_14_1h", "bb_width_20_1h", "volume_z_20_1h", "log_ret_1_1h")
+
+
+def train_anomaly_gate(pair: str, state_root: Path, round_trip_cost: float) -> dict:
+    """M06: unsupervised isolation forest on volatility/volume features, 2021-2023 only.
+
+    It carries no direction and no label; as a veto it removes entries taken in unusual conditions.
+    The 2025 share it flags is reported as information, not as evidence of value.
+    """
+    from indodax_lab.contracts.workbench import ModelManifest
+    from indodax_lab.models.m06_anomaly_gate import M06AnomalyGate, M06Config
+
+    features, _labels, stamp = build_dataset(pair, round_trip_cost)
+    train_mask = (stamp < TRAIN_END).to_numpy()
+    sealed_mask = (stamp >= HOLDOUT_END).to_numpy()
+    matrix = features[list(ANOMALY_FEATURES)]
+    gate = M06AnomalyGate(M06Config(model_id=f"M06_{pair}", version="1.0.0", n_estimators=100, seed=42))
+    gate.train(matrix[train_mask].reset_index(drop=True), list(ANOMALY_FEATURES))
+    parity = matrix[sealed_mask].iloc[:16].to_numpy(dtype=float).tolist()
+    data = gate.export_portable(
+        feature_set="tabular_bar_v1",
+        parity_rows=parity,
+        provenance={"train_window": "2021-01-01/2024-01-01", "pair": pair, "unsupervised": True},
+    )
+    registry = ModelRegistry(state_root / "models")
+    bundle_ref = registry.put_bytes(
+        data, kind="model", artifact_id=f"M06_{pair}_bundle", version="1.0.0"
+    )
+    ref = registry.register(
+        ModelManifest(
+            model_id=f"M06_{pair}",
+            architecture="m06_anomaly_gate",
+            version="1.0.0",
+            artifact_refs=(bundle_ref,),
+            ordered_feature_schema=ANOMALY_FEATURES,
+            universe=(pair,),
+            runtime_requirements={"feature_set": "tabular_bar_v1"},
+        )
+    )
+    flagged = float(np.mean(gate.score(matrix[sealed_mask]) > gate.threshold))
+    return {
+        "pair": pair,
+        "model": f"{ref.id} {ref.version}",
+        "model_sha256": ref.sha256,
+        "train_rows": int(train_mask.sum()),
+        "sealed_2025_flagged_share": flagged,
+    }
+
+
+def register_legacy_xgboost(state_root: Path) -> dict:
+    """M02 v2: the trained XGBoost artifacts, converted (not retrained) and parity-checked."""
+    from indodax_lab.models.legacy_import import register_m02
+    from indodax_lab.runtime.feature_providers import LEGACY_FEATURES, compute_legacy_features
+
+    registry = ModelRegistry(state_root / "models")
+    out: dict = {}
+    for pair in ("btc_idr", "eth_idr", "sol_idr"):
+        try:
+            real_rows = None
+            if pair in PAIR_ROOTS:
+                bars = load_bars(pair)
+                frame = compute_legacy_features(bars.iloc[-400:].copy())
+                real_rows = frame[list(LEGACY_FEATURES)].iloc[-16:].to_numpy(dtype=float).tolist()
+            ref = register_m02(registry, ROOT / "models" / "artifacts", pair, real_rows=real_rows)
+            out[pair] = f"{ref.id} {ref.version} {ref.sha256[:12]}"
+        except Exception as exc:  # report the reason, keep going: one pair must not hide the others
+            out[pair] = f"NOT_REGISTERED: {type(exc).__name__}: {exc}"
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -168,6 +240,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"round-trip taker cost used for the label: {cost:.5f} ({fees['schedule_id']})")
     for pair in PAIR_ROOTS:
         print(json.dumps(train_pair(pair, args.state_root, cost), indent=1))
+        print(json.dumps(train_anomaly_gate(pair, args.state_root, cost), indent=1))
+    print(json.dumps(register_legacy_xgboost(args.state_root), indent=1))
     return 0
 
 

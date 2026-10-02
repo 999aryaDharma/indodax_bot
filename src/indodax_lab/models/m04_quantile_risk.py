@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import UTC, datetime
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -224,6 +225,29 @@ class M04QuantileTrainer:
         upper = np.maximum(raw_lower, raw_upper)
 
         return lower, upper
+
+    def export_portable(
+        self,
+        *,
+        feature_set: str,
+        parity_rows: list[list[float]],
+        provenance: dict[str, Any],
+    ) -> bytes:
+        """Portable `tree_ensemble_json_v1` bundle of the quantile pair (risk/sizing use only)."""
+        from indodax_lab.models.tree_export import export_gbr_quantile
+
+        if self._model_lower is None or self._model_upper is None or self._bundle is None:
+            raise RuntimeError("M04QuantileTrainer is not fitted yet. Call train() first.")
+        return export_gbr_quantile(
+            self._model_lower,
+            self._model_upper,
+            model_id=self.config.model_id,
+            version=self.config.version,
+            feature_names=self._bundle.feature_names,
+            feature_set=feature_set,
+            parity_rows=parity_rows,
+            provenance={"bundle_hash": self._bundle.bundle_hash, **provenance},
+        )
 
     def evaluate_coverage(
         self,
