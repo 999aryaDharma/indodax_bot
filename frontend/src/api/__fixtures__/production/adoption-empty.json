@@ -1,8 +1,8 @@
 {
-  "as_of": "2026-10-02T07:13:56.944210Z",
+  "as_of": "2026-10-02T07:19:56.241831Z",
   "data": {
     "evidence": {
-      "as_of": "2026-10-02T07:13:56.940204Z",
+      "as_of": "2026-10-02T07:19:56.238090Z",
       "freshness": "FRESH",
       "reason": null,
       "source": "production.adoption_store",
@@ -21,7 +21,7 @@
     "revision": "0",
     "source": "production.adoption_store"
   },
-  "request_id": "6f1bf50e-c373-4096-86d7-729ee94664b9",
+  "request_id": "8a6654dc-a766-47c3-a8de-39f2673a330e",
   "source_revision": "0",
   "status": "AVAILABLE"
 }

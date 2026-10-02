@@ -1,10 +1,10 @@
 {
-  "as_of": "2026-10-02T07:13:56.952150Z",
+  "as_of": "2026-10-02T07:19:56.249318Z",
   "data": {
     "data": [
       {
         "kind": "TA+ML",
-        "last_signal_at": "2026-10-02T07:13:56.672613Z",
+        "last_signal_at": "2026-10-02T07:19:55.976829Z",
         "owned_qty": null,
         "pair": "btc_idr",
         "pending_approvals": 1,
@@ -22,7 +22,7 @@
       }
     ],
     "evidence": {
-      "as_of": "2026-10-02T07:13:56.952150Z",
+      "as_of": "2026-10-02T07:19:56.249318Z",
       "freshness": "FRESH",
       "reason": null,
       "source": "production.agents",
@@ -35,7 +35,7 @@
     "revision": "0",
     "source": "production.agents"
   },
-  "request_id": "5c64a258-9c6d-489d-8087-7638cc394d59",
+  "request_id": "c271269a-f4ee-41fb-9383-1c6a50c5ed1c",
   "source_revision": "0",
   "status": "AVAILABLE"
 }

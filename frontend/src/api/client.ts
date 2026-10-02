@@ -40,6 +40,7 @@ import type {
   IncidentsView,
   ReadinessView,
   AuditLogView,
+  ReleaseDetailView,
 } from "./types";
 
 const baseUrl = "/api/v1";
@@ -1012,3 +1013,29 @@ export const getProductionAuditLog = (
   }
   return getEnvelope(`/production/audit/log?${query.toString()}`, isAuditLog, signal);
 };
+
+function isReleaseDetail(value: unknown): value is ReleaseDetailView {
+  return (
+    isRecord(value) &&
+    isEvidence(value.evidence) &&
+    ["release_id", "git_sha", "candidate_id", "strategy", "model", "config_hash", "risk_policy", "feature_schema", "bundle_digest", "host", "started_at", "mode", "author"].every(
+      (key) => isNullableString(value[key]),
+    ) &&
+    isNullableTimestamp(value.packaged_at) &&
+    (value.verified === null || typeof value.verified === "boolean") &&
+    Array.isArray(value.checks) &&
+    value.checks.every(
+      (check) =>
+        isRecord(check) &&
+        typeof check.key === "string" &&
+        typeof check.label === "string" &&
+        ["PASS", "FAIL", "NOT_VERIFIED"].includes(String(check.status)) &&
+        typeof check.detail === "string",
+    ) &&
+    Array.isArray(value.lineage) &&
+    value.lineage.every((row) => isRecord(row) && typeof row.release === "string")
+  );
+}
+
+export const getProductionReleaseDetail = (signal?: AbortSignal) =>
+  getEnvelope("/production/release/detail", isReleaseDetail, signal);

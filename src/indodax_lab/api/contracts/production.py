@@ -592,3 +592,40 @@ class AuditLogView(ReadModel):
     actors: tuple[str, ...] = ()
     actions: tuple[str, ...] = ()
     results: tuple[str, ...] = ()
+
+
+class ReleaseCheckView(ReadModel):
+    key: str
+    label: str
+    status: Literal["PASS", "FAIL", "NOT_VERIFIED"]
+    detail: str
+
+
+class ReleaseLineageView(ReadModel):
+    release: str
+    git: str | None = None
+    candidate: str | None = None
+    deployed_at: str | None = None
+    mode: str | None = None
+    note: str | None = None
+
+
+class ReleaseDetailView(ReadModel):
+    evidence: ResourceEvidence
+    release_id: str | None = None
+    git_sha: str | None = None
+    candidate_id: str | None = None
+    strategy: str | None = None
+    model: str | None = None
+    config_hash: str | None = None
+    risk_policy: str | None = None
+    feature_schema: str | None = None
+    bundle_digest: str | None = None
+    host: str | None = None
+    started_at: str | None = None
+    mode: str | None = None
+    packaged_at: datetime | None = None
+    author: str | None = None
+    checks: tuple[ReleaseCheckView, ...] = ()
+    verified: bool | None = None
+    lineage: tuple[ReleaseLineageView, ...] = ()

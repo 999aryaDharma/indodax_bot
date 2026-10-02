@@ -226,3 +226,16 @@
 .append-only-note { display: flex; gap: 12px; margin: 20px 0 8px; color: var(--text-muted); }
 .append-only-note strong { color: var(--text-primary); font-size: .875rem; }
 .append-only-note p { margin: 2px 0 0; font-size: .8125rem; }
+
+/* release details */
+.kv-rows { margin: 0; padding: 0 16px 8px; }
+.kv-rows > div { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: .875rem; }
+.kv-rows > div:last-child { border-bottom: 0; }
+.kv-rows dt { color: var(--text-muted); font-family: "Geist Mono", ui-monospace, monospace; font-size: .8125rem; }
+.kv-rows dd { margin: 0; font-family: "Geist Mono", ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.check-list { list-style: none; margin: 0; padding: 0 16px; }
+.check-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.check-list li:last-child { border-bottom: 0; }
+.check-list strong { display: block; font-size: .875rem; font-weight: 550; }
+.check-list small { color: var(--text-muted); font-size: .8125rem; }
+.grid-table tr.is-current td { background: var(--surface-2); }

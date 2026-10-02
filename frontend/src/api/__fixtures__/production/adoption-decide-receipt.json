@@ -2,11 +2,11 @@
   "actor": "operator",
   "audit_event_id": "audit-000015",
   "command_type": "adoption/decide",
-  "created_at_utc": "2026-10-02T07:13:57.207173Z",
+  "created_at_utc": "2026-10-02T07:19:56.525205Z",
   "data": {
-    "adoption_id": "adopt-3f3f05891508",
+    "adoption_id": "adopt-6f3ced1f8da3",
     "decision": "APPROVE",
-    "proposal_id": "prop-adopt-f9b6f9d35fa1"
+    "proposal_id": "prop-adopt-1e3b1fd965ab"
   },
   "effective_revision": 1,
   "expected_revision": 0,

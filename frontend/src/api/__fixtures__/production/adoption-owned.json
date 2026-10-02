@@ -1,17 +1,17 @@
 {
-  "as_of": "2026-10-02T07:13:57.222543Z",
+  "as_of": "2026-10-02T07:19:56.540601Z",
   "data": {
     "evidence": {
-      "as_of": "2026-10-02T07:13:57.219544Z",
+      "as_of": "2026-10-02T07:19:56.537071Z",
       "freshness": "FRESH",
       "reason": null,
       "source": "production.adoption_store",
       "source_revision": "1",
-      "source_updated_at": "2026-10-02T07:13:57.183263Z",
+      "source_updated_at": "2026-10-02T07:19:56.508997Z",
       "status": "AVAILABLE"
     },
-    "latest_adoption_id": "adopt-3f3f05891508",
-    "latest_approved_at": "2026-10-02T07:13:57.183263Z",
+    "latest_adoption_id": "adopt-6f3ced1f8da3",
+    "latest_approved_at": "2026-10-02T07:19:56.508997Z",
     "latest_release_ref": null,
     "owned_assets": [
       {
@@ -31,7 +31,7 @@
     "revision": "1",
     "source": "production.adoption_store"
   },
-  "request_id": "5ba8f1de-d28a-4a8e-88db-6584a8a7a3ef",
+  "request_id": "4241273a-c000-4a48-a9fc-92a1729373a9",
   "source_revision": "1",
   "status": "AVAILABLE"
 }

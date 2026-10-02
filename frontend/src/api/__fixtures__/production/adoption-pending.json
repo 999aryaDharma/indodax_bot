@@ -1,8 +1,8 @@
 {
-  "as_of": "2026-10-02T07:13:57.073600Z",
+  "as_of": "2026-10-02T07:19:56.492510Z",
   "data": {
     "evidence": {
-      "as_of": "2026-10-02T07:13:57.069649Z",
+      "as_of": "2026-10-02T07:19:56.487959Z",
       "freshness": "FRESH",
       "reason": null,
       "source": "production.adoption_store",
@@ -27,11 +27,11 @@
             "strategy_id": "s1"
           }
         ],
-        "created_at_utc": "2026-10-02T07:13:57.048183Z",
-        "proposal_hash": "84332bcb4851435e77c6daae535fc4d51bf588902c7b1b4d7910ea1c35cf8887",
-        "proposal_id": "prop-adopt-f9b6f9d35fa1",
+        "created_at_utc": "2026-10-02T07:19:56.467138Z",
+        "proposal_hash": "3c154fed42767756636211b9e6e465a9a3a3bb976120e973a884428fd3c67679",
+        "proposal_id": "prop-adopt-1e3b1fd965ab",
         "snapshot_revision": 0,
-        "snapshot_server_time": "2026-10-02T07:13:57.048183Z",
+        "snapshot_server_time": "2026-10-02T07:19:56.467138Z",
         "status": "PROPOSED",
         "total_account_exposure": "50000000.00",
         "unadopted_assets": [
@@ -58,7 +58,7 @@
     "revision": "0",
     "source": "production.adoption_store"
   },
-  "request_id": "a11e42d7-1392-4f33-993a-e5443451859c",
+  "request_id": "436182d8-a535-41ed-95c7-ad1da26461ca",
   "source_revision": "0",
   "status": "AVAILABLE"
 }

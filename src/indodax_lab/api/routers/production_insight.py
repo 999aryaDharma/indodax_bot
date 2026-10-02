@@ -15,6 +15,7 @@ from indodax_lab.api.contracts.production import (
     IncidentsView,
     ReadinessView,
     ReconDetailView,
+    ReleaseDetailView,
     ResourceEvidence,
 )
 from indodax_lab.api.dependencies import require_production_read
@@ -25,6 +26,8 @@ from indodax_lab.api.services.observed_reconciliation import build_detail
 from indodax_lab.api.services.production_insight import RANGES, ProductionInsightService
 from indodax_lab.api.services.readiness import SOURCE as READINESS_SOURCE
 from indodax_lab.api.services.readiness import build_readiness
+from indodax_lab.api.services.release_registry import SOURCE as RELEASE_SOURCE
+from indodax_lab.api.services.release_registry import build_release_detail
 
 router = APIRouter(prefix="/api/v1/production", tags=["production"])
 Policy = Annotated[Any, Depends(require_production_read)]
@@ -64,6 +67,46 @@ def read_reconciliation_detail(request: Request, _policy: Policy) -> dict[str, A
     else:
         data = build_detail(reconciler)
     return _envelope(request, data, "console.observed_reconciliation")
+
+
+@router.get("/release/detail")
+def read_release_detail(request: Request, _policy: Policy) -> dict[str, Any]:
+    root = getattr(request.app.state, "release_root", None)
+    now = datetime.now(UTC)
+    if root is None:
+        data = ReleaseDetailView(
+            evidence=ResourceEvidence(
+                status="UNAVAILABLE",
+                source=RELEASE_SOURCE,
+                as_of=now,
+                reason="RELEASE_DIRECTORY_NOT_CONFIGURED",
+            )
+        )
+        return _envelope(request, data, RELEASE_SOURCE)
+    detail = build_release_detail(root, now)
+    if detail["status"] != "AVAILABLE":
+        data = ReleaseDetailView(
+            evidence=ResourceEvidence(
+                status="UNAVAILABLE", source=RELEASE_SOURCE, as_of=now, reason=detail["reason"]
+            )
+        )
+        return _envelope(request, data, RELEASE_SOURCE)
+    payload = {
+        key: value for key, value in detail.items() if key not in {"status", "reason", "as_of"}
+    }
+    data = ReleaseDetailView(
+        evidence=ResourceEvidence(
+            status="AVAILABLE",
+            source=RELEASE_SOURCE,
+            source_revision=detail["bundle_digest"][:16],
+            as_of=now,
+            source_updated_at=now,
+            freshness="FRESH",
+            reason="CONTENT_INTEGRITY_HASHES_NOT_SIGNATURES",
+        ),
+        **payload,
+    )
+    return _envelope(request, data, RELEASE_SOURCE)
 
 
 @router.get("/audit/log")

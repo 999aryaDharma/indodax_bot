@@ -271,6 +271,88 @@ def seed_demo_audit(log: Any) -> None:
         )
 
 
+def seed_demo_release(root: Any) -> None:
+    """A real, verifiable demo release: genuine bundle hashes over the payload files written."""
+    import json
+    from pathlib import Path
+
+    from indodax_lab.verification.release_bundle import create_release_bundle
+
+    release = Path(root) / "release"
+    if (release / "bundle.json").exists():
+        return
+    release.mkdir(parents=True, exist_ok=True)
+    sha = "c2567f5960a1e4d8b7f30c9e51d2a48f6b0c3e77"
+    payloads = {
+        "config.payload": b"demo-config-v7",
+        "schema.payload": b"demo-schema-v3",
+        "feature_schema.payload": b"demo-feature-schema-fs18",
+        "model.payload": b"demo-model-m02-xgb-023",
+        "risk_policy.payload": b"demo-risk-policy-v12",
+    }
+    for name, data in payloads.items():
+        (release / name).write_bytes(data)
+    bundle = create_release_bundle(
+        bundle_id="demo-release-v1",
+        git_commit_sha=sha,
+        config_payload=payloads["config.payload"],
+        schema_payload=payloads["schema.payload"],
+        author="demo",
+        candidate_id="cand-btc-c07-042",
+        model_artifact_payload=payloads["model.payload"],
+        feature_schema_payload=payloads["feature_schema.payload"],
+        risk_policy_payload=payloads["risk_policy.payload"],
+        packaged_at=datetime.now(UTC) - timedelta(days=13),
+    )
+    (release / "bundle.json").write_text(bundle.model_dump_json(), encoding="utf-8")
+    meta = {
+        "release_id": "demo-release-v1",
+        "strategy": "C07 Mean Reversion v4",
+        "model": "M02-XGB-023",
+        "risk_policy_id": "DEMO-risk-prod-v2",
+        "host": "demo-host",
+        "mode": "SHADOW",
+        "runtime_git_sha": sha,
+        "started_at": (datetime.now(UTC) - timedelta(days=13)).isoformat(),
+    }
+    (release / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    lineage = [
+        {
+            "release": "demo-release-v1",
+            "git": "c2567f5960",
+            "candidate": "cand-btc-c07-042",
+            "deployed_at": "2026-09-19 03:10",
+            "mode": "SHADOW",
+            "note": "Current · tighter slippage guard",
+        },
+        {
+            "release": "demo-release-v0.9",
+            "git": "9d41b7e0a3",
+            "candidate": "cand-btc-c07-036",
+            "deployed_at": "2026-09-08 11:42",
+            "mode": "SHADOW",
+            "note": "Fee model corrected",
+        },
+        {
+            "release": "demo-release-v0.8",
+            "git": "a07c55d1f9",
+            "candidate": "cand-btc-c07-031",
+            "deployed_at": "2026-08-25 02:15",
+            "mode": "SHADOW",
+            "note": "Reconciler cursor fix",
+        },
+        {
+            "release": "demo-release-v0.7",
+            "git": "3be9186c22",
+            "candidate": "cand-btc-c07-024",
+            "deployed_at": "2026-08-12 03:10",
+            "mode": "READ_ONLY",
+            "note": "First shadow-capable build",
+        },
+    ]
+    (release / "lineage.json").write_text(json.dumps(lineage), encoding="utf-8")
+
+
 def start_sampler_on_startup(app: Any, interval_seconds: float = 10.0) -> None:
     """Observe while the local app runs; stops with the app."""
     holder: dict[str, Any] = {}

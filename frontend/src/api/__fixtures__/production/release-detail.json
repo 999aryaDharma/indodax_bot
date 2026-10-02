@@ -1,0 +1,114 @@
+{
+  "as_of": "2026-10-02T07:19:56.434701Z",
+  "data": {
+    "author": "demo",
+    "bundle_digest": "55b981209afe34405d598bd657f3a68165af2cf5589ff78919390b7868395b8d",
+    "candidate_id": "cand-btc-c07-042",
+    "checks": [
+      {
+        "detail": "runtime commit equals the bundle's commit",
+        "key": "git_sha",
+        "label": "Git SHA",
+        "status": "PASS"
+      },
+      {
+        "detail": "hash equals the bundle's hash",
+        "key": "config",
+        "label": "Config integrity",
+        "status": "PASS"
+      },
+      {
+        "detail": "hash equals the bundle's hash",
+        "key": "schema",
+        "label": "Schema",
+        "status": "PASS"
+      },
+      {
+        "detail": "hash equals the bundle's hash",
+        "key": "feature_schema",
+        "label": "Feature schema",
+        "status": "PASS"
+      },
+      {
+        "detail": "hash equals the bundle's hash",
+        "key": "model",
+        "label": "Model artifact",
+        "status": "PASS"
+      },
+      {
+        "detail": "hash equals the bundle's hash",
+        "key": "risk_policy",
+        "label": "Risk policy",
+        "status": "PASS"
+      },
+      {
+        "detail": "internal digest recomputed",
+        "key": "bundle_digest",
+        "label": "Bundle digest",
+        "status": "PASS"
+      }
+    ],
+    "config_hash": "980130eba5c6a8d92fb2764a4f94de4bd037cad348d4e8b6a9b15d532106ceee",
+    "evidence": {
+      "as_of": "2026-10-02T07:19:56.414880Z",
+      "freshness": "FRESH",
+      "reason": "CONTENT_INTEGRITY_HASHES_NOT_SIGNATURES",
+      "source": "production.release_registry",
+      "source_revision": "55b981209afe3440",
+      "source_updated_at": "2026-10-02T07:19:56.414880Z",
+      "status": "AVAILABLE"
+    },
+    "feature_schema": "2f771067dc588624e1b3e80945043193c59d24b1d753fa667b023bf7298eb75b",
+    "git_sha": "c2567f5960a1e4d8b7f30c9e51d2a48f6b0c3e77",
+    "host": "demo-host",
+    "lineage": [
+      {
+        "candidate": "cand-btc-c07-042",
+        "deployed_at": "2026-09-19 03:10",
+        "git": "c2567f5960",
+        "mode": "SHADOW",
+        "note": "Current \u00b7 tighter slippage guard",
+        "release": "demo-release-v1"
+      },
+      {
+        "candidate": "cand-btc-c07-036",
+        "deployed_at": "2026-09-08 11:42",
+        "git": "9d41b7e0a3",
+        "mode": "SHADOW",
+        "note": "Fee model corrected",
+        "release": "demo-release-v0.9"
+      },
+      {
+        "candidate": "cand-btc-c07-031",
+        "deployed_at": "2026-08-25 02:15",
+        "git": "a07c55d1f9",
+        "mode": "SHADOW",
+        "note": "Reconciler cursor fix",
+        "release": "demo-release-v0.8"
+      },
+      {
+        "candidate": "cand-btc-c07-024",
+        "deployed_at": "2026-08-12 03:10",
+        "git": "3be9186c22",
+        "mode": "READ_ONLY",
+        "note": "First shadow-capable build",
+        "release": "demo-release-v0.7"
+      }
+    ],
+    "mode": "SHADOW",
+    "model": "M02-XGB-023",
+    "packaged_at": "2026-09-19T07:19:56.088076Z",
+    "release_id": "demo-release-v1",
+    "risk_policy": "DEMO-risk-prod-v2",
+    "started_at": "2026-09-19T07:19:56.088076+00:00",
+    "strategy": "C07 Mean Reversion v4",
+    "verified": true
+  },
+  "provenance": {
+    "revision": "55b981209afe3440",
+    "source": "production.release_registry"
+  },
+  "request_id": "87ea0632-9e7b-42c7-8273-b527ddee2fb1",
+  "source_revision": "55b981209afe3440",
+  "status": "AVAILABLE"
+}

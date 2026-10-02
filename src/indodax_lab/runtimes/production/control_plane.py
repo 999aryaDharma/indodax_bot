@@ -151,6 +151,7 @@ def create_production_app_from_env(
         reconciler=reconciler,
         incident_store=incident_store,
         audit_log=audit_log,
+        release_root=configured_root,
         risk_policy_reader=risk_policy_reader(configured_root),
         readiness_reader=registry_reader(configured_root),
         principal_resolver=tailscale_principal_resolver(allowlist),

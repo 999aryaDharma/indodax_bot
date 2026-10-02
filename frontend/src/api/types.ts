@@ -531,3 +531,38 @@ export type AuditLogView = {
   actions: string[];
   results: string[];
 };
+
+export type ReleaseCheckView = {
+  key: string;
+  label: string;
+  status: "PASS" | "FAIL" | "NOT_VERIFIED";
+  detail: string;
+};
+export type ReleaseLineageView = {
+  release: string;
+  git: string | null;
+  candidate: string | null;
+  deployed_at: string | null;
+  mode: string | null;
+  note: string | null;
+};
+export type ReleaseDetailView = {
+  evidence: ResourceEvidence;
+  release_id: string | null;
+  git_sha: string | null;
+  candidate_id: string | null;
+  strategy: string | null;
+  model: string | null;
+  config_hash: string | null;
+  risk_policy: string | null;
+  feature_schema: string | null;
+  bundle_digest: string | null;
+  host: string | null;
+  started_at: string | null;
+  mode: string | null;
+  packaged_at: string | null;
+  author: string | null;
+  checks: ReleaseCheckView[];
+  verified: boolean | null;
+  lineage: ReleaseLineageView[];
+};

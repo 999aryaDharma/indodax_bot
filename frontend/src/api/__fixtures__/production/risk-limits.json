@@ -1,13 +1,13 @@
 {
-  "as_of": "2026-10-02T07:13:56.982105Z",
+  "as_of": "2026-10-02T07:19:56.379004Z",
   "data": {
     "evidence": {
-      "as_of": "2026-10-02T07:13:56.980332Z",
+      "as_of": "2026-10-02T07:19:56.376946Z",
       "freshness": "FRESH",
       "reason": null,
       "source": "production.risk_policy",
       "source_revision": "risk-prod-v2:2",
-      "source_updated_at": "2026-10-02T07:13:56.980332Z",
+      "source_updated_at": "2026-10-02T07:19:56.376946Z",
       "status": "AVAILABLE"
     },
     "items": [
@@ -80,7 +80,7 @@
     "revision": "risk-prod-v2:2",
     "source": "production.risk_policy"
   },
-  "request_id": "b2ee4d0a-9d58-4268-8321-b17e2b399026",
+  "request_id": "09883628-3b65-4399-b095-d58f04550403",
   "source_revision": "risk-prod-v2:2",
   "status": "AVAILABLE"
 }

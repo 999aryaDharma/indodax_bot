@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-10-02T07:13:56.865132Z",
+  "as_of": "2026-10-02T07:19:56.164503Z",
   "data": {
     "data": [
       {
@@ -9,7 +9,7 @@
       }
     ],
     "evidence": {
-      "as_of": "2026-10-02T07:13:56.865132Z",
+      "as_of": "2026-10-02T07:19:56.164503Z",
       "freshness": "UNKNOWN",
       "reason": "RECONCILIATION_CORROBORATES_LEDGER",
       "source": "production.execution_state",
@@ -20,10 +20,10 @@
     "financial_authority": "AVAILABLE"
   },
   "provenance": {
-    "revision": "11719c5ad078b0e0f188d4ffe0e276ab9940bec25005714f4e24925c861e28c9",
+    "revision": "6b3d5cdb8f89d61666aa2f148cfd7fce476398e08234c71ff14076fb58597f46",
     "source": "production-read-service"
   },
-  "request_id": "561090a3-a7f1-4270-b783-2e4d9e7b4242",
-  "source_revision": "11719c5ad078b0e0f188d4ffe0e276ab9940bec25005714f4e24925c861e28c9",
+  "request_id": "7e211e1b-07e7-4afc-9228-f7a8d7871573",
+  "source_revision": "6b3d5cdb8f89d61666aa2f148cfd7fce476398e08234c71ff14076fb58597f46",
   "status": "PARTIAL"
 }

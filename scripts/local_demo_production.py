@@ -28,7 +28,6 @@ from indodax_lab.api.contracts.production import (  # noqa: E402  # noqa: E402
     AgentsView,
     AgentView,
     FillsView,
-    ReleaseView,
     ResourceEvidence,
 )
 from indodax_lab.api.services.agents_approvals import make_approval_gate  # noqa: E402
@@ -58,6 +57,7 @@ from scripts.local_observation import (  # noqa: E402
     seed_demo_history,
     seed_demo_incidents,
     seed_demo_reconciliation,
+    seed_demo_release,
     start_sampler_on_startup,
 )
 
@@ -408,6 +408,7 @@ def create_demo_app(
     seed_demo_reconciliation(reconciler)
     audit_log = AuditLogStore(root / "observations" / "audit.sqlite3")
     seed_demo_audit(audit_log)
+    seed_demo_release(root)
     incident_store = IncidentStore(root / "observations" / "incidents.sqlite3")
     seed_demo_incidents(incident_store)
     app = create_app(
@@ -417,12 +418,6 @@ def create_demo_app(
         mode_store=DemoModeStore(),
         execution_store=DemoExecutionStore(root),
         risk_engine=DemoRiskEngine(),
-        release_reader=lambda: ReleaseView(
-            evidence=_evidence("production.release_registry"),
-            status="AVAILABLE",
-            verified=True,
-            release_id="demo-release-v1",
-        ),
         fills_reader=_fills,
         enable_commands=True,
         adoption_store=AdoptionStore(root / "adoption.sqlite3"),
@@ -434,6 +429,7 @@ def create_demo_app(
         reconciler=reconciler,
         incident_store=incident_store,
         audit_log=audit_log,
+        release_root=root,
         readiness_reader=lambda: DEMO_READINESS,
         risk_policy_reader=lambda: DEMO_POLICY,
     )

@@ -28,6 +28,7 @@ from indodax_lab.api.services.health_words import (
 from indodax_lab.api.services.incidents import IncidentDetector
 from indodax_lab.api.services.production_insight import ProductionInsightService
 from indodax_lab.api.services.production_read import ProductionReadService, VenueAccountProvider
+from indodax_lab.api.services.release_registry import release_view_reader
 
 
 def create_app(
@@ -61,6 +62,7 @@ def create_app(
     incident_store: Any = None,
     readiness_reader: Callable[[], Any] | None = None,
     audit_log: Any = None,
+    release_root: str | Path | None = None,
 ) -> FastAPI:
     """Build Production reads from explicit Production-owned configuration.
 
@@ -90,6 +92,8 @@ def create_app(
     ):
         raise ValueError("PRODUCTION_ACCOUNT_PROVIDER_REQUIRED")
 
+    if release_root is not None and release_reader is None:
+        release_reader = release_view_reader(Path(release_root))
     if audit_log is not None:
         if command_audit_sink is None:
             command_audit_sink = audit_log
@@ -134,6 +138,7 @@ def create_app(
     app.state.incident_store = incident_store
     app.state.readiness_reader = readiness_reader
     app.state.audit_log = audit_log
+    app.state.release_root = Path(release_root) if release_root is not None else None
     app.state.incident_detector = (
         IncidentDetector(incident_store, audit=audit_log) if incident_store is not None else None
     )

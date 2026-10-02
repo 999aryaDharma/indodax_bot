@@ -1,14 +1,14 @@
 {
-  "as_of": "2026-10-02T07:13:56.999745Z",
+  "as_of": "2026-10-02T07:19:56.398699Z",
   "data": {
     "current_mode": "SHADOW",
     "evidence": {
-      "as_of": "2026-10-02T07:13:56.995095Z",
+      "as_of": "2026-10-02T07:19:56.393177Z",
       "freshness": "FRESH",
       "reason": null,
       "source": "production.readiness_registry",
       "source_revision": null,
-      "source_updated_at": "2026-10-02T07:13:56.995095Z",
+      "source_updated_at": "2026-10-02T07:19:56.393177Z",
       "status": "AVAILABLE"
     },
     "gates": [
@@ -775,7 +775,7 @@
     "revision": "unversioned",
     "source": "production.readiness_registry"
   },
-  "request_id": "1161a2df-3c3c-453f-b1bf-c04e1fcf4827",
+  "request_id": "1fc8ad05-6342-465e-92ad-85239556fd47",
   "source_revision": "unversioned",
   "status": "AVAILABLE"
 }

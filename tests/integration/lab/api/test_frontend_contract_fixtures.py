@@ -50,7 +50,12 @@ from indodax_lab.execution.indodax_readonly import VenueBalance
 from indodax_lab.execution.oms import OmsStateMachine
 from indodax_lab.portfolio.adoption import AdoptionStore
 from indodax_lab.portfolio.lifecycle import StrategyLifecycleManager
-from scripts.local_observation import DEMO_READINESS, seed_demo_audit, seed_demo_incidents
+from scripts.local_observation import (
+    DEMO_READINESS,
+    seed_demo_audit,
+    seed_demo_incidents,
+    seed_demo_release,
+)
 
 FIXTURE_DIR = (
     Path(__file__).resolve().parents[4] / "frontend" / "src" / "api" / "__fixtures__" / "production"
@@ -241,6 +246,7 @@ def build_contract_app(root: Path) -> tuple[Any, FakeVenue]:
     seed_demo_incidents(incident_store)
     audit_log = AuditLogStore(root / "observations" / "audit.sqlite3")
     seed_demo_audit(audit_log)
+    seed_demo_release(root)
     health = VenueHealthRecorder()
     health.record("get_account_snapshot", True, 120.0, None)
     health.record("get_account_snapshot", True, 95.0, None)
@@ -254,6 +260,7 @@ def build_contract_app(root: Path) -> tuple[Any, FakeVenue]:
         equity_store=equity_store,
         incident_store=incident_store,
         audit_log=audit_log,
+        release_root=root,
         readiness_reader=lambda: DEMO_READINESS,
         risk_policy_reader=lambda: RiskPolicy(policy_id="risk-prod-v2", version="2"),
         lifecycle_manager=lifecycle,
@@ -316,6 +323,7 @@ def build_contract_responses(root: Path) -> dict[str, Any]:
         ("incidents", "/incidents?days=30"),
         ("readiness", "/readiness"),
         ("audit-log", "/audit/log?limit=50&hours=24"),
+        ("release-detail", "/release/detail"),
     ):
         get(name, path)
 
