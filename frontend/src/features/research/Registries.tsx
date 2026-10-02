@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Notice } from "../../components/Notice";
 import { ArrowClockwise } from "@phosphor-icons/react";
+import { ModelCatalogPanel, StrategyCatalogPanel } from "./CatalogPanels";
 import { Collapsible, Empty as KumoEmpty } from "@cloudflare/kumo";
 import {
   getResearchCollection,
@@ -178,7 +179,8 @@ export function StrategiesPage() {
   }, [pipelines.data, experiments.data, candidates.data]);
 
   const found = rows.find((row) => researchIdentity(row) === selectedId);
-  const selected = found ?? useDetail("strategies", selectedId, found !== undefined) ?? rows[0];
+  const fetched = useDetail("strategies", selectedId, found !== undefined);
+  const selected = found ?? fetched ?? rows[0];
   const manifest = obj(selected?.manifest);
   const families = new Set(rows.map((row) => str(obj(row.manifest).family)).filter(Boolean));
 
@@ -235,6 +237,7 @@ export function StrategiesPage() {
               <pre aria-label="Strategy parameters">{JSON.stringify(manifest.parameters, null, 2)}</pre>
             </Collapsible>
           </Panel>
+          <StrategyCatalogPanel />
           <Panel title="Versioning rule">
             <div className="panel-body">
               <p>A completed experiment keeps the exact strategy version it used. Editing creates the next version; existing experiments and candidate artifacts stay bound to the version they ran.</p>
@@ -260,7 +263,8 @@ export function ModelsPage() {
     (row) => family === "All" || str(obj(row.manifest).family).toLowerCase().replaceAll("_", " ") === family.toLowerCase(),
   );
   const found = rows.find((row) => researchIdentity(row) === selectedId);
-  const selected = found ?? useDetail("models", selectedId, found !== undefined) ?? rows[0];
+  const fetched = useDetail("models", selectedId, found !== undefined);
+  const selected = found ?? fetched ?? rows[0];
   const manifest = obj(selected?.manifest);
 
   return (
@@ -289,6 +293,7 @@ export function ModelsPage() {
           />
         )}
       </Panel>
+      <ModelCatalogPanel />
       {selected && (
         <Panel title={str(manifest.model_id ?? selected.artifact_id)} meta="Artifact and training lineage">
           <Facts
@@ -311,7 +316,8 @@ export function DatasetsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(initialSelected);
   const rows = datasets.data?.data.items ?? [];
   const found = rows.find((row) => researchIdentity(row) === selectedId);
-  const selected = found ?? useDetail("datasets", selectedId, found !== undefined) ?? rows[0];
+  const fetched = useDetail("datasets", selectedId, found !== undefined);
+  const selected = found ?? fetched ?? rows[0];
   const manifest = obj(selected?.manifest);
   const coverage = useApi(
     async (signal) => {
@@ -419,7 +425,8 @@ export function PipelinesPage() {
   const [selectedId, setSelectedId] = useState<string | null>(initialSelected);
   const rows = pipelines.data?.data.items ?? [];
   const found = rows.find((row) => researchIdentity(row) === selectedId);
-  const selected = found ?? useDetail("pipelines", selectedId, found !== undefined) ?? rows[0];
+  const fetched = useDetail("pipelines", selectedId, found !== undefined);
+  const selected = found ?? fetched ?? rows[0];
   const manifest = obj(selected?.manifest);
   const chain = list(manifest.nodes).map((node) => `${str(obj(node).node_id)} (${str(obj(node).kind)})`);
 

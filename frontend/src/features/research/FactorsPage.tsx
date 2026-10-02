@@ -25,6 +25,7 @@ type FactorsView =
 
 async function loadFactors(signal: AbortSignal): Promise<FactorsView> {
   const response = await fetch("/api/v1/research/factors", { headers: { Accept: "application/json" }, credentials: "omit", cache: "no-store", signal });
+  if (response.status === 404) throw new Error("The running Research API does not serve research/factors. It was started before this build; restart the local stack to load the current API.");
   if (!response.ok) throw new Error(`Factor registry request failed (${response.status}).`);
   const body: unknown = await response.json();
   if (typeof body !== "object" || body === null || !("status" in body)) throw new Error("Factor registry returned malformed data.");

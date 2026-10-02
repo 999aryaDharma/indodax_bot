@@ -52,8 +52,13 @@ async function read<T>(path: string, validate: (v: unknown) => v is T, signal?: 
     if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
     throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
   }
-  if (!response.ok) throw new ResearchError(response.status === 404 ? "NOT_FOUND" : "REQUEST_FAILED", response.status === 404 ? "Research record was not found." : `Research request failed (${response.status}).`);
   const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = record(body) && typeof body.detail === "string" ? body.detail : "";
+    if (response.status === 404 && detail === "Not Found") throw new ResearchError("ENDPOINT_NOT_SERVED", `The running Research API does not serve research/${path.split("?")[0]}. It was started before this build; restart the local stack to load the current API.`);
+    if (response.status === 404) throw new ResearchError("NOT_FOUND", "Research record was not found.");
+    throw new ResearchError("REQUEST_FAILED", `Research request failed (${response.status})${detail ? `: ${detail.replaceAll("_", " ").toLowerCase()}` : ""}.`);
+  }
   if (!record(body) || !["AVAILABLE", "PARTIAL", "EMPTY", "UNAVAILABLE", "UNKNOWN"].includes(String(body.status)) || !("data" in body)) throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
   if (["UNAVAILABLE", "UNKNOWN", "EMPTY"].includes(String(body.status))) return { status: body.status as ResearchEnvelope<T>["status"], data: null };
   if (!validate(body.data)) throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");

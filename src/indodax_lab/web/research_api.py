@@ -701,6 +701,7 @@ def create_research_app(
     plan_compiler: Any = None,
     factor_reader: Any = None,
     fee_resolver: Any = None,
+    catalog_reader: Any = None,
 ) -> FastAPI:
     """Build FastAPI application exposing read models and workbench endpoints for research."""
     app = FastAPI(title="Indodax Research Workbench API", version="1.0.0")
@@ -1206,6 +1207,13 @@ def create_research_app(
             reason = exc.detail if isinstance(exc, HTTPException) else type(exc).__name__
             metrics = {"basis": "GROSS", "status": "UNAVAILABLE", "reason": str(reason)}
         return {**item, "performance": metrics}
+
+    @app.get("/research/catalog")
+    def get_catalog() -> dict[str, Any]:
+        """Strategies and trained artifacts that exist, versus what the registries hold."""
+        if catalog_reader is None:
+            return {"status": "UNAVAILABLE", "reason": "CATALOG_NOT_CONFIGURED"}
+        return {"status": "AVAILABLE", "data": catalog_reader()}
 
     @app.get("/research/factors")
     def get_factors() -> dict[str, Any]:

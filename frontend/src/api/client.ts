@@ -511,6 +511,10 @@ async function getEnvelope<T>(
   }
 
   const body: unknown = await response.json().catch(() => null);
+  if (response.status === 404 && isRecord(body) && body.detail === "Not Found") {
+    // FastAPI's own 404: the route does not exist in the running backend (a record that is missing says so by code).
+    throw new ControlPlaneError("ENDPOINT_NOT_SERVED", `The running backend does not serve ${path.split("?")[0]}. It was started before this build; restart the local stack to load the current API.`, false, id);
+  }
   if (!response.ok) {
     const error = isRecord(body)
       ? ((isRecord(body.error)
@@ -686,6 +690,10 @@ export async function postProductionCommand<T>(
   }
 
   const body: unknown = await response.json().catch(() => null);
+  if (response.status === 404 && isRecord(body) && body.detail === "Not Found") {
+    // FastAPI's own 404: the route does not exist in the running backend (a record that is missing says so by code).
+    throw new ControlPlaneError("ENDPOINT_NOT_SERVED", `The running backend does not serve ${path.split("?")[0]}. It was started before this build; restart the local stack to load the current API.`, false, reqId);
+  }
   if (!response.ok) {
     const error = isRecord(body)
       ? ((isRecord(body.error)

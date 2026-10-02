@@ -72,7 +72,8 @@ export function CandidatesPage() {
   const action = useAction(reload);
   const rows = candidates.data?.data.items ?? [];
   const found = rows.find((row) => researchIdentity(row) === selectedId);
-  const selected = found ?? useDetail("candidates", selectedId, found !== undefined) ?? rows[0];
+  const fetched = useDetail("candidates", selectedId, found !== undefined);
+  const selected = found ?? fetched ?? rows[0];
   const manifest = obj(selected?.manifest);
 
   const familyOf = useMemo(() => {
@@ -183,7 +184,8 @@ export function AgentsResearchPage() {
   const action = useAction(agents.reload);
   const rows = agents.data?.data.items ?? [];
   const found = rows.find((row) => researchIdentity(row) === selectedId);
-  const selected = found ?? useDetail("agents", selectedId, found !== undefined) ?? rows[0];
+  const fetched = useDetail("agents", selectedId, found !== undefined);
+  const selected = found ?? fetched ?? rows[0];
   const id = str(selected?.agent_id);
 
   return (
@@ -272,7 +274,8 @@ export function PortfolioShadowPage() {
   const action = useAction(runs.reload);
   const rows = runs.data?.data.items ?? [];
   const found = rows.find((row) => researchIdentity(row) === selectedId);
-  const selected = found ?? useDetail("portfolio-shadow", selectedId, found !== undefined) ?? rows[0];
+  const fetched = useDetail("portfolio-shadow", selectedId, found !== undefined);
+  const selected = found ?? fetched ?? rows[0];
   const money = (value: unknown) => (value == null ? "—" : `Rp ${Number(str(value)).toLocaleString("en-US")}`);
 
   return (
@@ -341,7 +344,8 @@ export function PromotionsPage() {
   const action = useAction(requests.reload);
   const rows = requests.data?.data.items ?? [];
   const found = rows.find((row) => researchIdentity(row) === selectedId);
-  const selected = found ?? useDetail("promotions", selectedId, found !== undefined) ?? rows[0];
+  const fetched = useDetail("promotions", selectedId, found !== undefined);
+  const selected = found ?? fetched ?? rows[0];
 
   return (
     <Shell title="Promotion Requests" subtitle="Research can only request promotion. Production governance decides; this page cannot deploy anything." onRefresh={requests.reload} error={requests.error}>
@@ -408,7 +412,8 @@ export function ExperimentsPage() {
   const all = experiments.data?.data.items ?? [];
   const rows = all.filter((row) => filter === "ALL" || str(row.status) === filter);
   const found = all.find((row) => researchIdentity(row) === selectedId);
-  const selected = found ?? useDetail("experiments", selectedId, found !== undefined) ?? rows[0];
+  const fetched = useDetail("experiments", selectedId, found !== undefined);
+  const selected = found ?? fetched ?? rows[0];
   const manifest = obj(selected?.manifest);
   const result = obj(selected?.result);
   const history = list(selected?.history).map(obj);
