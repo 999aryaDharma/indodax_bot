@@ -243,3 +243,13 @@ def test_a_manifest_architecture_must_agree_with_the_graph_provenance(tmp_path) 
 
     with pytest.raises(ModelManifestInvalidError, match="BUNDLE_KIND_MISMATCH"):
         registry.load_verified(ref)
+
+
+def test_the_weight_hash_is_stable_and_changes_with_the_weights() -> None:
+    from indodax_lab.models.onnx_export import state_dict_sha256
+
+    a, b = _d03(), _d03()
+    assert state_dict_sha256(a) == state_dict_sha256(b)  # same seed, same weights
+    with torch.no_grad():
+        next(iter(b.parameters())).add_(1e-3)
+    assert state_dict_sha256(a) != state_dict_sha256(b)

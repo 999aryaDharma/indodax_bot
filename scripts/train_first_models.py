@@ -206,6 +206,95 @@ def train_anomaly_gate(pair: str, state_root: Path, round_trip_cost: float) -> d
     }
 
 
+DL_SEQUENCE = 24
+DL_FEATURES = FEATURES
+
+
+def train_deep_model(pair: str, state_root: Path, round_trip_cost: float) -> dict:
+    """D03 ResNet-LSTM trained with the repo's own trainer, converted to ONNX and registered.
+
+    Train 2021-2023 (early stopping and Platt calibration on 2024), 2025 sealed. Windows of 24
+    contiguous hourly rows; scaling from the training rows only. Opt-in (`--dl`): it takes minutes.
+    """
+    from indodax_lab.contracts.workbench import ModelManifest
+    from indodax_lab.models.calibration import HeldOutCalibrator
+    from indodax_lab.models.dl.d03_resnet_lstm import ResNetLSTMConfig, ResNetLSTMTrainer
+    from indodax_lab.models.onnx_export import export_torch_module, state_dict_sha256
+
+    features, labels, stamp = build_dataset(pair, round_trip_cost)
+    matrix = features[list(DL_FEATURES)].to_numpy(dtype=float)
+    hours = ((stamp - stamp.iloc[0]).dt.total_seconds() // 3600).to_numpy()
+    index = [
+        i
+        for i in range(DL_SEQUENCE - 1, len(matrix))
+        if hours[i] - hours[i - DL_SEQUENCE + 1] == DL_SEQUENCE - 1  # no gap inside the window
+    ]
+    windows = np.stack([matrix[i - DL_SEQUENCE + 1 : i + 1] for i in index])
+    y = labels[index].astype(float)
+    when = stamp.iloc[index].reset_index(drop=True)
+    train = (when < TRAIN_END).to_numpy()
+    hold = ((when >= TRAIN_END) & (when < HOLDOUT_END)).to_numpy()
+    sealed = (when >= HOLDOUT_END).to_numpy()
+    mean = windows[train].reshape(-1, len(DL_FEATURES)).mean(axis=0)
+    std = windows[train].reshape(-1, len(DL_FEATURES)).std(axis=0)
+    std = np.where(std > 0, std, 1.0)
+
+    def scaled(rows: np.ndarray) -> np.ndarray:
+        return ((rows - mean) / std).astype(np.float32)
+
+    trainer = ResNetLSTMTrainer(
+        ResNetLSTMConfig(
+            model_id=f"D03_{pair}", input_dim=len(DL_FEATURES), conv_channels=(16, 16),
+            lstm_hidden_dim=16, batch_size=128, max_epochs=30, patience=5, seed=42,
+        )
+    )
+    ones = lambda rows: np.ones(rows.shape[:2], dtype=bool)  # noqa: E731
+    trainer.fit(
+        scaled(windows[train]), ones(windows[train]), y[train],
+        scaled(windows[hold]), ones(windows[hold]), y[hold],
+    )
+    import torch
+
+    module = trainer._model.eval()  # noqa: SLF001
+    with torch.no_grad():
+        hold_logits = module(torch.from_numpy(scaled(windows[hold]))).numpy().astype(float)
+    cal = HeldOutCalibrator().fit(
+        heldout_scores=hold_logits, heldout_labels=y[hold].astype(int), segment_type="inner_heldout"
+    )
+    names = list(DL_FEATURES)
+    data = export_torch_module(
+        module,
+        model_id=f"D03_{pair}", version="1.0.0", architecture="d03_resnet_lstm",
+        feature_names=names, feature_set="tabular_bar_v1", sequence_length=DL_SEQUENCE,
+        feature_means=dict(zip(names, map(float, mean), strict=True)),
+        feature_stds=dict(zip(names, map(float, std), strict=True)),
+        calibration={"a": float(cal.a), "b": float(cal.b)},
+        parity_windows=windows[sealed][:12], source_sha256=state_dict_sha256(module),
+    )
+    registry = ModelRegistry(state_root / "models")
+    bundle_ref = registry.put_bytes(data, kind="model", artifact_id=f"D03_{pair}_bundle", version="1.0.0")
+    ref = registry.register(
+        ModelManifest(
+            model_id=f"D03_{pair}", architecture="d03_resnet_lstm", version="1.0.0",
+            artifact_refs=(bundle_ref,), ordered_feature_schema=tuple(names), universe=(pair,),
+            runtime_requirements={"onnxruntime": "1", "feature_set": "tabular_bar_v1"},
+        )
+    )
+    predictor = registry.load_verified(ref)
+    probabilities = predictor._bundle.predict_windows(windows[sealed])  # noqa: SLF001
+    sealed_y = y[sealed]
+    order = np.argsort(-probabilities)
+    ranks = np.empty(len(order))
+    ranks[order[::-1]] = np.arange(1, len(order) + 1)
+    pos = sealed_y.sum()
+    auc = float((ranks[sealed_y == 1].sum() - pos * (pos + 1) / 2) / (pos * (len(sealed_y) - pos)))
+    return {
+        "pair": pair, "model": f"{ref.id} {ref.version}", "model_sha256": ref.sha256,
+        "train_windows": int(train.sum()), "sealed_2025_windows": int(sealed.sum()),
+        "sealed_2025_auc": auc, "onnx_latency_ms": predictor.latency_ms,
+    }
+
+
 def register_legacy_xgboost(state_root: Path) -> dict:
     """M02 v2: the trained XGBoost artifacts, converted (not retrained) and parity-checked."""
     from indodax_lab.models.legacy_import import register_m02
@@ -232,6 +321,9 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--state-root", type=Path, default=ROOT / ".local-app" / "research")
+    parser.add_argument(
+        "--dl", action="store_true", help="also train and register a D03 ONNX model per pair (minutes)"
+    )
     args = parser.parse_args(argv)
     fees = resolve_fee_rates(ROOT / "configs" / "costs" / "indodax_idr_v1.yaml")
     if "blocked" in fees:
@@ -241,6 +333,9 @@ def main(argv: list[str] | None = None) -> int:
     for pair in PAIR_ROOTS:
         print(json.dumps(train_pair(pair, args.state_root, cost), indent=1))
         print(json.dumps(train_anomaly_gate(pair, args.state_root, cost), indent=1))
+    if args.dl:
+        for pair in PAIR_ROOTS:
+            print(json.dumps(train_deep_model(pair, args.state_root, cost), indent=1))
     print(json.dumps(register_legacy_xgboost(args.state_root), indent=1))
     return 0
 

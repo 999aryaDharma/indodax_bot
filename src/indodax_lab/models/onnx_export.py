@@ -24,6 +24,16 @@ def file_sha256(path: Any) -> str:
     return hashlib.sha256(open(path, "rb").read()).hexdigest()
 
 
+def state_dict_sha256(module: Any) -> str:
+    """Hash of a module's weights (names, shapes, dtypes and raw bytes), independent of pickling."""
+    digest = hashlib.sha256()
+    for name, tensor in sorted(module.state_dict().items()):
+        array = tensor.detach().cpu().contiguous().numpy()
+        digest.update(f"{name}|{array.dtype}|{array.shape}|".encode())
+        digest.update(array.tobytes())
+    return digest.hexdigest()
+
+
 def export_torch_module(
     module: Any,
     *,

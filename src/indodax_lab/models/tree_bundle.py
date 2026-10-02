@@ -130,6 +130,9 @@ class _Tree:
 class TreeEnsembleBundle:
     """A verified, loaded tree ensemble."""
 
+    # The loader replays reference vectors shipped inside the bundle before returning it.
+    parity_checked = True
+
     def __init__(self, doc: Mapping[str, Any]) -> None:
         self.model_id: str = doc["model_id"]
         self.version: str = doc["version"]

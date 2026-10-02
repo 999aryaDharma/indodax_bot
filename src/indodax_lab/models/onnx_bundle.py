@@ -129,6 +129,9 @@ def build_onnx_bundle(
 class OnnxBundle:
     """A verified deep model: scaling -> ONNX graph logit -> Platt calibration."""
 
+    # The loader replays reference vectors shipped inside the bundle before returning it.
+    parity_checked = True
+
     def __init__(self, doc: Mapping[str, Any], session: Any) -> None:
         self.model_id: str = doc["model_id"]
         self.version: str = doc["version"]

@@ -140,6 +140,9 @@ def build_xgboost_bundle(
 class XgboostUbjBundle:
     """A verified, loaded model: scaling -> native booster margin -> Platt calibration."""
 
+    # The loader replays reference vectors shipped inside the bundle before returning it.
+    parity_checked = True
+
     def __init__(self, doc: Mapping[str, Any], booster: Any) -> None:
         self.model_id: str = doc["model_id"]
         self.version: str = doc["version"]
