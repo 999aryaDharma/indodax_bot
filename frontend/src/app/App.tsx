@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Pulse, ArrowClockwise, Circle, Compass, Gauge, ListBullets, ShieldCheck, CaretRight, CaretDown, ChartBar, SidebarSimple, Sun, Moon, MagnifyingGlass } from "@phosphor-icons/react";
-import { Button } from "@cloudflare/kumo";
+import { Button } from "../components/Button";
 import { ControlPlaneError, getProductionApprovals, getProductionSnapshot, overviewDataForDisplay, snapshotResource } from "../api/client";
 import type { ApiEnvelope, ProductionOverview } from "../api/types";
 import { canReadProduction, capabilityState, entryPathFor, environmentForRoute, environments, mobileRoutes, navigationFor, routeForPath, routes, type Environment } from "./context";

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "@cloudflare/kumo";
+import { Button } from "../../components/Button";
 import { ControlPlaneError, getProductionApprovals, getProductionCommandState, postApprovalDecide } from "../../api/client";
 import type { ApprovalItemView, ApprovalsView, CommandReceipt, CommandStateView } from "../../api/types";
 import { formatWitaTimestamp } from "../../app/time";

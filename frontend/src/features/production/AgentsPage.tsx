@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "@cloudflare/kumo";
+import { Button } from "../../components/Button";
 import { ControlPlaneError, getProductionAgents } from "../../api/client";
 import type { AgentView, AgentsView } from "../../api/types";
 import { formatAge } from "../../app/time";

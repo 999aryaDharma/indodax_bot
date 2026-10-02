@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button } from "@cloudflare/kumo";
+import { Button } from "../../components/Button";
 import { ExperimentComparePanel } from "./ExperimentCompare";
 import { FirstRunGuide } from "./FirstRunGuide";
 import {

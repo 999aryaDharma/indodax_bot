@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@cloudflare/kumo";
+import { Button } from "../../components/Button";
 import { getResearchCollection, getResearchCoverage, getResearchDetail, researchIdentity, type ResearchCoverage, type ResearchItem, type ResearchList } from "../../api/research";
 import { clonePipelineDraft, getPipelineDraft, getPipelineYaml, isArtifactRef, isFiniteJson, isPipelineManifest, policyFields, publishPipelineDraft, savePipelineDraft, validatePipeline, WorkbenchError, type ArtifactRef, type PipelineDraft, type PipelineManifest, type ValidationReport } from "../../api/researchWorkbench";
 import "./Workbench.css";

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "@cloudflare/kumo";
+import { Button } from "../../components/Button";
 import { getResearchArenas, type ArenasData, type ExperimentBoard, type MetricValueData, type ShadowCohort } from "../../api/research";
 import { formatIdr, formatPct } from "../production/format";
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button } from "@cloudflare/kumo";
+import { Button } from "../../components/Button";
 import { getResearchCollection, type ResearchCollection } from "../../api/research";
 
 type Count = number | null;

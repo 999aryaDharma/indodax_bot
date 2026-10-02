@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { ArrowClockwise } from "@phosphor-icons/react";
-import { Button } from "@cloudflare/kumo";
+import { Button } from "../../components/Button";
 import type {
   ApiEnvelope,
   AuditView,

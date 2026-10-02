@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowCounterClockwise, CheckCircle, PlusCircle, XCircle } from "@phosphor-icons/react";
-import { Button } from "@cloudflare/kumo";
+import { Button } from "../../components/Button";
 import { postAllocationDecide, postAllocationPropose } from "../../api/client";
 import type {
   AllocationDecideRequest,

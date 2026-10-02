@@ -44,6 +44,7 @@
 
 @font-face { font-family: "Geist Sans"; src: url("../assets/fonts/Geist-Variable.woff2") format("woff2"); font-style: normal; font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Geist Mono"; src: url("../assets/fonts/GeistMono-Variable.woff2") format("woff2"); font-style: normal; font-weight: 100 900; font-display: swap; }
+html { font-size: 14px; }
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 0; min-height: 100vh; font-size: 1rem; line-height: 1.5; }
 button { font: inherit; }
@@ -300,7 +301,13 @@ button, input, textarea { caret-color: var(--blue); }
 .overview-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; color: var(--text-muted); font-size: .8125rem; }
 .console-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); color: var(--text-secondary); font-size: .875rem; cursor: pointer; }
 .console-button:hover { background: var(--surface-2); }
-.console-button:disabled { opacity: .55; cursor: wait; }
+.console-button:disabled { opacity: .55; cursor: not-allowed; }
+.console-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.console-button--sm { padding: 3px 8px; font-size: .8125rem; }
+.console-button--primary { border-color: var(--blue); background: var(--blue-bg); color: var(--blue); font-weight: 500; }
+.console-button--primary:hover { background: color-mix(in srgb, var(--blue) 20%, transparent); }
+.console-button--destructive { border-color: var(--critical); background: var(--critical-bg); color: var(--critical); font-weight: 500; }
+.console-button--destructive:hover { background: color-mix(in srgb, var(--critical) 20%, transparent); }
 .status-strip { grid-template-columns: repeat(8,minmax(0,1fr)); margin-top: 0; border-color: var(--border); border-radius: 5px; }
 .status-cell { min-height: 54px; padding: 10px 12px; border-color: var(--border); }
 .status-label { font-size: .8125rem; white-space: normal; overflow-wrap: anywhere; }

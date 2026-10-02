@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { HandPalm, Pause, Play, ShieldWarning } from "@phosphor-icons/react";
-import { Button } from "@cloudflare/kumo";
+import { Button } from "../../components/Button";
 import {
   ControlPlaneError,
   postKillSwitch,

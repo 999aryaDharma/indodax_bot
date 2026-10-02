@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CheckCircle, HandCoins, XCircle } from "@phosphor-icons/react";
-import { Button } from "@cloudflare/kumo";
+import { Button } from "../../components/Button";
 import { postAdoptionDecide, postAdoptionPropose } from "../../api/client";
 import type {
   AdoptionAssetView,
