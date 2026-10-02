@@ -18,6 +18,7 @@ import { DatasetsPage, ModelsPage, PipelinesPage, StrategiesPage } from "../feat
 import { AgentsResearchPage, BacktestsPage, CandidatesPage, ExperimentsPage, PortfolioShadowPage, PromotionsPage } from "../features/research/ResearchPages";
 import { WorkbenchPage } from "../features/research/Workbench";
 import { FactorsPage } from "../features/research/FactorsPage";
+import { QualificationPage } from "../features/research/QualificationPage";
 import { ComposerPage } from "../features/research/Composer";
 import { CommandPalette } from "../features/search/CommandPalette";
 import { GlobalSearchPage } from "../features/search/GlobalSearchPage";
@@ -34,7 +35,7 @@ const GROUP_ICONS: Record<string, typeof Gauge> = { Overview: Gauge, Agents: Rob
 
 const icons: Record<string, typeof Gauge> = {
   "System Overview": Gauge, Operations: Pulse, Portfolio: Circle, Positions: ListBullets, Orders: ListBullets, Fills: ListBullets,
-  "Live Agents": Pulse, Approvals: ShieldCheck, Risk: ShieldCheck, Reconciliation: Compass, Releases: Gauge, "Audit Trail": ShieldCheck, Workbench: Compass, Strategies: ListBullets, Factors: ListBullets, Models: Circle,
+  "Live Agents": Pulse, Approvals: ShieldCheck, Risk: ShieldCheck, Reconciliation: Compass, Releases: Gauge, "Audit Trail": ShieldCheck, Workbench: Compass, Strategies: ListBullets, Factors: ListBullets, "Candidate Exit": ListBullets, Qualification: ShieldCheck, Models: Circle,
   Experiments: Pulse, Candidates: ShieldCheck, Tournament: Gauge, "Market Data": Pulse,
   Infrastructure: Gauge, Logs: ListBullets, "System Audit": ShieldCheck, Promotions: Compass,
 };
@@ -361,6 +362,7 @@ export function App() {
               : active.path === "/research/strategies" ? <StrategiesPage />
               : active.path === "/research/models" ? <ModelsPage />
               : active.path === "/research/factors" ? <FactorsPage />
+              : active.path === "/research/qualification" ? <QualificationPage onNavigate={navigate} />
               : active.path === "/research/datasets" ? <DatasetsPage />
               : active.path === "/research/pipelines" ? <PipelinesPage />
               : active.path === "/research/candidates" ? <CandidatesPage />

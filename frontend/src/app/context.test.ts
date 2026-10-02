@@ -28,12 +28,12 @@ describe("environment route boundary", () => {
 
   it("keeps every context route reachable in smartphone navigation", () => {
     expect(mobileRoutes("Production Main").map((route) => route.path)).toEqual([
-      "/production/overview", "/production/operations", "/production/live", "/production/agents", "/production/approvals", "/production/portfolio",
+      "/production/overview", "/production/operations", "/production/candidate-exit", "/production/live", "/production/agents", "/production/approvals", "/production/portfolio",
       "/production/positions", "/production/orders", "/production/fills", "/production/risk",
       "/production/reconciliation", "/production/indodax", "/production/releases", "/production/audit",
       "/production/incidents", "/production/readiness",
     ]);
-    expect(mobileRoutes("Research Workbench")).toHaveLength(13);
+    expect(mobileRoutes("Research Workbench")).toHaveLength(14);
     expect(mobileRoutes("System")).toHaveLength(6);
   });
 

@@ -571,7 +571,7 @@ export async function compareExperiments(ids: string[], signal?: AbortSignal): P
 }
 
 export type MetricValueData = { value: string | number | null; unit: string; validity: string; reason: string | null };
-export type ShadowEntry = { rank: number; agent_id: string; candidate_id: string; net_return?: MetricValueData | null; max_drawdown?: MetricValueData | null; closed_trades_count: number; forward_days: number };
+export type ShadowEntry = { rank: number; agent_id: string; candidate_id: string; candidate_version: string; candidate_digest: string; net_return?: MetricValueData | null; max_drawdown?: MetricValueData | null; closed_trades_count: number; forward_days: number };
 export type ShadowCohort = {
   cohort_id: string; agent_ids: string[]; initial_virtual_cash?: string | null; status: string;
   entries: ShadowEntry[]; excluded_entries: { agent_id: string; candidate_id: string; reason: string }[]; comparability_reasons?: string[];

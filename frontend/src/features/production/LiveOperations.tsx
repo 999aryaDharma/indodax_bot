@@ -82,7 +82,7 @@ export function LiveOperations({ now }: { now: Date }) {
         label="Live operations summary"
         items={[
           { label: "Loop state", value: <StatusBadge tone={loopTone}>{loopState}</StatusBadge>, note: "from the reconciliation heartbeat" },
-          { label: "Last reconcile", value: heartbeat ? `${formatAge(heartbeat, now)} ago` : "UNAVAILABLE", note: heartbeat ? `${formatWitaTimestamp(heartbeat)} WITA` : undefined },
+          { label: "Last reconcile", value: heartbeat ? formatAge(heartbeat, now) : "UNAVAILABLE", note: heartbeat ? `${formatWitaTimestamp(heartbeat)} WITA` : undefined },
           { label: "Held positions", value: held.length },
           { label: "Audit events (24h)", value: feed.data ? feed.data.data.summary_entries : "UNAVAILABLE" },
           { label: "Failed actions", value: failed ?? "UNAVAILABLE", tone: failed ? "crit" : undefined },

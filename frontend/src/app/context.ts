@@ -6,13 +6,13 @@ export const routes: AppRoute[] = [
   { path: "/production/overview", label: "System Overview", group: "Overview", context: "Production Main" },
   { path: "/search", label: "Search", group: "Overview", context: "Production Main" },
   ...[
-    ["Operations", "operations"], ["Live Operations", "live"], ["Live Agents", "agents"], ["Approvals", "approvals"], ["Portfolio", "portfolio"], ["Positions", "positions"],
+    ["Operations", "operations"], ["Candidate Exit", "candidate-exit"], ["Live Operations", "live"], ["Live Agents", "agents"], ["Approvals", "approvals"], ["Portfolio", "portfolio"], ["Positions", "positions"],
     ["Orders", "orders"], ["Fills", "fills"], ["Risk", "risk"], ["Reconciliation", "reconciliation"], ["Indodax", "indodax"],
     ["Releases", "releases"], ["Audit Trail", "audit"], ["Incidents", "incidents"], ["Readiness Gates", "readiness"],
   ].map(([label, slug]) => ({ path: `/production/${slug}`, label, group: "Production", context: "Production Main" }) as AppRoute),
   ...[
     ["Workbench", "workbench"], ["Datasets", "datasets"], ["Pipelines", "pipelines"], ["Strategies", "strategies"], ["Models", "models"], ["Factors", "factors"],
-    ["Experiments", "experiments"], ["Backtests", "backtests"], ["Candidates", "candidates"], ["Tournament", "tournament"], ["Agents", "agents"], ["Portfolio Shadow", "portfolio-shadow"], ["Promotions", "promotions"],
+    ["Experiments", "experiments"], ["Backtests", "backtests"], ["Candidates", "candidates"], ["Tournament", "tournament"], ["Qualification", "qualification"], ["Agents", "agents"], ["Portfolio Shadow", "portfolio-shadow"], ["Promotions", "promotions"],
   ].map(([label, slug]) => ({ path: `/research/${slug}`, label, group: "Research", context: "Research Workbench" }) as AppRoute),
   ...[
     ["System Diagnostics", "overview"], ["Market Data", "market-data"], ["Infrastructure", "infrastructure"], ["Logs", "logs"], ["System Audit", "audit"], ["Settings", "settings"],
@@ -54,10 +54,10 @@ const productionGroups: NavigationGroup[] = [
   { name: "Trading", labels: ["Portfolio", "Positions", "Orders", "Fills"] },
   { name: "Risk", labels: ["Risk"] },
   { name: "Venue", labels: ["Reconciliation", "Indodax", "Market Data"] },
-  { name: "Operations", labels: ["Operations", "Releases", "Incidents", "Readiness Gates", "Audit Trail"] },
+  { name: "Operations", labels: ["Operations", "Candidate Exit", "Releases", "Incidents", "Readiness Gates", "Audit Trail"] },
 ];
 const researchGroups: NavigationGroup[] = [
-  { collapsible: false, name: "Research", labels: ["Workbench", "Datasets", "Pipelines", "Strategies", "Factors", "Models", "Experiments", "Backtests", "Candidates", "Tournament", "Agents", "Portfolio Shadow", "Promotions"] },
+  { collapsible: false, name: "Research", labels: ["Workbench", "Datasets", "Pipelines", "Strategies", "Factors", "Models", "Experiments", "Backtests", "Candidates", "Tournament", "Qualification", "Agents", "Portfolio Shadow", "Promotions"] },
 ];
 const systemGroup: NavigationGroup = { name: "System", labels: ["System Diagnostics", "Infrastructure", "Logs", "System Audit", "Settings"] };
 
