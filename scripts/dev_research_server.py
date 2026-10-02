@@ -30,6 +30,7 @@ if str(_SRC_DIR) not in sys.path:
 from indodax_lab.data.dataset_registry import DatasetRegistry  # noqa: E402
 from indodax_lab.evaluation.candidates import CandidateRegistry  # noqa: E402
 from indodax_lab.evaluation.experiment_service import ExperimentService  # noqa: E402
+from indodax_lab.evaluation.plan_compiler import RuntimePlanCompiler  # noqa: E402
 from indodax_lab.evaluation.promotion_requests import PromotionService  # noqa: E402
 from indodax_lab.models.registry import ModelRegistry  # noqa: E402
 from indodax_lab.paper.agents import AgentFactory  # noqa: E402
@@ -51,6 +52,28 @@ from indodax_lab.web.research_services import (  # noqa: E402
     DurablePromotionAdapter,
     DurableTournamentAdapter,
 )
+
+
+_POLICY_CONTENT = b'{"policy_version": "1.0.0", "active": true}'
+
+
+def _placeholder_policy_bytes(ref: Any) -> bytes | None:
+    """Local research policies are placeholders; only bytes that match the pinned hash are valid."""
+    import hashlib
+
+    return _POLICY_CONTENT if hashlib.sha256(_POLICY_CONTENT).hexdigest() == ref.sha256 else None
+
+
+def _git_sha() -> str:
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5, check=True
+        )
+        return out.stdout.strip()
+    except Exception:
+        return "0" * 40
 
 
 def create_local_research_app(
@@ -77,6 +100,16 @@ def create_local_research_app(
         )
         dataset_registry = DatasetRegistry(dataset_dir)
 
+        plan_compiler = RuntimePlanCompiler(
+            pipeline_lookup=lambda ref: pipeline_service.store.get_published(ref),
+            dataset_lookup=lambda ref: dataset_registry.get(ref),
+            strategy_lookup=lambda ref: strategy_service.store.get(ref),
+            policy_bytes=_placeholder_policy_bytes,
+            plans_dir=root / "runtime_plans",
+            git_sha=_git_sha(),
+            environment_digest="local-research",
+        )
+
         read_repo = ResearchReadRepository(
             dataset_registry=dataset_registry,
             strategy_service=strategy_service,
@@ -99,24 +132,18 @@ def create_local_research_app(
                     )
                 return pipeline_service.store.get_published(ref)
 
+            from indodax_lab.paper.research_composition import strategy_resolver
+
+            resolve_strategy = strategy_resolver(strategy_service)
+
             def _candidate_factory(plan: Any, pair: str) -> Any:
                 from indodax_lab.runtime.candidate import CandidateRuntime
-                from indodax_lab.strategies.registry import StrategyRegistry
 
                 pipe_manifest = pipeline_service.store.get_published(plan.plan.pipeline_ref)
-                reg = StrategyRegistry()
-                strat = None
-                for yaml_name in ("C07_v1.yaml", "C02_v1.yaml"):
-                    yaml_path = Path("configs/strategies") / yaml_name
-                    if yaml_path.exists():
-                        spec = reg.load_specification_from_yaml(yaml_path)
-                        s = reg.register_builtin(spec)
-                        if strat is None:
-                            strat = s
                 return CandidateRuntime.load_plan(
                     plan,
                     pipeline=pipe_manifest,
-                    strategy_resolver=lambda r: strat,
+                    strategy_resolver=resolve_strategy,
                 )
 
             experiment_service = ExperimentService(
@@ -208,6 +235,7 @@ def create_local_research_app(
             tournament_adapter=tournament_adapter,
             shadow_adapter=shadow_adapter,
             promotion_adapter=promotion_adapter,
+            plan_compiler=plan_compiler,
         )
     except Exception:
         if pipeline_service is not None:

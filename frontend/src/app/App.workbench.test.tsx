@@ -7,7 +7,7 @@ import { App } from "./App";
 let container: HTMLDivElement, root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  window.history.replaceState({}, "", "/research/workbench");
+  window.history.replaceState({}, "", "/research/workbench?editor=manifest");
   container = document.createElement("div"); document.body.append(container);
   root = createRoot(container);
 });
@@ -42,7 +42,7 @@ it("keeps Pipelines as its own read page and unmounts editor state across worksp
   expect(window.location.pathname).toBe("/research/pipelines");
   expect(container.querySelector("h1")?.textContent).toBe("Pipelines");
   expect(container.querySelector('input[aria-label="pipeline_id"]')).toBeNull();
-  await act(async () => { window.history.replaceState({}, "", "/research/workbench"); window.dispatchEvent(new PopStateEvent("popstate")); });
+  await act(async () => { window.history.replaceState({}, "", "/research/workbench?editor=manifest"); window.dispatchEvent(new PopStateEvent("popstate")); });
   expect(container.querySelector("h1")?.textContent).toBe("Workbench");
   expect(container.querySelector('input[aria-label="pipeline_id"]')).toBeNull();
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Switch to dark theme"]')!.click());

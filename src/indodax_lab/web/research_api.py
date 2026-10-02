@@ -697,6 +697,7 @@ def create_research_app(
     tournament_adapter: DurableTournamentAdapter | None = None,
     shadow_adapter: DurablePortfolioShadowAdapter | None = None,
     promotion_adapter: DurablePromotionAdapter | None = None,
+    plan_compiler: Any = None,
 ) -> FastAPI:
     """Build FastAPI application exposing read models and workbench endpoints for research."""
     app = FastAPI(title="Indodax Research Workbench API", version="1.0.0")
@@ -722,6 +723,39 @@ def create_research_app(
         return {"status": "AVAILABLE", "data": coverage}
 
 
+
+    @app.post("/research/pipelines/plans")
+    async def compile_runtime_plan(request: Request) -> dict[str, Any]:
+        """Compile a published pipeline and a dataset into the plan an experiment runs."""
+        if plan_compiler is None:
+            raise HTTPException(status_code=503, detail="PLAN_COMPILER_UNAVAILABLE")
+        try:
+            payload = await request.json()
+            pipeline_ref = ArtifactRef.model_validate(payload["pipeline_ref"])
+            dataset_ref = ArtifactRef.model_validate(payload["dataset_ref"])
+            seed = int(payload.get("seed", 42))
+        except Exception as err:
+            raise HTTPException(status_code=400, detail="INVALID_PLAN_REQUEST") from err
+        try:
+            plan = plan_compiler.compile(pipeline_ref, dataset_ref, seed)
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        return {
+            "status": "AVAILABLE",
+            "data": {
+                "plan_ref": {
+                    "kind": "plan",
+                    "id": plan.plan.plan_id,
+                    "version": plan.plan.version,
+                    "sha256": plan.plan_digest,
+                    "schema_version": "v1",
+                },
+                "universe": list(plan.plan.universe),
+                "timeframe": plan.plan.timeframe,
+                "ordered_feature_names": list(plan.plan.ordered_feature_names),
+                "feature_schema_hash": plan.plan.feature_schema_hash,
+            },
+        }
 
     # Pipeline Draft Endpoints (RW8-02)
     async def workbench_payload(request: Request):

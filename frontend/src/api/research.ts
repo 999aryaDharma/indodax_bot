@@ -142,6 +142,76 @@ export async function runExperiment(id: string, signal?: AbortSignal): Promise<R
   return { status: "AVAILABLE", data: body.data };
 }
 
+export type ExperimentManifestInput = {
+  name: string;
+  dataset_ref: Record<string, string>;
+  pipeline_ref: Record<string, string>;
+  policy_version: string;
+  seed: number;
+  pairs: string[];
+  capital: string;
+};
+
+/** Registers an immutable experiment from a published pipeline and a dataset. It does not run it. */
+export async function createExperiment(manifest: ExperimentManifestInput, signal?: AbortSignal): Promise<ResearchEnvelope<ResearchItem>> {
+  let response: Response;
+  try {
+    response = await fetch("/api/v1/research/experiments", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ manifest }),
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) {
+    const detail: unknown = await response.json().catch(() => null);
+    const reason = record(detail) && typeof detail.detail === "string" ? detail.detail : `status ${response.status}`;
+    throw new ResearchError("REQUEST_FAILED", `Create experiment failed (${reason}).`);
+  }
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !validItem(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: body.data };
+}
+
+/** Compiles a published pipeline and a dataset into the runtime plan an experiment executes. */
+export async function compileRuntimePlan(
+  pipelineRef: Record<string, string>,
+  datasetRef: Record<string, string>,
+  seed: number,
+  signal?: AbortSignal,
+): Promise<{ ordered_feature_names: string[]; timeframe: string; universe: string[] }> {
+  let response: Response;
+  try {
+    response = await fetch("/api/v1/research/pipelines/plans", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ pipeline_ref: pipelineRef, dataset_ref: datasetRef, seed }),
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const reason = record(body) && typeof body.detail === "string" ? body.detail : `status ${response.status}`;
+    throw new ResearchError("PLAN_REJECTED", `This composition cannot run: ${reason}`);
+  }
+  if (!record(body) || body.status !== "AVAILABLE" || !record(body.data) || !Array.isArray(body.data.ordered_feature_names)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return body.data as { ordered_feature_names: string[]; timeframe: string; universe: string[] };
+}
+
 export async function cancelExperiment(id: string, reason = "OPERATOR_CANCEL", signal?: AbortSignal): Promise<ResearchEnvelope<ResearchItem>> {
   let response: Response;
   try {

@@ -15,6 +15,7 @@ import { ResearchReadPage } from "../features/research/ReadPages";
 import { DatasetsPage, ModelsPage, PipelinesPage, StrategiesPage } from "../features/research/Registries";
 import { AgentsResearchPage, BacktestsPage, CandidatesPage, ExperimentsPage, PortfolioShadowPage, PromotionsPage } from "../features/research/ResearchPages";
 import { WorkbenchPage } from "../features/research/Workbench";
+import { ComposerPage } from "../features/research/Composer";
 import { CommandPalette } from "../features/search/CommandPalette";
 import { GlobalSearchPage } from "../features/search/GlobalSearchPage";
 import { SettingsPage, SettingsTabs, isSettingsSection } from "../features/settings/SettingsPage";
@@ -281,7 +282,7 @@ export function App() {
                 : <ProductionReadPage label={active.label} now={now} onNavigate={navigate} />
         : active.context === "Research Workbench"
           ? active.label === "Workbench"
-            ? <WorkbenchPage />
+            ? new URLSearchParams(search).get("editor") === "manifest" ? <WorkbenchPage /> : <ComposerPage onNavigate={navigate} />
             : active.label === "Tournament" && new URLSearchParams(search).get("view") !== "registry" && new URLSearchParams(search).get("selected") === null
               ? <TournamentArena onOpenCohort={(id) => navigate(`/research/tournament?selected=${encodeURIComponent(id)}`)} onOpenRegistry={() => navigate("/research/tournament?view=registry")} />
               : active.path === "/research/strategies" ? <StrategiesPage />
