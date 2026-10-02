@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from indodax_lab.contracts.identity import ArtifactRef, manifest_digest
 from indodax_lab.contracts.workbench import PipelineEdge, PipelineManifest, PipelineNode
 from indodax_lab.pipelines.validation import canonicalize, import_yaml
+from indodax_lab.evaluation.trade_metrics import compute_gross_metrics
 from indodax_lab.web.research_arenas import build_experiment_arena, build_shadow_arena
 from indodax_lab.web.research_services import (
     DurableAgentAdapter,
@@ -1193,6 +1194,17 @@ def create_research_app(
             seen.add(cursor)
         return sorted(finished, key=lambda item: item["id"])
 
+    def _with_metrics(item: dict[str, Any]) -> dict[str, Any]:
+        """Attach gross metrics computed from the experiment's closed trades (or why not)."""
+        capital = (item.get("manifest") or {}).get("capital")
+        try:
+            report = experiment_adapter.trade_report(item["id"])  # type: ignore[union-attr]
+            metrics = compute_gross_metrics(report["closed_trades"], capital)
+        except Exception as exc:
+            reason = exc.detail if isinstance(exc, HTTPException) else type(exc).__name__
+            metrics = {"basis": "GROSS", "status": "UNAVAILABLE", "reason": str(reason)}
+        return {**item, "performance": metrics}
+
     @app.get("/research/factors")
     def get_factors() -> dict[str, Any]:
         """Registered feature sets (technical factors) with their point-in-time rules."""
@@ -1245,7 +1257,7 @@ def create_research_app(
             total = len(rows)
             if cursor:
                 rows = [row for row in rows if row["id"] > cursor]
-            page = rows[:limit]
+            page = [_with_metrics(row) for row in rows[:limit]]
             return {
                 "status": "AVAILABLE",
                 "data": {
@@ -1298,7 +1310,7 @@ def create_research_app(
                 raise HTTPException(
                     status_code=404, detail=f"ITEM_NOT_FOUND:{collection}/{item_id}"
                 )
-            return {"status": "AVAILABLE", "data": match}
+            return {"status": "AVAILABLE", "data": _with_metrics(match)}
 
         if collection == "experiments":
             backend = _require_experiments()

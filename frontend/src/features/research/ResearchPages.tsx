@@ -531,12 +531,27 @@ export function ExperimentsPage() {
 // ---------------------------------------------------------------------------------------------
 // Backtests
 // ---------------------------------------------------------------------------------------------
+type Metric = { value: string | null; status: string; reason: string | null };
+const metricOf = (row: ResearchItem, key: string): Metric | undefined => {
+  const value = obj(row.performance)[key];
+  return value && typeof value === "object" ? (value as Metric) : undefined;
+};
+/** A gross metric as text; when the API could not compute it the reason is the tooltip, never a guess. */
+function MetricCell({ row, name, kind }: { row: ResearchItem; name: string; kind: "percent" | "money" | "ratio" }) {
+  const metric = metricOf(row, name);
+  if (!metric || metric.value === null) return <span title={metric?.reason ?? str(obj(row.performance).reason) ?? "UNAVAILABLE"}>UNAVAILABLE</span>;
+  const n = Number(metric.value);
+  if (kind === "percent") return <>{`${n >= 0 && name === "gross_return" ? "+" : ""}${(n * 100).toFixed(2)}%`}</>;
+  if (kind === "ratio") return <>{n.toFixed(2)}</>;
+  return <>{`${n >= 0 ? "+" : "−"}${Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 0 })}`}</>;
+}
+
 export function BacktestsPage() {
-  const experiments = useCollection("experiments");
-  const rows = (experiments.data?.data.items ?? []).filter((row) => row.result != null);
+  const experiments = useCollection("backtests");
+  const rows = experiments.data?.data.items ?? [];
 
   return (
-    <Shell title="Backtest Results" subtitle="Finished experiments and their result artifacts. Performance metrics need a metrics read model that does not exist yet." onRefresh={experiments.reload} error={experiments.error}>
+    <Shell title="Backtest Results" subtitle="Finished experiments and their result artifacts. Metrics are gross, computed from closed trades." onRefresh={experiments.reload} error={experiments.error}>
       <Panel title="Finished runs" meta={`${rows.length} shown`}>
         {rows.length === 0 ? (
           <Empty title="No finished backtests" text="A backtest is a finished experiment with a published result artifact." />
@@ -551,15 +566,19 @@ export function BacktestsPage() {
               { label: "Dataset", align: "mono", cell: (row) => str(obj(obj(row.manifest).dataset_ref).id) },
               { label: "Started (UTC)", align: "mono", cell: (row) => day(obj(list(row.history)[0]).at) },
               { label: "Orders", align: "num", cell: (row) => list(obj(row.result).children).reduce<number>((n, child) => n + list(obj(child).order_ids).length, 0) },
-              { label: "Net return", align: "num", cell: () => <span title="No metrics read model">UNAVAILABLE</span> },
-              { label: "Max drawdown", align: "num", cell: () => <span title="No metrics read model">UNAVAILABLE</span> },
+              { label: "Closed trades", align: "num", cell: (row) => str(obj(row.performance).closed_trades) },
+              { label: "Gross P&L", align: "num", cell: (row) => <MetricCell row={row} name="gross_pnl" kind="money" /> },
+              { label: "Gross return", align: "num", cell: (row) => <MetricCell row={row} name="gross_return" kind="percent" /> },
+              { label: "Max drawdown", align: "num", cell: (row) => <MetricCell row={row} name="max_drawdown" kind="percent" /> },
+              { label: "Win rate", align: "num", cell: (row) => <MetricCell row={row} name="win_rate" kind="percent" /> },
+              { label: "Profit factor", align: "num", cell: (row) => <MetricCell row={row} name="profit_factor" kind="ratio" /> },
               { label: "Result", align: "mono", cell: (row) => short(obj(row.result).result_digest, 4) },
               { label: "Status", cell: (row) => statusBadge(str(row.status)) },
             ]}
           />
         )}
         <p className="panel-note panel-note--pad">
-          Return, drawdown, Sharpe, fees and turnover are not shown because the Research API does not compute them from the result artifact yet. They are not estimated here.
+          All figures are gross: fees are not bound to trial results yet (FEES UNKNOWN), so there is no net return. Sharpe needs a timestamped equity series the trade report does not carry. Neither is estimated here; drawdown is measured on the realized-equity curve of closed trades.
         </p>
       </Panel>
     </Shell>
