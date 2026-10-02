@@ -159,3 +159,18 @@ Backend checks use the existing offline test environment and temporary databases
 - Exact response bytes are kept under `--wire-root` (default `<root>/wire`) before parsing.
 - `--root <agents root>` registers no behavior, so agents **advance coverage only** (no intents, no trades). `--research-root <research root>` instead composes each agent from its candidate: candidate (lineage-verified) → runtime plan → published pipeline → strategy component → `CandidateRuntime.evaluate`, exactly as an experiment does. A missing link halts that agent (`AGENT_BEHAVIOR_UNRESOLVED`); it never degrades to a no-op. The seeded synthetic dataset triggers no C07 entries, so signal *production* is demonstrated only as identical decisions to the experiment path, not yet on live data.
 - `deploy/lab-shadow.service` runs this feed in 24 h bounded runs and restarts it.
+
+## First launch: what gets registered from this machine
+
+`dev_stack.py` runs `scripts/bootstrap_first_launch.py` and `scripts/train_first_models.py` before the services start (idempotent; skip with `--no-seed`, or use `--synthetic-seed` for the old fake demo lifecycle). Nothing touches Production state, credentials or the network.
+
+| Kind | Registered | Source |
+|---|---|---|
+| Datasets | BTC/IDR and ETH/IDR 1h (Q4 2025), BTC/ETH/SOL 5m (Dec 2025) | real partitions in `lab-data-*`, published through the real collector (wire record, quality report, hashes). `--full` registers the whole history (experiments then take far longer: about 60 ms per 1h bar) |
+| Strategies | C07 and C02 on BTC, ETH and SOL (six manifests) | the only components with an approved built-in implementation |
+| Pipelines | one published technical pipeline per strategy | `pipe_<pair>_<component>` |
+| Models | `M01_btc_idr`, `M01_eth_idr` (logistic, `portable_bundle_json_v2`) | trained from the real 1h candles: train 2021-2023, calibration 2024, **2025 sealed** and scored afterwards (BTC AUC about 0.54, ETH about 0.51: weak, reported as is) |
+
+Not registered, and why (see Models and Strategies pages, or `GET /research/catalog`): M02 XGBoost and D01-D04 deep models (no allowlisted loader for `.ubj`/`.pt`), C01/C03-C12 and S01-S08 (no approved implementation or parameter model). **Registered models are not yet executable in experiments**: the runtime plan compiler refuses model components with `COMPONENT_NOT_EXECUTABLE` because the candidate runtime has no inference path (how a probability gates an entry needs a spec first).
+
+The Workbench graph is interactive: pick a node or a palette item to open its inspector, start from EXPERIMENT (name, seed, cash).
