@@ -312,3 +312,5 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--blue); width: 
 
 .nav-group--static .nav-group-title { display: flex; align-items: center; min-height: 28px; padding: 5px 8px; color: var(--text-muted); font-size: .8125rem; font-weight: 550; }
 .sidebar-collapsed .nav-group-title { display: none; }
+
+.console-notice { margin-top: 14px; }
