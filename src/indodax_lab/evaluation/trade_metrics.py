@@ -33,7 +33,13 @@ def compute_gross_metrics(
         "sharpe": _unavailable("closed trades carry no timestamps, so no equity series exists"),
         "closed_trades": len(pnls),
     }
-    reason = "CAPITAL_NOT_POSITIVE" if capital_value <= ZERO else "no closed trades" if not pnls else None
+    reason = (
+        "CAPITAL_NOT_POSITIVE"
+        if capital_value <= ZERO
+        else "no closed trades"
+        if not pnls
+        else None
+    )
     if reason is not None:
         empty = {key: _unavailable(reason) for key in (*_RATIO_KEYS, "gross_pnl")}
         return {**metrics, **empty}
@@ -56,9 +62,15 @@ def compute_gross_metrics(
         "gross_return": _available(gross / capital_value),
         "max_drawdown": _available(max_drawdown),
         "win_rate": _available(Decimal(len(wins)) / Decimal(len(pnls))),
-        "avg_win": _available(sum(wins, ZERO) / len(wins)) if wins else _unavailable("no winning trade"),
-        "avg_loss": _available(loss_total / len(losses)) if losses else _unavailable("no losing trade"),
-        "profit_factor": _available(sum(wins, ZERO) / loss_total) if loss_total > ZERO else _unavailable("no losing trade"),
+        "avg_win": _available(sum(wins, ZERO) / len(wins))
+        if wins
+        else _unavailable("no winning trade"),
+        "avg_loss": _available(loss_total / len(losses))
+        if losses
+        else _unavailable("no losing trade"),
+        "profit_factor": _available(sum(wins, ZERO) / loss_total)
+        if loss_total > ZERO
+        else _unavailable("no losing trade"),
     }
 
 
