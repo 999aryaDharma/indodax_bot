@@ -23,13 +23,23 @@ def _available(value: Decimal | int) -> dict[str, Any]:
 
 
 def compute_gross_metrics(
-    closed_trades: Sequence[Mapping[str, Any]], capital: Decimal | str
+    closed_trades: Sequence[Mapping[str, Any]],
+    capital: Decimal | str,
+    fees: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
+    """Gross metrics, plus net-of-fee ones only when a verified fee schedule is supplied.
+
+    `fees` is {"buy_rate", "sell_rate", "schedule_id"} from a verified schedule, or
+    {"blocked": reason} when none may be used. Trade timestamps are not recorded, so one schedule
+    (the one in force when the read happens) is applied to every fill and says so.
+    """
     capital_value = Decimal(str(capital))
     pnls = [Decimal(str(trade["realized_pnl"])) for trade in closed_trades]
     metrics: dict[str, Any] = {
         "basis": "GROSS",
-        "fees": _unavailable("FEES_UNKNOWN:no fee schedule bound to the trial"),
+        "fees": _unavailable(
+            (fees or {}).get("blocked") or "FEES_UNKNOWN:no fee schedule bound to the trial"
+        ),
         "sharpe": _unavailable("closed trades carry no timestamps, so no equity series exists"),
         "closed_trades": len(pnls),
     }
@@ -56,6 +66,33 @@ def compute_gross_metrics(
         if peak > ZERO:
             max_drawdown = max(max_drawdown, (peak - equity) / peak)
     loss_total = -sum(losses, ZERO)
+    if fees and "blocked" not in fees:
+        buy_rate = Decimal(str(fees["buy_rate"]))
+        sell_rate = Decimal(str(fees["sell_rate"]))
+        total_fees = sum(
+            (
+                Decimal(str(t["qty"])) * Decimal(str(t["buy_price"])) * buy_rate
+                + Decimal(str(t["qty"])) * Decimal(str(t["sell_price"])) * sell_rate
+                for t in closed_trades
+            ),
+            ZERO,
+        )
+        net = gross - total_fees
+        note = (
+            f"schedule {fees['schedule_id']} applied to every fill; "
+            "trade timestamps are not recorded, so it is not point-in-time"
+        )
+        metrics = {
+            **metrics,
+            "basis": "GROSS_AND_NET",
+            "fees": {"value": str(total_fees), "status": "ESTIMATED", "reason": note},
+            "net_pnl": {"value": str(net), "status": "ESTIMATED", "reason": note},
+            "net_return": {
+                "value": str(net / capital_value),
+                "status": "ESTIMATED",
+                "reason": note,
+            },
+        }
     return {
         **metrics,
         "gross_pnl": _available(gross),

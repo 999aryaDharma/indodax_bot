@@ -700,6 +700,7 @@ def create_research_app(
     promotion_adapter: DurablePromotionAdapter | None = None,
     plan_compiler: Any = None,
     factor_reader: Any = None,
+    fee_resolver: Any = None,
 ) -> FastAPI:
     """Build FastAPI application exposing read models and workbench endpoints for research."""
     app = FastAPI(title="Indodax Research Workbench API", version="1.0.0")
@@ -1199,7 +1200,8 @@ def create_research_app(
         capital = (item.get("manifest") or {}).get("capital")
         try:
             report = experiment_adapter.trade_report(item["id"])  # type: ignore[union-attr]
-            metrics = compute_gross_metrics(report["closed_trades"], capital)
+            fees = fee_resolver() if callable(fee_resolver) else None
+            metrics = compute_gross_metrics(report["closed_trades"], capital, fees)
         except Exception as exc:
             reason = exc.detail if isinstance(exc, HTTPException) else type(exc).__name__
             metrics = {"basis": "GROSS", "status": "UNAVAILABLE", "reason": str(reason)}

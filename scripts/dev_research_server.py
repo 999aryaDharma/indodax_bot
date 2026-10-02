@@ -33,6 +33,7 @@ from indodax_lab.evaluation.candidates import CandidateRegistry  # noqa: E402
 from indodax_lab.evaluation.experiment_service import ExperimentService  # noqa: E402
 from indodax_lab.evaluation.plan_compiler import RuntimePlanCompiler  # noqa: E402
 from indodax_lab.web.factor_reader import read_feature_sets  # noqa: E402
+from indodax_lab.web.fee_rates import resolve_fee_rates  # noqa: E402
 from indodax_lab.evaluation.promotion_requests import PromotionService  # noqa: E402
 from indodax_lab.models.registry import ModelRegistry  # noqa: E402
 from indodax_lab.paper.agents import AgentFactory  # noqa: E402
@@ -239,6 +240,7 @@ def create_local_research_app(
             promotion_adapter=promotion_adapter,
             plan_compiler=plan_compiler,
             factor_reader=lambda: read_feature_sets(_ROOT_DIR / "configs" / "features"),
+            fee_resolver=lambda: resolve_fee_rates(_ROOT_DIR / "configs" / "costs" / "indodax_idr_v1.yaml"),
         )
     except Exception:
         if pipeline_service is not None:

@@ -40,3 +40,24 @@ def test_all_winners_leave_profit_factor_unavailable() -> None:
     m = compute_gross_metrics(trades("5", "7"), "1000")
     assert m["profit_factor"]["status"] == "UNAVAILABLE"
     assert m["avg_loss"]["status"] == "UNAVAILABLE"
+
+
+def _trade(pnl: str) -> dict:
+    return {"realized_pnl": pnl, "qty": "1", "buy_price": "1000", "sell_price": "1100"}
+
+
+def test_net_metrics_appear_only_with_verified_rates_and_are_labelled_estimates() -> None:
+    fees = {"buy_rate": "0.002", "sell_rate": "0.002", "schedule_id": "sched"}
+    m = compute_gross_metrics([_trade("100")], "10000", fees)
+    assert m["basis"] == "GROSS_AND_NET"
+    assert Decimal(m["fees"]["value"]) == Decimal("4.2")  # 1000*0.002 + 1100*0.002
+    assert Decimal(m["net_pnl"]["value"]) == Decimal("95.8")
+    assert m["net_return"]["status"] == "ESTIMATED"
+    assert "not point-in-time" in m["net_return"]["reason"]
+
+
+def test_a_blocked_fee_schedule_keeps_net_unavailable_with_the_reason() -> None:
+    m = compute_gross_metrics([_trade("100")], "10000", {"blocked": "COST_SCHEDULE_NOT_VERIFIED:x"})
+    assert m["fees"]["status"] == "UNAVAILABLE"
+    assert m["fees"]["reason"] == "COST_SCHEDULE_NOT_VERIFIED:x"
+    assert "net_return" not in m
