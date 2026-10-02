@@ -345,14 +345,14 @@ export function ComposerPage({ onNavigate }: { onNavigate?: (path: string) => vo
           {message && <p className="panel-note" role="status">{message}</p>}
           {launched && (
             <p>
-              <button type="button" className="link-button" onClick={() => onNavigate?.(`/research/experiments?selected=${encodeURIComponent(launched)}`)}>
+              <Button variant="ghost" type="button" className="link-button" onClick={() => onNavigate?.(`/research/experiments?selected=${encodeURIComponent(launched)}`)}>
                 Open {launched} in Experiments
-              </button>
+              </Button>
             </p>
           )}
         </div>
         <div className="action-bar">
-          <button type="button" className="link-button" onClick={() => onNavigate?.("/research/workbench?editor=manifest")}>Advanced: edit the raw pipeline manifest</button>
+          <Button variant="ghost" type="button" className="link-button" onClick={() => onNavigate?.("/research/workbench?editor=manifest")}>Advanced: edit the raw pipeline manifest</Button>
           <span className="muted">Save Draft remains available. Blocking checks must pass before Run Experiment.</span>
           <Button variant="secondary" size="sm" disabled={!manifest || busy} onClick={() => void validate()}>
             Validate

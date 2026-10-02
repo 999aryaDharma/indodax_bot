@@ -2,7 +2,7 @@ import { forwardRef } from "react";
 import type { ButtonHTMLAttributes } from "react";
 import { Button as KumoButton } from "@cloudflare/kumo";
 
-type Variant = "primary" | "secondary" | "destructive";
+type Variant = "primary" | "secondary" | "destructive" | "ghost";
 type Size = "sm" | "md";
 
 export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "color"> & {

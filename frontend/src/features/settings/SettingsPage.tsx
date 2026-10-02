@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button } from "../../components/Button";
 import { Checkbox, Radio } from "@cloudflare/kumo";
 import { Notice } from "../../components/Notice";
 import { ControlPlaneError, getProductionSession } from "../../api/client";
@@ -147,9 +148,9 @@ function ApiAccess() {
 function Security({ onNavigate }: { onNavigate: (path: string) => void }) {
   const linkTo = (label: string, path: string) =>
     routes.some((route) => route.path === path) ? (
-      <button type="button" className="link-button" onClick={() => onNavigate(path)}>
+      <Button variant="ghost" type="button" className="link-button" onClick={() => onNavigate(path)}>
         {label}
-      </button>
+      </Button>
     ) : null;
   return (
     <section className="settings-section" aria-label="Security">

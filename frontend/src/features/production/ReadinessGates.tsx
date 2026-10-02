@@ -37,7 +37,7 @@ const value = (row: GateRequirementView, which: "current" | "target") => {
 function GateRow({ gate, open, onToggle }: { gate: GateView; open: boolean; onToggle: () => void }) {
   return (
     <li className={`gate-row ${open ? "is-open" : ""}`}>
-      <button type="button" className="gate-line" aria-expanded={open} onClick={onToggle}>
+      <Button variant="ghost" type="button" className="gate-line" aria-expanded={open} onClick={onToggle}>
         {open ? <CaretDown size={12} aria-hidden="true" /> : <CaretRight size={12} aria-hidden="true" />}
         <span className="mono muted">{gate.id}</span>
         <strong>{gate.name}</strong>
@@ -47,7 +47,7 @@ function GateRow({ gate, open, onToggle }: { gate: GateView; open: boolean; onTo
             : (gate.note ?? gate.summary)}
         </span>
         <Badge status={gate.status} />
-      </button>
+      </Button>
       {open && (
         <div className="gate-detail">
           <Table className="grid-table">
@@ -121,11 +121,11 @@ export function ReadinessGates({ now }: { now: Date }) {
             <ol className="gate-path" aria-label="Gate progression">
               {view.gates.map((gate) => (
                 <li key={gate.id} className={focus === gate.id ? "is-focus" : undefined}>
-                  <button type="button" onClick={() => setOpenId(gate.id)}>
+                  <Button variant="ghost" type="button" onClick={() => setOpenId(gate.id)}>
                     <span className="mono muted">{gate.id}</span>
                     <strong>{gate.name}</strong>
                     <Badge status={gate.status} />
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ol>

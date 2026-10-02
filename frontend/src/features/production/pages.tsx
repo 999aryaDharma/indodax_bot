@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Notice } from "../../components/Notice";
-import { Input, Table as KumoTable } from "@cloudflare/kumo";
+import { Collapsible, Input, Table as KumoTable } from "@cloudflare/kumo";
 import { ArrowClockwise, MagnifyingGlass } from "@phosphor-icons/react";
 import { FilterSelect, OrderStateBadge, ORDER_STATES, Segmented, StateChip } from "../../components/primitives";
 import { Button } from "../../components/Button";
@@ -204,8 +204,7 @@ export function Evidence({
         <span>
           {evidence.as_of ? `observed ${formatWitaTimestamp(evidence.as_of)} WITA` : "observed UNAVAILABLE"}
         </span>
-        <details>
-          <summary>Source details</summary>
+        <Collapsible title="Source details">
           <dl>
             <dt>Source</dt>
             <dd>{evidence.source}</dd>
@@ -232,7 +231,7 @@ export function Evidence({
               </>
             )}
           </dl>
-        </details>
+        </Collapsible>
       </footer>
     </section>
   );
@@ -745,7 +744,7 @@ export function OrdersPage({
                           )}
                         </KumoTable.Cell>
                         <KumoTable.Cell className="mono">
-                          <button
+                          <Button variant="ghost"
                             type="button"
                             className="link-button"
                             aria-label={`Open order ${row.internal_order_id}`}
@@ -755,7 +754,7 @@ export function OrdersPage({
                             }}
                           >
                             {row.internal_order_id}
-                          </button>
+                          </Button>
                         </KumoTable.Cell>
                         <KumoTable.Cell>{row.pair.toUpperCase()}</KumoTable.Cell>
                         <KumoTable.Cell>{row.side.toUpperCase()}</KumoTable.Cell>

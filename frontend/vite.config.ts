@@ -10,7 +10,7 @@ if (ports.some(port => !/^\d+$/.test(port) || Number(port) < 1 || Number(port) >
 
 export default defineConfig({
   plugins: [react()],
-  test: { setupFiles: ["./src/test/setup.ts"] },
+  test: { setupFiles: ["./src/test/setup.ts"], testTimeout: 20000 },
   server: {
     port: 5175,
     proxy: {

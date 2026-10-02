@@ -42,20 +42,20 @@ function EventRow({ event, incident }: { event: IncidentEventView; incident: Inc
   const raw = JSON.stringify(event.payload, null, 2);
   return (
     <li className="event-row">
-      <button type="button" className="event-line" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button variant="ghost" type="button" className="event-line" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="mono">{clock(event.at)}</span>
         <Severity value={event.severity} />
         <span className="mono muted">{event.subsystem}</span>
         <span>{event.message}</span>
         {open ? <CaretDown size={12} aria-hidden="true" /> : <CaretRight size={12} aria-hidden="true" />}
-      </button>
+      </Button>
       {open && (
         <div className="event-detail">
           <pre aria-label={`Raw event for ${incident.id}`}>{raw}</pre>
           <div className="event-actions">
-            <button type="button" className="link-button" onClick={() => void navigator.clipboard?.writeText(raw)}>
+            <Button variant="ghost" type="button" className="link-button" onClick={() => void navigator.clipboard?.writeText(raw)}>
               <Copy size={12} /> Copy event JSON
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -67,7 +67,7 @@ function IncidentRow({ incident }: { incident: IncidentView }) {
   const [open, setOpen] = useState(false);
   return (
     <li className={`incident-row ${open ? "is-open" : ""}`}>
-      <button type="button" className="incident-line" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button variant="ghost" type="button" className="incident-line" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? <CaretDown size={12} aria-hidden="true" /> : <CaretRight size={12} aria-hidden="true" />}
         <span className="mono muted">{incident.id}</span>
         <strong>{incident.title}</strong>
@@ -81,7 +81,7 @@ function IncidentRow({ incident }: { incident: IncidentView }) {
         ) : (
           <StatusBadge tone="crit" icon={<WarningCircle size={11} weight="bold" />}>OPEN</StatusBadge>
         )}
-      </button>
+      </Button>
       {open && (
         <ul className="event-list">
           {incident.events.map((event, index) => (

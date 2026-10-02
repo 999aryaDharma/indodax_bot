@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Pulse, ArrowClockwise, Circle, Compass, Gauge, ListBullets, ShieldCheck, CaretRight, ChartBar, SidebarSimple, Sun, Moon, MagnifyingGlass } from "@phosphor-icons/react";
+import { Pulse, ArrowClockwise, Circle, Compass, Gauge, ListBullets, ShieldCheck, CaretRight, ChartBar, SidebarSimple, Sun, Moon, MagnifyingGlass, Robot, ChartLineUp, Plugs, Wrench, Gear } from "@phosphor-icons/react";
 import { Sidebar } from "@cloudflare/kumo";
 import { Button } from "../components/Button";
 import { Segmented, SelectField } from "../components/primitives";
@@ -29,6 +29,8 @@ import type { ResearchCollection } from "../api/research";
 import type { SystemPage } from "../api/system";
 
 type ViewState = "loading" | "ready" | "unavailable" | "error" | "empty" | "denied";
+const GROUP_ICONS: Record<string, typeof Gauge> = { Overview: Gauge, Agents: Robot, Trading: ChartLineUp, Risk: ShieldCheck, Venue: Plugs, Operations: Wrench, System: Gear };
+
 const icons: Record<string, typeof Gauge> = {
   "System Overview": Gauge, Operations: Pulse, Portfolio: Circle, Positions: ListBullets, Orders: ListBullets, Fills: ListBullets,
   "Live Agents": Pulse, Approvals: ShieldCheck, Risk: ShieldCheck, Reconciliation: Compass, Releases: Gauge, "Audit Trail": ShieldCheck, Workbench: Compass, Strategies: ListBullets, Models: Circle,
@@ -256,7 +258,23 @@ export function App() {
             {navigationFor(environment).map(({ name, labels, collapsible = true }) => {
               const entries = routes.filter(route => labels.includes(route.label));
               const badgeFor = (label: string) => (label === "Approvals" && pendingApprovals !== null && pendingApprovals > 0 ? pendingApprovals : null);
-              if (!collapsible || collapsed) {
+              if (collapsed && collapsible) {
+                const GroupIcon = GROUP_ICONS[name] ?? Gauge;
+                const first = entries[0];
+                const inGroup = labels.includes(active.label);
+                return (
+                  <Sidebar.Group key={name}>
+                    <Sidebar.Menu>
+                      <Sidebar.MenuItem>
+                        <Sidebar.MenuButton className="nav-item" icon={GroupIcon} active={inGroup} title={name} aria-label={name} aria-current={inGroup ? "page" : undefined} onClick={() => { if (first) navigate(first.path); }}>
+                          <span className="nav-label">{name}</span>
+                        </Sidebar.MenuButton>
+                      </Sidebar.MenuItem>
+                    </Sidebar.Menu>
+                  </Sidebar.Group>
+                );
+              }
+              if (!collapsible) {
                 return (
                   <Sidebar.Group key={name}>
                     <div className="nav-group-title">{name}</div>
@@ -308,19 +326,19 @@ export function App() {
           </Sidebar.Content>
         </Sidebar>
       </Sidebar.Provider></nav>
-      <div className="sidebar-footer"><strong>{active.context}</strong><span>{active.label === "Workbench" ? "Isolated pipeline editing · WITA" : "Read-only monitoring · WITA"}</span><button className="collapse-control" type="button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed(!collapsed)}><SidebarSimple size={15} /><span>{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span></button></div>
+      <div className="sidebar-footer"><strong>{active.context}</strong><span>{active.label === "Workbench" ? "Isolated pipeline editing · WITA" : "Read-only monitoring · WITA"}</span><Button variant="ghost" className="collapse-control" type="button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed(!collapsed)}><SidebarSimple size={15} /><span>{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span></Button></div>
     </aside>
     <nav className="mobile-nav" aria-label={`${active.context} quick navigation`}>
       {quickRoutes.map(({ label, path: target }) => {
         const Icon = icons[label] ?? Gauge;
-        return <button type="button" key={label} className={active.label === label ? "active" : ""} onClick={() => navigate(target)} aria-current={active.label === label ? "page" : undefined}><Icon size={18} /><span>{mobileLabels[label] ?? label}</span></button>;
+        return <Button variant="ghost" type="button" key={label} className={active.label === label ? "active" : ""} onClick={() => navigate(target)} aria-current={active.label === label ? "page" : undefined}><Icon size={18} /><span>{mobileLabels[label] ?? label}</span></Button>;
       })}
     </nav>
     <div className="main-column" id="main-content" tabIndex={-1}>
       <header className="global-bar"><div className="crumb"><span>{active.context === "Production Main" ? "Production Console" : active.context}</span><CaretRight size={12} /><strong>{active.label}</strong></div>
         <div className="mobile-context"><SelectField hideLabel size="sm" label="Workspace" value={active.context} onChange={next => navigate(next === "Research Workbench" ? "/research/workbench" : next === "System" ? "/system/infrastructure" : "/production/overview")} options={["Production Main", "Research Workbench", "System"].map(name => ({ value: name, label: name }))} /></div>
         {active.label === "System Overview" && <Segmented label="Positions and orders pair scope" value={scope} onChange={setScope} options={[{ value: "all", label: "All pairs" }, { value: "btc_idr", label: "BTC/IDR" }, { value: "eth_idr", label: "ETH/IDR" }]} />}
-        <div className="global-states"><button className="icon-button search-trigger" type="button" aria-label="Search (Ctrl K)" title="Search · Ctrl K" onClick={() => setPaletteOpen(true)}><MagnifyingGlass size={15} /><kbd>Ctrl K</kbd></button><time aria-label={`WITA (UTC+8), ${formatWitaClock(now)}`} title="Asia/Makassar (UTC+8)">WITA {formatWitaClock(now)}</time>{active.context === "Production Main" ? <ContextStatus status={productionStatus} now={now} /> : <span className="environment-badge">{active.context === "Research Workbench" ? "ISOLATED" : "SYSTEM"}</span>}<button className="icon-button" type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`} title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}>{theme === "light" ? <Moon size={16} /> : <Sun size={16} />}</button><span className="operator-avatar" title={active.label === "Workbench" ? "Research draft editing; no Production authority" : "Read-only surface"}>{active.label === "Workbench" ? "LAB" : "RO"}</span></div></header>
+        <div className="global-states"><Button variant="ghost" className="icon-button search-trigger" type="button" aria-label="Search (Ctrl K)" title="Search · Ctrl K" onClick={() => setPaletteOpen(true)}><MagnifyingGlass size={15} /><kbd>Ctrl K</kbd></Button><time aria-label={`WITA (UTC+8), ${formatWitaClock(now)}`} title="Asia/Makassar (UTC+8)">WITA {formatWitaClock(now)}</time>{active.context === "Production Main" ? <ContextStatus status={productionStatus} now={now} /> : <span className="environment-badge">{active.context === "Research Workbench" ? "ISOLATED" : "SYSTEM"}</span>}<Button variant="ghost" className="icon-button" type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`} title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}>{theme === "light" ? <Moon size={16} /> : <Sun size={16} />}</Button><span className="operator-avatar" title={active.label === "Workbench" ? "Research draft editing; no Production authority" : "Read-only surface"}>{active.label === "Workbench" ? "LAB" : "RO"}</span></div></header>
       {active.context === "Production Main" && !(active.label === "Reconciliation" && banner?.title === "RECONCILIATION MISMATCH") && <SafetyBanner state={banner} onNavigate={navigate} />}
       {active.path === "/search"
         ? <GlobalSearchPage query={new URLSearchParams(search).get("q") ?? ""} kind={new URLSearchParams(search).get("kind")} onNavigate={navigate} />

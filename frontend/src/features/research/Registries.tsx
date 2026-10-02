@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Notice } from "../../components/Notice";
 import { ArrowClockwise } from "@phosphor-icons/react";
-import { Empty as KumoEmpty } from "@cloudflare/kumo";
+import { Collapsible, Empty as KumoEmpty } from "@cloudflare/kumo";
 import {
   getResearchCollection,
   getResearchCoverage,
@@ -231,10 +231,9 @@ export function StrategiesPage() {
                 ["Implementation", `${str(obj(manifest.implementation_artifact_ref).id)} · ${short(obj(manifest.implementation_artifact_ref).sha256, 4)}`],
               ]}
             />
-            <details className="param-details">
-              <summary>Parameters ({Object.keys(obj(manifest.parameters)).length})</summary>
+            <Collapsible title={`Parameters (${Object.keys(obj(manifest.parameters)).length})`}>
               <pre aria-label="Strategy parameters">{JSON.stringify(manifest.parameters, null, 2)}</pre>
-            </details>
+            </Collapsible>
           </Panel>
           <Panel title="Versioning rule">
             <div className="panel-body">

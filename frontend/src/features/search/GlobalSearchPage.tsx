@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button } from "../../components/Button";
 import { Notice } from "../../components/Notice";
 import { Input } from "@cloudflare/kumo";
 import { MagnifyingGlass } from "@phosphor-icons/react";
@@ -103,7 +104,7 @@ export function GlobalSearchPage({
             <p className="muted">No {group.label.toLowerCase()} match “{query.trim()}”.</p>
           )}
           {group.hits.map((hit) => (
-            <button
+            <Button variant="ghost"
               type="button"
               className="search-hit"
               data-hit
@@ -116,7 +117,7 @@ export function GlobalSearchPage({
                 <span className="muted">{hit.detail}</span>
               </span>
               {hit.state && <span className="badge-chip badge-draft">{hit.state}</span>}
-            </button>
+            </Button>
           ))}
           {group.truncated && (
             <p className="muted">
