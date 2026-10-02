@@ -33,12 +33,10 @@ def compute_gross_metrics(
         "sharpe": _unavailable("closed trades carry no timestamps, so no equity series exists"),
         "closed_trades": len(pnls),
     }
-    if capital_value <= ZERO:
-        reason = "CAPITAL_NOT_POSITIVE"
-        return {**metrics, **{k: _unavailable(reason) for k in _RATIO_KEYS}, "gross_pnl": _unavailable(reason)}
-    if not pnls:
-        reason = "no closed trades"
-        return {**metrics, **{k: _unavailable(reason) for k in _RATIO_KEYS}, "gross_pnl": _unavailable(reason)}
+    reason = "CAPITAL_NOT_POSITIVE" if capital_value <= ZERO else "no closed trades" if not pnls else None
+    if reason is not None:
+        empty = {key: _unavailable(reason) for key in (*_RATIO_KEYS, "gross_pnl")}
+        return {**metrics, **empty}
 
     gross = sum(pnls, ZERO)
     wins = [value for value in pnls if value > ZERO]
