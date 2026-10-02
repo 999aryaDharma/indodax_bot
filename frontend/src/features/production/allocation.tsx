@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Input } from "@cloudflare/kumo";
 import { ArrowCounterClockwise, CheckCircle, PlusCircle, XCircle } from "@phosphor-icons/react";
 import { Button } from "../../components/Button";
 import { postAllocationDecide, postAllocationPropose } from "../../api/client";
@@ -157,7 +158,7 @@ export function AllocationWorkflow({
         {POLICY_FIELDS.map(([key, label]) => (
           <label className="field" key={key}>
             <span>{label}</span>
-            <input
+            <Input
               aria-label={label}
               inputMode="decimal"
               value={policy[key] ?? ""}
@@ -169,7 +170,7 @@ export function AllocationWorkflow({
           <>
             <label className="field">
               <span>Incident review reference</span>
-              <input
+              <Input
                 aria-label="Incident review reference"
                 value={incident}
                 onChange={(event) => setIncident(event.target.value)}
@@ -177,7 +178,7 @@ export function AllocationWorkflow({
             </label>
             <label className="field">
               <span>Release reference</span>
-              <input
+              <Input
                 aria-label="Release reference"
                 value={release}
                 onChange={(event) => setRelease(event.target.value)}
@@ -185,7 +186,7 @@ export function AllocationWorkflow({
             </label>
             <label className="field">
               <span>New initial equity (IDR)</span>
-              <input
+              <Input
                 aria-label="New initial equity"
                 inputMode="decimal"
                 value={equity}

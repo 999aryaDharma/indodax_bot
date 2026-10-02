@@ -53,7 +53,7 @@ export function ProductionOverviewPage({ snapshot, reload, state, message, now, 
   const critical = hasCriticalState(data);
   return <main className="workspace">
     <div className="overview-heading"><h1 className="visually-hidden">System Overview</h1><span>Production Main · read-only · account-wide metrics</span>
-      {state !== "denied" && <button className="console-button" onClick={reload} disabled={state === "loading"}><ArrowClockwise size={14} /> Refresh</button>}
+      {state !== "denied" && <Button size="sm" onClick={reload} disabled={state === "loading"}><ArrowClockwise size={14} /> Refresh</Button>}
     </div>
     {critical && <section className="safety-line" aria-live="polite">
       <span className={`safety-symbol ${critical ? "critical" : ""}`}><ShieldCheck size={17} /></span>
@@ -227,6 +227,7 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.mode = theme;
     document.documentElement.classList.toggle("dark", theme === "dark");
     try { window.localStorage.setItem("indodax-theme", theme); } catch { /* Storage may be disabled. */ }
   }, [theme]);

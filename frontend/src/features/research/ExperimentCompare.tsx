@@ -1,3 +1,4 @@
+import { IconButton } from "../../components/primitives";
 import { useEffect, useState } from "react";
 import { X } from "@phosphor-icons/react";
 import {
@@ -63,9 +64,9 @@ export function ExperimentComparePanel({ ids, onClose }: { ids: string[]; onClos
             Shared assumption and result checks before interpreting differences; no automatic winner.
           </p>
         </div>
-        <button type="button" className="icon-button" aria-label="Close comparison" onClick={onClose}>
+        <IconButton label="Close comparison" onClick={onClose}>
           <X size={16} />
-        </button>
+        </IconButton>
       </header>
       {state.status === "loading" && <p className="muted">Comparing {ids.length} experiments…</p>}
       {state.status === "refused" && (

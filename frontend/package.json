@@ -10,18 +10,18 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@cloudflare/kumo": "2.14.0",
+    "@cloudflare/kumo": "^2.14.0",
     "@phosphor-icons/react": "^2.1.10",
     "geist": "1.7.2",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
   },
   "devDependencies": {
-    "jsdom": "27.4.0",
     "@types/node": "^26.6.3",
     "@types/react": "^19.1.10",
     "@types/react-dom": "^19.1.7",
     "@vitejs/plugin-react": "^5.0.2",
+    "jsdom": "27.4.0",
     "typescript": "~5.9.2",
     "vite": "^7.1.5",
     "vitest": "^4.1.11"

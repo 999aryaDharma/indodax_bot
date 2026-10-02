@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Input } from "@cloudflare/kumo";
 import { ArrowClockwise, CheckCircle, Warning, XCircle } from "@phosphor-icons/react";
 import { getSystemRead, type SystemItem, type SystemPage, type SystemView } from "../../api/system";
 import { useApi } from "../../api/useApi";
@@ -247,7 +248,7 @@ export function LogsPage({ now }: { now: Date }) {
         }}
       >
         <label className="filter-search">
-          <input type="search" value={filter} maxLength={128} placeholder="Filter log lines" aria-label="Filter log lines" onChange={(event) => setFilter(event.target.value)} />
+          <Input type="search" value={filter} maxLength={128} placeholder="Filter log lines" aria-label="Filter log lines" onChange={(event) => setFilter(event.target.value)} />
         </label>
         <Button variant="secondary" size="sm" type="submit">Apply filter</Button>
       </form>

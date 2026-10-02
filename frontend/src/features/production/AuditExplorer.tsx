@@ -4,7 +4,7 @@ import { getProductionAuditLog } from "../../api/client";
 import type { AuditEntryView } from "../../api/types";
 import { useApi } from "../../api/useApi";
 import { Button } from "../../components/Button";
-import { FilterSelect, MetricStrip, Panel, StatusBadge, type Tone } from "../../components/primitives";
+import { FilterSelect, IconButton, MetricStrip, Panel, StatusBadge, TabStrip, type Tone } from "../../components/primitives";
 import { formatWitaTimestamp } from "../../app/time";
 
 const PAGE = 20;
@@ -68,10 +68,7 @@ export function AuditExplorer({ now, onNavigate }: { now: Date; onNavigate?: (pa
           </Button>
         </div>
       </header>
-      <div className="tabs" role="tablist" aria-label="Log type">
-        <button type="button" role="tab" aria-selected="true">Audit events</button>
-        <button type="button" role="tab" aria-selected="false" onClick={() => onNavigate?.("/system/logs")}>Service logs</button>
-      </div>
+      <TabStrip label="Log type" value="audit" options={[{ value: "audit", label: "Audit events" }, { value: "logs", label: "Service logs" }]} onChange={(next) => { if (next === "logs") onNavigate?.("/system/logs"); }} />
       {state.error && (
         <div className="read-notice is-critical" role="alert">
           <strong>Could not read the audit log</strong>
@@ -160,12 +157,12 @@ export function AuditExplorer({ now, onNavigate }: { now: Date; onNavigate?: (pa
                 Showing {view.entries.length === 0 ? 0 : view.offset + 1}–{view.offset + view.entries.length} of {view.total.toLocaleString("en-US")} entries
               </span>
               <span className="pager">
-                <button type="button" className="icon-button" aria-label="Newer entries" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
+                <IconButton label="Newer entries" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
                   <CaretLeft size={14} />
-                </button>
-                <button type="button" className="icon-button" aria-label="Older entries" disabled={offset + PAGE >= view.total} onClick={() => setOffset(offset + PAGE)}>
+                </IconButton>
+                <IconButton label="Older entries" disabled={offset + PAGE >= view.total} onClick={() => setOffset(offset + PAGE)}>
                   <CaretRight size={14} />
-                </button>
+                </IconButton>
               </span>
             </div>
           </Panel>

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Badge, Button as KumoButton, LayerCard, Select, Table, Tabs, Text } from "@cloudflare/kumo";
 import {
   CheckCircle,
   Checks,
@@ -24,13 +25,23 @@ const ORDER_STATES: Record<string, { tone: Tone; icon: ReactNode }> = {
   REJECTED: { tone: "neutral", icon: <Prohibit size={12} weight="bold" /> },
 };
 
+const BADGE_VARIANT: Record<Tone, "info" | "success" | "warning" | "error" | "neutral" | "purple" | "teal"> = {
+  info: "info",
+  good: "success",
+  warn: "warning",
+  crit: "error",
+  neutral: "neutral",
+  research: "purple",
+  recovery: "teal",
+};
+
 /** Status is never colour-only: every badge carries an icon and the state text (DESIGN.md §12). */
 export function StatusBadge({ tone, icon, children }: { tone: Tone; icon?: ReactNode; children: ReactNode }) {
   return (
-    <span className={`badge badge--${tone}`}>
+    <Badge variant={BADGE_VARIANT[tone]} className="status-badge">
       {icon}
       {children}
-    </span>
+    </Badge>
   );
 }
 
@@ -57,16 +68,24 @@ export function Panel({
   flush?: boolean;
 }) {
   return (
-    <section className={`panel ${flush ? "panel--flush" : ""}`}>
+    <LayerCard className={`panel ${flush ? "panel--flush" : ""}`}>
       {(title || meta || actions) && (
-        <header className="panel__head">
-          {title && <h2>{title}</h2>}
-          {meta && <span className={`panel__meta ${typeof meta === "string" && meta.length > 44 ? "panel__meta--long" : ""}`}>{meta}</span>}
+        <LayerCard.Secondary className="panel__head">
+          {title && (
+            <Text as="h2" variant="heading" size="lg">
+              {title}
+            </Text>
+          )}
+          {meta && (
+            <Text as="span" variant="secondary" DANGEROUS_className={`panel__meta ${typeof meta === "string" && meta.length > 44 ? "panel__meta--long" : ""}`}>
+              {meta}
+            </Text>
+          )}
           {actions && <div className="panel__actions">{actions}</div>}
-        </header>
+        </LayerCard.Secondary>
       )}
-      {children}
-    </section>
+      <LayerCard.Primary className="panel__body">{children}</LayerCard.Primary>
+    </LayerCard>
   );
 }
 
@@ -83,17 +102,72 @@ export function Segmented<T extends string>({
 }) {
   return (
     <div className="segmented" role="group" aria-label={label}>
-      {options.map((option) => (
-        <button
-          type="button"
-          key={option.value}
-          aria-pressed={option.value === value}
-          onClick={() => onChange(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
+      <Tabs variant="segmented" size="sm" value={value} onValueChange={(next) => onChange(next as T)} tabs={options.map((option) => ({ value: option.value, label: option.label }))} />
     </div>
+  );
+}
+
+/** Underline tab strip (Kumo Tabs): the one tab control for every page. */
+export function TabStrip({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="tab-strip" role="group" aria-label={label}>
+      <Tabs variant="underline" value={value} onValueChange={onChange} tabs={options} />
+    </div>
+  );
+}
+
+export function IconButton({ label, onClick, disabled, children }: { label: string; onClick?: () => void; disabled?: boolean; children: ReactNode }) {
+  return (
+    <KumoButton variant="ghost" shape="square" size="sm" type="button" aria-label={label} disabled={disabled} onClick={onClick}>
+      {children}
+    </KumoButton>
+  );
+}
+
+export type SelectOption = { value: string; label: ReactNode };
+
+/** Single-select field (Kumo Select). The label is announced even when it is visually hidden. */
+export function SelectField({
+  label,
+  value,
+  options,
+  onChange,
+  placeholder,
+  disabled,
+  hideLabel,
+  size = "base",
+}: {
+  label: string;
+  value: string;
+  options: SelectOption[];
+  onChange: (value: string) => void;
+  placeholder?: string;
+  disabled?: boolean;
+  hideLabel?: boolean;
+  size?: "xs" | "sm" | "base" | "lg";
+}) {
+  const props = hideLabel ? { "aria-label": label } : { label };
+  return (
+    <Select
+      {...props}
+      size={size}
+      className="w-full"
+      value={value === "" ? null : value}
+      placeholder={placeholder}
+      disabled={disabled}
+      onValueChange={(next) => onChange(next == null ? "" : String(next))}
+      items={options}
+    />
   );
 }
 
@@ -109,16 +183,17 @@ export function FilterSelect({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="filter-select">
-      <span>{label}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="filter-select">
+      <Select
+        aria-label={label}
+        label={label}
+       
+        size="sm"
+        value={value}
+        onValueChange={(next) => onChange(String(next ?? value))}
+        items={Object.fromEntries(options.map((option) => [option, option]))}
+      />
+    </div>
   );
 }
 
@@ -158,39 +233,39 @@ export function GridTable<T>({
 }) {
   return (
     <div className="grid-table-scroll">
-      <table className="grid-table">
-        <thead>
-          <tr>
+      <Table className="grid-table">
+        <Table.Header>
+          <Table.Row>
             {columns.map((column) => (
-              <th scope="col" key={column.label} className={column.align === "num" ? "num" : undefined}>
+              <Table.Head key={column.label} className={column.align === "num" ? "num" : undefined}>
                 {column.label}
-              </th>
+              </Table.Head>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </Table.Row>
+        </Table.Header>
+        <Table.Body>
           {rows.length ? (
             rows.map((row) => (
-              <tr
+              <Table.Row
                 key={rowKey(row)}
                 className={rowClass?.(row)}
                 data-clickable={onRowClick ? "true" : undefined}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
               >
                 {columns.map((column) => (
-                  <td key={column.label} className={column.align}>
+                  <Table.Cell key={column.label} className={column.align}>
                     {column.cell(row)}
-                  </td>
+                  </Table.Cell>
                 ))}
-              </tr>
+              </Table.Row>
             ))
           ) : (
-            <tr className="empty-row">
-              <td colSpan={columns.length}>{empty}</td>
-            </tr>
+            <Table.Row className="empty-row">
+              <Table.Cell colSpan={columns.length}>{empty}</Table.Cell>
+            </Table.Row>
           )}
-        </tbody>
-      </table>
+        </Table.Body>
+      </Table>
     </div>
   );
 }

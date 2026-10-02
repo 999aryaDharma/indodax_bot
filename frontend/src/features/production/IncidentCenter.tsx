@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Input } from "@cloudflare/kumo";
 import { ArrowClockwise, CaretDown, CaretRight, CheckCircle, Copy, Gear, Info, MagnifyingGlass, WarningCircle, Warning } from "@phosphor-icons/react";
 import { getProductionIncidents } from "../../api/client";
 import type { IncidentEventView, IncidentSeverity, IncidentView } from "../../api/types";
@@ -132,7 +133,7 @@ export function IncidentCenter({ now }: { now: Date }) {
         />
         <label className="filter-search">
           <MagnifyingGlass size={14} aria-hidden="true" />
-          <input type="search" value={query} placeholder="Search incident or event" aria-label="Search incident or event" onChange={(event) => setQuery(event.target.value)} />
+          <Input type="search" value={query} placeholder="Search incident or event" aria-label="Search incident or event" onChange={(event) => setQuery(event.target.value)} />
         </label>
       </div>
       {state.error && (

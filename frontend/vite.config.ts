@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
 const backendPort = process.env.BACKEND_PORT || process.env.PRODUCTION_API_PORT || "8001";
@@ -10,6 +10,7 @@ if (ports.some(port => !/^\d+$/.test(port) || Number(port) < 1 || Number(port) >
 
 export default defineConfig({
   plugins: [react()],
+  test: { setupFiles: ["./src/test/setup.ts"] },
   server: {
     port: 5175,
     proxy: {

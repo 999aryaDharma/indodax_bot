@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Input } from "@cloudflare/kumo";
 import { Button } from "../../components/Button";
 import { ExperimentComparePanel } from "./ExperimentCompare";
 import { FirstRunGuide } from "./FirstRunGuide";
@@ -602,7 +603,7 @@ function CollectionPage({ collection }: { collection: ResearchCollection }) {
             <h2>Results</h2>
             <label className="research-filter">
               Filter current page
-              <input type="search" value={filter} onChange={event => setFilter(event.target.value)} />
+              <Input aria-label="Filter current page" type="search" value={filter} onChange={event => setFilter(event.target.value)} />
             </label>
           </div>
           <p className="resource-reason">Current page filter · {list.response.data.total_count} records reported by source</p>

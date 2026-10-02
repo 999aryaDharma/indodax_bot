@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Input } from "@cloudflare/kumo";
 import { Button } from "../../components/Button";
 import { ControlPlaneError, getProductionApprovals, getProductionCommandState, postApprovalDecide } from "../../api/client";
 import type { ApprovalItemView, ApprovalsView, CommandReceipt, CommandStateView } from "../../api/types";
@@ -200,7 +201,7 @@ export function ApprovalsPage({ now }: { now: Date }) {
             <span>
               Operator reason <small>(min {MIN_REASON_LENGTH} characters, kept in the audit trail)</small>
             </span>
-            <input aria-label="Operator reason" value={reason} autoComplete="off" onChange={(event) => setReason(event.target.value)} />
+            <Input aria-label="Operator reason" value={reason} autoComplete="off" onChange={(event) => setReason(event.target.value)} />
           </label>
           {receipt && (
             <div className={`read-notice ${receipt.status === "BLOCKED" ? "is-critical" : ""}`} role="status">

@@ -1,3 +1,4 @@
+import { IconButton } from "../../components/primitives";
 import { useEffect, useState } from "react";
 import { X } from "@phosphor-icons/react";
 import { ControlPlaneError, getProductionFillsPage } from "../../api/client";
@@ -70,9 +71,9 @@ export function OrderDetailDrawer({ order, onClose }: { order: OrderView; onClos
           <h2>{order.internal_order_id}</h2>
           <p className="muted">Order lifecycle from the OMS. Backend state is authoritative; this console does not modify it.</p>
         </div>
-        <button type="button" className="icon-button" aria-label="Close order detail" onClick={onClose}>
+        <IconButton label="Close order detail" onClick={onClose}>
           <X size={16} />
-        </button>
+        </IconButton>
       </header>
       <dl className="kv">
         {fact("OMS order", order.internal_order_id)}

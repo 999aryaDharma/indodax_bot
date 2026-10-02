@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Input } from "@cloudflare/kumo";
 import { MagnifyingGlass } from "@phosphor-icons/react";
 import {
   MIN_QUERY,
@@ -63,7 +64,7 @@ export function GlobalSearchPage({
       </header>
       <form className="search-form" onSubmit={submit} role="search">
         <MagnifyingGlass size={16} aria-hidden="true" />
-        <input
+        <Input
           value={draft}
           aria-label="Search entities"
           placeholder="Order, candidate, release, experiment or dataset id"

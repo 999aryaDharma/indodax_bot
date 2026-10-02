@@ -49,6 +49,8 @@ const render = async (props: Partial<React.ComponentProps<typeof TournamentArena
   await act(async () => { await Promise.resolve(); });
 };
 const tab = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(t => t.textContent === name)!;
+/** Kumo (Base UI) tabs activate on mousedown, which a bare click() does not send. */
+const press = (el: HTMLElement) => { el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); el.click(); };
 
 describe("Tournament arenas", () => {
   it("offers the two arenas as tabs and opens on live shadow", async () => {
@@ -97,7 +99,7 @@ describe("Tournament arenas", () => {
   it("the Experiments tab ranks runs per pair and dataset with gross PnL and a fee notice", async () => {
     serve(arenas());
     await render();
-    await act(async () => tab("Experiments").click());
+    await act(async () => press(tab("Experiments")));
     const board = container.querySelector<HTMLElement>('[data-pair="btc_idr"]')!;
     expect(board.textContent).toContain("ds-a");
     const rows = [...board.querySelectorAll<HTMLElement>("[data-experiment]")];
@@ -113,7 +115,7 @@ describe("Tournament arenas", () => {
   it("never offers a promote action: rank is not promotion", async () => {
     serve(arenas());
     await render();
-    await act(async () => tab("Experiments").click());
+    await act(async () => press(tab("Experiments")));
     const labels = [...container.querySelectorAll("button")].map(b => b.textContent);
     expect(labels.some(l => /promote|qualify/i.test(l ?? ""))).toBe(false);
     expect(container.textContent).toContain("not a promotion decision");
@@ -122,7 +124,7 @@ describe("Tournament arenas", () => {
   it("explains an unavailable arena instead of showing an empty board", async () => {
     serve(arenas({ experiment: { status: "UNAVAILABLE", reason: "EXPERIMENT_SOURCE_UNAVAILABLE" } }));
     await render();
-    await act(async () => tab("Experiments").click());
+    await act(async () => press(tab("Experiments")));
     expect(container.textContent).toContain("EXPERIMENT SOURCE UNAVAILABLE");
     expect(container.querySelector("[data-experiment]")).toBeNull();
   });

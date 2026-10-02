@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { Input } from "@cloudflare/kumo";
 import { ArrowDown, CheckCircle, WarningCircle } from "@phosphor-icons/react";
 import { compileRuntimePlan, createExperiment, researchIdentity, runExperiment, validateExperiment } from "../../api/research";
 import {
@@ -14,7 +15,7 @@ import {
   type ValidationReport,
 } from "../../api/researchWorkbench";
 import { Button } from "../../components/Button";
-import { MetricStrip, Panel, StatusBadge } from "../../components/primitives";
+import { MetricStrip, Panel, SelectField, StatusBadge, TabStrip } from "../../components/primitives";
 import { buildManifest, emptySelection, layersOf, type ComposerSelection } from "./composerManifest";
 import { Facts, Shell, day, list, obj, str, useCollection } from "./Registries";
 
@@ -164,13 +165,7 @@ export function ComposerPage({ onNavigate }: { onNavigate?: (path: string) => vo
     >
       <p className="wb-boundary">Draft validation checks structure and references. Publication does not grant runtime or Production qualification.</p>
       <div className="composer-top">
-        <div className="tabs" role="tablist" aria-label="Editing mode">
-          {(["form", "graph"] as const).map((name) => (
-            <button key={name} type="button" role="tab" aria-selected={mode === name} onClick={() => setMode(name)}>
-              {name === "form" ? "Form" : "Graph"}
-            </button>
-          ))}
-        </div>
+        <TabStrip label="Editing mode" value={mode} options={[{ value: "form", label: "Form" }, { value: "graph", label: "Graph" }]} onChange={(next) => setMode(next as typeof mode)} />
         <span className="muted">One declarative experiment manifest · {selection.name.trim() || "EXP-DRAFT"}</span>
         <Button variant="secondary" size="sm" disabled={!manifest || busy} onClick={() => void save()}>
           Save draft
@@ -191,17 +186,17 @@ export function ComposerPage({ onNavigate }: { onNavigate?: (path: string) => vo
           <Panel title="Market & dataset" meta="Choose a point-in-time dataset; missing bars block execution.">
             <div className="composer-fields">
               <Field label="Experiment name">
-                <input value={selection.name} placeholder="e.g. BTC C07 baseline" onChange={(event) => change({ name: event.target.value })} />
+                <Input aria-label="Experiment name" value={selection.name} placeholder="e.g. BTC C07 baseline" onChange={(event) => change({ name: event.target.value })} />
               </Field>
               <Field label="Dataset" note={dataset ? `${day(datasetManifest.actual_start)} → ${day(datasetManifest.actual_end)} · ${Number(datasetManifest.bar_count ?? 0).toLocaleString("en-US")} bars${quarantined ? " · QUARANTINED" : ""}` : "No dataset chosen"}>
-                <select value={datasetId} onChange={(event) => pickDataset(event.target.value)}>
-                  <option value="">{datasetItems.length ? "Select a dataset" : "No datasets registered"}</option>
-                  {datasetItems.map((item) => (
-                    <option key={researchIdentity(item)} value={researchIdentity(item)}>
-                      {str(obj(item.manifest).dataset_id)} {str(item.version)}
-                    </option>
-                  ))}
-                </select>
+                <SelectField
+                  hideLabel
+                  label="Dataset"
+                  value={datasetId}
+                  placeholder={datasetItems.length ? "Select a dataset" : "No datasets registered"}
+                  onChange={pickDataset}
+                  options={datasetItems.map((item) => ({ value: researchIdentity(item), label: `${str(obj(item.manifest).dataset_id)} ${str(item.version)}` }))}
+                />
               </Field>
             </div>
             <Facts rows={[["Venue", str(datasetManifest.venue).toUpperCase()], ["Pair", str(datasetManifest.pair).toUpperCase().replace("_", "/")], ["Timeframe", str(datasetManifest.timeframe).toUpperCase()]]} />
@@ -209,14 +204,14 @@ export function ComposerPage({ onNavigate }: { onNavigate?: (path: string) => vo
           <Panel title="Strategy & factors" meta="All components resolve to immutable versions.">
             <div className="composer-fields">
               <Field label="Technical strategy" note={strategyItem ? `family ${str(obj(strategyItem.manifest).family).replaceAll("_", " ")} · timeframe ${list(obj(strategyItem.manifest).timeframe_constraints).join(", ")}` : undefined}>
-                <select value={strategyItem ? researchIdentity(strategyItem) : ""} onChange={(event) => pickStrategy(event.target.value)}>
-                  <option value="">{strategyItems.length ? "Select a strategy" : "No strategies registered"}</option>
-                  {strategyItems.map((item) => (
-                    <option key={researchIdentity(item)} value={researchIdentity(item)}>
-                      {str(obj(item.manifest).strategy_id)} v{str(item.version)}
-                    </option>
-                  ))}
-                </select>
+                <SelectField
+                  hideLabel
+                  label="Technical strategy"
+                  value={strategyItem ? researchIdentity(strategyItem) : ""}
+                  placeholder={strategyItems.length ? "Select a strategy" : "No strategies registered"}
+                  onChange={pickStrategy}
+                  options={strategyItems.map((item) => ({ value: researchIdentity(item), label: `${str(obj(item.manifest).strategy_id)} v${str(item.version)}` }))}
+                />
               </Field>
             </div>
             <Facts rows={[["Regime filter", "UNAVAILABLE · no filter registry"], ["Fundamental", "UNAVAILABLE · no factor registry"], ["On-chain", "UNAVAILABLE · no factor registry"], ["Candidate", "None · experiment draft"]]} />
@@ -225,24 +220,29 @@ export function ComposerPage({ onNavigate }: { onNavigate?: (path: string) => vo
             <div className="composer-fields">
               {(["ml", "dl"] as const).map((slot) => (
                 <Field key={slot} label={slot === "ml" ? "ML model" : "DL model"}>
-                  <select value={selection[slot] ? "set" : ""} onChange={(event) => pickModel(slot, event.target.value)} disabled={modelItems.length === 0}>
-                    <option value="">{modelItems.length ? "None" : "No models registered"}</option>
-                    {modelItems.map((item) => (
-                      <option key={researchIdentity(item)} value={researchIdentity(item)}>
-                        {str(obj(item.manifest).model_id ?? item.artifact_id)} v{str(item.version)}
-                      </option>
-                    ))}
-                  </select>
+                  <SelectField
+                    hideLabel
+                    label={slot === "ml" ? "ML model" : "DL model"}
+                    value={selection[slot] ? "set" : ""}
+                    placeholder={modelItems.length ? "None" : "No models registered"}
+                    disabled={modelItems.length === 0}
+                    onChange={(next) => pickModel(slot, next)}
+                    options={modelItems.map((item) => ({ value: researchIdentity(item), label: `${str(obj(item.manifest).model_id ?? item.artifact_id)} v${str(item.version)}` }))}
+                  />
                 </Field>
               ))}
               <Field label="Combiner">
-                <select value={selection.ensemble} onChange={(event) => change({ ensemble: event.target.value as ComposerSelection["ensemble"] })} disabled={!selection.ml && !selection.dl}>
-                  <option value="soft_vote">Soft voting</option>
-                  <option value="none">None (single model)</option>
-                </select>
+                <SelectField
+                  hideLabel
+                  label="Combiner"
+                  value={selection.ensemble}
+                  disabled={!selection.ml && !selection.dl}
+                  onChange={(next) => change({ ensemble: next as ComposerSelection["ensemble"] })}
+                  options={[{ value: "soft_vote", label: "Soft voting" }, { value: "none", label: "None (single model)" }]}
+                />
               </Field>
               <Field label="Decision threshold">
-                <input type="number" min="0" max="1" step="0.01" value={selection.threshold} onChange={(event) => change({ threshold: Number(event.target.value) })} disabled={!selection.ml && !selection.dl} />
+                <Input aria-label="Decision threshold" type="number" min="0" max="1" step="0.01" value={selection.threshold} onChange={(event) => change({ threshold: Number(event.target.value) })} disabled={!selection.ml && !selection.dl} />
               </Field>
             </div>
             {modelItems.length === 0 && <p className="panel-note panel-note--pad">No trained model is registered, so a TA-only experiment is the only composable kind right now.</p>}
@@ -250,20 +250,20 @@ export function ComposerPage({ onNavigate }: { onNavigate?: (path: string) => vo
           <Panel title="Risk & execution" meta="Versioned policies; costs counted once.">
             <div className="composer-fields">
               <Field label="Policy set" note="sizing · exit · risk · cost · execution, taken from a published pipeline">
-                <select value={policySetId} onChange={(event) => pickPolicies(event.target.value)}>
-                  <option value="">{policySets.length ? "Select a policy set" : "No published pipeline to take policies from"}</option>
-                  {policySets.map((item) => (
-                    <option key={researchIdentity(item)} value={researchIdentity(item)}>
-                      from {str(obj(item.manifest).pipeline_id)}
-                    </option>
-                  ))}
-                </select>
+                <SelectField
+                  hideLabel
+                  label="Policy set"
+                  value={policySetId}
+                  placeholder={policySets.length ? "Select a policy set" : "No published pipeline to take policies from"}
+                  onChange={pickPolicies}
+                  options={policySets.map((item) => ({ value: researchIdentity(item), label: `from ${str(obj(item.manifest).pipeline_id)}` }))}
+                />
               </Field>
               <Field label="Seed">
-                <input type="number" value={seed} onChange={(event) => setSeed(Number(event.target.value))} />
+                <Input aria-label="Seed" type="number" value={seed} onChange={(event) => setSeed(Number(event.target.value))} />
               </Field>
               <Field label="Virtual cash (IDR)">
-                <input inputMode="numeric" value={capital} onChange={(event) => setCapital(event.target.value.replace(/[^0-9]/g, ""))} />
+                <Input aria-label="Virtual cash (IDR)" inputMode="numeric" value={capital} onChange={(event) => setCapital(event.target.value.replace(/[^0-9]/g, ""))} />
               </Field>
             </div>
             {selection.policies && (

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Input } from "@cloudflare/kumo";
 import { MagnifyingGlass } from "@phosphor-icons/react";
 import { routes } from "../../app/context";
 import { MIN_QUERY, SEARCH_KINDS } from "./searchEntities";
@@ -98,7 +99,7 @@ export function CommandPalette({
       >
         <div className="palette-input">
           <MagnifyingGlass size={16} aria-hidden="true" />
-          <input
+          <Input
             ref={inputRef}
             value={query}
             placeholder="Search orders, agents, candidates, releases, incidents, experiments, datasets"

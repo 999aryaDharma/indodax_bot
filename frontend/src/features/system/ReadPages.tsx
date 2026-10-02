@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Input } from "@cloudflare/kumo";
+import { Button } from "../../components/Button";
 import { getSystemRead, type SystemPage, type SystemView } from "../../api/system";
 import type { ApiEnvelope } from "../../api/types";
 import { formatWitaTimestamp } from "../../app/time";
@@ -31,14 +33,14 @@ export function SystemReadPage({ page }: { page: SystemPage }) {
   }, [page, filter, cursor, reload]);
   const refresh = () => setReload(value => value + 1);
   return <main className="workspace system-read">
-    <header className="page-heading"><div><h1>{titles[page]}</h1><p>Owned local reads · external readiness requires separate evidence</p></div><button onClick={refresh} disabled={loading}>Refresh</button></header>
+    <header className="page-heading"><div><h1>{titles[page]}</h1><p>Owned local reads · external readiness requires separate evidence</p></div><Button onClick={refresh} disabled={loading}>Refresh</Button></header>
     {(page === "logs" || page === "audit") && <form className="system-filter" onSubmit={event => { event.preventDefault(); setQuery({ page, filter: draft, cursor: "0" }); refresh(); }}>
-      <label htmlFor="system-filter">Filter entries</label><input id="system-filter" maxLength={128} value={draft} onChange={event => setDraft(event.target.value)} />
-      <button type="submit" disabled={loading}>Apply filter</button>
+      <label htmlFor="system-filter">Filter entries</label><Input id="system-filter" aria-label="Filter entries" maxLength={128} value={draft} onChange={event => setDraft(event.target.value)} />
+      <Button type="submit" variant="primary" disabled={loading}>Apply filter</Button>
     </form>}
-    {cursor !== "0" && <button disabled={loading} onClick={() => setQuery({ page, filter, cursor: "0" })}>First page</button>}
+    {cursor !== "0" && <Button disabled={loading} onClick={() => setQuery({ page, filter, cursor: "0" })}>First page</Button>}
     {loading && <p className="read-notice" role="status">Loading System evidence…</p>}
-    {error && <div className="read-notice" role="alert"><p>{error}</p><button onClick={refresh}>Try again</button></div>}
+    {error && <div className="read-notice" role="alert"><p>{error}</p><Button size="sm" onClick={refresh}>Try again</Button></div>}
     {lastKnown && <p className="read-notice" role="status">Last known evidence · STALE. {loading ? "Refreshing…" : "Refresh failed."} Values are not current readiness.</p>}
     {response && <>
       {response.data.process && <section className="data-panel"><h2>Local API process</h2><p>Observation describes this process only. Host, feeds, backups and clock qualification remain separate.</p><dl className="system-facts"><dt>PID</dt><dd>{response.data.process.pid}</dd><dt>Python version</dt><dd>{response.data.process.python_version}</dd><dt>Process uptime · seconds</dt><dd>{response.data.process.uptime_seconds.toFixed(1)}</dd></dl></section>}
@@ -47,11 +49,11 @@ export function SystemReadPage({ page }: { page: SystemPage }) {
         {source.evidence.reason && <p className="resource-reason">{source.evidence.reason.replaceAll("_", " ")}</p>}
         <dl className="system-facts"><dt>Source revision</dt><dd>{source.evidence.source_revision ?? "UNAVAILABLE"}</dd><dt>Observed · WITA</dt><dd>{source.evidence.as_of ? formatWitaTimestamp(source.evidence.as_of) : "UNAVAILABLE"}</dd></dl>
         {source.evidence.status === "AVAILABLE" && <div className="table-scroll"><table className="read-table"><thead><tr><th scope="col">Entry</th><th scope="col">Text</th><th scope="col">Detail</th></tr></thead><tbody>
-          {source.items.length ? source.items.map(item => <tr key={item.id}><td>{item.label}</td><td>{item.text}</td><td>{item.detail !== undefined ? <button onClick={() => setDetail(item.detail!)}>View detail</button> : "UNAVAILABLE"}</td></tr>) : <tr><td colSpan={3}>No entries match this read.</td></tr>}
+          {source.items.length ? source.items.map(item => <tr key={item.id}><td>{item.label}</td><td>{item.text}</td><td>{item.detail !== undefined ? <Button size="sm" onClick={() => setDetail(item.detail!)}>View detail</Button> : "UNAVAILABLE"}</td></tr>) : <tr><td colSpan={3}>No entries match this read.</td></tr>}
         </tbody></table></div>}
-        {source.next_cursor && <button disabled={loading || lastKnown} onClick={() => setQuery({ page, filter, cursor: source.next_cursor! })}>Next page</button>}
+        {source.next_cursor && <Button disabled={loading || lastKnown} onClick={() => setQuery({ page, filter, cursor: source.next_cursor! })}>Next page</Button>}
       </section>)}
-      {detail !== null && <section className="data-panel" aria-label="Entry detail"><h2>Entry detail</h2><p className="system-detail">{detail}</p><button onClick={() => setDetail(null)}>Close detail</button></section>}
+      {detail !== null && <section className="data-panel" aria-label="Entry detail"><h2>Entry detail</h2><p className="system-detail">{detail}</p><Button size="sm" onClick={() => setDetail(null)}>Close detail</Button></section>}
     </>}
     <footer className="workspace-foot">Read-only System inspection. Production and Research retain separate authority.</footer>
   </main>;

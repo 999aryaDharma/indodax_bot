@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { CheckCircle, Eye, WarningCircle } from "@phosphor-icons/react";
+import { Button } from "../components/Button";
 import { getProductionOverview, getProductionReconciliation, getProductionRisk } from "../api/client";
 import type { ProductionOverview, ReconciliationView, RiskView } from "../api/types";
 import { formatAge, formatWitaTimestamp } from "./time";
@@ -112,9 +113,9 @@ export function SafetyBanner({ state, onNavigate }: { state: SafetyState; onNavi
         <span> {state.message}</span>
         <p>{state.detail}</p>
       </div>
-      <button type="button" className="console-button console-button--sm" onClick={() => onNavigate(state.action.path)}>
+      <Button size="sm" onClick={() => onNavigate(state.action.path)}>
         {state.action.label}
-      </button>
+      </Button>
     </section>
   );
 }

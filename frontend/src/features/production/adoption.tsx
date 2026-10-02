@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Input } from "@cloudflare/kumo";
 import { CheckCircle, HandCoins, XCircle } from "@phosphor-icons/react";
 import { Button } from "../../components/Button";
 import { postAdoptionDecide, postAdoptionPropose } from "../../api/client";
@@ -240,7 +241,7 @@ export function AdoptionWorkflow({
         <>
           <label className="field">
             <span>Release reference (optional)</span>
-            <input
+            <Input
               aria-label="Release reference for adoption approval"
               value={release}
               onChange={(event) => setRelease(event.target.value)}
@@ -290,7 +291,7 @@ export function AdoptionWorkflow({
                       <td>{code}</td>
                       <td className="numeric">{balance.available}</td>
                       <td>
-                        <input
+                        <Input
                           aria-label={`Strategy for ${code}`}
                           value={row.strategy}
                           disabled={!row.selected}
@@ -298,7 +299,7 @@ export function AdoptionWorkflow({
                         />
                       </td>
                       <td className="numeric">
-                        <input
+                        <Input
                           aria-label={`Quantity for ${code}`}
                           inputMode="decimal"
                           value={row.quantity ?? balance.available}
@@ -307,7 +308,7 @@ export function AdoptionWorkflow({
                         />
                       </td>
                       <td className="numeric">
-                        <input
+                        <Input
                           aria-label={`Mark price for ${code}`}
                           inputMode="decimal"
                           value={row.mark}

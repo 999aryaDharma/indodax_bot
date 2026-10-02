@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Input, InputArea } from "@cloudflare/kumo";
 import { HandPalm, Pause, Play, ShieldWarning } from "@phosphor-icons/react";
 import { Button } from "../../components/Button";
 import {
@@ -172,7 +173,7 @@ export function ConfirmationModal({
             <span>
               Type <strong>{confirmPhrase}</strong> to confirm
             </span>
-            <input
+            <Input
               aria-label={`Type ${confirmPhrase} to confirm`}
               autoComplete="off"
               value={typed}
@@ -445,7 +446,7 @@ export function GuardedCommandPanel({
       <section className="command-card">
         <label className="field">
           <span>Operator reason (required, at least {MIN_REASON_LENGTH} characters; recorded in the audit receipt)</span>
-          <textarea
+          <InputArea
             aria-label="Operator reason"
             rows={2}
             value={reason}
@@ -733,7 +734,7 @@ export function GuardedCommandPanel({
         <div className="drain-row">
           <label className="field">
             <span>Strategy to drain</span>
-            <input
+            <Input
               aria-label="Strategy ID to drain"
               autoComplete="off"
               value={drainStrategy}

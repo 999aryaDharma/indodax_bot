@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Input } from "@cloudflare/kumo";
 import { ArrowClockwise, MagnifyingGlass } from "@phosphor-icons/react";
 import { FilterSelect, OrderStateBadge, ORDER_STATES, Segmented, StateChip } from "../../components/primitives";
 import { Button } from "../../components/Button";
@@ -671,7 +672,7 @@ export function OrdersPage({
             <FilterSelect label="State" value={stateFilter} options={states} onChange={setStateFilter} />
             <label className="filter-search">
               <MagnifyingGlass size={14} aria-hidden="true" />
-              <input
+              <Input
                 type="search"
                 value={query}
                 placeholder="Search order, client, venue ID"

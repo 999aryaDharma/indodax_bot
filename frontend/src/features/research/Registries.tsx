@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ArrowClockwise } from "@phosphor-icons/react";
+import { Empty as KumoEmpty } from "@cloudflare/kumo";
 import {
   getResearchCollection,
   getResearchCoverage,
@@ -11,7 +12,7 @@ import {
 import { useApi } from "../../api/useApi";
 import type { ApiEnvelope } from "../../api/types";
 import { Button } from "../../components/Button";
-import { GridTable, MetricStrip, Panel, StatusBadge, type Tone } from "../../components/primitives";
+import { GridTable, MetricStrip, Panel, StatusBadge, TabStrip, type Tone } from "../../components/primitives";
 
 /** Deep links from search (`?selected=`) open the named record. */
 export const initialSelected = (): string | null =>
@@ -141,12 +142,7 @@ export function Shell({
 }
 
 export function Empty({ title, text }: { title: string; text: string }) {
-  return (
-    <div className="panel-body">
-      <h3>{title}</h3>
-      <p>{text}</p>
-    </div>
-  );
+  return <KumoEmpty size="sm" title={title} description={text} />;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -269,13 +265,7 @@ export function ModelsPage() {
 
   return (
     <Shell title="Models" subtitle="Registered ML and DL artifacts are immutable and tied to training data, feature schema and code identity." onRefresh={models.reload} error={models.error}>
-      <div className="tabs" role="tablist" aria-label="Model family">
-        {MODEL_FAMILIES.map((name) => (
-          <button key={name} type="button" role="tab" aria-selected={family === name} onClick={() => setFamily(name)}>
-            {name}
-          </button>
-        ))}
-      </div>
+      <TabStrip label="Model family" value={family} options={MODEL_FAMILIES.map((name) => ({ value: name, label: name }))} onChange={(next) => setFamily(next as typeof family)} />
       <Panel title="Model registry" meta={`${rows.length} shown`}>
         {rows.length === 0 ? (
           <Empty

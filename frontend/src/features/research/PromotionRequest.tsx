@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { InputArea } from "@cloudflare/kumo";
 import { submitPromotion, type ResearchItem } from "../../api/research";
 import { Button } from "../../components/Button";
-import { Panel } from "../../components/primitives";
+import { Panel, SelectField } from "../../components/primitives";
 import { Empty, Facts, list, obj, short, str, useCollection } from "./Registries";
 
 /** Forward evidence a candidate needs before Research may ask Production governance to review it. */
@@ -78,16 +79,12 @@ export function PromotionRequestPanel({ onSubmitted }: { onSubmitted: () => void
 
   return (
     <Panel title="New promotion request" meta="Immutable bundle">
-      <label className="composer-field">
-        <span>Candidate</span>
-        <select value={str(candidate?.id)} onChange={(event) => setPick(event.target.value)}>
-          {rows.map((row) => (
-            <option key={str(row.id)} value={str(row.id)}>
-              {`${str(row.candidate_id)} ${str(row.version)} — ${str(row.status).replaceAll("_", " ")}`}
-            </option>
-          ))}
-        </select>
-      </label>
+      <SelectField
+        label="Candidate"
+        value={str(candidate?.id)}
+        onChange={setPick}
+        options={rows.map((row) => ({ value: str(row.id), label: `${str(row.candidate_id)} ${str(row.version)} — ${str(row.status).replaceAll("_", " ")}` }))}
+      />
       {blockers.length > 0 && (
         <div className="read-notice stale-evidence" role="alert">
           <strong>NOT SUBMITTABLE</strong>
@@ -114,10 +111,7 @@ export function PromotionRequestPanel({ onSubmitted }: { onSubmitted: () => void
           </li>
         ))}
       </ol>
-      <label className="composer-field">
-        <span>Reason for request</span>
-        <textarea value={reason} rows={3} onChange={(event) => setReason(event.target.value)} placeholder="What evidence supports promotion review?" />
-      </label>
+      <InputArea label="Reason for request" value={reason} rows={3} onChange={(event) => setReason(event.target.value)} placeholder="What evidence supports promotion review?" />
       <div className="action-bar">
         <Button variant="primary" size="sm" disabled={!ready || busy} onClick={() => void submit()}>
           Submit promotion request

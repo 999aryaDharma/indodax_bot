@@ -1,3 +1,4 @@
+import { TabStrip } from "../../components/primitives";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../components/Button";
 import { getResearchArenas, type ArenasData, type ExperimentBoard, type MetricValueData, type ShadowCohort } from "../../api/research";
@@ -155,10 +156,7 @@ export function TournamentArena({ onOpenCohort, onOpenRegistry }: { onOpenCohort
           <Button variant="secondary" size="sm" onClick={() => void load()} disabled={loading}>Refresh</Button>
         </div>
       </header>
-      <div role="tablist" aria-label="Tournament arena" className="arena-tabs">
-        <button type="button" role="tab" aria-selected={tab === "shadow"} onClick={() => setTab("shadow")}>Live shadow</button>
-        <button type="button" role="tab" aria-selected={tab === "experiment"} onClick={() => setTab("experiment")}>Experiments</button>
-      </div>
+      <TabStrip label="Tournament arena" value={tab} options={[{ value: "shadow", label: "Live shadow" }, { value: "experiment", label: "Experiments" }]} onChange={(next) => setTab(next as typeof tab)} />
       <p className="read-notice" role="note">Rank is not Production qualification. Promotion needs 90 days forward, 100 closed trades and clean operations, and goes through the Promotions workflow.</p>
       {loading && !data && <div className="read-notice" role="status">Loading tournament boards…</div>}
       {error && (

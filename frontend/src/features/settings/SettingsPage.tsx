@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ControlPlaneError, getProductionSession } from "../../api/client";
+import { SelectField, TabStrip } from "../../components/primitives";
 import type { SessionView } from "../../api/types";
 import { routes } from "../../app/context";
 import { isLandingPath, type Preferences } from "../../app/preferences";
@@ -26,20 +27,12 @@ export function SettingsTabs({
   onChange: (section: SettingsSection) => void;
 }) {
   return (
-    <div className="settings-tabs" role="tablist" aria-label="Settings sections">
-      {SETTINGS_SECTIONS.map((section) => (
-        <button
-          key={section.key}
-          type="button"
-          role="tab"
-          aria-selected={section.key === active}
-          className={section.key === active ? "active" : ""}
-          onClick={() => onChange(section.key)}
-        >
-          {section.label}
-        </button>
-      ))}
-    </div>
+    <TabStrip
+      label="Settings sections"
+      value={active}
+      options={SETTINGS_SECTIONS.map((section) => ({ value: section.key, label: section.label }))}
+      onChange={(next) => onChange(next as SettingsSection)}
+    />
   );
 }
 
@@ -238,34 +231,22 @@ function ConsolePreferences({
         Collapse sidebar on load
       </label>
       <h3>Defaults</h3>
-      <label className="field">
-        <span>Landing page</span>
-        <select
-          aria-label="Landing page"
-          value={preferences.landingPath}
-          onChange={(event) => onChange({ ...preferences, landingPath: event.target.value })}
-        >
-          {landingRoutes.map((route) => (
-            <option key={route.path} value={route.path}>
-              {route.context} · {route.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="field">
-        <span>Default pair scope (System Overview)</span>
-        <select
-          aria-label="Default pair scope"
-          value={preferences.defaultScope}
-          onChange={(event) =>
-            onChange({ ...preferences, defaultScope: event.target.value as Preferences["defaultScope"] })
-          }
-        >
-          <option value="all">All pairs</option>
-          <option value="btc_idr">BTC/IDR</option>
-          <option value="eth_idr">ETH/IDR</option>
-        </select>
-      </label>
+      <SelectField
+        label="Landing page"
+        value={preferences.landingPath}
+        onChange={(next) => onChange({ ...preferences, landingPath: next })}
+        options={landingRoutes.map((route) => ({ value: route.path, label: `${route.context} · ${route.label}` }))}
+      />
+      <SelectField
+        label="Default pair scope (System Overview)"
+        value={preferences.defaultScope}
+        onChange={(next) => onChange({ ...preferences, defaultScope: next as Preferences["defaultScope"] })}
+        options={[
+          { value: "all", label: "All pairs" },
+          { value: "btc_idr", label: "BTC/IDR" },
+          { value: "eth_idr", label: "ETH/IDR" },
+        ]}
+      />
     </section>
   );
 }
