@@ -8,6 +8,7 @@ import { ReconciliationMonitor } from "./ReconciliationMonitor";
 import { PositionsMonitor } from "./PositionsMonitor";
 import { PortfolioMonitor } from "./PortfolioMonitor";
 import { IncidentCenter } from "./IncidentCenter";
+import { AuditExplorer } from "./AuditExplorer";
 import { ReadinessGates } from "./ReadinessGates";
 import { AuditPage, FillsPage, OperationsPage, OrdersPage, PortfolioPage, PositionsPage, ReconciliationPage, ReleasesPage, RiskPage } from "./pages";
 import type { ReadState } from "./pages";
@@ -21,6 +22,7 @@ export function ProductionReadPage({ label, now, onNavigate }: { label: string; 
   if (label === "Positions") return <PositionsMonitor now={now} />;
   if (label === "Portfolio") return <PortfolioMonitor now={now} />;
   if (label === "Incidents") return <IncidentCenter now={now} />;
+  if (label === "Audit Trail") return <AuditExplorer now={now} onNavigate={onNavigate} />;
   if (label === "Readiness Gates") return <ReadinessGates now={now} />;
   return <ReadPageInner label={label} now={now} />;
 }

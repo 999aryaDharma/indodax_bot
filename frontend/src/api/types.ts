@@ -498,3 +498,36 @@ export type ReconDetailView = {
   duration_p95_ms: number | null;
   duration_max_ms: number | null;
 };
+
+export type AuditEntryView = {
+  seq: number;
+  at: string;
+  actor: string;
+  actor_class: string;
+  action: string;
+  resource: string;
+  reason: string;
+  result: string;
+  correlation_id: string | null;
+  source: string;
+  details: Record<string, unknown>;
+  entry_hash: string;
+};
+export type AuditLogView = {
+  evidence: ResourceEvidence;
+  entries: AuditEntryView[];
+  total: number;
+  offset: number;
+  limit: number;
+  hours: number;
+  summary_entries: number;
+  summary_operator: number;
+  summary_system: number;
+  summary_failed: number;
+  chain_integrity: "VERIFIED" | "BROKEN" | "UNKNOWN";
+  chain_checked: number;
+  chain_broken_at: number | null;
+  actors: string[];
+  actions: string[];
+  results: string[];
+};

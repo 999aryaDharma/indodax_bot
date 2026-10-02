@@ -39,6 +39,7 @@ import type {
   ReconDetailView,
   IncidentsView,
   ReadinessView,
+  AuditLogView,
 } from "./types";
 
 const baseUrl = "/api/v1";
@@ -966,3 +967,48 @@ function isReadiness(value: unknown): value is ReadinessView {
 
 export const getProductionReadiness = (signal?: AbortSignal) =>
   getEnvelope("/production/readiness", isReadiness, signal);
+
+function isAuditLog(value: unknown): value is AuditLogView {
+  return (
+    isRecord(value) &&
+    isEvidence(value.evidence) &&
+    Number.isSafeInteger(value.total) &&
+    Number.isSafeInteger(value.offset) &&
+    Number.isSafeInteger(value.limit) &&
+    Number.isSafeInteger(value.hours) &&
+    Number.isSafeInteger(value.summary_entries) &&
+    Number.isSafeInteger(value.summary_operator) &&
+    Number.isSafeInteger(value.summary_system) &&
+    Number.isSafeInteger(value.summary_failed) &&
+    ["VERIFIED", "BROKEN", "UNKNOWN"].includes(String(value.chain_integrity)) &&
+    Array.isArray(value.actors) &&
+    Array.isArray(value.actions) &&
+    Array.isArray(value.results) &&
+    Array.isArray(value.entries) &&
+    value.entries.every(
+      (entry) =>
+        isRecord(entry) &&
+        Number.isSafeInteger(entry.seq) &&
+        isTimestamp(entry.at) &&
+        typeof entry.actor === "string" &&
+        typeof entry.action === "string" &&
+        typeof entry.resource === "string" &&
+        typeof entry.reason === "string" &&
+        typeof entry.result === "string" &&
+        isRecord(entry.details) &&
+        typeof entry.entry_hash === "string",
+    )
+  );
+}
+
+export const getProductionAuditLog = (
+  params: { limit: number; offset: number; hours: number; actor?: string; action?: string; result?: string },
+  signal?: AbortSignal,
+) => {
+  const query = new URLSearchParams({ limit: String(params.limit), offset: String(params.offset), hours: String(params.hours) });
+  for (const key of ["actor", "action", "result"] as const) {
+    const value = params[key];
+    if (value) query.set(key, value);
+  }
+  return getEnvelope(`/production/audit/log?${query.toString()}`, isAuditLog, signal);
+};
