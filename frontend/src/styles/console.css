@@ -314,3 +314,15 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--blue); width: 
 .sidebar-collapsed .nav-group-title { display: none; }
 
 .console-notice { margin-top: 14px; }
+
+/* Kumo Sidebar inside the console shell: the shell owns width and the border, Kumo owns the rows. */
+.main-nav { flex: 1; min-height: 0; }
+.kumo-sidebar-host, .kumo-sidebar { background: transparent; height: auto; }
+.kumo-sidebar { border-right: 0; }
+.main-nav .nav-item[aria-current="page"] { background: var(--surface-2); color: var(--text-primary); font-weight: 550; }
+.main-nav .nav-item { color: var(--text-secondary); }
+.main-nav .nav-group-trigger { font-weight: 550; }
+.sidebar-collapsed .main-nav .nav-label, .sidebar-collapsed .main-nav .nav-group-trigger { font-size: 0; }
+.main-nav .nav-item svg { flex: none; }
+.main-nav [data-sidebar="menu-sub-button"], .main-nav .nav-item { display: flex; align-items: center; gap: 8px; }
+.sidebar-collapsed .main-nav .nav-label { display: none; }

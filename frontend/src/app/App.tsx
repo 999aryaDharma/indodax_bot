@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Pulse, ArrowClockwise, Circle, Compass, Gauge, ListBullets, ShieldCheck, CaretRight, CaretDown, ChartBar, SidebarSimple, Sun, Moon, MagnifyingGlass } from "@phosphor-icons/react";
+import { Pulse, ArrowClockwise, Circle, Compass, Gauge, ListBullets, ShieldCheck, CaretRight, ChartBar, SidebarSimple, Sun, Moon, MagnifyingGlass } from "@phosphor-icons/react";
+import { Sidebar } from "@cloudflare/kumo";
 import { Button } from "../components/Button";
+import { SelectField } from "../components/primitives";
 import { ControlPlaneError, getProductionApprovals, getProductionEquityHistory, getProductionRiskLimits, getProductionSnapshot, getProductionValuation, overviewDataForDisplay, snapshotResource } from "../api/client";
 import type { ApiEnvelope, ProductionOverview } from "../api/types";
 import { canReadProduction, capabilityState, entryPathFor, environmentForRoute, environments, mobileRoutes, navigationFor, routeForPath, routes, type Environment } from "./context";
@@ -248,17 +250,64 @@ export function App() {
       <div className="brand"><span className="brand-mark"><ChartBar size={17} /></span><span>INDODAX SYSTEMATIC<small>{active.context === "Research Workbench" ? "Research Workbench" : active.context === "System" ? "System Console" : "Production Console"}</small></span></div>
       <div className={`context-switch ${environment === "Research Workbench" ? "research-context" : ""}`}><span>Environment</span>
         <div className="environment-toggle" role="group" aria-label="Environment">{environments.map((env) => <button key={env} type="button" aria-pressed={environment === env} className={environment === env ? "selected" : ""} title={env === "Production Main" ? "Production Main: live agents, orders and account" : "Research Workbench: isolated experiments, shadow agents and tournaments"} onClick={() => switchEnvironment(env)}>{env === "Production Main" ? "Main" : "Research"}</button>)}</div></div>
-      <nav aria-label="Main navigation">{navigationFor(environment).map(({ name, labels, collapsible = true }) => {
-        const items = routes.filter(route => labels.includes(route.label)).map(({ label, path: target }) => {
-          const Icon = icons[label] ?? Gauge;
-          const badge = label === "Approvals" && pendingApprovals !== null && pendingApprovals > 0 ? pendingApprovals : null;
-          return <button key={label} title={label} className={`nav-item ${active.label === label ? "selected" : ""}`} onClick={() => navigate(target)} type="button" aria-current={active.label === label ? "page" : undefined} aria-label={badge === null ? undefined : `${label}, ${badge} pending`}><Icon size={14} weight="regular" /><span>{label}</span>{badge !== null && <span className="nav-badge">{badge}</span>}</button>;
-        });
-        if (!collapsible) return <div className="nav-group nav-group--static" key={name}><div className="nav-group-title">{name}</div>{items}</div>;
-        return <details className="nav-group" key={`${name}-${active.path}`} open={labels.includes(active.label)}>
-          <summary><span>{name}</span><CaretRight className="group-closed" size={12} /><CaretDown className="group-open" size={12} /></summary>{items}
-        </details>;
-      })}</nav>
+      <nav aria-label="Main navigation" className="main-nav"><Sidebar.Provider contained defaultOpen collapsible="none" className="kumo-sidebar-host">
+        <Sidebar className="kumo-sidebar">
+          <Sidebar.Content>
+            {navigationFor(environment).map(({ name, labels, collapsible = true }) => {
+              const entries = routes.filter(route => labels.includes(route.label));
+              const badgeFor = (label: string) => (label === "Approvals" && pendingApprovals !== null && pendingApprovals > 0 ? pendingApprovals : null);
+              if (!collapsible || collapsed) {
+                return (
+                  <Sidebar.Group key={name}>
+                    <div className="nav-group-title">{name}</div>
+                    <Sidebar.Menu>
+                      {entries.map(({ label, path: target }) => {
+                        const Icon = icons[label] ?? Gauge;
+                        const badge = badgeFor(label);
+                        return (
+                          <Sidebar.MenuItem key={label}>
+                            <Sidebar.MenuButton className="nav-item" icon={Icon} active={active.label === label} onClick={() => navigate(target)} title={label} aria-current={active.label === label ? "page" : undefined} aria-label={badge === null ? undefined : `${label}, ${badge} pending`}>
+                              <span className="nav-label">{label}</span>
+                              {badge !== null && <Sidebar.MenuBadge className="nav-badge">{badge}</Sidebar.MenuBadge>}
+                            </Sidebar.MenuButton>
+                          </Sidebar.MenuItem>
+                        );
+                      })}
+                    </Sidebar.Menu>
+                  </Sidebar.Group>
+                );
+              }
+              return (
+                <Sidebar.Group key={`${name}-${active.path}`}>
+                  <Sidebar.Menu>
+                    <Sidebar.MenuItem>
+                      <Sidebar.Collapsible defaultOpen={labels.includes(active.label)}>
+                        <Sidebar.CollapsibleTrigger render={<Sidebar.MenuButton className="nav-group-trigger">{name}<Sidebar.MenuChevron /></Sidebar.MenuButton>} />
+                        <Sidebar.CollapsibleContent>
+                          <Sidebar.MenuSub>
+                            {entries.map(({ label, path: target }) => {
+                              const badge = badgeFor(label);
+                              const SubIcon = icons[label] ?? Gauge;
+                              return (
+                                <Sidebar.MenuSubItem key={label}>
+                                  <Sidebar.MenuSubButton className="nav-item" active={active.label === label} onClick={() => navigate(target)} title={label} aria-current={active.label === label ? "page" : undefined} aria-label={badge === null ? undefined : `${label}, ${badge} pending`}>
+                                    <SubIcon size={14} weight="regular" /><span className="nav-label">{label}</span>
+                                    {badge !== null && <Sidebar.MenuBadge className="nav-badge">{badge}</Sidebar.MenuBadge>}
+                                  </Sidebar.MenuSubButton>
+                                </Sidebar.MenuSubItem>
+                              );
+                            })}
+                          </Sidebar.MenuSub>
+                        </Sidebar.CollapsibleContent>
+                      </Sidebar.Collapsible>
+                    </Sidebar.MenuItem>
+                  </Sidebar.Menu>
+                </Sidebar.Group>
+              );
+            })}
+          </Sidebar.Content>
+        </Sidebar>
+      </Sidebar.Provider></nav>
       <div className="sidebar-footer"><strong>{active.context}</strong><span>{active.label === "Workbench" ? "Isolated pipeline editing · WITA" : "Read-only monitoring · WITA"}</span><button className="collapse-control" type="button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed(!collapsed)}><SidebarSimple size={15} /><span>{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span></button></div>
     </aside>
     <nav className="mobile-nav" aria-label={`${active.context} quick navigation`}>
@@ -269,7 +318,7 @@ export function App() {
     </nav>
     <div className="main-column" id="main-content" tabIndex={-1}>
       <header className="global-bar"><div className="crumb"><span>{active.context === "Production Main" ? "Production Console" : active.context}</span><CaretRight size={12} /><strong>{active.label}</strong></div>
-        <select className="mobile-context" aria-label="Workspace" value={active.context} onChange={event => navigate(event.target.value === "Research Workbench" ? "/research/workbench" : event.target.value === "System" ? "/system/infrastructure" : "/production/overview")}><option>Production Main</option><option>Research Workbench</option><option>System</option></select>
+        <div className="mobile-context"><SelectField hideLabel size="sm" label="Workspace" value={active.context} onChange={next => navigate(next === "Research Workbench" ? "/research/workbench" : next === "System" ? "/system/infrastructure" : "/production/overview")} options={["Production Main", "Research Workbench", "System"].map(name => ({ value: name, label: name }))} /></div>
         {active.label === "System Overview" && <div className="scope-control" role="group" aria-label="Positions and orders pair scope">{[["all", "All pairs"], ["btc_idr", "BTC/IDR"], ["eth_idr", "ETH/IDR"]].map(([value, label]) => <button key={value} type="button" aria-pressed={scope === value} onClick={() => setScope(value)}>{label}</button>)}</div>}
         <div className="global-states"><button className="icon-button search-trigger" type="button" aria-label="Search (Ctrl K)" title="Search · Ctrl K" onClick={() => setPaletteOpen(true)}><MagnifyingGlass size={15} /><kbd>Ctrl K</kbd></button><time aria-label={`WITA (UTC+8), ${formatWitaClock(now)}`} title="Asia/Makassar (UTC+8)">WITA {formatWitaClock(now)}</time>{active.context === "Production Main" ? <ContextStatus status={productionStatus} now={now} /> : <span className="environment-badge">{active.context === "Research Workbench" ? "ISOLATED" : "SYSTEM"}</span>}<button className="icon-button" type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`} title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}>{theme === "light" ? <Moon size={16} /> : <Sun size={16} />}</button><span className="operator-avatar" title={active.label === "Workbench" ? "Research draft editing; no Production authority" : "Read-only surface"}>{active.label === "Workbench" ? "LAB" : "RO"}</span></div></header>
       {active.context === "Production Main" && !(active.label === "Reconciliation" && banner?.title === "RECONCILIATION MISMATCH") && <SafetyBanner state={banner} onNavigate={navigate} />}
