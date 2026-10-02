@@ -131,4 +131,66 @@ export function StateChip({ tone, icon, label, count }: { tone: Tone; icon?: Rea
   );
 }
 
+
+export type GridColumn<T> = {
+  label: string;
+  cell: (row: T) => ReactNode;
+  align?: "num" | "mono" | "muted";
+};
+
+/** Compact data table (DESIGN.md §18): sticky header, numeric alignment, optional row click. */
+export function GridTable<T>({
+  columns,
+  rows,
+  rowKey,
+  empty,
+  onRowClick,
+  rowClass,
+}: {
+  columns: GridColumn<T>[];
+  rows: T[];
+  rowKey: (row: T) => string;
+  empty: ReactNode;
+  onRowClick?: (row: T) => void;
+  rowClass?: (row: T) => string | undefined;
+}) {
+  return (
+    <div className="grid-table-scroll">
+      <table className="grid-table">
+        <thead>
+          <tr>
+            {columns.map((column) => (
+              <th scope="col" key={column.label} className={column.align === "num" ? "num" : undefined}>
+                {column.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.length ? (
+            rows.map((row) => (
+              <tr
+                key={rowKey(row)}
+                className={rowClass?.(row)}
+                data-clickable={onRowClick ? "true" : undefined}
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+              >
+                {columns.map((column) => (
+                  <td key={column.label} className={column.align}>
+                    {column.cell(row)}
+                  </td>
+                ))}
+              </tr>
+            ))
+          ) : (
+            <tr className="empty-row">
+              <td colSpan={columns.length}>{empty}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export { ORDER_STATES };

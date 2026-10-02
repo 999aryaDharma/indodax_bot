@@ -33,6 +33,9 @@ import type {
   SessionView,
   VenueHealthView,
   UnadoptedAssetView,
+  ValuationView,
+  EquityHistoryView,
+  RiskLimitsView,
 } from "./types";
 
 const baseUrl = "/api/v1";
@@ -752,3 +755,89 @@ export const postApprovalDecide = (
   payload: ApprovalDecideRequest,
   signal?: AbortSignal,
 ) => postProductionCommand("/approvals/decide", payload, signal);
+
+
+const isNullableTimestamp = (value: unknown): value is string | null => value === null || isTimestamp(value);
+
+function isValuation(value: unknown): value is ValuationView {
+  return (
+    isRecord(value) &&
+    isEvidence(value.evidence) &&
+    isNullableString(value.quote_currency) &&
+    isNullableDecimal(value.equity) &&
+    isNullableDecimal(value.cash) &&
+    isNullableDecimal(value.exposure) &&
+    isNullableDecimal(value.exposure_fraction) &&
+    Array.isArray(value.assets) &&
+    value.assets.every(
+      (asset) =>
+        isRecord(asset) &&
+        typeof asset.currency === "string" &&
+        isDecimal(asset.total) &&
+        isNullableDecimal(asset.mark_price) &&
+        isNullableDecimal(asset.value) &&
+        isNullableDecimal(asset.weight),
+    ) &&
+    Array.isArray(value.unpriced) &&
+    isNullableString(value.marks_source) &&
+    isNullableTimestamp(value.marks_as_of)
+  );
+}
+
+function isEquityHistory(value: unknown): value is EquityHistoryView {
+  return (
+    isRecord(value) &&
+    isEvidence(value.evidence) &&
+    typeof value.range === "string" &&
+    Array.isArray(value.points) &&
+    value.points.every(
+      (point) =>
+        isRecord(point) &&
+        isTimestamp(point.at) &&
+        isDecimal(point.equity) &&
+        isDecimal(point.cash) &&
+        isDecimal(point.exposure),
+    ) &&
+    isNullableTimestamp(value.observed_since) &&
+    isNullableDecimal(value.peak) &&
+    isNullableTimestamp(value.peak_at) &&
+    isNullableDecimal(value.drawdown) &&
+    isNullableDecimal(value.day_open) &&
+    isNullableString(value.day_open_basis) &&
+    isNullableDecimal(value.week_open) &&
+    isNullableString(value.week_open_basis) &&
+    isNullableDecimal(value.daily_pnl) &&
+    isNullableDecimal(value.daily_pnl_fraction) &&
+    Number.isSafeInteger(value.total_points)
+  );
+}
+
+function isRiskLimits(value: unknown): value is RiskLimitsView {
+  return (
+    isRecord(value) &&
+    isEvidence(value.evidence) &&
+    isNullableString(value.policy_id) &&
+    isNullableString(value.policy_version) &&
+    isDecimal(value.warn_at) &&
+    Array.isArray(value.items) &&
+    value.items.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.key === "string" &&
+        typeof item.label === "string" &&
+        isNullableDecimal(item.used) &&
+        isNullableDecimal(item.limit) &&
+        (item.unit === "FRACTION" || item.unit === "COUNT") &&
+        isNullableDecimal(item.utilization) &&
+        ["WITHIN_LIMIT", "WARN", "BREACH", "UNAVAILABLE"].includes(String(item.status)) &&
+        isNullableString(item.basis),
+    )
+  );
+}
+
+export const getProductionValuation = (signal?: AbortSignal) =>
+  getEnvelope("/production/valuation", isValuation, signal);
+export const getProductionEquityHistory = (range: string, signal?: AbortSignal) =>
+  getEnvelope(`/production/equity-history?range=${encodeURIComponent(range)}`, isEquityHistory, signal);
+export const getProductionRiskLimits = (signal?: AbortSignal) =>
+  getEnvelope("/production/risk-limits", isRiskLimits, signal);

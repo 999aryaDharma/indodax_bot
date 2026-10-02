@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChartLine, ArrowUpRight, ShieldCheck } from "@phosphor-icons/react";
+import { ArrowUpRight, ChartLine, Power, ShieldCheck, Eye } from "@phosphor-icons/react";
 import type {
   ApiEnvelope,
   ResourceEvidence,
@@ -9,9 +9,13 @@ import type {
   RiskView,
   ReconciliationView,
   AuditView,
+  ValuationView,
+  EquityHistoryView,
+  RiskLimitsView,
 } from "../../api/types";
 import { formatAge, formatWitaTimestamp } from "../../app/time";
-import { Table } from "./pages";
+import { EquityChart, LimitBar, Sparkline } from "../../components/charts";
+import { GridTable, OrderStateBadge, Segmented, StatusBadge } from "../../components/primitives";
 
 export type DashboardResources = {
   portfolio?: ApiEnvelope<PortfolioView>;
@@ -20,7 +24,13 @@ export type DashboardResources = {
   risk?: ApiEnvelope<RiskView>;
   reconciliation?: ApiEnvelope<ReconciliationView>;
   audit?: ApiEnvelope<AuditView>;
+  valuation?: ApiEnvelope<ValuationView>;
+  history?: ApiEnvelope<EquityHistoryView>;
+  limits?: ApiEnvelope<RiskLimitsView>;
 };
+
+export const HISTORY_RANGES = ["1h", "6h", "24h", "7d", "30d", "90d"] as const;
+export type HistoryRange = (typeof HISTORY_RANGES)[number];
 
 export function dashboardData<T extends { evidence: ResourceEvidence }>(
   response?: ApiEnvelope<T>,
@@ -42,23 +52,40 @@ export function accountValue(
   return `${currency?.toUpperCase() === "IDR" ? "Rp " : currency ? `${currency.toUpperCase()} ` : ""}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${fraction ? `.${fraction}` : ""}`;
 }
 
+/** Derived money (marks x quantity) arrives rounded to cents; drop a meaningless ".00". */
+const derived = (value: string | null | undefined) =>
+  value == null ? value : value.includes(".") ? value.replace(/\.?0+$/, "") : value;
+
+const pct = (fraction: string | null | undefined, digits = 1) =>
+  fraction == null ? "—" : `${(Number(fraction) * 100).toFixed(digits)}%`;
+const signedPct = (fraction: string | null | undefined) =>
+  fraction == null ? "—" : `${Number(fraction) >= 0 ? "+" : "−"}${Math.abs(Number(fraction) * 100).toFixed(2)}%`;
+const signedMoney = (value: string | null | undefined, currency: string | null | undefined) => {
+  if (value == null) return "—";
+  const negative = value.startsWith("-");
+  return `${negative ? "−" : "+"}${accountValue(negative ? value.slice(1) : value, currency)}`;
+};
+
 function Panel({
   title,
   href,
   evidence,
   now,
+  actions,
   children,
 }: {
   title: string;
   href?: string;
   evidence?: ResourceEvidence;
   now: Date;
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section className="dashboard-panel">
       <header className="dashboard-panel-heading">
         <h2>{title}</h2>
+        {actions}
         {href && (
           <a href={href} aria-label={`Open ${title}`}>
             <ArrowUpRight size={14} />
@@ -102,16 +129,25 @@ function Unavailable({
   return <div className="dashboard-unavailable">{children}</div>;
 }
 
+const pairLabel = (pair: string) => pair.toUpperCase().replaceAll("_", "/");
+const WORKING = new Set(["ACKNOWLEDGED", "OPEN", "PARTIAL", "PARTIALLY_FILLED", "CANCEL_PENDING", "UNKNOWN", "PENDING", "SUBMITTED"]);
+
 export function DashboardContent({
   resources = {},
   now,
   scope = "all",
   refreshing = false,
+  mode = null,
+  historyRange = "24h",
+  onHistoryRange,
 }: {
   resources?: DashboardResources;
   now: Date;
   scope?: string;
   refreshing?: boolean;
+  mode?: string | null;
+  historyRange?: HistoryRange;
+  onHistoryRange?: (range: HistoryRange) => void;
 }) {
   const portfolio = dashboardData(resources.portfolio);
   const balances =
@@ -121,6 +157,10 @@ export function DashboardContent({
   const risk = dashboardData(resources.risk);
   const reconciliation = dashboardData(resources.reconciliation);
   const audit = dashboardData(resources.audit);
+  const valuation = dashboardData(resources.valuation);
+  const history = resources.history?.data.evidence.status === "AVAILABLE" ? resources.history.data : undefined;
+  const limits = dashboardData(resources.limits);
+  const quote = balances?.quote_currency ?? valuation?.quote_currency ?? null;
   const alerts = [
     reconciliation &&
     (reconciliation.healthy === false ||
@@ -135,34 +175,63 @@ export function DashboardContent({
   ].filter((alert): alert is string => alert !== null);
   const matchesScope = (row: { pair: string }) =>
     scope === "all" || row.pair.toLowerCase().replaceAll("/", "_") === scope;
+  const equity = valuation?.equity ?? null;
+  const limitOf = (key: string) => limits?.items.find((item) => item.key === key);
+  const trend = history?.points.map((point) => Number(point.equity)) ?? [];
   const metrics = [
     {
       label: "Portfolio Equity",
-      value: accountValue(balances?.equity, balances?.quote_currency),
+      value: accountValue(derived(equity), quote),
       note:
-        balances?.equity == null
+        equity == null
           ? "Authoritative equity mark unavailable"
-          : "Production account · authoritative mark",
-      evidence: balances?.evidence,
+          : `Observed at ${valuation?.marks_source ?? "mark source"} · cash + positions`,
+      evidence: valuation?.evidence ?? balances?.evidence,
+      spark: trend,
     },
-    { label: "Daily P&L", value: "—", note: "Daily return series unavailable" },
+    {
+      label: "Daily P&L",
+      value: signedMoney(derived(history?.daily_pnl), quote),
+      note: history
+        ? `${signedPct(history.daily_pnl_fraction)} vs ${history.day_open_basis === "PREVIOUS_CLOSE" ? "prior close" : "first observation today"}`
+        : "Daily return series unavailable",
+    },
     {
       label: "Exposure",
-      value: "—",
-      note: "Account exposure snapshot unavailable",
+      value: pct(valuation?.exposure_fraction),
+      note: valuation?.exposure
+        ? `${accountValue(derived(valuation.exposure), quote)} in positions`
+        : "Account exposure snapshot unavailable",
     },
     {
       label: "Drawdown",
-      value: "—",
-      note: "Percentage and risk period unavailable",
+      value: pct(history?.drawdown, 2),
+      note: history
+        ? `Peak ${accountValue(derived(history.peak), quote)}${limitOf("drawdown")?.limit ? ` · limit ${pct(limitOf("drawdown")?.limit, 0)}` : ""}`
+        : "Percentage and risk period unavailable",
     },
     {
       label: "Available Cash",
-      value: accountValue(balances?.quote_available, balances?.quote_currency),
-      note: "Available quote balance · account-wide",
+      value: accountValue(balances?.quote_available, quote),
+      note:
+        balances?.quote_available != null && equity
+          ? `${pct(String(Number(balances.quote_available) / Number(equity)))} of equity · account-wide`
+          : "Available quote balance · account-wide",
       evidence: balances?.evidence,
     },
   ];
+  const marks = new Map(valuation?.assets.map((asset) => [asset.currency, asset.mark_price]) ?? []);
+  const killLabel =
+    risk?.kill_switch_active == null ? "UNKNOWN" : risk.kill_switch_active ? "ARMED" : "DISARMED";
+  const equityRows =
+    balances && positions?.financial_authority === "AVAILABLE"
+      ? balances.balances
+          .filter((balance) => balance.currency !== quote)
+          .map((balance) => {
+            const internal = positions.data.find((p) => p.pair === `${balance.currency}_${quote ?? "idr"}`);
+            return { currency: balance.currency, venue: balance.total, internal: internal?.base_qty ?? "0" };
+          })
+      : null;
   return (
     <>
       {refreshing && (
@@ -195,6 +264,9 @@ export function DashboardContent({
             )}
             <strong>{metric.value}</strong>
             <p>{metric.note}</p>
+            {metric.spark && metric.spark.length > 1 && (
+              <Sparkline values={metric.spark} label={`${metric.label} trend, ${metric.spark.length} observations`} />
+            )}
             {metric.evidence && (
               <span className="metric-source" title={metric.evidence.source}>
                 {metric.evidence.freshness} ·{" "}
@@ -207,29 +279,40 @@ export function DashboardContent({
         ))}
       </section>
       <div className="dashboard-row chart-row">
-        <Panel title="Portfolio Equity & Drawdown" now={now}>
-          <div className="chart-toolbar">
-            <div className="chart-legend">
-              <span>
-                <i />
-                Equity
-              </span>
-              <span>
-                <i />
-                Drawdown
-              </span>
-              <span className="chart-series-status">History unavailable</span>
+        <Panel
+          title="Portfolio Equity & Drawdown"
+          now={now}
+          actions={
+            <Segmented
+              label="Equity range"
+              value={historyRange}
+              onChange={(range) => onHistoryRange?.(range)}
+              options={HISTORY_RANGES.map((range) => ({ value: range, label: range.toUpperCase() }))}
+            />
+          }
+        >
+          {history && history.points.length > 1 ? (
+            <>
+              <div className="chart-legend">
+                <span><i className="legend-equity" />Equity</span>
+                <span><i className="legend-drawdown" />Drawdown vs running peak</span>
+              </div>
+              <EquityChart points={history.points} now={now} />
+              <p className="panel-note">
+                Observed since {history.observed_since ? `${formatWitaTimestamp(history.observed_since)} WITA` : "—"} ·{" "}
+                {history.total_points} samples · peak {accountValue(derived(history.peak), quote)}. History starts when this console started observing; it is not the account's full past.
+              </p>
+            </>
+          ) : (
+            <div className="equity-empty">
+              <ChartLine size={28} weight="light" />
+              <strong>Waiting for portfolio history</strong>
+              <p>
+                {resources.history?.data.evidence.reason?.replaceAll("_", " ") ??
+                  "The current API provides snapshots. A historical equity series is required to draw this chart."}
+              </p>
             </div>
-            <span className="chart-period">24H</span>
-          </div>
-          <div className="equity-empty">
-            <ChartLine size={28} weight="light" />
-            <strong>Waiting for portfolio history</strong>
-            <p>
-              The current API provides snapshots. A historical equity series is
-              required to draw this chart.
-            </p>
-          </div>
+          )}
           <div className="health-summary">
             <ShieldCheck size={15} />
             <div>
@@ -243,7 +326,7 @@ export function DashboardContent({
         <Panel
           title="Risk Overview"
           href="/production/risk"
-          evidence={resources.risk?.data.evidence}
+          evidence={resources.limits?.data.evidence ?? resources.risk?.data.evidence}
           now={now}
         >
           <dl className="dashboard-facts">
@@ -256,33 +339,62 @@ export function DashboardContent({
             <div>
               <dt>Kill switch</dt>
               <dd>
-                {risk?.kill_switch_active == null
-                  ? "UNKNOWN"
-                  : risk.kill_switch_active
-                    ? "ACTIVE"
-                    : "INACTIVE"}
+                <StatusBadge tone={risk?.kill_switch_active ? "crit" : "neutral"} icon={<Power size={11} weight="bold" />}>
+                  {killLabel}
+                </StatusBadge>
               </dd>
             </div>
             <div>
-              <dt>Utilization · as reported</dt>
-              <dd>{risk?.utilization ?? "—"}</dd>
-            </div>
-            <div>
-              <dt>Drawdown · as reported</dt>
-              <dd>{risk?.drawdown ?? "—"}</dd>
-            </div>
-            <div>
-              <dt>Exposure limit</dt>
-              <dd>UNAVAILABLE</dd>
-            </div>
-            <div>
-              <dt>Risk policy</dt>
-              <dd>UNAVAILABLE</dd>
+              <dt>Execution mode</dt>
+              <dd>
+                {mode ? (
+                  <StatusBadge tone="info" icon={<Eye size={11} weight="bold" />}>{mode}</StatusBadge>
+                ) : (
+                  "UNAVAILABLE"
+                )}
+              </dd>
             </div>
           </dl>
+          {limits && limits.items.length > 0 ? (
+            <ul className="limit-list" aria-label="Limit utilization">
+              {limits.items
+                .filter((item) => item.key !== "open_positions")
+                .map((item) => (
+                  <li key={item.key}>
+                    <span>{item.label}</span>
+                    <LimitBar
+                      utilization={item.utilization == null ? null : Number(item.utilization)}
+                      warnAt={Number(limits.warn_at)}
+                      status={item.status}
+                    />
+                    <b>
+                      {item.status === "UNAVAILABLE"
+                        ? "UNAVAILABLE"
+                        : `${pct(item.used, 1)} / ${pct(item.limit, 0)}`}
+                    </b>
+                  </li>
+                ))}
+            </ul>
+          ) : (
+            <dl className="dashboard-facts">
+              <div>
+                <dt>Utilization · as reported</dt>
+                <dd>{risk?.utilization ?? "—"}</dd>
+              </div>
+              <div>
+                <dt>Drawdown · as reported</dt>
+                <dd>{risk?.drawdown ?? "—"}</dd>
+              </div>
+              <div>
+                <dt>Risk policy</dt>
+                <dd>UNAVAILABLE</dd>
+              </div>
+            </dl>
+          )}
           <p className="panel-note">
-            Backend risk safeguards retain order authority. Unknown values do
-            not indicate healthy operation.
+            {limits
+              ? `Limits come from policy ${limits.policy_id ?? "—"}; the backend enforces them. This view is read-only.`
+              : "Backend risk safeguards retain order authority. Unknown values do not indicate healthy operation."}
           </p>
         </Panel>
       </div>
@@ -294,26 +406,20 @@ export function DashboardContent({
           now={now}
         >
           {positions?.financial_authority === "AVAILABLE" ? (
-            <Table
+            <GridTable
               columns={[
+                { label: "Pair", cell: (row) => pairLabel(row.pair) },
+                { label: "Base quantity", align: "num", cell: (row) => row.base_qty },
+                { label: "Cost basis", align: "num", cell: (row) => row.cost_basis },
                 {
-                  label: "Pair",
-                  value: (row) => row.pair.toUpperCase().replaceAll("_", "/"),
-                },
-                {
-                  label: "Base quantity",
-                  value: (row) => row.base_qty,
-                  numeric: true,
-                },
-                {
-                  label: "Cost basis",
-                  value: (row) => row.cost_basis,
-                  numeric: true,
+                  label: "Mark",
+                  align: "num",
+                  cell: (row) => marks.get(row.pair.split("_")[0]) ?? <span title="UNAVAILABLE">—</span>,
                 },
               ]}
               rows={positions.data.filter(matchesScope)}
               rowKey={(row) => row.pair}
-              emptyLabel="No positions in this scope."
+              empty="No positions in this scope."
             />
           ) : (
             <Unavailable />
@@ -350,25 +456,38 @@ export function DashboardContent({
             </div>
           </dl>
           {balances ? (
-            <Table
+            <GridTable
               columns={[
-                {
-                  label: "Currency",
-                  value: (row) => row.currency.toUpperCase(),
-                },
-                {
-                  label: "Available",
-                  value: (row) => row.available,
-                  numeric: true,
-                },
-                { label: "On hold", value: (row) => row.hold, numeric: true },
+                { label: "Currency", cell: (row) => row.currency.toUpperCase() },
+                { label: "Available", align: "num", cell: (row) => row.available },
+                { label: "On hold", align: "num", cell: (row) => row.hold },
               ]}
               rows={balances.balances}
               rowKey={(row) => row.currency}
-              emptyLabel="No balance rows returned."
+              empty="No balance rows returned."
             />
           ) : (
             <Unavailable>Account balances unavailable.</Unavailable>
+          )}
+          {equityRows && (
+            <GridTable
+              columns={[
+                { label: "Asset", cell: (row) => row.currency.toUpperCase() },
+                { label: "Internal", align: "num", cell: (row) => row.internal },
+                { label: "Venue", align: "num", cell: (row) => row.venue },
+                {
+                  label: "Delta",
+                  align: "num",
+                  cell: (row) => {
+                    const delta = Number(row.venue) - Number(row.internal);
+                    return delta === 0 ? "0" : delta.toString();
+                  },
+                },
+              ]}
+              rows={equityRows}
+              rowKey={(row) => row.currency}
+              empty="No asset balances to compare."
+            />
           )}
           {balances && (
             <p className="panel-note">
@@ -390,39 +509,25 @@ export function DashboardContent({
         >
           {orders ? (
             <>
-              <Table
+              <GridTable
                 columns={[
+                  { label: "State", cell: (row) => <OrderStateBadge state={row.state} /> },
+                  { label: "Pair", cell: (row) => pairLabel(row.pair) },
+                  { label: "Side", cell: (row) => row.side.toUpperCase() },
+                  { label: "Price", align: "num", cell: (row) => row.limit_price ?? <span title="UNAVAILABLE">—</span> },
+                  { label: "Quantity", align: "num", cell: (row) => row.desired_qty },
+                  { label: "Filled", align: "num", cell: (row) => row.filled_qty },
                   {
-                    label: "Pair",
-                    value: (row) => row.pair.toUpperCase().replaceAll("_", "/"),
-                  },
-                  { label: "Side", value: (row) => row.side.toUpperCase() },
-                  {
-                    label: "Quantity",
-                    value: (row) => row.desired_qty,
-                    numeric: true,
-                  },
-                  {
-                    label: "Filled",
-                    value: (row) => row.filled_qty,
-                    numeric: true,
-                  },
-                  {
-                    label: "State",
-                    value: (row) => (
-                      <span
-                        className={
-                          row.state === "UNKNOWN" ? "order-unknown" : ""
-                        }
-                      >
-                        {row.state}
-                      </span>
-                    ),
+                    label: "Note",
+                    cell: (row) =>
+                      row.state === "UNKNOWN" ? (
+                        <span className="order-unknown">UNKNOWN</span>
+                      ) : null,
                   },
                 ]}
-                rows={orders.data.filter(matchesScope)}
+                rows={orders.data.filter(matchesScope).sort((a, b) => Number(WORKING.has(b.state)) - Number(WORKING.has(a.state)))}
                 rowKey={(row) => row.internal_order_id}
-                emptyLabel="No orders in this scope."
+                empty="No orders in this scope."
               />
               <p className="panel-note">
                 First {orders.data.length} records · {orders.total ?? "unknown"}{" "}

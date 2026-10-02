@@ -350,3 +350,57 @@ export type AdoptionDecideRequest = {
   proposal_hash?: string | null;
   release_ref?: string | null;
 };
+
+export type AssetValuationView = {
+  currency: string;
+  total: string;
+  mark_price: string | null;
+  value: string | null;
+  weight: string | null;
+};
+export type ValuationView = {
+  evidence: ResourceEvidence;
+  quote_currency: string | null;
+  equity: string | null;
+  cash: string | null;
+  exposure: string | null;
+  exposure_fraction: string | null;
+  assets: AssetValuationView[];
+  unpriced: string[];
+  marks_source: string | null;
+  marks_as_of: string | null;
+};
+export type EquityPointView = { at: string; equity: string; cash: string; exposure: string };
+export type EquityHistoryView = {
+  evidence: ResourceEvidence;
+  range: string;
+  points: EquityPointView[];
+  observed_since: string | null;
+  peak: string | null;
+  peak_at: string | null;
+  drawdown: string | null;
+  day_open: string | null;
+  day_open_basis: string | null;
+  week_open: string | null;
+  week_open_basis: string | null;
+  daily_pnl: string | null;
+  daily_pnl_fraction: string | null;
+  total_points: number;
+};
+export type RiskLimitItemView = {
+  key: string;
+  label: string;
+  used: string | null;
+  limit: string | null;
+  unit: "FRACTION" | "COUNT";
+  utilization: string | null;
+  status: "WITHIN_LIMIT" | "WARN" | "BREACH" | "UNAVAILABLE";
+  basis: string | null;
+};
+export type RiskLimitsView = {
+  evidence: ResourceEvidence;
+  policy_id: string | null;
+  policy_version: string | null;
+  warn_at: string;
+  items: RiskLimitItemView[];
+};

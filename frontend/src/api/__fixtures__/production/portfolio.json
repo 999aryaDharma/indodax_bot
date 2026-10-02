@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-10-02T06:13:46.365895Z",
+  "as_of": "2026-10-02T06:20:39.770839Z",
   "data": {
     "balance_authority": "AVAILABLE",
     "balances": [
@@ -24,12 +24,12 @@
     ],
     "equity": null,
     "evidence": {
-      "as_of": "2026-10-02T06:13:46.367382Z",
+      "as_of": "2026-10-02T06:20:39.771843Z",
       "freshness": "FRESH",
       "reason": null,
       "source": "production.venue_account",
-      "source_revision": "10d1354b0eb799b162de6111dc41cc97b518553a0be956a40e7768152eca3e2c",
-      "source_updated_at": "2026-10-02T06:13:46.367382Z",
+      "source_revision": "2fb6c6bee24a483439c79023053fed1c9fc3fbb7682b489a90c94e2aca613f64",
+      "source_updated_at": "2026-10-02T06:20:39.771843Z",
       "status": "AVAILABLE"
     },
     "quote_available": "1000000",
@@ -37,10 +37,10 @@
     "quote_hold": "0"
   },
   "provenance": {
-    "revision": "e3a1e91be71d1967f8235139f6e8bfcddf5d6104375fde3ffef01661d1383f65",
+    "revision": "f5a0f41874c325f58a09704b236a928cd13f0f218863297dc59e73c979b7d8ae",
     "source": "production-read-service"
   },
-  "request_id": "f492737f-a391-47d5-8f59-f72b3c732852",
-  "source_revision": "e3a1e91be71d1967f8235139f6e8bfcddf5d6104375fde3ffef01661d1383f65",
+  "request_id": "c3f00d39-1462-4963-89ae-ad3ce09b8ac4",
+  "source_revision": "f5a0f41874c325f58a09704b236a928cd13f0f218863297dc59e73c979b7d8ae",
   "status": "AVAILABLE"
 }

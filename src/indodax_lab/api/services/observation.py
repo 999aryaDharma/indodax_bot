@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Protocol
 
 TICKER_URL = "https://indodax.com/api/ticker_all"
+_CENT = Decimal("0.01")
 
 
 class MarksUnavailable(RuntimeError):
@@ -178,9 +179,9 @@ class EquityHistoryStore:
                 "INSERT OR REPLACE INTO equity_points VALUES (?, ?, ?, ?)",
                 (
                     point.at.isoformat(),
-                    str(point.equity),
-                    str(point.cash),
-                    str(point.exposure),
+                    str(point.equity.quantize(_CENT)),
+                    str(point.cash.quantize(_CENT)),
+                    str(point.exposure.quantize(_CENT)),
                 ),
             )
         return True

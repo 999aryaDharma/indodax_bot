@@ -42,7 +42,16 @@ from indodax_lab.api.services.venue_health import (  # noqa: E402
 from indodax_lab.backtest.costs import OrderSide  # noqa: E402
 from indodax_lab.control.approval import AgentKind, ManualApprovalStore, TradePlan  # noqa: E402
 from indodax_lab.execution.indodax_readonly import VenueAccountSnapshot  # noqa: E402
+from indodax_lab.api.services.observation import (  # noqa: E402
+    EquityHistoryStore,
+    PublicTickerMarks,
+)
 from indodax_lab.execution.oms import OmsStateMachine  # noqa: E402
+from scripts.local_observation import (  # noqa: E402
+    SANDBOX_POLICY,
+    observation_root,
+    start_sampler_on_startup,
+)
 from indodax_lab.portfolio.adoption import AdoptionStore  # noqa: E402
 from scripts.local_demo_production import (  # noqa: E402
     DemoModeStore,
@@ -182,7 +191,11 @@ def _attach_telegram(app, store: ManualApprovalStore, telegram) -> None:
     app.add_event_handler("shutdown", lambda: runner.stop())
 
 
-def create_live_app(client: Any, state_root: Path | None = None, telegram: Any = None):
+def create_live_app(
+    client: Any, state_root: Path | None = None, telegram: Any = None, observe: bool | None = None
+):
+    """`observe` (default: only when no explicit state root) starts the equity sampler."""
+    observe = state_root is None if observe is None else observe
     root = Path(state_root or tempfile.mkdtemp(prefix="indodax_live_local_")).resolve()
     root.mkdir(parents=True, exist_ok=True)
     recorder = VenueHealthRecorder()
@@ -203,7 +216,14 @@ def create_live_app(client: Any, state_root: Path | None = None, telegram: Any =
         venue_health=recorder,
         principal_resolver=demo_principal_resolver,
         command_scope="LOCAL_SANDBOX",
+        mark_source=PublicTickerMarks(),
+        equity_store=EquityHistoryStore(
+            (observation_root("live") if observe else root / "observations") / "equity.sqlite3"
+        ),
+        risk_policy_reader=lambda: SANDBOX_POLICY,
     )
+    if observe:
+        start_sampler_on_startup(app)
     app.include_router(_sandbox_router(approvals, agents))
     _attach_telegram(app, approvals, telegram)
 

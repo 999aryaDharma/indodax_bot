@@ -43,7 +43,21 @@ from indodax_lab.execution.indodax_readonly import (  # noqa: E402
 )
 from indodax_lab.execution.oms import OmsStateMachine  # noqa: E402
 from indodax_lab.execution.state_store import ExecutionSnapshot  # noqa: E402
+from indodax_lab.api.services.observation import EquityHistoryStore  # noqa: E402
+from indodax_lab.backtest.risk import RiskPolicy  # noqa: E402
 from indodax_lab.portfolio.adoption import AdoptionStore  # noqa: E402
+from scripts.local_observation import (  # noqa: E402
+    DemoMarks,
+    seed_demo_history,
+    start_sampler_on_startup,
+)
+
+DEMO_POLICY = RiskPolicy(
+    policy_id="DEMO-risk-prod-v2",
+    version="2",
+    max_account_leverage=Decimal("0.40"),
+    max_position_fraction=Decimal("0.25"),
+)
 
 DEMO_HEADER = ("X-Indodax-Demo", "fake-sources")
 DEMO_NAMESPACE = "production"
@@ -68,9 +82,9 @@ class DemoVenue:
 
     def __init__(self) -> None:
         self.balances = {
-            "idr": VenueBalance("idr", Decimal("1000000"), Decimal("0")),
-            "btc": VenueBalance("btc", Decimal("0.05"), Decimal("0")),
-            "eth": VenueBalance("eth", Decimal("1"), Decimal("0")),
+            "idr": VenueBalance("idr", Decimal("94110000"), Decimal("0")),
+            "btc": VenueBalance("btc", Decimal("0.00421"), Decimal("0")),
+            "eth": VenueBalance("eth", Decimal("0.072"), Decimal("0")),
         }
 
     def get_account_snapshot(self) -> VenueAccountSnapshot:
@@ -265,10 +279,13 @@ def _demo_agents(store: ManualApprovalStore):
     return reader
 
 
-def create_demo_app(state_root: Path | None = None, telegram: Any = None):
+def create_demo_app(state_root: Path | None = None, telegram: Any = None, observe: bool | None = None):
+    observe = state_root is None if observe is None else observe
     root = Path(state_root or tempfile.mkdtemp(prefix="indodax_demo_")).resolve()
     root.mkdir(parents=True, exist_ok=True)
     approvals = _demo_approvals()
+    equity_store = EquityHistoryStore(root / "observations" / "equity.sqlite3")
+    seed_demo_history(equity_store, Decimal("102232000"), Decimal("94110000"))
     app = create_app(
         production_namespace=DEMO_NAMESPACE,
         production_state_root=root,
@@ -295,7 +312,12 @@ def create_demo_app(state_root: Path | None = None, telegram: Any = None):
         approval_store=approvals,
         agent_reader=_demo_agents(approvals),
         principal_resolver=demo_principal_resolver,
+        mark_source=DemoMarks(),
+        equity_store=equity_store,
+        risk_policy_reader=lambda: DEMO_POLICY,
     )
+    if observe:
+        start_sampler_on_startup(app)
     is_factory = callable(telegram) and not hasattr(telegram, "start")
     runner = telegram(approvals) if is_factory else telegram
     if runner is not None:

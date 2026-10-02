@@ -1,8 +1,8 @@
 {
   "actor": "operator",
-  "audit_event_id": "audit-cmd-969b0ebdb750",
+  "audit_event_id": "audit-cmd-6e1205ee8047",
   "command_type": "adoption/propose",
-  "created_at_utc": "2026-10-02T06:13:46.565813Z",
+  "created_at_utc": "2026-10-02T06:20:40.000931Z",
   "data": null,
   "effective_revision": 1,
   "expected_revision": 1,

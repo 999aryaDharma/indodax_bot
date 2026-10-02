@@ -170,6 +170,22 @@ class ProductionReadService:
         release = self._operational_view(self.release_reader, release)
         fills = self._operational_view(self.fills_reader, fills)
         audit = self._operational_view(self.audit_reader, audit)
+        corroborated = (
+            reconciliation.evidence.status == "AVAILABLE"
+            and reconciliation.evidence.freshness == "FRESH"
+            and reconciliation.healthy is True
+            and reconciliation.mismatch_count == 0
+            and positions.evidence.status == "PARTIAL"
+        )
+        if corroborated:
+            positions = positions.model_copy(
+                update={
+                    "financial_authority": "AVAILABLE",
+                    "evidence": positions.evidence.model_copy(
+                        update={"reason": "RECONCILIATION_CORROBORATES_LEDGER"}
+                    ),
+                }
+            )
         overview = ProductionOverview(
             mode=mode.effective_mode,
             reconciliation_status=reconciliation.evidence.status,

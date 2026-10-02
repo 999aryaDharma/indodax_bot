@@ -39,6 +39,18 @@ RANGES = {
 }
 WARN_AT = Decimal("0.7")
 ZERO = Decimal("0")
+FRACTION_PLACES = Decimal("0.000001")
+MONEY_PLACES = Decimal("0.01")
+
+
+def _money(value: Decimal | None) -> Decimal | None:
+    """Derived money (marks x quantity) is rounded to 0.01; source balances stay exact."""
+    return None if value is None else value.quantize(MONEY_PLACES)
+
+
+def _frac(value: Decimal | None) -> Decimal | None:
+    """Fractions are display ratios: fixed places, never scientific notation."""
+    return None if value is None else value.quantize(FRACTION_PLACES)
 
 
 def _evidence(
@@ -109,8 +121,8 @@ class ProductionInsightService:
                 currency=a.currency,
                 total=a.total,
                 mark_price=a.mark_price,
-                value=a.value,
-                weight=(a.value / equity) if (a.value is not None and equity) else None,
+                value=_money(a.value),
+                weight=_frac(a.value / equity) if (a.value is not None and equity) else None,
             )
             for a in valuation.assets
         )
@@ -119,7 +131,7 @@ class ProductionInsightService:
             reason = marks_reason or f"UNPRICED_ASSETS:{','.join(valuation.unpriced)}"
         fraction = None
         if equity and valuation.exposure is not None:
-            fraction = valuation.exposure / equity
+            fraction = _frac(valuation.exposure / equity)
         return valuation, ValuationView(
             evidence=_evidence(
                 "AVAILABLE" if equity is not None else "PARTIAL",
@@ -129,9 +141,9 @@ class ProductionInsightService:
                 fresh=equity is not None,
             ),
             quote_currency=quote,
-            equity=equity,
+            equity=_money(equity),
             cash=valuation.cash,
-            exposure=valuation.exposure,
+            exposure=_money(valuation.exposure),
             exposure_fraction=fraction,
             assets=assets,
             unpriced=valuation.unpriced,
@@ -189,15 +201,15 @@ class ProductionInsightService:
                 for p in points
             ),
             observed_since=metrics.observed_since,
-            peak=metrics.peak,
+            peak=_money(metrics.peak),
             peak_at=metrics.peak_at,
-            drawdown=metrics.drawdown,
-            day_open=metrics.day_open,
+            drawdown=_frac(metrics.drawdown),
+            day_open=_money(metrics.day_open),
             day_open_basis=metrics.day_open_basis,
-            week_open=metrics.week_open,
+            week_open=_money(metrics.week_open),
             week_open_basis=metrics.week_open_basis,
-            daily_pnl=pnl,
-            daily_pnl_fraction=(pnl / metrics.day_open) if metrics.day_open else None,
+            daily_pnl=_money(pnl),
+            daily_pnl_fraction=_frac(pnl / metrics.day_open) if metrics.day_open else None,
             total_points=metrics.points,
         )
 
@@ -249,14 +261,13 @@ class ProductionInsightService:
                 unit=unit,  # type: ignore[arg-type]
                 basis=basis,
             )
-        utilization = used / limit
-        status = (
-            "BREACH" if utilization >= 1 else "WARN" if utilization >= WARN_AT else "WITHIN_LIMIT"
-        )
+        ratio = used / limit
+        utilization = _frac(ratio)
+        status = "BREACH" if ratio >= 1 else "WARN" if ratio >= WARN_AT else "WITHIN_LIMIT"
         return RiskLimitItemView(
             key=key,
             label=label,
-            used=used,
+            used=used if unit == "COUNT" else _frac(used),
             limit=limit,
             unit=unit,  # type: ignore[arg-type]
             utilization=utilization,

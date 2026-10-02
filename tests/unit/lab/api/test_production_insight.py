@@ -143,7 +143,7 @@ def test_limits_flag_warn_and_breach_from_observed_equity(tmp_path: Path) -> Non
     )
     items = {item.key: item for item in svc.risk_limits().items}
     assert items["daily_loss"].status == "BREACH"  # 11000 -> 10000 is 9.1% against 5%
-    assert items["drawdown"].used == (Decimal("12000") - Decimal("10000")) / Decimal("12000")
+    assert items["drawdown"].used == Decimal("0.166667")  # 2000 / 12000, six places
     assert items["drawdown"].status == "BREACH"  # 16.7% against 15%
     assert items["single_asset"].used == Decimal("0.9")
     assert items["open_positions"].unit == "COUNT"

@@ -61,7 +61,7 @@ def test_demo_operator_can_run_guarded_workflows_end_to_end(demo: TestClient) ->
             "reason": "adopt demo BTC",
             "expected_revision": 0,
             "assignments": [
-                {"pair": "btc_idr", "asset": "btc", "strategy_id": "demo-s1", "quantity": "0.01"}
+                {"pair": "btc_idr", "asset": "btc", "strategy_id": "demo-s1", "quantity": "0.004"}
             ],
             "mark_prices": {"btc_idr": "1000000000"},
         },

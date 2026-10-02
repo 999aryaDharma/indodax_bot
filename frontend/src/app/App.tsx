@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Pulse, ArrowClockwise, Circle, Compass, Gauge, ListBullets, ShieldCheck, CaretRight, CaretDown, ChartBar, SidebarSimple, Sun, Moon, MagnifyingGlass } from "@phosphor-icons/react";
 import { Button } from "../components/Button";
-import { ControlPlaneError, getProductionApprovals, getProductionSnapshot, overviewDataForDisplay, snapshotResource } from "../api/client";
+import { ControlPlaneError, getProductionApprovals, getProductionEquityHistory, getProductionRiskLimits, getProductionSnapshot, getProductionValuation, overviewDataForDisplay, snapshotResource } from "../api/client";
 import type { ApiEnvelope, ProductionOverview } from "../api/types";
 import { canReadProduction, capabilityState, entryPathFor, environmentForRoute, environments, mobileRoutes, navigationFor, routeForPath, routes, type Environment } from "./context";
 import { formatAge, formatWitaClock, formatWitaTimestamp } from "./time";
@@ -10,7 +10,7 @@ import { VenueHealthPage } from "../features/production/VenueHealthPage";
 import { ApprovalsPage } from "../features/production/approvals";
 import { TournamentArena } from "../features/research/TournamentArena";
 import { ProductionReadPage } from "../features/production/route";
-import { DashboardContent, type DashboardResources } from "../features/production/Dashboard";
+import { DashboardContent, type DashboardResources, type HistoryRange } from "../features/production/Dashboard";
 import { ResearchReadPage } from "../features/research/ReadPages";
 import { WorkbenchPage } from "../features/research/Workbench";
 import { CommandPalette } from "../features/search/CommandPalette";
@@ -41,8 +41,8 @@ function hasCriticalState(data: ProductionOverview | undefined): boolean {
     || (data.unknown_orders_count !== null && data.unknown_orders_count > 0));
 }
 
-export function ProductionOverviewPage({ snapshot, reload, state, message, now, scope, resources = {} }: {
-  snapshot: ApiEnvelope<ProductionOverview> | null; reload: () => void; state: ViewState; message: string | null; now: Date; scope: string; resources?: DashboardResources;
+export function ProductionOverviewPage({ snapshot, reload, state, message, now, scope, resources = {}, historyRange = "24h", onHistoryRange }: {
+  snapshot: ApiEnvelope<ProductionOverview> | null; reload: () => void; state: ViewState; message: string | null; now: Date; scope: string; resources?: DashboardResources; historyRange?: HistoryRange; onHistoryRange?: (range: HistoryRange) => void;
 }) {
   const data = snapshot ? overviewDataForDisplay(snapshot) : undefined;
   const critical = hasCriticalState(data);
@@ -68,7 +68,7 @@ export function ProductionOverviewPage({ snapshot, reload, state, message, now, 
     {state === "empty" && <section className="empty-state" role="status"><h2>Production snapshot is empty</h2><p>The API explicitly reported an empty snapshot. No live account values were inferred.</p></section>}
     {state === "denied" && <section className="empty-state error-state" role="alert"><h2>Production read access denied</h2><p>The backend denied this identity. No account values or controls are available.</p></section>}
     {state === "error" && <section className="empty-state error-state" role="alert"><h2>Could not load Production state</h2><p>{message}</p><Button variant="secondary" onClick={reload}>Try again</Button></section>}
-    {state !== "denied" && <DashboardContent resources={state === "ready" || (state === "loading" && data !== undefined) ? resources : {}} now={now} scope={scope} refreshing={state === "loading" && data !== undefined} />}
+    {state !== "denied" && <DashboardContent resources={state === "ready" || (state === "loading" && data !== undefined) ? resources : {}} now={now} scope={scope} refreshing={state === "loading" && data !== undefined} mode={data?.mode ?? null} historyRange={historyRange} onHistoryRange={onHistoryRange} />}
     <section className="evidence-line"><span>Snapshot · WITA</span><span>{snapshot?.as_of ? `${formatWitaTimestamp(snapshot.as_of)} (age ${formatAge(snapshot.as_of, now)})` : "—"}</span><span>Source revision</span><span>{snapshot?.source_revision ?? "—"}</span><span>Request</span><span>{snapshot?.request_id ?? "—"}</span></section>
     <footer className="workspace-foot">Production backend owns live balances, orders, risk and reconciliation. This UI is read-only.</footer>
   </main>;
@@ -115,6 +115,7 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [snapshot, setSnapshot] = useState<ApiEnvelope<ProductionOverview> | null>(null);
   const [resources, setResources] = useState<DashboardResources>({});
+  const [historyRange, setHistoryRange] = useState<HistoryRange>("24h");
   const [state, setState] = useState<ViewState>("loading");
   const [message, setMessage] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
@@ -156,6 +157,26 @@ export function App() {
     setSearch(nextSearch);
   }
 
+  /** Valuation, equity history and limits are observation read models; any may be missing. */
+  async function loadInsight(signal: AbortSignal, range: HistoryRange) {
+    const [valuation, history, limits] = await Promise.allSettled([getProductionValuation(signal), getProductionEquityHistory(range, signal), getProductionRiskLimits(signal)]);
+    if (signal.aborted) return;
+    setResources((current) => ({
+      ...current,
+      valuation: valuation.status === "fulfilled" ? valuation.value : undefined,
+      history: history.status === "fulfilled" ? history.value : undefined,
+      limits: limits.status === "fulfilled" ? limits.value : undefined,
+    }));
+  }
+
+  function changeHistoryRange(range: HistoryRange) {
+    setHistoryRange(range);
+    const controller = new AbortController();
+    getProductionEquityHistory(range, controller.signal)
+      .then((history) => setResources((current) => ({ ...current, history })))
+      .catch(() => setResources((current) => ({ ...current, history: undefined })));
+  }
+
   async function reload() {
     if (!canReadProduction(active)) return;
     overviewRequest.current?.abort();
@@ -168,6 +189,7 @@ export function App() {
       setSnapshot({ ...result, data: result.data.overview });
       setResources({ portfolio: snapshotResource(result, result.data.portfolio), positions: snapshotResource(result, result.data.positions), orders: snapshotResource(result, { ...result.data.orders, data: result.data.orders.data.slice(0, 6) }), risk: snapshotResource(result, result.data.risk), reconciliation: snapshotResource(result, result.data.reconciliation), audit: snapshotResource(result, result.data.audit) });
       setState(result.status === "UNAVAILABLE" ? "unavailable" : result.status === "EMPTY" ? "empty" : "ready");
+      void loadInsight(controller.signal, historyRange);
     } catch (error) {
       if (controller.signal.aborted) return;
       setSnapshot(null); setResources({});
@@ -242,7 +264,7 @@ export function App() {
         ? <GlobalSearchPage query={new URLSearchParams(search).get("q") ?? ""} kind={new URLSearchParams(search).get("kind")} onNavigate={navigate} />
         : canReadProduction(active)
         ? active.label === "System Overview"
-          ? <ProductionOverviewPage snapshot={snapshot} reload={() => void reload()} state={state} message={message} now={now} scope={scope} resources={resources} />
+          ? <ProductionOverviewPage snapshot={snapshot} reload={() => void reload()} state={state} message={message} now={now} scope={scope} resources={resources} historyRange={historyRange} onHistoryRange={changeHistoryRange} />
           : active.label === "Live Agents"
             ? <AgentsPage now={now} onNavigate={navigate} />
             : active.label === "Approvals"
