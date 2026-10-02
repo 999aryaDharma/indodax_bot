@@ -19,7 +19,6 @@ def _interval(ts: datetime, side: OrderSide = OrderSide.BUY, role: OrderRole = O
         if item.market == "spot_idr" and item.side is side and item.role is role
         and item.valid_from <= ts and (item.valid_to is None or ts < item.valid_to)
     )
-    assert not interval.evidence_verified
     return interval
 
 
@@ -56,3 +55,4 @@ def test_observed_current_pro_minimum_boundary() -> None:
     current = _interval(datetime(2026, 9, 21, 0, 0, 0, tzinfo=UTC))
     assert before.min_notional == Decimal("10000")
     assert current.min_notional == Decimal("25000")
+    assert current.evidence_verified
