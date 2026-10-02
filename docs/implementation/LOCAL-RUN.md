@@ -152,10 +152,10 @@ Backend checks use the existing offline test environment and temporary databases
 
 ## Live shadow feed (Research, public data only)
 
-`python -m indodax_lab.cli.shadow --root <agents root> run --pairs btc_idr,eth_idr --interval 1h --max-seconds 3600` feeds **closed** public candles into every RUNNING agent whose manifest declares `canonical_feed_identity = indodax:public:BTC/IDR:1h` (and the matching pair). It needs no credentials and places no orders.
+`python -m indodax_lab.cli.shadow --research-root <research root> run --pairs btc_idr,eth_idr --interval 1h --max-seconds 3600` feeds **closed** public candles into every RUNNING agent whose manifest declares `canonical_feed_identity = indodax:public:BTC/IDR:1h` (and the matching pair). It needs no credentials and places no orders.
 
 - A run must be bounded (`--max-cycles`, `--max-seconds` or `--max-requests`); it stops with a named reason and on Ctrl+C / SIGTERM.
 - A durable cursor (`feed_state.json` in the agents root) means a restart neither replays nor skips bars. A pair with no RUNNING agent costs no request, and a failing source backs off exponentially without advancing the cursor.
 - Exact response bytes are kept under `--wire-root` (default `<root>/wire`) before parsing.
-- Agents run the behavior their factory resolves. This CLI registers none, so agents **advance coverage only** (no intents, no trades) until a strategy behavior is composed for them; the run report says so. Wiring real candidate behavior is the next piece.
+- `--root <agents root>` registers no behavior, so agents **advance coverage only** (no intents, no trades). `--research-root <research root>` instead composes each agent from its candidate: candidate (lineage-verified) → runtime plan → published pipeline → strategy component → `CandidateRuntime.evaluate`, exactly as an experiment does. A missing link halts that agent (`AGENT_BEHAVIOR_UNRESOLVED`); it never degrades to a no-op. The seeded synthetic dataset triggers no C07 entries, so signal *production* is demonstrated only as identical decisions to the experiment path, not yet on live data.
 - `deploy/lab-shadow.service` runs this feed in 24 h bounded runs and restarts it.

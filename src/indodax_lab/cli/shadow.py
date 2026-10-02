@@ -68,7 +68,12 @@ def _parse_event(raw: dict) -> object:
 
 def _argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Research shadow-agent operator tool.")
-    parser.add_argument("--root", type=Path, required=True, help="AgentFactory root")
+    parser.add_argument("--root", type=Path, help="AgentFactory root (no strategy behavior)")
+    parser.add_argument(
+        "--research-root",
+        type=Path,
+        help="Research state root: agents run the strategy their candidate was packaged with",
+    )
     sub = parser.add_subparsers(dest="subcommand", required=True)
 
     sub.add_parser("list", help="List agents (read-only)")
@@ -105,7 +110,19 @@ def main(
     except SystemExit as exc:
         return int(exc.code) if exc.code is not None else 3
 
-    factory = _factory_for(args.root)
+    if (args.root is None) == (args.research_root is None):
+        error = "GIVE_EXACTLY_ONE_OF_ROOT_AND_RESEARCH_ROOT"
+        stdout.write(json.dumps({"ok": False, "error": error}) + "\n")
+        return 2
+    if args.research_root is not None:
+        from indodax_lab.paper.research_composition import build_agent_factory
+
+        factory = build_agent_factory(args.research_root)
+        args.root = args.research_root / "agents"
+        args.composed = True
+    else:
+        factory = _factory_for(args.root)
+        args.composed = False
 
     if args.subcommand == "list":
         stdout.write(
@@ -222,9 +239,13 @@ def _run_feed(args, factory, stdout: TextIO, fetch_factory) -> int:
                 "events_published": report.events_published,
                 "stopped_by": report.stopped_by,
                 "notice": (
-                    "Agents run the behavior their factory resolves; this CLI registers none, "
-                    "so agents advance coverage only (no orders) until a strategy behavior is "
-                    "composed. Public data only; no credentials, no real orders."
+                    "Agents run the strategy resolved from their candidate in the research "
+                    "root; a missing link halts that agent instead of running a no-op. "
+                    "Public data only; no credentials, no real orders."
+                    if args.composed
+                    else "Agents run the behavior their factory resolves; --root registers none, "
+                    "so agents advance coverage only (no orders). Use --research-root to run "
+                    "candidate strategies. Public data only; no credentials, no real orders."
                 ),
             },
             indent=2,
