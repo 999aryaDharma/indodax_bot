@@ -1,4 +1,4 @@
-"""Research shadow-agent CLI: fake-feed replay plus read-only queries (RW5-01).
+"""Research shadow-agent CLI: fake-feed replay, bounded live feed and read-only queries (RW5-01).
 
 Research-only operator tool over an ``AgentFactory`` root. ``list`` and
 ``show`` are read-only queries. ``replay`` integrates a fake canonical feed
@@ -77,10 +77,28 @@ def _argument_parser() -> argparse.ArgumentParser:
     show.add_argument("--version", default="v1")
     replay = sub.add_parser("replay", help="Replay a fake feed file into RUNNING agents")
     replay.add_argument("--feed-file", type=Path, required=True)
+    run = sub.add_parser(
+        "run", help="Feed public closed bars into RUNNING agents (bounded; Research only)"
+    )
+    run.add_argument("--pairs", required=True, help="comma-separated, e.g. btc_idr,eth_idr")
+    run.add_argument("--interval", required=True, help="1m, 5m, 15m, 1h, 4h or 1d")
+    run.add_argument("--warmup-bars", type=int, default=100)
+    run.add_argument("--poll-seconds", type=float, default=60.0)
+    run.add_argument("--max-cycles", type=int)
+    run.add_argument("--max-seconds", type=float)
+    run.add_argument("--max-requests", type=int)
+    run.add_argument(
+        "--wire-root", type=Path, help="where exact public response bytes are kept (default: root)"
+    )
     return parser
 
 
-def main(argv: Sequence[str] | None = None, *, stdout: TextIO = sys.stdout) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    stdout: TextIO = sys.stdout,
+    fetch_factory=None,
+) -> int:
     parser = _argument_parser()
     try:
         args = parser.parse_args(argv)
@@ -139,7 +157,81 @@ def main(argv: Sequence[str] | None = None, *, stdout: TextIO = sys.stdout) -> i
         stdout.write(json.dumps({"ok": True, "results": results}, indent=2) + "\n")
         return 0
 
+    if args.subcommand == "run":
+        return _run_feed(args, factory, stdout, fetch_factory)
+
     return 3
+
+
+def _run_feed(args, factory, stdout: TextIO, fetch_factory) -> int:
+    import signal
+    import threading
+
+    from indodax_lab.paper.live_feed import (
+        BoundedShadowFeed,
+        FeedStateStore,
+        public_candle_fetcher,
+    )
+
+    if args.max_cycles is None and args.max_seconds is None and args.max_requests is None:
+        stdout.write(
+            json.dumps({"ok": False, "error": "FEED_UNBOUNDED: give --max-cycles, "
+                        "--max-seconds or --max-requests (a run must have a bound)"})
+            + "\n"
+        )
+        return 2
+    stop = threading.Event()
+    try:
+        signal.signal(signal.SIGINT, lambda *_: stop.set())
+        signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    except (ValueError, OSError):
+        pass  # not the main thread (tests); the stop event still works
+    wire_root = args.wire_root or (args.root / "wire")
+    make_fetch = fetch_factory or public_candle_fetcher
+    built: list = []
+
+    def fetch(pair, start, end):
+        if not built:  # built lazily, after the arguments were validated
+            built.append(make_fetch(wire_root, args.interval))
+        return built[0](pair, start, end)
+
+    try:
+        feed = BoundedShadowFeed(
+            factory,
+            pairs=[p.strip() for p in args.pairs.split(",") if p.strip()],
+            interval=args.interval,
+            fetch_candles=fetch,
+            state=FeedStateStore(args.root / "feed_state.json"),
+            warmup_bars=args.warmup_bars,
+            poll_seconds=args.poll_seconds,
+            max_cycles=args.max_cycles,
+            max_seconds=args.max_seconds,
+            max_requests=args.max_requests,
+            stop=stop,
+        )
+    except ValueError as exc:
+        stdout.write(json.dumps({"ok": False, "error": str(exc)}) + "\n")
+        return 2
+    report = feed.run()
+    stdout.write(
+        json.dumps(
+            {
+                "ok": True,
+                "cycles": report.cycles,
+                "requests": report.requests,
+                "events_published": report.events_published,
+                "stopped_by": report.stopped_by,
+                "notice": (
+                    "Agents run the behavior their factory resolves; this CLI registers none, "
+                    "so agents advance coverage only (no orders) until a strategy behavior is "
+                    "composed. Public data only; no credentials, no real orders."
+                ),
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+    return 0
 
 
 if __name__ == "__main__":

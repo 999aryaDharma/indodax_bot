@@ -1,14 +1,14 @@
 [Unit]
 Description=Indodax Research Lab Forward Shadow Trading Service
-After=network.target lab-collector.service
+After=network.target
 
 [Service]
 Type=simple
 User=indodax_lab
 WorkingDirectory=/var/data/indodax_lab
 EnvironmentFile=/etc/indodax_lab/lab.env
-ExecStart=/opt/conda/envs/indodax_lab/bin/python -m indodax_lab.cli.shadow
-Restart=on-failure
+ExecStart=/opt/conda/envs/indodax_lab/bin/python -m indodax_lab.cli.shadow --root /var/data/indodax_lab/research/agents run --pairs btc_idr,eth_idr,sol_idr --interval 1h --max-seconds 86400
+Restart=always
 RestartSec=15s
 KillSignal=SIGTERM
 TimeoutStopSec=30s

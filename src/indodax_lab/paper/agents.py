@@ -495,6 +495,18 @@ class AgentFactory:
         ).fetchall()
         return [self._record(row) for row in rows]
 
+    def agents_for_feed(self, feed_identity: str) -> list[AgentRecord]:
+        """RUNNING agents whose manifest declares this canonical feed identity."""
+        rows = self._db.execute(
+            "SELECT * FROM agents WHERE lifecycle = 'RUNNING' ORDER BY agent_id ASC, version ASC"
+        ).fetchall()
+        matched = []
+        for row in rows:
+            manifest = AgentManifest.model_validate_json(row["manifest_json"])
+            if manifest.canonical_feed_identity == feed_identity:
+                matched.append(self._record(row))
+        return matched
+
     # -- event routing -------------------------------------------------------
 
     def _store_cursor(self, row: sqlite3.Row) -> str | None:

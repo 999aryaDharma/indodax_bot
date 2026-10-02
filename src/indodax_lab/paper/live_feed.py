@@ -1,0 +1,290 @@
+"""Bounded live closed-bar feed into RUNNING shadow agents (Research only).
+
+Polls public closed candles for the pairs that have at least one RUNNING agent, turns each new
+closed bar into a canonical market event and routes it through `AgentFactory.process`. It never
+touches private credentials, orders or Production state.
+
+Safety properties:
+- only closed bars (`close_time <= now`) are published, oldest first, once;
+- a durable cursor and sequence mean a restart neither replays nor skips (event ids are also
+  deterministic, so a replay would be a no-op in the agent store);
+- every run is bounded (cycles, seconds, requests) and stops gracefully, with a named reason;
+- a failing source backs off exponentially and never advances the cursor;
+- a pair with no RUNNING agent costs no request, and one agent's fault does not stop the others.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import tempfile
+import threading
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from indodax_lab.contracts.market import CandleRecord
+
+INTERVAL_SECONDS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}
+_PAIR = re.compile(r"^[a-z0-9]+_[a-z0-9]+$")
+
+FetchCandles = Callable[[str, datetime, datetime], Sequence[CandleRecord]]
+
+
+def feed_identity(pair: str, interval: str) -> str:
+    """`indodax:public:BTC/IDR:1h`, the identity an agent manifest declares to join this feed."""
+    base, quote = pair.upper().split("_", 1)
+    return f"indodax:public:{base}/{quote}:{interval}"
+
+
+class FeedStateStore:
+    """Durable feed position: global sequence and the last published close time per pair."""
+
+    def __init__(self, path: Path | str) -> None:
+        self.path = Path(path)
+        self.sequence = 0
+        self.cursors: dict[str, datetime] = {}
+        if self.path.exists():
+            try:
+                raw = json.loads(self.path.read_text(encoding="utf-8"))
+                self.sequence = int(raw["sequence"])
+                self.cursors = {
+                    pair: datetime.fromisoformat(value) for pair, value in raw["cursors"].items()
+                }
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                raise ValueError("FEED_STATE_CORRUPT") from exc
+
+    def save(self, *, sequence: int, cursors: dict[str, datetime]) -> None:
+        self.sequence, self.cursors = sequence, dict(cursors)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "sequence": sequence,
+            "cursors": {pair: value.astimezone(UTC).isoformat() for pair, value in cursors.items()},
+        }
+        fd, temp = tempfile.mkstemp(prefix=".feed_state.", dir=self.path.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps(payload, sort_keys=True))
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp, self.path)
+        finally:
+            if os.path.exists(temp):
+                os.unlink(temp)
+
+
+@dataclass
+class CycleReport:
+    requests: int = 0
+    events_published: int = 0
+    agent_faults: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+    backoff_seconds: float = 0.0
+
+
+@dataclass
+class RunReport:
+    cycles: int = 0
+    requests: int = 0
+    events_published: int = 0
+    stopped_by: str = ""
+
+
+class BoundedShadowFeed:
+    def __init__(
+        self,
+        factory: Any,
+        *,
+        pairs: Sequence[str],
+        interval: str,
+        fetch_candles: FetchCandles,
+        state: FeedStateStore,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        sleep: Callable[[float], None] | None = None,
+        warmup_bars: int = 100,
+        poll_seconds: float = 60.0,
+        max_cycles: int | None = None,
+        max_seconds: float | None = None,
+        max_requests: int | None = None,
+        min_request_spacing: float = 1.0,
+        backoff_base: float = 2.0,
+        backoff_max: float = 300.0,
+        stop: threading.Event | None = None,
+    ) -> None:
+        if interval not in INTERVAL_SECONDS:
+            raise ValueError("FEED_INTERVAL_INVALID")
+        for pair in pairs:
+            if not _PAIR.fullmatch(pair):
+                raise ValueError("FEED_PAIR_INVALID")
+        for cap in (max_cycles, max_seconds, max_requests):
+            if cap is not None and cap <= 0:
+                raise ValueError("FEED_CAP_INVALID")
+        if warmup_bars < 0 or poll_seconds <= 0:
+            raise ValueError("FEED_CAP_INVALID")
+        self._factory = factory
+        self._pairs = tuple(pairs)
+        self._interval = interval
+        self._step = timedelta(seconds=INTERVAL_SECONDS[interval])
+        self._fetch = fetch_candles
+        self._state = state
+        self._clock = clock
+        self._stop = stop or threading.Event()
+        self._sleep = sleep or self._stop.wait
+        self._warmup = warmup_bars
+        self._poll = poll_seconds
+        self._max_cycles = max_cycles
+        self._max_seconds = max_seconds
+        self._max_requests = max_requests
+        self._spacing = min_request_spacing
+        self._backoff_base, self._backoff_max = backoff_base, backoff_max
+        self._failures = 0
+        self._requests = 0
+        self._last_request: datetime | None = None
+
+    # -- one cycle -------------------------------------------------------------------------
+
+    def _floor(self, moment: datetime) -> datetime:
+        seconds = int(self._step.total_seconds())
+        return datetime.fromtimestamp((int(moment.timestamp()) // seconds) * seconds, tz=UTC)
+
+    def _event(self, candle: CandleRecord, sequence: int, identity: str) -> Any:
+        from indodax_lab.backtest.events import MarketBar
+        from indodax_lab.runtime.candidate import CanonicalMarketEvent
+
+        pair = candle.pair.pair if hasattr(candle.pair, "pair") else str(candle.pair)
+        bar = MarketBar(
+            pair=pair,
+            open_time=candle.open_time,
+            close_time=candle.close_time,
+            open=candle.open,
+            high=candle.high,
+            low=candle.low,
+            close=candle.close,
+            base_volume=candle.base_volume,
+            quote_volume=candle.quote_volume if candle.quote_volume is not None else Decimal("0"),
+        )
+        return CanonicalMarketEvent(
+            event_id=f"evt_{pair}_{self._interval}_{int(candle.close_time.timestamp())}",
+            feed_id=identity,
+            sequence=sequence,
+            pair=pair,
+            event_time=max(candle.close_time, candle.available_at),
+            available_at=candle.available_at,
+            observation=bar,
+            quality_ref=None,
+        )
+
+    def _request_allowed(self) -> bool:
+        return self._max_requests is None or self._requests < self._max_requests
+
+    def run_cycle(self) -> CycleReport:
+        report = CycleReport()
+        now = self._clock()
+        cursors = dict(self._state.cursors)
+        sequence = self._state.sequence
+        for pair in self._pairs:
+            identity = feed_identity(pair, self._interval)
+            agents = self._factory.agents_for_feed(identity)
+            if not agents or not self._request_allowed():
+                continue
+            if self._last_request is not None:
+                wait = self._spacing - (self._clock() - self._last_request).total_seconds()
+                if wait > 0:
+                    self._sleep(wait)
+            cursor = cursors.get(pair)
+            horizon = self._floor(now)
+            start = cursor if cursor is not None else horizon - self._step * self._warmup
+            self._requests += 1
+            report.requests += 1
+            self._last_request = self._clock()
+            try:
+                candles = list(self._fetch(pair, start, now))
+            except Exception as exc:  # noqa: BLE001 - any source failure is backed off, typed
+                report.errors.append(f"{pair}:{type(exc).__name__}")
+                continue
+            closed: dict[datetime, CandleRecord] = {}
+            for candle in candles:
+                if candle.is_closed and start < candle.close_time <= now:
+                    closed[candle.close_time] = candle
+            ordered = [closed[key] for key in sorted(closed)]
+            if cursor is None and self._warmup:
+                ordered = ordered[-self._warmup :]
+            elif cursor is None:
+                ordered = []
+            for candle in ordered:
+                sequence += 1
+                event = self._event(candle, sequence, identity)
+                for record in agents:
+                    try:
+                        self._factory.process(record.agent_id, event, record.version)
+                    except Exception as exc:  # noqa: BLE001 - one agent's fault stops only itself
+                        report.agent_faults.append(f"{record.agent_id}:{type(exc).__name__}")
+                cursors[pair] = candle.close_time
+                self._state.save(sequence=sequence, cursors=cursors)
+                report.events_published += 1
+        if report.errors:
+            self._failures += 1
+            report.backoff_seconds = min(self._backoff_max, self._backoff_base**self._failures)
+        elif report.requests:
+            self._failures = 0
+        return report
+
+    # -- bounded run -----------------------------------------------------------------------
+
+    def run(self) -> RunReport:
+        total = RunReport()
+        started = self._clock()
+
+        def reason() -> str | None:
+            if self._stop.is_set():
+                return "STOP_REQUESTED"
+            if self._max_cycles is not None and total.cycles >= self._max_cycles:
+                return "MAX_CYCLES"
+            if (
+                self._max_seconds is not None
+                and (self._clock() - started).total_seconds() >= self._max_seconds
+            ):
+                return "MAX_SECONDS"
+            if self._max_requests is not None and self._requests >= self._max_requests:
+                return "MAX_REQUESTS"
+            return None
+
+        while True:
+            stopped = reason()
+            if stopped:
+                total.stopped_by = stopped
+                return total
+            cycle = self.run_cycle()
+            total.cycles += 1
+            total.requests += cycle.requests
+            total.events_published += cycle.events_published
+            stopped = reason()
+            if stopped:
+                total.stopped_by = stopped
+                return total
+            self._sleep(max(self._poll, cycle.backoff_seconds))
+
+
+def public_candle_fetcher(wire_root: Path, interval: str, *, transport: Any = None) -> FetchCandles:
+    """Public history_v2 fetcher that stores the exact wire bytes before parsing."""
+    from indodax_lab.cli.backfill_candles import UrllibTransport
+    from indodax_lab.data.indodax_candles import IndodaxCandleClient
+    from indodax_lab.data.wire_store import WireStore
+
+    client = IndodaxCandleClient(
+        transport=transport or UrllibTransport(), wire_store=WireStore(wire_root)
+    )
+
+    def fetch(pair: str, start: datetime, end: datetime) -> Sequence[CandleRecord]:
+        received = datetime.fromtimestamp(time.time(), tz=UTC)
+        result = client.fetch_window(
+            pair=pair, interval=interval, start=start, end=end, received_at=received
+        )
+        return result.batch.records
+
+    return fetch
