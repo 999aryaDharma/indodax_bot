@@ -1,12 +1,97 @@
 # Isolated local application preview
 
-This checkpoint connects Production read-only preview, durable Research catalogs/drafts and local System diagnostics. It is **not the complete application or a deployment qualification**. Workbench editing, experiment execution, candidate/paper flows and guarded controls remain separate unfinished work.
+This connects the Production console, durable Research catalogs/workbench/lifecycle and local System diagnostics on your machine. It is **not a deployment qualification**: nothing here proves Production readiness.
+
+## One command
+
+Use the project's interpreter (`C:/Users/User/miniconda3/envs/ML/python.exe`, Python 3.12.13; plain `python` here lacks PyYAML/pyarrow) from the repository root:
+
+```powershell
+& C:/Users/User/miniconda3/envs/ML/python.exe scripts/dev_stack.py                      # Production read-only preview
+& C:/Users/User/miniconda3/envs/ML/python.exe scripts/dev_stack.py --production demo    # FAKE Production sources, every workflow
+& C:/Users/User/miniconda3/envs/ML/python.exe scripts/dev_stack.py --production live    # REAL read-only account + LOCAL sandbox controls
+```
+
+It starts Production (8120), Research (8121), System (8122) and the UI (5177), points the frontend proxy at exactly those ports, seeds a **fresh** Research state root (`.local-app/research`, never wiped), waits until every service answers and stops only its own processes on Ctrl+C. Busy ports are reported, never freed (`--production-port/--research-port/--system-port/--ui-port` to change them, `--no-seed` to skip seeding, logs in `%TEMP%/indodax-local-app/logs`).
+
+Open `http://127.0.0.1:5177/production/operations`, `/research/experiments`, `/system/infrastructure`.
+
+### What each Production mode shows
+
+| Mode | Balances, open orders, fills | Guarded commands |
+|---|---|---|
+| default preview | unavailable unless view keys are in the environment | not enabled (read-only) |
+| `--production demo` | **invented** demo data (`X-Indodax-Demo: fake-sources`, console banner) | local sandbox |
+| `--production live` | **your real account**, read-only: balances (`getInfo`), open orders, fills of the last ~7 days for held assets | **local sandbox**: pause, resume, kill switch, allocation and adoption change local state only |
+
+`live` is the mode for testing every feature against your real balances while nothing can reach the exchange:
+
+- Credentials come from `INDODAX_VIEW_API_KEY`/`INDODAX_VIEW_SECRET_KEY` (preferred, view-only) or `INDODAX_API_KEY`/`INDODAX_SECRET_KEY`, taken from the process environment first and then `.env` (`--env-file` to change it). Only those four names are read, only the Production backend process receives them, and values are never printed or logged.
+- The Indodax client used here has no method that places or cancels an order or withdraws; it only knows `getInfo`, open orders and trade history. Even so, prefer a view-only key.
+- The console shows a **LOCAL SANDBOX** banner and every response carries `X-Indodax-Local-Sandbox`. Displayed balances are real; the controls are not.
+- Orders, positions, reconciliation, release and audit stay **UNAVAILABLE** because there is no local authority for them; nothing is invented. `resume` stays blocked (no risk-valuation authority).
+- Adoption proposals and approvals read your real account and open orders and are stored in a temporary local database. Use a small test quantity.
+
+Demo mode never reads credentials and cannot be combined with `--api-key`/`--live`.
+
+## Two environments, one toggle
+
+The sidebar has an **Environment** toggle, `Main | Research`. It shows only the active environment's menu, so the Research Workbench cannot be reached from Production Main's sidebar and vice versa; the shared System console (Infrastructure, Logs, Settings) stays in both. The toggle remembers the last page of each environment, and Ctrl/Cmd+K can still jump anywhere (the toggle follows the page you land on).
+
+- **Main** (Production): Live Agents, Approvals, Portfolio, Positions, Orders, Fills, Risk, Reconciliation, Indodax, Releases, Audit, Operations.
+- **Research** (Workbench): datasets, pipelines, strategies, models, experiments, backtests, candidates, tournament, shadow agents, portfolio shadow, promotions.
+
+## Agents and approvals (Main)
+
+- **Live Agents** lists the strategy agents grouped by pair, with their analysis stack (`TA`, `TA+ML`, `TA+DL`, `TA+ML+DL`; `UNKNOWN` when the source does not say), status, holding and pending approvals. Several agents may appear under one pair; the console never hides one. Note that the Production lifecycle (`ADR-010`) currently enforces *exclusive* pair ownership, so the real registry will not report two agents on one pair until a decision changes that. Only `--production demo` and the sandbox below show that case.
+- **Approvals** shows each proposal an agent wants to place with its full plan: entry, quantity, notional, stop loss (and distance), take profit, risk if stopped, reward:risk, rationale and a countdown. Approve or reject needs an operator reason (8+ characters) and a confirmation; the decision is bound to the exact proposal hash you reviewed, so a changed plan cannot be approved by mistake. A proposal without a plan says so and never shows an invented stop loss. The menu item shows the pending count.
+- The same decision authority backs **Telegram**: the first decision wins, whichever channel it came from.
+
+### Try it locally (live account, sandbox decisions)
+
+`--production live` has no real agents, so the sandbox lets you inject pretend agent signals. They create proposals only; nothing reaches the exchange.
+
+```powershell
+$body = '{"pair":"btc_idr","side":"buy","quantity":"0.0001","entry_price":"1000000000","stop_loss":"980000000","take_profit":"1040000000","strategy_id":"local-ta-ml","agent_kind":"TA+ML","rationale":["Breakout above 4h range"],"ttl_seconds":900}'
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:5177/api/v1/production/sandbox/simulate-signal -ContentType 'application/json' -Body $body
+```
+
+Then open `/production/approvals`. `--production demo` comes with ready-made agents and proposals.
+
+### Telegram approvals (optional)
+
+Create a **separate** bot with BotFather (do not reuse the legacy bot: Telegram lets only one process poll a bot, so sharing its token would steal the legacy bot's updates), then set before starting the stack:
+
+```powershell
+$env:INDODAX_APPROVAL_BOT_TOKEN = '<token of the new bot>'
+$env:INDODAX_APPROVAL_CHAT_IDS  = '<your numeric Telegram id>'   # comma-separated allow-list
+```
+
+Both are required; the legacy `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` are never read and nothing is read from `.env`. Each pending proposal is sent to the allow-listed chats with its plan and ✅/❌ buttons (marked SANDBOX locally). Unknown users and chats get no reply and change nothing; the token is redacted from every message and error.
+
+## Tournament and Indodax health
+
+- **Tournament** has two arenas, `Live shadow` and `Experiments`, and every board is **per pair**: shadow cohorts are grouped by their pair (a cohort without a pair is listed separately as not fairly comparable), and experiments only share a board when they trade the same single pair on the same dataset. Experiment PnL is *gross realized* PnL because no fee schedule is bound to trial results yet, and rank is evidence for review, never a promotion decision. `Cohort registry` opens the older cohort list and qualification actions.
+- **Indodax** (Venue) shows request count, errors, error rate, latency and last success/error that this process actually observed over its own calls. It makes no extra calls, an idle window reads `NO OBSERVATIONS`, and the API key's permission scope is `UNAVAILABLE` because Indodax does not expose it.
+- **Operations** gains *Reset Kill Switch* while the switch is engaged: it requires typing `RESET`, fresh healthy reconciliation, zero UNKNOWN orders and a verified mode journal, and it never resumes trading. In `live` it is BLOCKED (there is no local reconciliation authority); `demo` shows the success path.
+
+## Verify the running stack
+
+```powershell
+Set-Location frontend
+$env:LIVE_STACK_URL='http://127.0.0.1:5177'
+npm test -- live-smoke        # renders every route against the live stack; fails on any error state
+```
+
+Without `LIVE_STACK_URL` the smoke test is skipped. If a page fails, the message names the route and the error text; check `%TEMP%/indodax-local-app/logs/<service>.log`.
+
+## Manual start (only if you need separate terminals)
 
 ## Prerequisites
 
 Use the project's installed Python dependencies and frontend dependencies. The verified Windows interpreter is `C:/Users/User/miniconda3/envs/ML/python.exe` (Python 3.12.13). Plain `python` on this machine points to a different environment missing PyYAML/pyarrow; do not use that interpreter for these commands. No credentials or `.env` file are needed.
 
-Run from the checkout containing APP-04. During review that checkout is `D:/bot-trading/.worktrees/local-app-integration`; root is not equivalent until the reviewed integration delta is copied there. Open four PowerShell terminals in that checkout. These tested ports must be free; do not stop unrelated processes to free them.
+Run from the repository root (APP-04…APP-13 are integrated here; worktrees are no longer required). Open four PowerShell terminals. These ports must be free; do not stop unrelated processes to free them. Port mismatches between the frontend proxy and the backends are the usual cause of `ECONNREFUSED` proxy errors, which is why `dev_stack.py` exists.
 
 ## Start
 
