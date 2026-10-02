@@ -430,6 +430,8 @@ def seed_research_workspace(state_root: Path) -> dict[str, Any]:
         cohort_id="cohort-alpha",
         version="v1",
         agent_ids=("agent-c07-shadow-01", "agent-benchmark-02"),
+        pair="btc_idr",
+        universe=("btc_idr",),
         initial_virtual_cash=Decimal("10000000"),
         max_drawdown_limit=Decimal("0.15"),
     )

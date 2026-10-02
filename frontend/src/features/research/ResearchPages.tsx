@@ -16,6 +16,8 @@ import {
 } from "../../api/research";
 import { Button } from "../../components/Button";
 import { FilterSelect, GridTable, MetricStrip, Panel, StatusBadge } from "../../components/primitives";
+import { ExperimentComparePanel } from "./ExperimentCompare";
+import { FirstRunGuide } from "./FirstRunGuide";
 import { Empty, Facts, Shell, day, initialSelected, list, obj, short, statusBadge, str, useCollection, useDetail } from "./Registries";
 
 /** Runs one research action and reports its outcome in text, then reloads the lists. */
@@ -396,6 +398,8 @@ export function ExperimentsPage() {
   const experiments = useCollection("experiments");
   const [selectedId, setSelectedId] = useState<string | null>(initialSelected);
   const [filter, setFilter] = useState("ALL");
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [comparing, setComparing] = useState(false);
   const action = useAction(experiments.reload);
   const all = experiments.data?.data.items ?? [];
   const rows = all.filter((row) => filter === "ALL" || str(row.status) === filter);
@@ -424,7 +428,10 @@ export function ExperimentsPage() {
         actions={<FilterSelect label="State" value={filter} options={EXPERIMENT_FILTERS} onChange={setFilter} />}
       >
         {all.length === 0 ? (
-          <Empty title="No experiments yet" text="Create an experiment from the Workbench or clone an existing one." />
+          <>
+            <Empty title="No experiments yet" text="Create an experiment from the Workbench or clone an existing one." />
+            <FirstRunGuide />
+          </>
         ) : (
           <GridTable
             rows={rows}
@@ -433,6 +440,23 @@ export function ExperimentsPage() {
             onRowClick={(row) => setSelectedId(researchIdentity(row))}
             rowClass={(row) => (researchIdentity(row) === researchIdentity(selected) ? "is-current" : undefined)}
             columns={[
+              {
+                label: "Compare",
+                cell: (row) => (
+                  <input
+                    type="checkbox"
+                    aria-label={`Compare ${str(row.experiment_id)}`}
+                    disabled={row.status !== "SUCCESS" || (!compareIds.includes(str(row.experiment_id)) && compareIds.length >= 4)}
+                    checked={compareIds.includes(str(row.experiment_id))}
+                    onClick={(event) => event.stopPropagation()}
+                    onChange={(event) => {
+                      const key = str(row.experiment_id);
+                      setComparing(false);
+                      setCompareIds((current) => (event.target.checked ? [...current, key] : current.filter((value) => value !== key)));
+                    }}
+                  />
+                ),
+              },
               { label: "Experiment", align: "mono", cell: (row) => str(row.experiment_id) },
               { label: "Pipeline", align: "mono", cell: (row) => str(obj(obj(row.manifest).pipeline_ref).id) },
               { label: "Dataset", align: "mono", cell: (row) => str(obj(obj(row.manifest).dataset_ref).id) },
@@ -443,6 +467,13 @@ export function ExperimentsPage() {
           />
         )}
       </Panel>
+      <div className="action-bar">
+        <span className="muted">Select two to four finished experiments to compare reproducibility; no winner is chosen.</span>
+        <Button variant="secondary" size="sm" disabled={compareIds.length < 2} onClick={() => setComparing(true)}>
+          Compare selected ({compareIds.length})
+        </Button>
+      </div>
+      {comparing && compareIds.length >= 2 && <ExperimentComparePanel ids={compareIds} onClose={() => setComparing(false)} />}
       {selected && (
         <>
           <div className="risk-mid">

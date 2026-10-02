@@ -292,3 +292,16 @@
 .findings li { display: flex; gap: 8px; align-items: flex-start; }
 @media (max-width: 1100px) { .composer-grid, .composer-graph { grid-template-columns: 1fr; } .composer-field label { grid-template-columns: 1fr; } .composer-field small { margin-left: 0; } }
 .wb-boundary { margin: 0; color: var(--text-muted); font-size: .8125rem; }
+
+/* settings: rows, native controls themed from the palette */
+input[type="radio"], input[type="checkbox"] { accent-color: var(--blue); width: 15px; height: 15px; vertical-align: -3px; margin-right: 6px; }
+.settings-section { max-width: 760px; padding: 4px 0 24px; }
+.settings-section h2 { font-size: 1.0625rem; font-weight: 600; margin-top: 8px; }
+.settings-section .kv { gap: 0; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); border-top: 1px solid var(--border); margin-top: 12px; }
+.settings-section .kv dt, .settings-section .kv dd { padding: 10px 0; border-bottom: 1px solid var(--border); font-size: .875rem; }
+.settings-section .kv dt { color: var(--text-secondary); }
+.settings-section label.field > span, .settings-section .field > span { font-size: .875rem; font-weight: 550; }
+.settings-section select, .settings-section input[type="text"] { padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text-primary); font: inherit; font-size: .875rem; }
+.settings-section select:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.settings-tabs { margin: 16px 0 4px; }
+.settings-tabs button { font-size: .875rem; }
