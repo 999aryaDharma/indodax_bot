@@ -50,7 +50,7 @@ Mobile frames (Production P01–P17, Research 01–18, Settings `-m`) are served
 | 29 / 29b Promotions | `/research/promotions` | promotions routes | DONE | |
 | 30 First Run | guide on an empty Experiments page | existing collections (datasets/pipelines counts) | DONE | steps derive from real counts; `UNKNOWN` when a count cannot be read |
 | 31 Tournament Feed Stale | stale state | freshness evidence | DONE | |
-| 32–36 Settings | `/system/settings?section=…` | `GET /production/session`; `GET /system/settings` | LIMITED | Console and the identity subset are real; Notifications, API keys, Security factors/sessions have no backend (identity service, key registry, notifier) |
+| 32–36 Settings | `/system/settings?section=…` | `GET /production/session`; `GET /system/settings` | LIMITED | Console, the identity subset and the approvals Telegram channel (configuration read from a System API source) are real; Email, in-app alert feed, escalation, API keys and Security factors/sessions have no backend (identity service, key registry, notifier) |
 | 37 Service Logs | `/system/logs` | `GET /system/logs` | LIMITED | source-dependent |
 | 38 Command Palette | Ctrl/Cmd+K overlay | client | DONE | navigation and lookup only |
 | 39 Kill Switch Reset | button in Operations while HALTED | `POST /production/commands/kill-switch/reset` | DONE | gates: fresh healthy reconciliation, zero UNKNOWN orders, verified mode journal and risk state; single-use token; never resumes. BLOCKED in local `live` (no reconciliation authority) |

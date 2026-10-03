@@ -39,9 +39,9 @@ Status: implemented on `dev` (local commits `acd2587`..HEAD, nothing pushed or d
 
 1. Independent review of the whole range.
 2. Measure latency and memory on `asus-server` (needs a runtime there; nothing was installed).
-3. C01, C03-C12, S01-S08 are not executable; S04/S05/S07/S08 need book/spread inputs.
-4. Settings > Notifications still has no backend source; the statusline needs an owner choice.
-5. M03/M05 need governed labels or trade samples before a real model exists; R01 needs a spec.
+3. C04, C08, C10, C11, C12 and S01, S03-S08 are not executable (reasons per strategy in `GET /research/catalog`: cross-pair ranking, order-book/spread inputs, undefined parameters, no regime or manipulation source).
+4. The statusline needs an owner choice; email, in-app alerts and escalation have no source.
+5. R01 is a feasibility spike its own contract forbids from export; M04 is not a veto.
 6. Update `docs/sprints/sprint-manifest.json` only through a sprint owner; this work was done outside a manifest sprint.
 
 ## Independent review (opus) and fix pass
@@ -56,4 +56,9 @@ Verdict: "Ready to merge: with fixes". Fixed (tests RED→GREEN, full gate 2741 
 - #11 `ui_audit.mjs` aborts and reports any non-GET `/api` call.
 - #7 ADR amended: only a load-time ONNX latency check exists; memory ceiling, per-bar deadline and subprocess isolation are NOT implemented and gate marking DL RUNNABLE on ASUS.
 
-Deferred minors: `read_model_catalog(runnable_model_ids=None)` default; Resume button only for expired leases; stale Backtests note on trade timestamps; fee-test guard for pre-2026-09-21 intervals; a streaming future-perturbation test; resample `available_at`/lineage; tree bundle leaf/row-sum validation and node cap. A host with only onnxruntime skips the graph check (reported as `SKIPPED_ONNX_UNAVAILABLE`).
+The earlier deferred minors are now done (explicit runnable set, Resume outcome message, fee-test guard, streaming perturbation test, resample `available_at` and lineage, RF leaf/row-sum validation and total-node cap, corrected fee-timing note). A host with only onnxruntime skips the graph check (reported as `SKIPPED_ONNX_UNAVAILABLE`).
+
+## Phase 5 additions
+
+- Strategies C01/C03/C05/C06/C09/S02 runnable; catalog blockers for the rest; M03 and M05 trained and registered; Notifications source; CSS scale test; `labels/base_trades.py` and `labels/forward_regime.py` define the M05 and M03 labels (both stated in each bundle's provenance, neither is a governed spec: owner review of those two definitions is advised).
+- Real-data measurements: see `docs/implementation/FEATURE-AUDIT.md`, seventh pass.
