@@ -9,6 +9,7 @@ system. Every response carries `X-Indodax-Local-Sandbox` and the console shows a
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 from datetime import UTC, datetime
@@ -34,6 +35,7 @@ from indodax_lab.api.dependencies import require_production_control  # noqa: E40
 from indodax_lab.api.services.agents_approvals import make_approval_gate  # noqa: E402
 from indodax_lab.api.services.audit_log import AuditLogStore  # noqa: E402
 from indodax_lab.api.services.incidents import IncidentStore  # noqa: E402
+from indodax_lab.control.approval_telegram import attach_incident_escalation  # noqa: E402
 from indodax_lab.api.services.observation import (  # noqa: E402
     EquityHistoryStore,
     PublicTickerMarks,
@@ -183,14 +185,15 @@ def _sandbox_router(store: ManualApprovalStore, agents: SandboxAgents) -> APIRou
     return router
 
 
-def _attach_telegram(app, store: ManualApprovalStore, telegram) -> None:
+def _attach_telegram(app, store: ManualApprovalStore, telegram):
     runner = telegram(store) if callable(telegram) and not hasattr(telegram, "start") else telegram
     if runner is None:
-        return
+        return None
     runner.bridge.approval_gate = make_approval_gate(app)
     runner.bridge.sandbox = True  # sandbox proposals are never sent without the banner
     app.add_event_handler("startup", lambda: runner.start())
     app.add_event_handler("shutdown", lambda: runner.stop())
+    return runner
 
 
 def create_live_app(
@@ -204,6 +207,9 @@ def create_live_app(
     client = InstrumentedVenueClient(client, recorder)
     approvals = ManualApprovalStore(persistence_path=root / "approvals.json")
     agents = SandboxAgents(approvals)
+    incident_store = IncidentStore(
+        (observation_root("live") if observe else root / "observations") / "incidents.sqlite3"
+    )
     app = create_app(
         production_namespace=NAMESPACE,
         production_state_root=root,
@@ -223,9 +229,7 @@ def create_live_app(
             (observation_root("live") if observe else root / "observations") / "equity.sqlite3"
         ),
         risk_policy_reader=lambda: SANDBOX_POLICY,
-        incident_store=IncidentStore(
-            (observation_root("live") if observe else root / "observations") / "incidents.sqlite3"
-        ),
+        incident_store=incident_store,
         audit_log=AuditLogStore(
             (observation_root("live") if observe else root / "observations") / "audit.sqlite3"
         ),
@@ -233,7 +237,9 @@ def create_live_app(
     if observe:
         start_sampler_on_startup(app)
     app.include_router(_sandbox_router(approvals, agents))
-    _attach_telegram(app, approvals, telegram)
+    runner = _attach_telegram(app, approvals, telegram)
+    # Real observed incidents only (the demo seeds fake ones and never escalates them).
+    attach_incident_escalation(runner, incident_store, os.environ)
 
     @app.middleware("http")
     async def mark_sandbox(request: Request, call_next):

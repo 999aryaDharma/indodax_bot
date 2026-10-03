@@ -47,6 +47,13 @@ class IncidentStore:
                     at_utc TEXT NOT NULL, severity TEXT NOT NULL, subsystem TEXT NOT NULL,
                     message TEXT NOT NULL, payload_json TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS idx_events_incident ON incident_events(incident_id);
+                CREATE TABLE IF NOT EXISTS incident_notifications (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, incident_id INTEGER NOT NULL,
+                    channel TEXT NOT NULL, chat_ref TEXT NOT NULL, kind TEXT NOT NULL,
+                    sent_at TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS idx_notif_incident ON incident_notifications(incident_id);
+                CREATE TABLE IF NOT EXISTS incident_acks (
+                    incident_id INTEGER PRIMARY KEY, acked_by TEXT NOT NULL, acked_at TEXT NOT NULL);
                 """
             )
 
@@ -131,6 +138,48 @@ class IncidentStore:
                 json.dumps(payload, default=str, sort_keys=True),
             ),
         )
+
+    # -- escalation evidence ----------------------------------------------------------------
+    def record_notification(
+        self, incident_id: int, channel: str, chat_ref: str, kind: str, at: datetime
+    ) -> None:
+        """One row per message actually delivered (kind: FIRST, ESCALATION or RESOLVED)."""
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "INSERT INTO incident_notifications (incident_id, channel, chat_ref, kind, sent_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (incident_id, channel, chat_ref, kind, at.isoformat()),
+            )
+
+    def notifications(self, incident_id: int) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM incident_notifications WHERE incident_id = ? ORDER BY id",
+                (incident_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def acknowledge(self, incident_id: int, by: str, at: datetime) -> bool:
+        """First acknowledgement wins; returns False when the incident was already acknowledged."""
+        with self._lock, self._connect() as conn:
+            cursor = conn.execute(
+                "INSERT OR IGNORE INTO incident_acks (incident_id, acked_by, acked_at)"
+                " VALUES (?, ?, ?)",
+                (incident_id, by, at.isoformat()),
+            )
+            return cursor.rowcount == 1
+
+    def acknowledgement(self, incident_id: int) -> dict[str, Any] | None:
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM incident_acks WHERE incident_id = ?", (incident_id,)
+            ).fetchone()
+        return dict(row) if row else None
+
+    def get(self, incident_id: int) -> dict[str, Any] | None:
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT * FROM incidents WHERE id = ?", (incident_id,)).fetchone()
+        return dict(row) if row else None
 
     # -- reads ------------------------------------------------------------------------------
     def open_by_key(self) -> dict[str, int]:

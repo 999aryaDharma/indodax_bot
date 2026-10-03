@@ -161,6 +161,8 @@ class ApprovalTelegramBridge:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.approval_gate = approval_gate
+        # Optional incident escalation sharing this bot (one process may poll a bot's updates).
+        self.incident_escalator: Any = None
         self.store = store
         self.transport = transport
         self.allowed_chat_ids = tuple(str(c) for c in allowed_chat_ids)
@@ -236,6 +238,9 @@ class ApprovalTelegramBridge:
         if user_id not in self.allowed_user_ids or chat_id not in self.allowed_chat_ids:
             return  # unknown caller: no answer, no state change, nothing revealed
         parts = str(query.get("data", "")).split(":")
+        if len(parts) == 3 and parts[0] == "inc" and parts[2] == "ack":
+            self._handle_incident_ack(parts[1], user_id, chat_id, message, callback_id)
+            return
         if len(parts) != 3 or parts[0] != CALLBACK_PREFIX or parts[2] not in {"a", "r"}:
             return
         proposal_id, approve = parts[1], parts[2] == "a"
@@ -252,6 +257,22 @@ class ApprovalTelegramBridge:
         message_id = message.get("message_id")
         if verdict[1] and isinstance(message_id, int):
             self.transport.edit_message(chat_id, message_id, self._redact(verdict[1]))
+
+    def _handle_incident_ack(
+        self, raw_id: str, user_id: str, chat_id: str, message: dict[str, Any], callback_id: str
+    ) -> None:
+        escalator = self.incident_escalator
+        if escalator is None or not raw_id.isdigit():
+            return
+        if callback_id in self._seen_callbacks:
+            self.transport.answer_callback(callback_id, "Permintaan ini sudah diproses.")
+            return
+        self._seen_callbacks[callback_id] = None
+        answer, replacement = escalator.handle_ack(int(raw_id), f"telegram:{user_id}")
+        self.transport.answer_callback(callback_id, answer)
+        message_id = message.get("message_id")
+        if replacement and isinstance(message_id, int):
+            self.transport.edit_message(chat_id, message_id, self._redact(replacement))
 
     def _decide(
         self, proposal_id: str, operator: str, approve: bool, now: datetime, *, nonce: str
@@ -311,6 +332,11 @@ class ApprovalTelegramRunner:
             self.bridge.notify_pending()
         except Exception:  # noqa: BLE001 - one bad pass must not stop the loop
             pass
+        if self.bridge.incident_escalator is not None:
+            try:
+                self.bridge.incident_escalator.run_once()
+            except Exception:  # noqa: BLE001
+                logger.warning("incident escalation pass failed")
         try:
             updates = self.api.get_updates(self._offset, timeout=self.poll_timeout)
         except Exception as exc:  # noqa: BLE001
@@ -372,6 +398,28 @@ def telegram_from_env(
         sandbox=sandbox,
     )
     return ApprovalTelegramRunner(bridge, api)
+
+
+def attach_incident_escalation(
+    runner: ApprovalTelegramRunner | None, incidents: Any, environ: Mapping[str, str]
+) -> Any:
+    """Escalate observed incidents through this runner's bot; None when there is nothing to attach to.
+
+    Returns the escalator (or None when the bot is not configured, no incident store exists, or the
+    operator switched escalation off with `INDODAX_INCIDENT_ESCALATION=off`).
+    """
+    from indodax_lab.control.incident_escalation import IncidentEscalator, policy_from_env
+
+    policy = policy_from_env(environ)
+    if runner is None or incidents is None or policy is None:
+        return None
+    bridge = runner.bridge
+    escalator = IncidentEscalator(
+        incidents, bridge.transport, chat_ids=bridge.allowed_chat_ids, policy=policy,
+        bot_token=bridge.bot_token, clock=bridge.clock,
+    )
+    bridge.incident_escalator = escalator
+    return escalator
 
 
 # ---- real transport -----------------------------------------------------------------------
