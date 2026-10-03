@@ -476,6 +476,9 @@ class CandidateRuntime:
                 as_of=observation.close_time,
             )
             raw_entries = tuple(self._strategy.decide(frame))
+            # Only entries are vetoed: any other side a strategy emits passes through untouched.
+            passthrough = tuple(r for r in raw_entries if r.side != OrderSide.BUY)
+            raw_entries = tuple(r for r in raw_entries if r.side == OrderSide.BUY)
             output_node = None
             if self._gate is not None:
                 output_node = f"gate_veto:{self._gate.node_id}"
@@ -487,6 +490,8 @@ class CandidateRuntime:
                         raw_entries = ()
             for ordinal, raw in enumerate(raw_entries):
                 intents.append(self._assemble_entry_intent(event, raw, ordinal, output_node))
+            for offset, raw in enumerate(passthrough, start=len(raw_entries)):
+                intents.append(self._assemble_entry_intent(event, raw, offset, output_node))
 
         # Exit decisions from the persistible exit state (stop-first).
         exit_state = state.exit_state or ExitState()

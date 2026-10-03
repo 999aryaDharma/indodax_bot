@@ -66,6 +66,7 @@ class RuntimeKernel:
         venue_name: str = "unwired",
         risk_stage: RiskStage | None = None,
         feature_window: int = 50,
+        audit_limit: int | None = None,
     ) -> None:
         self._candidate = candidate_runtime
         self._store = store
@@ -76,8 +77,10 @@ class RuntimeKernel:
         # A candidate with models needs a longer causal window than the default (ADR-015).
         required = getattr(candidate_runtime, "required_window", None)
         self._feature_window = max(1, feature_window, required if isinstance(required, int) else 0)
+        # Experiments keep every decision as run evidence; a long-lived agent keeps the newest.
+        self._audit_limit = audit_limit
         # Model-gate decisions, one record per decision, for the run's evidence.
-        self.gate_audit: list[dict[str, Any]] = []
+        self.gate_audit: list[dict[str, Any]] = []  # bounded below: agent kernels live long
         # Market time of each order (by client order id) and of the first/last event processed:
         # evidence for a daily equity series. Host-clock time is never used for this.
         self.order_times: dict[str, str] = {}
@@ -138,6 +141,8 @@ class RuntimeKernel:
             evaluated, gate_decisions = evaluate_audited(event, state)
             intents = tuple(evaluated)
             for decision in gate_decisions:
+                if self._audit_limit is not None and len(self.gate_audit) >= self._audit_limit:
+                    del self.gate_audit[: len(self.gate_audit) // 2]
                 self.gate_audit.append(
                     {
                         "event_id": event.event_id,

@@ -335,3 +335,54 @@ def test_a_pipeline_without_models_has_no_gate_and_keeps_its_window(tmp_path):
     )
     runtime = CandidateRuntime.load_plan(plan, pipeline=manifest, strategy_resolver=_always_buy_strategy)
     assert runtime.required_window is None
+
+
+# -- review fixes: convergence warmup, context features, gaps, entries only -------------------
+
+
+def test_a_tabular_model_abstains_until_its_features_have_converged(tmp_path):
+    runtime, _, _, plan = _runtime(tmp_path, threshold=0.01)
+    bars = _series(120)  # past the 50-bar indicator warmup, short of convergence
+    intents, audit = _evaluate(runtime, plan, bars, len(bars) - 1)
+    assert _entries(intents) == [] and audit[0].reason == "MODEL_FEATURES_WARMUP"
+
+
+def test_a_model_on_context_features_is_refused_not_labelled_warmup(tmp_path):
+    names = ("log_ret_1_1h", "beta_btc_168_1h")
+    with pytest.raises(CandidateRuntimeError, match="RUNTIME_MODEL_FEATURE_UNAVAILABLE"):
+        _runtime(tmp_path, features=names)
+
+
+def test_a_hole_in_the_bars_abstains_with_a_named_gap(tmp_path):
+    runtime, _, _, plan = _runtime(tmp_path, threshold=0.01)
+    bars = _series(GATE_WINDOW_BARS + 20)
+    holed = [b for i, b in enumerate(bars) if i != len(bars) - 5]
+    intents, audit = runtime.evaluate_with_audit(
+        _event(len(holed), holed[-1]), _state(plan, holed[:-1])
+    )
+    assert _entries(intents) == [] and audit[0].reason == "MODEL_FEATURES_GAP"
+
+
+def test_only_entries_are_vetoed_other_sides_pass_through(tmp_path):
+    runtime, registry, model_ref, plan = _runtime(tmp_path, threshold=0.99)
+
+    def mixed(_ref):
+        def decide(frame):
+            def raw(side, tag):
+                return SignalIntent(
+                    intent_id=tag, decision_ts=frame.as_of, pair=PAIR, side=side,
+                    desired_qty=Decimal("0.01"), limit_price=Decimal("1000"),
+                    stop_loss=None, take_profit=None,
+                )
+
+            return [raw(OrderSide.BUY, "b"), raw(OrderSide.SELL, "s")]
+
+        return SimpleNamespace(decide=decide, specification=SimpleNamespace(strategy_id="C02"))
+
+    runtime = CandidateRuntime.load_plan(
+        plan, pipeline=_pipeline(model_ref, threshold=0.99), strategy_resolver=mixed, models=registry
+    )
+    bars = _series(GATE_WINDOW_BARS + 20)
+    intents, audit = _evaluate(runtime, plan, bars, len(bars) - 1)
+    assert audit[0].passed is False
+    assert [i.side for i in intents] == [OrderSide.SELL]

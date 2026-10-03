@@ -49,6 +49,14 @@ TABULAR_WINDOW = 400
 LEGACY_WINDOW = 800
 # The legacy computation zero-fills its own warmup, so the provider enforces the warmup itself.
 LEGACY_MIN_BARS = 220
+# The tabular indicators agree with their full-history training values to about 7e-6 from 200
+# bars (5e-2 at 60): before that the model would read unconverged features, so it abstains.
+TABULAR_MIN_BARS = 200
+# Registry features that need inputs the bar replay does not supply (benchmark closes, a
+# universe snapshot, a listing date): refused up front, never reported as warmup.
+CONTEXT_FEATURE_PREFIXES = (
+    "btc_log_ret", "beta_btc", "tier_momentum", "market_", "log_listing_age",
+)
 
 
 class FeatureSetUnavailableError(Exception):
@@ -68,6 +76,11 @@ class FeatureProvider:
     compute: Callable[
         [Sequence[Any], int], tuple[list[dict[str, float]] | None, str | None]
     ]
+
+
+def _contiguous(bars: Sequence[Any]) -> bool:
+    """No hole between consecutive bars: each opens when the previous one closed."""
+    return all(b.open_time == a.close_time for a, b in zip(bars, bars[1:], strict=False))
 
 
 def _ohlcv(bars: Sequence[Any]) -> pd.DataFrame:
@@ -93,10 +106,12 @@ def _ohlcv(bars: Sequence[Any]) -> pd.DataFrame:
 def tabular_provider(names: Sequence[str], registry: FeatureRegistry) -> FeatureProvider:
     known = {feature.name: feature for feature in registry.features}
     missing = [name for name in names if name not in known]
-    if missing:
+    context = [name for name in names if name.startswith(CONTEXT_FEATURE_PREFIXES)]
+    if missing or context:
         raise FeatureSetUnavailableError(
             "RUNTIME_MODEL_FEATURE_UNAVAILABLE",
-            f"the {TABULAR} registry cannot produce {missing}",
+            f"the {TABULAR} registry cannot produce {missing} and the bar replay supplies no "
+            f"inputs for the context features {context}",
         )
     # Only the features the models read are computed: the gate runs on every candidate entry.
     sub = registry.model_copy(update={"features": tuple(known[name] for name in names)})
@@ -105,11 +120,12 @@ def tabular_provider(names: Sequence[str], registry: FeatureRegistry) -> Feature
     def compute(
         bars: Sequence[Any], rows: int
     ) -> tuple[list[dict[str, float]] | None, str | None]:
-        frame = build_feature_frame(
-            _ohlcv(list(bars)[-TABULAR_WINDOW:]), registry=sub, dataset_snapshot_id="runtime"
-        )
-        if len(frame) < rows:
+        if len(bars) < TABULAR_MIN_BARS + rows - 1:
             return None, "MODEL_FEATURES_WARMUP"
+        window = list(bars)[-TABULAR_WINDOW:]
+        if not _contiguous(window[-(TABULAR_MIN_BARS + rows - 1) :]):
+            return None, "MODEL_FEATURES_GAP"
+        frame = build_feature_frame(_ohlcv(window), registry=sub, dataset_snapshot_id="runtime")
         tail = frame.iloc[-rows:]
         out = [{name: float(row[name]) for name in wanted} for _, row in tail.iterrows()]
         if all(math.isfinite(v) for values in out for v in values.values()):
@@ -117,9 +133,9 @@ def tabular_provider(names: Sequence[str], registry: FeatureRegistry) -> Feature
         codes = set()
         for _, row in tail.iterrows():
             codes.update(row["reason_codes"])
-        if codes & {"INSUFFICIENT_LOOKBACK", "MISSING_REQUIRED_FEATURE"} or not codes:
+        if codes & {"INSUFFICIENT_LOOKBACK", "MISSING_REQUIRED_FEATURE"}:
             return None, "MODEL_FEATURES_WARMUP"
-        return None, f"MODEL_FEATURES_UNAVAILABLE:{','.join(sorted(codes))}"
+        return None, f"MODEL_FEATURES_UNAVAILABLE:{','.join(sorted(codes)) or 'NON_FINITE'}"
 
     return FeatureProvider(TABULAR, wanted, TABULAR_WINDOW, compute)
 
@@ -186,6 +202,8 @@ def legacy_provider(names: Sequence[str]) -> FeatureProvider:
         window = list(bars)[-LEGACY_WINDOW:]
         if len(window) < LEGACY_MIN_BARS + rows - 1:
             return None, "MODEL_FEATURES_WARMUP"
+        if not _contiguous(window[-(LEGACY_MIN_BARS + rows - 1) :]):
+            return None, "MODEL_FEATURES_GAP"
         frame = compute_legacy_features(_ohlcv(window))
         out = [
             {name: float(row[name]) for name in wanted} for _, row in frame.iloc[-rows:].iterrows()

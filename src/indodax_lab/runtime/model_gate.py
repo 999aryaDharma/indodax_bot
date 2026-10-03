@@ -87,6 +87,14 @@ class ModelGate:
         self.predictors = dict(predictors)
         self._weights = dict(weights)
         self.threshold = float(threshold)
+        for predictor in self.predictors.values():
+            bundle_set = getattr(predictor._bundle, "feature_set", None)  # noqa: SLF001
+            if bundle_set is not None and bundle_set != feature_set_of(predictor):
+                raise ModelGateError(
+                    "FEATURE_SET_MISMATCH",
+                    f"{predictor.model_id}: the manifest declares {feature_set_of(predictor)!r}, "
+                    f"the bundle was built for {bundle_set!r}",
+                )
         names_by_set: dict[str, list[str]] = {}
         for predictor in self.predictors.values():
             names = names_by_set.setdefault(feature_set_of(predictor), [])
@@ -145,6 +153,11 @@ class ModelGate:
             node.node_id: next((r for r in refs if r.id == node.node_id), None)
             for node in model_nodes
         }
+        unresolved = sorted(name for name, ref in ref_by_node.items() if ref is None)
+        if unresolved:
+            raise ModelGateError(
+                "RUNTIME_MODEL_GATE_MISSING", f"model nodes {unresolved} have no model reference"
+            )
         if len(sources) != 1:
             raise ModelGateError(
                 "RUNTIME_MODEL_GATE_MISSING",
@@ -173,6 +186,18 @@ class ModelGate:
             raise ModelGateError(
                 "RUNTIME_VETO_THRESHOLD_REQUIRED",
                 f"gate {gate.node_id!r} needs a threshold in (0, 1) in the manifest",
+            )
+        bad_weights = [
+            name
+            for name in members
+            if isinstance(weights.get(name), bool)
+            or not isinstance(weights.get(name), (int, float))
+            or not weights[name] >= 0
+        ]
+        if bad_weights or sum(weights.get(name, 0.0) for name in members) <= 0:
+            raise ModelGateError(
+                "RUNTIME_MODEL_GATE_MISSING",
+                f"gate {gate.node_id!r} has no usable weight for {bad_weights or members}",
             )
         assert models is not None  # refs are only non-empty after _verify_models resolved them
         predictors = {name: models.load_verified(ref_by_node[name]) for name in members}

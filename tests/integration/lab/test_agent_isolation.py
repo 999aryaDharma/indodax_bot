@@ -766,3 +766,30 @@ def test_a_recovery_leaves_durable_evidence_on_the_agent_record(tmp_path: Path) 
     again = _factory(root, behaviors=behaviors, bindings={("cand_exp1", "v1"): _binding(SHA_A)})
     again.recover("agent_a")
     assert again.get("agent_a").recoveries == 2  # the history survives restarts
+
+
+def test_an_agent_with_a_gated_candidate_keeps_the_long_window_and_the_gate_audit(tmp_path: Path) -> None:
+    """Forward shadow must see what the backtest saw: the model window and one audit per decision."""
+    from types import SimpleNamespace
+
+    from indodax_lab.runtime.model_gate import GateAudit
+
+    audit = GateAudit("gate", False, 0.2, 0.4, "VETOED", ())
+
+    def evaluate(event, state):
+        return ()
+
+    runtime = SimpleNamespace(
+        required_window=400,
+        evaluate_with_audit=lambda event, state: ((), (audit,)),
+        evaluate=evaluate,
+    )
+    evaluate.runtime = runtime
+    root = tmp_path / "agents"
+    factory = _factory(root, behaviors={"agent_a": evaluate}, bindings={("cand_exp1", "v1"): _binding(SHA_A)})
+    factory.register(_manifest("agent_a"))
+    factory.start("agent_a")
+    factory.process("agent_a", _event("feed-p", 1))
+    kernel = factory._ensure_kernel("agent_a")  # noqa: SLF001
+    assert kernel._feature_window == 400  # noqa: SLF001
+    assert [row["reason"] for row in kernel.gate_audit] == ["VETOED"]

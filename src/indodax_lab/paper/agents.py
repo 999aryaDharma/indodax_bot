@@ -289,18 +289,27 @@ class AgentFactory:
             raise AgentError(f"AGENT_CANDIDATE_IDENTITY_MISMATCH:{agent_id}")
         store = self._open_store(row)
         venue = self._venue_factory(agent_id)
+        behavior = self._resolve_behavior(agent_id)
+        # A gated candidate needs its model window and records its gate decisions: expose what
+        # the real runtime behind the behavior offers, exactly as an experiment's kernel sees it.
+        runtime = getattr(behavior, "runtime", None)
         candidate_runtime = SimpleNamespace(
             plan_digest=getattr(bound, "plan_digest", f"plan_{agent_id}"),
             candidate_digest=bound.candidate_digest,
-            evaluate=self._resolve_behavior(agent_id),
+            evaluate=behavior,
             held_exits={},
         )
+        if runtime is not None and getattr(runtime, "required_window", None) is not None:
+            candidate_runtime.required_window = runtime.required_window
+        if runtime is not None and hasattr(runtime, "evaluate_with_audit"):
+            candidate_runtime.evaluate_with_audit = runtime.evaluate_with_audit
         kernel = RuntimeKernel(
             candidate_runtime=candidate_runtime,
             store=store,
             venue=venue,
             venue_name=_venue_name(venue),
             risk_stage=lambda intents, _state: tuple(intents),
+            audit_limit=5000,
         )
         self._rehydrate_kernel(kernel, store, agent_id)
         self._kernels[key] = kernel
