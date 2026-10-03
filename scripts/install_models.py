@@ -29,10 +29,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--state-root", type=Path, required=True)
     parser.add_argument("--repo-root", type=Path, default=ROOT)
     parser.add_argument("--host", default=socket.gethostname())
+    parser.add_argument(
+        "--init-research-root",
+        action="store_true",
+        help="mark a root with no research marker as a Research root (only for a root you know is one)",
+    )
     args = parser.parse_args(argv)
     try:
         report = install_model_package(
-            args.bundle, args.state_root, repo_root=args.repo_root, host=args.host
+            args.bundle,
+            args.state_root,
+            repo_root=args.repo_root,
+            host=args.host,
+            init_research_root=args.init_research_root,
         )
     except ModelPackageError as exc:
         print(f"refused: {exc}", file=sys.stderr)

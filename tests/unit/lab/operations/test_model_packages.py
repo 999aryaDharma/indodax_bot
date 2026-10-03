@@ -26,20 +26,20 @@ REPO = Path(__file__).resolve().parents[4]
 NAMES = ["atr_pct_14_1h", "bb_width_20_1h", "volume_z_20_1h"]
 
 
-def _registry(root: Path) -> tuple[ModelRegistry, list]:
+def _registry(root: Path, model_id: str = "M06_pkg") -> tuple[ModelRegistry, list]:
     registry = ModelRegistry(root / "models")
     rng = np.random.default_rng(3)
     x = rng.normal(size=(300, 3))
     forest = IsolationForest(n_estimators=20, random_state=1).fit(x)
     threshold = float(np.percentile(-forest.score_samples(x), 95))
     data = export_isolation_forest(
-        forest, threshold=threshold, model_id="M06_pkg", version="1.0.0", feature_names=NAMES,
+        forest, threshold=threshold, model_id=model_id, version="1.0.0", feature_names=NAMES,
         feature_set="tabular_bar_v1", parity_rows=x[:6].tolist(), provenance={"t": 1},
     )
-    bundle_ref = registry.put_bytes(data, kind="model", artifact_id="M06_pkg_bundle", version="1.0.0")
+    bundle_ref = registry.put_bytes(data, kind="model", artifact_id=f"{model_id}_bundle", version="1.0.0")
     ref = registry.register(
         ModelManifest(
-            model_id="M06_pkg", architecture="m06_anomaly_gate", version="1.0.0", artifact_refs=(bundle_ref,),
+            model_id=model_id, architecture="m06_anomaly_gate", version="1.0.0", artifact_refs=(bundle_ref,),
             ordered_feature_schema=tuple(NAMES), universe=("btc_idr",),
             runtime_requirements={"feature_set": "tabular_bar_v1"},
         )
@@ -56,7 +56,7 @@ def _package(tmp_path: Path) -> Path:
 
 def test_a_package_installs_into_a_fresh_research_root_and_the_model_is_runnable(tmp_path) -> None:
     bundle = _package(tmp_path)
-    report = install_model_package(bundle, tmp_path / "asus", repo_root=REPO, host="asus-test")
+    report = install_model_package(bundle, tmp_path / "asus", repo_root=REPO, host="asus-test", init_research_root=True)
     assert [m.status for m in report.models] == ["RUNNABLE"]
     model = report.models[0]
     assert model.model_id == "M06_pkg" and model.parity == "PASS" and model.loader_id == "tree_ensemble_json_v1"
@@ -73,7 +73,7 @@ def test_a_package_installs_into_a_fresh_research_root_and_the_model_is_runnable
 
 def test_installation_leaves_evidence_and_a_namespace_marker(tmp_path) -> None:
     bundle = _package(tmp_path)
-    report = install_model_package(bundle, tmp_path / "asus", repo_root=REPO, host="asus-test")
+    report = install_model_package(bundle, tmp_path / "asus", repo_root=REPO, host="asus-test", init_research_root=True)
     evidence = json.loads((tmp_path / "asus" / "deployments" / f"{report.manifest_hash}.json").read_text())
     assert evidence["host"] == "asus-test" and evidence["git_sha"] == "1" * 40
     assert evidence["models"][0]["parity"] == "PASS"
@@ -82,8 +82,8 @@ def test_installation_leaves_evidence_and_a_namespace_marker(tmp_path) -> None:
 
 def test_installing_twice_is_idempotent(tmp_path) -> None:
     bundle = _package(tmp_path)
-    first = install_model_package(bundle, tmp_path / "asus", repo_root=REPO, host="h")
-    second = install_model_package(bundle, tmp_path / "asus", repo_root=REPO, host="h")
+    first = install_model_package(bundle, tmp_path / "asus", repo_root=REPO, host="h", init_research_root=True)
+    second = install_model_package(bundle, tmp_path / "asus", repo_root=REPO, host="h", init_research_root=True)
     assert first.manifest_hash == second.manifest_hash
     assert [m.status for m in second.models] == ["RUNNABLE"]
 
@@ -93,7 +93,7 @@ def test_a_tampered_package_file_is_refused_and_the_destination_stays_untouched(
     victim = next((bundle / "objects").iterdir())
     victim.write_bytes(victim.read_bytes() + b" ")
     with pytest.raises(Exception, match="(?i)checksum|corrupt|mismatch"):
-        install_model_package(bundle, tmp_path / "asus", repo_root=REPO, host="h")
+        install_model_package(bundle, tmp_path / "asus", repo_root=REPO, host="h", init_research_root=True)
     assert not (tmp_path / "asus" / "models").exists()
 
 
@@ -120,7 +120,7 @@ def test_a_receiving_host_with_different_feature_definitions_refuses_the_models(
     shutil.copy(REPO / "configs" / "costs" / "indodax_idr_v1.yaml", fake_repo / "configs" / "costs" / "indodax_idr_v1.yaml")
     (fake_repo / "configs" / "features" / "tabular_bar_v1.yaml").write_text("feature_set_id: other\n")
     with pytest.raises(ModelPackageError, match="FEATURE_REGISTRY_MISMATCH"):
-        install_model_package(bundle, tmp_path / "asus", repo_root=fake_repo, host="h")
+        install_model_package(bundle, tmp_path / "asus", repo_root=fake_repo, host="h", init_research_root=True)
     assert not (tmp_path / "asus" / "models").exists()
 
 
@@ -130,7 +130,7 @@ def test_a_cost_schedule_that_differs_is_recorded_not_hidden(tmp_path) -> None:
     shutil.copytree(REPO / "configs" / "features", fake_repo / "configs" / "features")
     (fake_repo / "configs" / "costs").mkdir(parents=True)
     (fake_repo / "configs" / "costs" / "indodax_idr_v1.yaml").write_text("# a newer schedule\n")
-    report = install_model_package(bundle, tmp_path / "asus", repo_root=fake_repo, host="h")
+    report = install_model_package(bundle, tmp_path / "asus", repo_root=fake_repo, host="h", init_research_root=True)
     assert report.cost_schedule_matches is False
     assert [m.status for m in report.models] == ["RUNNABLE"]
 
@@ -165,7 +165,7 @@ def test_a_model_whose_library_is_missing_is_registered_but_not_runnable(tmp_pat
     )
     bundle = build_model_package(registry, [ref], tmp_path / "bundle", repo_root=REPO, git_sha="2" * 40, source_host="lenovo")
     monkeypatch.setattr(registry_module, "check_xgboost_availability", lambda: False)
-    report = install_model_package(bundle, tmp_path / "asus", repo_root=REPO, host="asus-test")
+    report = install_model_package(bundle, tmp_path / "asus", repo_root=REPO, host="asus-test", init_research_root=True)
     assert report.models[0].status == "REGISTERED_NOT_RUNNABLE"
     assert "XGBOOST_UNAVAILABLE" in report.models[0].reason
 
@@ -181,7 +181,7 @@ def test_a_model_that_fails_parity_on_the_receiving_host_is_not_registered(tmp_p
 
     monkeypatch.setitem(registry_module._LOADER_FUNCTIONS, "tree_ensemble_json_v1", failing)  # noqa: SLF001
     with pytest.raises(ModelPackageError, match="PACKAGE_MODEL_REFUSED"):
-        install_model_package(bundle, tmp_path / "asus", repo_root=REPO, host="asus-test")
+        install_model_package(bundle, tmp_path / "asus", repo_root=REPO, host="asus-test", init_research_root=True)
     registry = ModelRegistry(tmp_path / "asus" / "models")
     assert [e for e in registry.list_models() if e.registered] == []
 
@@ -225,5 +225,53 @@ def test_a_format_without_reference_vectors_reports_hash_only_not_parity(tmp_pat
         )
     )
     bundle = build_model_package(registry, [ref], tmp_path / "bundle", repo_root=REPO, git_sha="4" * 40, source_host="lenovo")
-    report = install_model_package(bundle, tmp_path / "asus", repo_root=REPO, host="h")
+    report = install_model_package(bundle, tmp_path / "asus", repo_root=REPO, host="h", init_research_root=True)
     assert report.models[0].status == "RUNNABLE" and report.models[0].parity == "HASH_ONLY"
+
+
+def test_an_unmarked_root_is_refused_unless_the_operator_initializes_it(tmp_path) -> None:
+    bundle = _package(tmp_path)
+    root = tmp_path / "some_state"
+    with pytest.raises(ModelPackageError, match="NAMESPACE_UNMARKED"):
+        install_model_package(bundle, root, repo_root=REPO, host="h")
+    assert not root.exists()
+    install_model_package(bundle, root, repo_root=REPO, host="h", init_research_root=True)
+    # once marked, later installs need no flag
+    install_model_package(bundle, root, repo_root=REPO, host="h")
+
+
+def test_the_production_state_root_environment_is_never_written(tmp_path, monkeypatch) -> None:
+    bundle = _package(tmp_path)
+    prod = tmp_path / "var" / "lib" / "state"
+    monkeypatch.setenv("PRODUCTION_STATE_ROOT", str(prod))
+    for target in (prod, prod / "research", tmp_path / "var"):
+        with pytest.raises(ModelPackageError, match="NAMESPACE_NOT_RESEARCH"):
+            install_model_package(bundle, target, repo_root=REPO, host="h", init_research_root=True)
+    assert not prod.exists()
+
+
+def test_a_refusal_midway_registers_nothing_and_leaves_failure_evidence(tmp_path, monkeypatch) -> None:
+    from indodax_lab.models import registry as registry_module
+    from indodax_lab.models.tree_bundle import TreeEnsembleLoader, TreeParityFailedError
+
+    registry, first = _registry(tmp_path / "lenovo")
+    _, second = _registry(tmp_path / "lenovo", "M06_pkg_two")
+    refs = [first[0], second[0]]
+    bundle = build_model_package(
+        registry, refs, tmp_path / "bundle", repo_root=REPO, git_sha="5" * 40, source_host="lenovo"
+    )
+    calls = {"n": 0}
+    real = TreeEnsembleLoader().load_from_bytes
+
+    def flaky(data: bytes):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise TreeParityFailedError("PARITY_FAILED: simulated on the second model")
+        return real(data)
+
+    monkeypatch.setitem(registry_module._LOADER_FUNCTIONS, "tree_ensemble_json_v1", flaky)  # noqa: SLF001
+    with pytest.raises(ModelPackageError, match="PACKAGE_MODEL_REFUSED"):
+        install_model_package(bundle, tmp_path / "asus", repo_root=REPO, host="h", init_research_root=True)
+    assert [e for e in ModelRegistry(tmp_path / "asus" / "models").list_models() if e.registered] == []
+    failed = list((tmp_path / "asus" / "deployments").glob("failed-*.json"))
+    assert len(failed) == 1 and "PARITY_FAILED" in failed[0].read_text()

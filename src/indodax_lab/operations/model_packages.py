@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import platform
 import sys
 import tempfile
@@ -130,8 +131,8 @@ def build_model_package(
     for feature_set in sorted(feature_sets):
         relative = FEATURE_REGISTRIES.get(feature_set)
         if relative is None:
-            # The legacy set is code (`runtime/feature_providers.py`); pin it by the code digest
-            # recorded in the installing host's own check instead of a file.
+            # The legacy set is code (`runtime/feature_providers.py`, held equal to the legacy engine by
+            # a test), not a file: it is not pinned by a registry digest, only by the repo revision.
             continue
         data = (repo / relative).read_bytes()
         objects[_sha(data)] = data
@@ -182,7 +183,24 @@ def _library_versions() -> dict[str, str]:
 # -- installing (Research host) -----------------------------------------------------------
 
 
-def _assert_research_root(state_root: Path) -> None:
+def _related(a: Path, b: Path) -> bool:
+    return a == b or a in b.parents or b in a.parents
+
+
+def _assert_research_root(state_root: Path, *, init_research_root: bool = False) -> Path:
+    """Resolve the root and prove it is a Research root; returns the resolved path.
+
+    The guard fails closed: a root is accepted only with an existing `research` marker, or when
+    the operator explicitly initializes it (`init_research_root`). A Production root (named so,
+    marked so, or equal to / containing / inside `PRODUCTION_STATE_ROOT`) is never accepted.
+    """
+    state_root = state_root.resolve()
+    production = os.environ.get("PRODUCTION_STATE_ROOT")
+    if production and _related(state_root, Path(production).resolve()):
+        raise ModelPackageError(
+            "NAMESPACE_NOT_RESEARCH",
+            f"{state_root} is, contains or sits inside PRODUCTION_STATE_ROOT; refusing to write",
+        )
     lowered = str(state_root).replace("\\", "/").lower()
     if "production" in lowered.split("/") or any(
         part.startswith("production") for part in lowered.split("/")
@@ -196,6 +214,13 @@ def _assert_research_root(state_root: Path) -> None:
             "NAMESPACE_NOT_RESEARCH",
             f"{state_root} is marked {marker.read_text(encoding='utf-8').strip()!r}, not research",
         )
+    if not marker.is_file() and not init_research_root:
+        raise ModelPackageError(
+            "NAMESPACE_UNMARKED",
+            f"{state_root} has no research marker; pass --init-research-root only for a root you "
+            "know is a Research root",
+        )
+    return state_root
 
 
 def install_model_package(
@@ -204,10 +229,11 @@ def install_model_package(
     *,
     repo_root: Path | str,
     host: str,
+    init_research_root: bool = False,
 ) -> InstallReport:
-    root = Path(state_root)
     repo = Path(repo_root)
-    _assert_research_root(root)  # nothing has been created yet
+    root = _assert_research_root(Path(state_root), init_research_root=init_research_root)
+    # nothing has been created yet
     verify_bundle(bundle_dir)  # every file hash, before the destination is touched
 
     package = json.loads((Path(bundle_dir) / "package.json").read_text(encoding="utf-8"))
@@ -233,7 +259,28 @@ def install_model_package(
         path.name: path.read_bytes() for path in (staged.published_root / "objects").iterdir()
     }
 
-    installed = _install_models(package, objects, root / "models")
+    try:
+        installed = _install_models(package, objects, root / "models")
+    except Exception as exc:
+        deployments = root / "deployments"
+        deployments.mkdir(exist_ok=True)
+        (deployments / f"failed-{staged.manifest_hash}.json").write_text(
+            json.dumps(
+                {
+                    "status": "REFUSED",
+                    "error": f"{type(exc).__name__}: {exc}",
+                    "host": host,
+                    "git_sha": package["git_sha"],
+                    "failed_at": datetime.now(UTC).isoformat(),
+                },
+                sort_keys=True,
+                indent=1,
+            ),
+            encoding="utf-8",
+        )
+        if isinstance(exc, ModelPackageError):
+            raise
+        raise ModelPackageError("PACKAGE_MODEL_REFUSED", f"{type(exc).__name__}: {exc}") from exc
     report = InstallReport(
         manifest_hash=staged.manifest_hash,
         bundle_id=staged.manifest.bundle_id,
@@ -265,15 +312,36 @@ def install_model_package(
 def _install_models(
     package: Mapping[str, Any], objects: Mapping[str, bytes], models_root: Path
 ) -> list[InstalledModel]:
+    """Check every model first, then register: a refusal leaves the registry as it was."""
     registry = ModelRegistry(models_root)
-    results: list[InstalledModel] = []
+    existing = {
+        (e.model_id, e.version): e.object_sha256 for e in registry.list_models() if e.registered
+    }
+    checked: list[tuple[ModelManifest, dict[str, Any], str, tuple[str, ...], str, float | None]] = []
     for entry in package["models"]:
         manifest = ModelManifest.model_validate(entry["manifest"])
         loader_id = ARCHITECTURE_LOADERS.get(manifest.architecture)
         if loader_id is None:
             raise ModelPackageError(
-                "PACKAGE_MODEL_REFUSED", f"{manifest.model_id}: architecture {manifest.architecture!r} has no loader here"
+                "PACKAGE_MODEL_REFUSED",
+                f"{manifest.model_id}: architecture {manifest.architecture!r} has no loader here",
             )
+        if manifest.to_artifact_ref().sha256 != entry["manifest_sha256"]:
+            raise ModelPackageError(
+                "PACKAGE_MODEL_REFUSED", f"{manifest.model_id}: manifest identity changed in transit"
+            )
+        held = existing.get((manifest.model_id, manifest.version))
+        if held is not None and held != entry["manifest_sha256"]:
+            raise ModelPackageError(
+                "PACKAGE_MODEL_REFUSED",
+                f"{manifest.model_id}:{manifest.version} is already registered with different bytes",
+            )
+        for artifact in manifest.artifact_refs:
+            data = objects.get(artifact.sha256)
+            if data is None or hashlib.sha256(data).hexdigest() != artifact.sha256:
+                raise ModelPackageError(
+                    "PACKAGE_MODEL_REFUSED", f"{manifest.model_id}: object {artifact.sha256[:12]} missing or altered"
+                )
         unmet = unmet_runtime_requirements(manifest.runtime_requirements, probe=None)
         latency: float | None = None
         parity = "NOT_RUN"
@@ -288,15 +356,15 @@ def _install_models(
                 ) from exc
             parity = "PASS" if getattr(bundle, "parity_checked", False) else "HASH_ONLY"
             latency = float(getattr(bundle, "latency_ms", 0.0)) or None
+        checked.append((manifest, entry, loader_id, unmet, parity, latency))
+
+    results: list[InstalledModel] = []
+    for manifest, entry, loader_id, unmet, parity, latency in checked:
         for artifact in manifest.artifact_refs:
-            stored = registry.put_bytes(
+            registry.put_bytes(
                 objects[artifact.sha256], kind=artifact.kind, artifact_id=artifact.id, version=artifact.version
             )
-            if stored.sha256 != artifact.sha256:
-                raise ModelPackageError("PACKAGE_MODEL_REFUSED", f"{manifest.model_id}: object hash changed in transit")
         ref = registry.register(manifest)
-        if ref.sha256 != entry["manifest_sha256"]:
-            raise ModelPackageError("PACKAGE_MODEL_REFUSED", f"{manifest.model_id}: manifest identity changed in transit")
         results.append(
             InstalledModel(
                 model_id=manifest.model_id,
@@ -310,4 +378,3 @@ def _install_models(
             )
         )
     return results
-

@@ -29,7 +29,7 @@ def _git_sha() -> str:
             ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
         ).stdout.strip()
     except Exception:
-        return "0" * 40
+        return "UNKNOWN"
 
 
 def main(argv: list[str] | None = None) -> int:
