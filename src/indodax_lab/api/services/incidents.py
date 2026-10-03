@@ -51,9 +51,11 @@ class IncidentStore:
                     id INTEGER PRIMARY KEY AUTOINCREMENT, incident_id INTEGER NOT NULL,
                     channel TEXT NOT NULL, chat_ref TEXT NOT NULL, kind TEXT NOT NULL,
                     sent_at TEXT NOT NULL);
-                CREATE INDEX IF NOT EXISTS idx_notif_incident ON incident_notifications(incident_id);
+                CREATE INDEX IF NOT EXISTS idx_notif_incident
+                    ON incident_notifications(incident_id);
                 CREATE TABLE IF NOT EXISTS incident_acks (
-                    incident_id INTEGER PRIMARY KEY, acked_by TEXT NOT NULL, acked_at TEXT NOT NULL);
+                    incident_id INTEGER PRIMARY KEY, acked_by TEXT NOT NULL,
+                    acked_at TEXT NOT NULL);
                 """
             )
 

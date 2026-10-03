@@ -59,7 +59,15 @@ def test_a_call_over_the_deadline_is_killed_and_named(make) -> None:
     assert predictor._process is None  # noqa: SLF001 - the stalled worker is gone
 
 
-def test_after_a_failure_the_model_cools_down_then_restarts(make) -> None:
+def _wait_for_worker(predictor: SandboxedPredictor, seconds: float = 60.0) -> None:
+    import time
+
+    end = time.monotonic() + seconds
+    while predictor._process is None and time.monotonic() < end:  # noqa: SLF001
+        time.sleep(0.05)
+
+
+def test_after_a_failure_the_model_cools_down_then_restarts_without_stalling_a_decision(make) -> None:
     import time
 
     predictor = make(IsolationPolicy(deadline_ms=150, memory_mb=400, start_timeout_s=60, cooldown_s=0.4), delay_ms=1500)
@@ -68,9 +76,42 @@ def test_after_a_failure_the_model_cools_down_then_restarts(make) -> None:
     with pytest.raises(ModelUnavailableError, match="cooling down"):
         predictor.predict_proba(FRAME)  # no new process is started per bar while it cools down
     time.sleep(0.5)
+    started = time.monotonic()
+    with pytest.raises(ModelUnavailableError, match="restarting"):
+        predictor.predict_proba(FRAME)  # the bar is vetoed at once; the worker comes back in the background
+    assert time.monotonic() - started < 1.0
+    _wait_for_worker(predictor)
     with pytest.raises(ModelDeadlineError):
         predictor.predict_proba(FRAME)  # restarted, and the same fault is caught again
     assert predictor.describe()["starts"] == 2
+
+
+def test_a_restart_that_fails_costs_one_cooldown_not_one_spawn_per_bar(make, tmp_path) -> None:
+    import time
+
+    marker = tmp_path / "broken"
+    predictor = make(
+        IsolationPolicy(deadline_ms=2000, memory_mb=400, start_timeout_s=60, cooldown_s=1.0),
+        crash=True, fail_load_path=str(marker),
+    )
+    with pytest.raises(ModelUnavailableError):
+        predictor.predict_proba(FRAME)  # the worker crashes mid-call
+    marker.write_text("x")  # from now on the model cannot load
+    time.sleep(1.1)  # past the cooldown the crash started
+    with pytest.raises(ModelUnavailableError, match="restarting"):
+        predictor.predict_proba(FRAME)
+    predictor._restarter.join(timeout=60)  # noqa: SLF001
+    for _ in range(5):  # every bar inside the new cooldown is refused at once, with no process started
+        with pytest.raises(ModelUnavailableError, match="cooling down"):
+            predictor.predict_proba(FRAME)
+    assert predictor.describe()["starts"] == 1
+
+
+def test_a_late_answer_is_not_used(make) -> None:
+    predictor = make(IsolationPolicy(deadline_ms=120, memory_mb=400, start_timeout_s=60, cooldown_s=0.2), delay_ms=400)
+    with pytest.raises(ModelDeadlineError):
+        predictor.predict_proba(FRAME)
+    assert predictor.describe()["deadline_kills"] == 1
 
 
 def test_a_worker_over_the_memory_ceiling_is_killed(make) -> None:

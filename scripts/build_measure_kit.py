@@ -53,11 +53,16 @@ nice -n 19 timeout 900 ./python/bin/python3 scripts/measure_model_runtime.py \\
     --out report.json
 """
 CLEANUP_SH = """#!/bin/sh
-# Removes this kit directory (and nothing else).
+# Removes this kit directory and nothing else, wherever the script is called from.
 set -eu
-cd "$(dirname "$0")/.."
-rm -rf "$OLDPWD"
+KIT="$(cd "$(dirname "$0")" && pwd -P)"
+[ -f "$KIT/KIT_SHA256" ] && [ -x "$KIT/run.sh" ] || { echo "not a kit directory: $KIT" >&2; exit 1; }
+cd /
+rm -rf -- "$KIT"
 """
+
+
+PYTHON_SHA256 = ""  # pin after the first verified download; an empty pin only prints the digest
 
 
 def _download(url: str, target: Path) -> None:
@@ -70,6 +75,8 @@ def _download(url: str, target: Path) -> None:
 
 def build(package: Path, out: Path, cache: Path) -> Path:
     if out.exists():
+        if not (out / "KIT_SHA256").is_file():
+            raise SystemExit(f"REFUSED: {out} exists and is not a previous kit (no KIT_SHA256); not removing it")
         shutil.rmtree(out)
     out.mkdir(parents=True)
     archive = cache / "cpython-3.11-linux-x86_64.tar.gz"
@@ -111,7 +118,7 @@ def build(package: Path, out: Path, cache: Path) -> Path:
         digest.update(path.relative_to(out).as_posix().encode())
         digest.update(hashlib.sha256(path.read_bytes()).digest())
     (out / "KIT_SHA256").write_text(digest.hexdigest() + "\n", encoding="ascii")
-    archive_path = out.with_suffix(".tar.gz")
+    archive_path = out.parent / f"{out.name}.tar.gz"
     with tarfile.open(archive_path, "w:gz") as tar:
         tar.add(out, arcname=out.name)
     return archive_path

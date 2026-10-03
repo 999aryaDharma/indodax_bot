@@ -456,3 +456,23 @@ def test_a_model_that_misses_the_deadline_blocks_the_entry_with_a_named_reason(t
         assert audit[0].passed is False and audit[0].reason == "MODEL_GATE_BLOCKED:ModelDeadlineError"
     finally:
         isolated.close()
+
+
+def test_a_sandbox_worker_is_closed_when_the_gate_refuses_its_model(tmp_path, monkeypatch):
+    import indodax_lab.runtime.model_sandbox as sandbox
+    from indodax_lab.runtime.model_gate import ModelGate, ModelGateError
+    from indodax_lab.runtime.model_sandbox import IsolationPolicy
+
+    closed: list[str] = []
+
+    class Slow:
+        latency_ms = 1e6  # over the inference budget
+
+        def close(self):
+            closed.append("closed")
+
+    monkeypatch.setattr(sandbox, "isolate", lambda models, ref, policy: Slow())
+    registry, ref = _model(tmp_path)
+    with pytest.raises(ModelGateError, match="RUNTIME_MODEL_OVER_BUDGET"):
+        ModelGate.build(_pipeline(ref, threshold=0.4), registry, [ref], isolation=IsolationPolicy())
+    assert closed == ["closed"]  # the worker that was started for it does not outlive the refusal

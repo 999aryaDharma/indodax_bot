@@ -68,3 +68,17 @@ assert len(m01.predict_proba(frame)) == 1 and len(m06.predict_proba(frame)) == 1
 """
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stderr[-1200:]
+
+
+def test_every_name_a_lazy_package_advertises_resolves() -> None:
+    import importlib
+
+    for package in ("indodax_lab.models", "indodax_lab.models.dl", "indodax_lab.runtime"):
+        module = importlib.import_module(package)
+        missing = []
+        for name in module.__all__:
+            try:
+                getattr(module, name)
+            except Exception as exc:  # noqa: BLE001
+                missing.append(f"{name}: {type(exc).__name__}")
+        assert missing == [], f"{package}: {missing}"

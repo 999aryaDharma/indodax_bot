@@ -277,7 +277,7 @@ def notifications_reader(environ: Mapping[str, str] | None = None) -> Callable[[
                     "incident_escalation",
                     "Incident escalation (Telegram)",
                     escalation,
-                    f"{why} · acknowledged with a button in the chat",
+                    f"{why} · acknowledged with a button in the chat · live stack only: the demo stack never escalates",
                 ),
             ],
         )

@@ -12,7 +12,6 @@ Research only: no credentials, no venue, no Production state.
 from __future__ import annotations
 
 import os
-
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -23,10 +22,10 @@ from indodax_lab.contracts.identity import ArtifactRef
 from indodax_lab.contracts.workbench import VerifiedRuntimePlan
 from indodax_lab.evaluation.candidates import CandidateRegistry
 from indodax_lab.models.registry import ModelRegistry
-from indodax_lab.runtime.model_sandbox import policy_from_env
 from indodax_lab.paper.agents import AgentError, AgentFactory
 from indodax_lab.pipelines.registry import PipelineService
 from indodax_lab.runtime.candidate import CandidateRuntime
+from indodax_lab.runtime.model_sandbox import policy_from_env
 from indodax_lab.strategies.registry import StrategyRegistry, component_id_for_strategy
 from indodax_lab.strategies.store import StrategyService, StrategyStore
 
@@ -84,7 +83,7 @@ class CandidateBehaviorResolver:
         self._plans = plan_resolver
         self._strategies = strategies
         self._models = models
-        # Long-lived agents run their models in a worker process under a deadline and a memory ceiling.
+        # Long-lived agents run models in a worker process under a deadline and a memory ceiling.
         self._model_isolation = model_isolation
         self._factory: AgentFactory | None = None
 

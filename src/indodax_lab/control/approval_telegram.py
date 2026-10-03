@@ -268,6 +268,8 @@ class ApprovalTelegramBridge:
             self.transport.answer_callback(callback_id, "Permintaan ini sudah diproses.")
             return
         self._seen_callbacks[callback_id] = None
+        while len(self._seen_callbacks) > self._max_seen:
+            self._seen_callbacks.pop(next(iter(self._seen_callbacks)))
         answer, replacement = escalator.handle_ack(int(raw_id), f"telegram:{user_id}")
         self.transport.answer_callback(callback_id, answer)
         message_id = message.get("message_id")
@@ -403,7 +405,7 @@ def telegram_from_env(
 def attach_incident_escalation(
     runner: ApprovalTelegramRunner | None, incidents: Any, environ: Mapping[str, str]
 ) -> Any:
-    """Escalate observed incidents through this runner's bot; None when there is nothing to attach to.
+    """Escalate observed incidents through this runner's bot; None when nothing can be attached.
 
     Returns the escalator (or None when the bot is not configured, no incident store exists, or the
     operator switched escalation off with `INDODAX_INCIDENT_ESCALATION=off`).

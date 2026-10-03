@@ -304,6 +304,7 @@ class CandidateRuntime:
                 if name not in self._plan.plan.ordered_feature_names
             ]
             if absent:
+                self._gate.close()  # sandbox workers must not outlive a runtime that never loaded
                 raise CandidateRuntimeError(
                     f"RUNTIME_FEATURE_SCHEMA_MISMATCH: plan ordered feature schema lacks the "
                     f"model features {absent}"

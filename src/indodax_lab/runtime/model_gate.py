@@ -206,15 +206,24 @@ class ModelGate:
         else:
             from indodax_lab.runtime.model_sandbox import isolate
 
-            predictors = {name: isolate(models, ref_by_node[name], isolation) for name in members}
+            predictors = {}
+            try:
+                for name in members:
+                    predictors[name] = isolate(models, ref_by_node[name], isolation)
+            except Exception:
+                for started in predictors.values():  # no worker may outlive a failed build
+                    started.close()
+                raise
         slow = [n for n, p in predictors.items() if p.latency_ms > INFERENCE_BUDGET_MS]
         if slow:
+            cls._close_all(predictors)
             raise ModelGateError(
                 "RUNTIME_MODEL_OVER_BUDGET",
                 f"{slow} exceed the {INFERENCE_BUDGET_MS:g} ms per-decision inference budget on this host",
             )
         not_veto = [name for name, predictor in predictors.items() if not predictor.veto_capable]
         if not_veto:
+            cls._close_all(predictors)
             raise ModelGateError(
                 "RUNTIME_MODEL_NOT_A_VETO_INPUT",
                 f"{not_veto} feed risk and sizing policies, not entry vetoes",
@@ -226,6 +235,13 @@ class ModelGate:
             threshold=float(threshold),
             feature_registry=feature_registry or default_feature_registry(),
         )
+
+    @staticmethod
+    def _close_all(predictors: Mapping[str, Any]) -> None:
+        for predictor in predictors.values():
+            closer = getattr(predictor, "close", None)
+            if callable(closer):
+                closer()
 
     def close(self) -> None:
         """Stop sandbox workers, if the models run in any."""

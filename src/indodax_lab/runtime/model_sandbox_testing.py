@@ -9,7 +9,7 @@ from typing import Any
 
 def misbehaving_factory(spec: dict[str, Any]) -> Any:
     """A model that answers 0.7, optionally slowly, fatly, by crashing or by failing to load."""
-    if spec.get("fail_load"):
+    if spec.get("fail_load") or (spec.get("fail_load_path") and os.path.exists(spec["fail_load_path"])):
         raise RuntimeError("cannot load")
     ballast: list[bytearray] = []
 

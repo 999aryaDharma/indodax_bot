@@ -177,6 +177,8 @@ class SandboxedPredictor:
         self._process: Any = None
         self._conn: Any = None
         self._blocked_until = 0.0
+        self._closed = False
+        self._restarter: threading.Thread | None = None
         self._latencies: list[float] = []
         self._stats = {"calls": 0, "starts": 0, "deadline_kills": 0, "memory_kills": 0, "errors": 0}
         self._peak_rss = 0.0
@@ -216,7 +218,8 @@ class SandboxedPredictor:
         return bool(self._meta.get("veto_capable", True))
 
     # -- lifecycle -----------------------------------------------------------------------------
-    def _start(self) -> None:
+    def _spawn(self) -> tuple[Any, Any, dict[str, Any]]:
+        """Start a worker and wait for its model to load; kills it and raises on any failure."""
         context = multiprocessing.get_context("spawn")
         parent, child = context.Pipe()
         process = context.Process(
@@ -231,13 +234,38 @@ class SandboxedPredictor:
                 raise ModelUnavailableError(
                     f"{self._manifest.model_id} did not start within {self._policy.start_timeout_s:g} s"
                 )
-        kind, payload = parent.recv()
+        try:
+            kind, payload = parent.recv()
+        except (EOFError, OSError):
+            self._kill(process, parent)
+            raise ModelUnavailableError(f"{self._manifest.model_id} worker died while loading") from None
         if kind != "ready":
             self._kill(process, parent)
             raise ModelUnavailableError(f"{self._manifest.model_id} failed to load: {payload}")
-        self._process, self._conn, self._meta = process, parent, payload
+        return process, parent, payload
+
+    def _install(self, process: Any, conn: Any, meta: dict[str, Any]) -> None:
+        self._process, self._conn, self._meta = process, conn, meta
         self._stats["starts"] += 1
         self._sample_memory()
+
+    def _start(self) -> None:
+        self._install(*self._spawn())
+
+    def _restart_in_background(self) -> None:
+        """Bring the worker back without stalling a decision: the caller vetoes until it is ready."""
+        try:
+            process, conn, meta = self._spawn()
+        except Exception:  # noqa: BLE001 - a failed restart costs one cooldown, not one spawn per bar
+            with self._lock:
+                self._stats["errors"] += 1
+                self._blocked_until = time.perf_counter() + self._policy.cooldown_s
+            return
+        with self._lock:
+            if self._closed:
+                self._kill(process, conn)
+            else:
+                self._install(process, conn, meta)
 
     @staticmethod
     def _kill(process: Any, conn: Any) -> None:
@@ -267,6 +295,7 @@ class SandboxedPredictor:
 
     def close(self) -> None:
         with self._lock:
+            self._closed = True
             if self._conn is not None:
                 try:
                     self._conn.send(None)
@@ -289,7 +318,12 @@ class SandboxedPredictor:
             if self._process is None:
                 if time.perf_counter() < self._blocked_until:
                     raise ModelUnavailableError(f"{self.model_id} is cooling down after a failure")
-                self._start()
+                if self._restarter is None or not self._restarter.is_alive():
+                    self._restarter = threading.Thread(
+                        target=self._restart_in_background, name="model-sandbox-restart", daemon=True
+                    )
+                    self._restarter.start()
+                raise ModelUnavailableError(f"{self.model_id} is restarting after a failure")
             started = time.perf_counter()
             self._stats["calls"] += 1
             try:
@@ -299,7 +333,7 @@ class SandboxedPredictor:
                 raise ModelUnavailableError(f"{self.model_id} worker is gone ({type(exc).__name__})") from exc
             deadline = started + self._policy.deadline_ms / 1000.0
             next_sample = started
-            while not self._conn.poll(min(_SAMPLE_SECONDS, max(0.0, deadline - time.perf_counter()))):
+            while not self._poll(min(_SAMPLE_SECONDS, max(0.0, deadline - time.perf_counter()))):
                 now = time.perf_counter()
                 if not self._process.is_alive():
                     self._drop_worker()
@@ -333,6 +367,13 @@ class SandboxedPredictor:
                 self._stats["errors"] += 1
                 raise SandboxError(f"{self.model_id} failed in the worker: {payload}")
             return ProbabilityVector(model_id=self.model_id, probabilities=tuple(payload))
+
+    def _poll(self, timeout: float) -> bool:
+        try:
+            return bool(self._conn.poll(timeout))
+        except (OSError, EOFError):  # Windows raises when the worker died with the pipe open
+            self._drop_worker()
+            raise ModelUnavailableError(f"{self.model_id} worker died during inference") from None
 
     def _check_memory(self) -> None:
         value = self._sample_memory()

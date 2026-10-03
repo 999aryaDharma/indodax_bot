@@ -1,4 +1,4 @@
-"""Incidents the console observed are escalated through the approvals Telegram bot, with evidence."""
+"""Observed incidents are escalated through the approvals Telegram bot, with evidence."""
 
 from __future__ import annotations
 
@@ -62,14 +62,21 @@ def rig(tmp_path: Path):
     api = FakeApi()
     clock = Clock()
     escalator = IncidentEscalator(
-        store, api, chat_ids=CHATS, policy=EscalationPolicy(escalate_after=timedelta(minutes=10), max_escalations=2),
-        bot_token="123:secret-token", clock=clock,
+        store,
+        api,
+        chat_ids=CHATS,
+        policy=EscalationPolicy(escalate_after=timedelta(minutes=10), max_escalations=2),
+        bot_token="123:secret-token",
+        clock=clock,
+        pass_interval=timedelta(0),
     )
     return store, api, clock, escalator
 
 
 def _open(store: IncidentStore, severity: str = "CRITICAL", key: str = "recon") -> int:
-    return store.open_incident(Condition(key, severity, "Reconciliation mismatch", "reconciler", {"mismatches": 3}), T0)
+    return store.open_incident(
+        Condition(key, severity, "Reconciliation mismatch", "reconciler", {"mismatches": 3}), T0
+    )
 
 
 def test_a_critical_incident_is_sent_once_to_every_chat_with_an_ack_button(rig) -> None:
@@ -115,8 +122,14 @@ def test_an_authorized_acknowledgement_stops_escalation_and_the_first_one_wins(r
 
     def press(user: str, chat: str, cid: str) -> None:
         bridge.handle_update(
-            {"callback_query": {"id": cid, "from": {"id": user}, "data": f"inc:{incident}:ack",
-                                "message": {"chat": {"id": chat}, "message_id": 5}}}
+            {
+                "callback_query": {
+                    "id": cid,
+                    "from": {"id": user},
+                    "data": f"inc:{incident}:ack",
+                    "message": {"chat": {"id": chat}, "message_id": 5},
+                }
+            }
         )
 
     press("999", "11", "c0")  # not on the allow-list: nothing happens, nothing is revealed
@@ -144,7 +157,9 @@ def test_a_cleared_incident_gets_one_closing_message_only_if_it_was_announced(ri
     kinds = [(d["incident"], d["kind"]) for d in escalator.run_once()]
     assert kinds == [(announced, "RESOLVED")]
     assert escalator.run_once() == []
-    assert never not in [d for d, _ in kinds]
+    assert never not in [d for d, _ in kinds]  # still open: it has no closing message yet
+    store.close_incident(never, T0 + timedelta(minutes=7), {})
+    assert [(d["incident"], d["kind"]) for d in escalator.run_once()] == [(never, "RESOLVED")]
 
 
 def test_a_failed_send_records_nothing_and_is_retried(rig) -> None:
@@ -153,13 +168,18 @@ def test_a_failed_send_records_nothing_and_is_retried(rig) -> None:
     api.fail = True
     assert escalator.run_once() == [] and store.notifications(incident) == []
     api.fail = False
+    assert escalator.run_once() == []  # still inside the backoff after the failure
+    clock.now = T0 + timedelta(seconds=31)
     assert [d["kind"] for d in escalator.run_once()] == ["FIRST"]
 
 
 def test_the_bot_token_never_appears_in_a_message(rig) -> None:
     store, api, _clock, escalator = rig
     store.open_incident(
-        Condition("leak", "HALT", "Token 123:secret-token leaked", "control", {"x": "123:secret-token"}), T0
+        Condition(
+            "leak", "HALT", "Token 123:secret-token leaked", "control", {"x": "123:secret-token"}
+        ),
+        T0,
     )
     escalator.run_once()
     assert all("secret-token" not in m["text"] for m in api.sent)
@@ -169,8 +189,11 @@ def test_policy_comes_from_the_environment_and_can_be_switched_off() -> None:
     assert policy_from_env({}) == EscalationPolicy()
     assert policy_from_env({"INDODAX_INCIDENT_ESCALATION": "off"}) is None
     custom = policy_from_env(
-        {"INDODAX_INCIDENT_MIN_SEVERITY": "warn", "INDODAX_INCIDENT_ESCALATE_AFTER_MIN": "5",
-         "INDODAX_INCIDENT_MAX_ESCALATIONS": "1"}
+        {
+            "INDODAX_INCIDENT_MIN_SEVERITY": "warn",
+            "INDODAX_INCIDENT_ESCALATE_AFTER_MIN": "5",
+            "INDODAX_INCIDENT_MAX_ESCALATIONS": "1",
+        }
     )
     assert custom == EscalationPolicy("WARN", timedelta(minutes=5), 1)
     assert policy_from_env({"INDODAX_INCIDENT_MIN_SEVERITY": "bogus"}) == EscalationPolicy()
@@ -179,7 +202,9 @@ def test_policy_comes_from_the_environment_and_can_be_switched_off() -> None:
 def test_attaching_needs_a_bot_an_incident_store_and_escalation_on(tmp_path: Path) -> None:
     store = IncidentStore(tmp_path / "i.sqlite3")
     api = FakeApi()
-    bridge = ApprovalTelegramBridge(ManualApprovalStore(), api, allowed_chat_ids=CHATS, allowed_user_ids=CHATS)
+    bridge = ApprovalTelegramBridge(
+        ManualApprovalStore(), api, allowed_chat_ids=CHATS, allowed_user_ids=CHATS
+    )
     runner = ApprovalTelegramRunner(bridge, api)
     assert attach_incident_escalation(None, store, {}) is None
     assert attach_incident_escalation(runner, None, {}) is None
@@ -211,3 +236,96 @@ def test_the_incidents_read_model_carries_the_telegram_evidence(rig) -> None:
     by_title = {i["id"]: IncidentView.model_validate(i) for i in view["incidents"]}
     assert by_title[f"INC-{incident:04d}"].telegram.state == "ACKED"
     assert by_title[f"INC-{quiet:04d}"].telegram.state == "NOT_SENT"
+
+
+class FlakyApi(FakeApi):
+    """Fails for the listed chats only."""
+
+    def __init__(self, failing: set[str]) -> None:
+        super().__init__()
+        self.failing = failing
+
+    def send_message(self, chat_id, text, reply_markup=None, parse_mode="HTML"):
+        if str(chat_id) in self.failing:
+            raise RuntimeError("TELEGRAM_SENDMESSAGE_FAILED")
+        return super().send_message(chat_id, text, reply_markup, parse_mode)
+
+
+def test_a_chat_that_missed_a_message_gets_exactly_that_message_later(tmp_path: Path) -> None:
+    store = IncidentStore(tmp_path / "i.sqlite3")
+    api = FlakyApi({"22"})
+    clock = Clock()
+    escalator = IncidentEscalator(
+        store,
+        api,
+        chat_ids=CHATS,
+        clock=clock,
+        pass_interval=timedelta(0),
+        policy=EscalationPolicy(escalate_after=timedelta(minutes=10), max_escalations=2),
+    )
+    incident = _open(store)
+    escalator.run_once()
+    assert [m["chat_id"] for m in api.sent] == ["11"]  # 22 failed, 11 has the first message
+    api.failing = set()
+    clock.now = T0 + timedelta(seconds=31)  # past the backoff, far inside the escalation interval
+    escalator.run_once()
+    assert [m["chat_id"] for m in api.sent] == [
+        "11",
+        "22",
+    ]  # 22 gets FIRST now, 11 is not sent a duplicate
+    clock.now = T0 + timedelta(minutes=11)
+    assert [d["number"] for d in escalator.run_once() if d["kind"] == "ESCALATION"] == [1]
+    assert {
+        n["chat_ref"] for n in store.notifications(incident) if n["kind"] == "ESCALATION:1"
+    } == {"11", "22"}
+
+
+def test_one_failed_chat_ends_the_pass_and_backs_off_exponentially(tmp_path: Path) -> None:
+    store = IncidentStore(tmp_path / "i.sqlite3")
+    api = FlakyApi({"11", "22"})
+    clock = Clock()
+    escalator = IncidentEscalator(
+        store, api, chat_ids=CHATS, clock=clock, pass_interval=timedelta(0)
+    )
+    _open(store, key="a")
+    _open(store, key="b")
+    attempts = []
+    api_send = api.send_message
+
+    def counting(chat_id, *args, **kwargs):
+        attempts.append(chat_id)
+        return api_send(chat_id, *args, **kwargs)
+
+    api.send_message = counting
+    escalator.run_once()
+    assert attempts == ["11"]  # not incidents x chats attempts: the first failure stops the pass
+    clock.now = T0 + timedelta(seconds=10)
+    escalator.run_once()
+    assert attempts == ["11"]  # inside the backoff nothing is attempted
+    clock.now = T0 + timedelta(seconds=31)
+    escalator.run_once()
+    assert len(attempts) == 2
+    clock.now = T0 + timedelta(seconds=31 + 59)
+    escalator.run_once()
+    assert len(attempts) == 2  # the backoff doubled to 60 s
+
+
+def test_a_long_or_hostile_incident_is_truncated_and_escaped(rig) -> None:
+    store, api, _clock, escalator = rig
+    store.open_incident(
+        Condition(
+            "x", "CRITICAL", "<b>bold</b> & <script>", "oms", {"blob": "y" * 5000, "t": "<i>"}
+        ),
+        T0,
+    )
+    escalator.run_once()
+    text = api.sent[0]["text"]
+    assert len(text) < 4096
+    assert (
+        "<b>bold</b>" not in text and "&lt;b&gt;bold&lt;/b&gt;" in text and "<script>" not in text
+    )
+    assert "&lt;i&gt;" in text or "…" in text
+
+
+def test_a_policy_override_that_overflows_falls_back_instead_of_crashing() -> None:
+    assert policy_from_env({"INDODAX_INCIDENT_ESCALATE_AFTER_MIN": "inf"}) == EscalationPolicy()

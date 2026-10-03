@@ -793,3 +793,16 @@ def test_an_agent_with_a_gated_candidate_keeps_the_long_window_and_the_gate_audi
     kernel = factory._ensure_kernel("agent_a")  # noqa: SLF001
     assert kernel._feature_window == 400  # noqa: SLF001
     assert [row["reason"] for row in kernel.gate_audit] == ["VETOED"]
+
+
+def test_retiring_or_recovering_an_agent_closes_what_its_candidate_holds(tmp_path: Path) -> None:
+    """Sandbox workers of a dropped kernel are stopped, not left to garbage collection."""
+    closed: list[str] = []
+    behaviors = {"agent_a": lambda event, state: ()}
+    behaviors["agent_a"].runtime = SimpleNamespace(close=lambda: closed.append("closed"), required_window=None)
+    factory = _factory(tmp_path / "agents", behaviors=behaviors, bindings={("cand_exp1", "v1"): _binding(SHA_A)})
+    factory.register(_manifest("agent_a"))
+    factory.start("agent_a")
+    factory.process("agent_a", _event("feed-p", 1))
+    factory.retire("agent_a")
+    assert closed == ["closed"]

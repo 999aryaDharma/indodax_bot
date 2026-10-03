@@ -303,6 +303,8 @@ class AgentFactory:
             candidate_runtime.required_window = runtime.required_window
         if runtime is not None and hasattr(runtime, "evaluate_with_audit"):
             candidate_runtime.evaluate_with_audit = runtime.evaluate_with_audit
+        if runtime is not None and callable(getattr(runtime, "close", None)):
+            candidate_runtime.close = runtime.close
         kernel = RuntimeKernel(
             candidate_runtime=candidate_runtime,
             store=store,
@@ -473,13 +475,23 @@ class AgentFactory:
                 agent_id, version, "PAUSED", cursor=cursor, coverage_gap=cursor
             )
 
+    def _drop_kernel(self, key: tuple[str, str]) -> None:
+        """Forget a kernel and stop whatever its candidate holds outside this process (model workers)."""
+        kernel = self._kernels.pop(key, None)
+        closer = getattr(getattr(kernel, "_candidate", None), "close", None)
+        if callable(closer):
+            try:
+                closer()
+            except Exception:  # noqa: BLE001 - releasing a worker must never fail a retire or recovery
+                pass
+
     def retire(self, agent_id: str, version: str = "v1") -> AgentRecord:
         with self._lock:
             row = self._row(agent_id, version)
             if row["lifecycle"] == "RETIRED":
                 return self._record(row)
             cursor = self._store_cursor(row)
-            self._kernels.pop((agent_id, version), None)
+            self._drop_kernel((agent_id, version))
             return self._set_lifecycle(agent_id, version, "RETIRED", cursor=cursor)
 
     def recover(self, agent_id: str, version: str = "v1") -> AgentRecoveryReport:
@@ -494,7 +506,7 @@ class AgentFactory:
                 incident = f"AGENT_STORE_CORRUPT:{agent_id}:{exc}"
                 self._set_lifecycle(agent_id, version, "HALTED", incident=incident)
                 raise AgentError(incident) from exc
-            self._kernels.pop((agent_id, version), None)
+            self._drop_kernel((agent_id, version))
             try:
                 cursor = store.restore().feed_cursor
             except CorruptStateError as exc:

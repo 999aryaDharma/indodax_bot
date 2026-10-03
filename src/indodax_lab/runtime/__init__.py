@@ -26,6 +26,7 @@ _EXPORTS = {
     "RuntimeKernel": "indodax_lab.runtime.kernel",
     "RuntimeState": "indodax_lab.runtime.candidate",
     "advance_exit_state": "indodax_lab.runtime.exits",
+    "build_research_runtime": "indodax_lab.runtime.composition",
     "deny_all_stage": "indodax_lab.runtime.kernel",
     "exit_decisions": "indodax_lab.runtime.exits",
     "feature_state_digest": "indodax_lab.runtime.candidate",
