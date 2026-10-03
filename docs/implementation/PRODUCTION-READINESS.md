@@ -36,3 +36,7 @@ Single reviewed composition root; read-only handles that cannot write Production
 ## Known unverified things
 
 Phase 1 container files were never built; the dependency list was checked by a test and by a clean virtualenv (Windows, Python 3.12) that installed only `requirements-production-api.txt`, imported the entry point and served it (403 without an identity header, 200 with it, command routes 404, no state created), but not by a Linux/Python 3.11 image; pages were verified by tests and a route smoke, not by eye; Telegram was verified with a fake transport only.
+
+## Addendum 2026-10-03: models
+
+Registered models now run in Research as entry vetoes (ADR-015) and can be shipped from Lenovo to the Research host with `scripts/package_models.py` / `scripts/install_models.py` (runbook `docs/runbooks/model-promotion-lenovo-to-asus.md`). This moves nothing up the readiness ladder: a model is evidence for a candidate, not a release. Still required before any model influences a real order: forward shadow evidence (the sealed-2025 AUC of the first models is only 0.51-0.56, so a backtest cannot justify promotion), measured latency and memory on the Research host, the G0-G7 programme and an independent review. The Research host (asus-server) was inspected read-only; it has no runtime installed yet.
