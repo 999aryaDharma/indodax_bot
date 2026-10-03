@@ -59,8 +59,81 @@ class _C07Parameters(_PairParameters):
     downtrend_regimes: list[str] = Field(default_factory=lambda: ["downtrend", "strong_downtrend"])
 
 
-_PARAMETER_MODELS: dict[str, type[BaseModel]] = {"C02": _C02Parameters, "C07": _C07Parameters}
+class _C01Parameters(_PairParameters):
+    lookback_bars: int = Field(default=20, gt=0)
+    volume_multiplier: float = Field(default=1.0, ge=0)
+    atr_multiplier: float = Field(default=2.0, gt=0)
+    desired_qty: Decimal = Field(default=Decimal("0.1"), gt=0)
+
+
+class _C03Parameters(_PairParameters):
+    lookback_bars: int = Field(default=24, gt=0)
+    target_volatility: float = Field(default=0.15, gt=0)
+    base_qty: Decimal = Field(default=Decimal("0.1"), gt=0)
+    atr_multiplier: float = Field(default=2.0, gt=0)
+
+
+class _C05Parameters(_PairParameters):
+    baseline_bars: int = Field(default=20, gt=0)
+    contraction_bars: int = Field(default=5, gt=0)
+    contraction_ratio: float = Field(default=0.7, gt=0)
+    expansion_ratio: float = Field(default=1.5, gt=0)
+    atr_multiplier: float = Field(default=2.0, gt=0)
+    desired_qty: Decimal = Field(default=Decimal("0.1"), gt=0)
+
+
+class _C06Parameters(_PairParameters):
+    adx_threshold: float = Field(default=0.25, ge=0, le=1)
+    atr_multiplier: float = Field(default=2.0, gt=0)
+    desired_qty: Decimal = Field(default=Decimal("0.1"), gt=0)
+
+
+class _C09Parameters(_PairParameters):
+    vwap_deviation_entry: float = Field(default=-0.02, lt=0)
+    max_adx: float = Field(default=0.25, ge=0, le=1)
+    atr_multiplier: float = Field(default=1.5, gt=0)
+    desired_qty: Decimal = Field(default=Decimal("0.1"), gt=0)
+
+
+class _S02Parameters(_PairParameters):
+    lookback_bars: int = Field(default=20, gt=1)
+    bb_std: float = Field(default=2.0, gt=0)
+    kc_atr_mult: float = Field(default=1.5, gt=0)
+    volume_multiplier: float = Field(default=1.5, ge=0)
+    max_chase_pct: float = Field(default=0.03, gt=0)
+    base_qty: Decimal = Field(default=Decimal("0.1"), gt=0)
+    atr_multiplier: float = Field(default=2.0, gt=0)
+
+
+_PARAMETER_MODELS: dict[str, type[BaseModel]] = {
+    "C01": _C01Parameters,
+    "C02": _C02Parameters,
+    "C03": _C03Parameters,
+    "C05": _C05Parameters,
+    "C06": _C06Parameters,
+    "C07": _C07Parameters,
+    "C09": _C09Parameters,
+    "S02": _S02Parameters,
+}
+# Components the Research runtime can actually run end to end: a governed manifest, a feature
+# builder (`backtest/feature_replay.py`) and a decision function.
+RUNNABLE_COMPONENTS = frozenset(_PARAMETER_MODELS)
+_ATR_STOP = {"kind": "atr_stop", "version": "v1", "atr_parameter": "atr_multiplier"}
 _COMPONENTS: dict[str, tuple[str, tuple[str, ...], dict[str, Any]]] = {
+    "C01": ("breakout", ("close", "high", "low", "base_volume", "atr_14"), dict(_ATR_STOP)),
+    "C03": ("time_series_momentum", ("close", "high", "low", "atr_14"), dict(_ATR_STOP)),
+    "C05": ("volatility_breakout", ("close", "high", "low", "atr_14"), dict(_ATR_STOP)),
+    "C06": (
+        "directional_trend_strength",
+        ("close", "adx_14", "di_spread_14", "atr_14"),
+        dict(_ATR_STOP),
+    ),
+    "C09": (
+        "vwap_deviation_reversion",
+        ("close", "base_volume", "vwap_dev_24_1h", "ema20_slope_5_1h", "adx_14_1h", "atr_14"),
+        dict(_ATR_STOP),
+    ),
+    "S02": ("squeeze_expansion", ("close", "base_volume", "atr_14"), dict(_ATR_STOP)),
     "C02": (
         "trend_pullback",
         ("close", "ema_fast", "ema_slow", "low", "atr_14"),

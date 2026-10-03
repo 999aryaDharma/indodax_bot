@@ -537,6 +537,14 @@ class CandidateRuntime:
                         "after the event observation"
                     )
 
+    def _strategy_component(self) -> str | None:
+        """The built-in generic-feature component this runtime's strategy belongs to, if any."""
+        from indodax_lab.backtest.feature_replay import STRATEGY_FEATURE_COLUMNS
+
+        strategy_id = getattr(getattr(self._strategy, "specification", None), "strategy_id", "")
+        component = str(strategy_id).rsplit("-", 1)[-1]
+        return component if component in STRATEGY_FEATURE_COLUMNS else None
+
     def _is_c07(self, expected: tuple[str, ...]) -> bool:
         """Which technical feature family the plan asks for.
 
@@ -565,6 +573,14 @@ class CandidateRuntime:
             bars = bars[-TA_WINDOW_BARS:]
 
         expected = tuple(self._plan.plan.ordered_feature_names)
+        component = self._strategy_component()
+        if component is not None:
+            from indodax_lab.backtest.feature_replay import (
+                STRATEGY_FEATURE_COLUMNS,
+                build_strategy_feature_rows,
+            )
+
+            return build_strategy_feature_rows(bars, STRATEGY_FEATURE_COLUMNS[component])
         is_c07 = self._is_c07(expected)
 
         if is_c07:
@@ -579,8 +595,14 @@ class CandidateRuntime:
 
     def _verify_feature_identity(self, feature_frame: Any) -> None:
         expected = tuple(self._plan.plan.ordered_feature_names)
-        is_c07 = self._is_c07(expected)
-        feature_family = _C07_FEATURE_COLUMNS if is_c07 else _C02_FEATURE_COLUMNS
+        component = self._strategy_component()
+        if component is not None:
+            from indodax_lab.backtest.feature_replay import STRATEGY_FEATURE_COLUMNS
+
+            feature_family = STRATEGY_FEATURE_COLUMNS[component]
+        else:
+            is_c07 = self._is_c07(expected)
+            feature_family = _C07_FEATURE_COLUMNS if is_c07 else _C02_FEATURE_COLUMNS
         if self._gate is not None:
             expected = tuple(name for name in expected if name in feature_family)
         computed = tuple(

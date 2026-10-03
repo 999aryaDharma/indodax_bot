@@ -65,7 +65,10 @@ FULL_WINDOWS = {
     "1h": (datetime(2021, 1, 1, tzinfo=UTC), datetime(2026, 1, 1, tzinfo=UTC)),
     "5m": (datetime(2021, 1, 1, tzinfo=UTC), datetime(2026, 1, 1, tzinfo=UTC)),
 }
-STRATEGY_COMPONENTS = ("C07", "C02")
+STRATEGY_COMPONENTS = ("C07", "C02", "C01", "C03", "C05", "C06", "C09", "S02")
+# Only the two original technical strategies get a pre-built pipeline per veto model (14 of them);
+# any other strategy can be gated in the Composer the same way.
+GATED_COMPONENTS = ("c02", "c07")
 STRATEGY_PAIRS = ("btc_idr", "eth_idr", "sol_idr")
 SYMBOL_TO_PAIR = {symbol: pair for pair, symbol in PAIR_TO_VENUE_SYMBOL.items()}
 
@@ -242,6 +245,8 @@ def register_gated_pipelines(state_root: Path) -> list[str]:
         if pipeline_id.count("_") != 2:  # only the plain technical pipelines pipe_<pair>_<component>
             continue
         _, short_pair, component = pipeline_id.split("_")
+        if component not in GATED_COMPONENTS:
+            continue
         pair = f"{short_pair}_idr"
         for ref, predictor in veto_models:
             if pair not in predictor.manifest.universe:

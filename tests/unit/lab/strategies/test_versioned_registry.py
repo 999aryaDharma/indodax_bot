@@ -185,7 +185,9 @@ def test_rw2_01_3_clone_preserves_parent_and_source(tmp_path) -> None:
 def test_rw2_01_program_4_component_metadata_yaml_and_durable_reload(tmp_path) -> None:
     service = _service(tmp_path)
     components = service.component_metadata()
-    assert {component.component_id for component in components} == {"C02", "C07"}
+    assert {component.component_id for component in components} == {
+        "C01", "C02", "C03", "C05", "C06", "C07", "C09", "S02",
+    }
     assert all(component.parameter_schema_version for component in components)
     assert all("import_path" not in component.model_dump(mode="json") for component in components)
 

@@ -614,6 +614,90 @@ def build_c07_feature_rows(
     return pd.DataFrame(rows, columns=columns)
 
 
+# Technical features each additional built-in strategy reads, in the order the runtime plan pins
+# them. `close`, `high`, `low` and `base_volume` are always present on every row.
+STRATEGY_FEATURE_COLUMNS: dict[str, tuple[str, ...]] = {
+    "C01": ("atr_14",),
+    "C03": ("atr_14",),
+    "C05": ("atr_14",),
+    "C06": ("adx_14", "di_spread_14", "atr_14"),
+    "C09": ("vwap_dev_24_1h", "ema20_slope_5_1h", "adx_14_1h", "atr_14"),
+    "S02": ("atr_14",),
+}
+
+
+def build_strategy_feature_rows(
+    bars: Sequence[MarketBar], features: Sequence[str]
+) -> pd.DataFrame:
+    """Causal rows of OHLCV plus the named technical features, one row per closed bar.
+
+    Same availability rules as the C02/C07 builders: `decision_ts == row_ready_at == close_time`
+    and a row is `eligible` only when every requested feature is finite (and ATR positive), so
+    warmup rows are excluded rather than treated as neutral. Definitions come from the
+    registry's own transforms (`features/technical.py`).
+    """
+    import math
+
+    import numpy as np
+
+    from indodax_lab.features import technical as ta
+
+    unknown = [name for name in features if name not in _STRATEGY_TRANSFORMS]
+    if unknown:
+        raise ValueError(f"STRATEGY_FEATURE_UNKNOWN:{unknown}")
+    columns = [
+        "pair", "decision_ts", "row_ready_at", "eligible",
+        "close", "high", "low", "base_volume", *features,
+    ]
+    if not bars:
+        return pd.DataFrame(columns=columns)
+    closes = pd.Series([float(bar.close) for bar in bars], dtype="float64")
+    highs = pd.Series([float(bar.high) for bar in bars], dtype="float64")
+    lows = pd.Series([float(bar.low) for bar in bars], dtype="float64")
+    volumes = pd.Series([float(bar.base_volume) for bar in bars], dtype="float64")
+    values = {
+        name: np.asarray(_STRATEGY_TRANSFORMS[name](ta, highs, lows, closes, volumes), dtype="float64")
+        for name in features
+    }
+    closes_arr, highs_arr, lows_arr, volumes_arr = (
+        closes.to_numpy(), highs.to_numpy(), lows.to_numpy(), volumes.to_numpy()
+    )
+    rows = []
+    for index, bar in enumerate(bars):
+        row_values = {name: values[name][index] for name in features}
+        eligible = all(math.isfinite(v) for v in row_values.values()) and (
+            row_values.get("atr_14", 1.0) > 0
+        )
+        rows.append(
+            {
+                "pair": bar.pair,
+                "decision_ts": bar.close_time,
+                "row_ready_at": bar.close_time,
+                "eligible": eligible,
+                # Floats: the strategies run rolling statistics over these columns, which Decimal
+                # object columns cannot take (the stored feature parquets are floats as well).
+                "close": closes_arr[index],
+                "high": highs_arr[index],
+                "low": lows_arr[index],
+                "base_volume": volumes_arr[index],
+                **row_values,
+            }
+        )
+    return pd.DataFrame(rows, columns=columns)
+
+
+_STRATEGY_TRANSFORMS: dict[str, Any] = {
+    "atr_14": lambda ta, h, l, c, v: ta.atr(h, l, c, 14),
+    "adx_14": lambda ta, h, l, c, v: ta.adx_di(h, l, c, period=14)["adx"],
+    "di_spread_14": lambda ta, h, l, c, v: ta.adx_di(h, l, c, period=14)["di_spread"],
+    "adx_14_1h": lambda ta, h, l, c, v: ta.adx_di(h, l, c, period=14)["adx"],
+    "vwap_dev_24_1h": lambda ta, h, l, c, v: ta.vwap_deviation(h, l, c, v, period=24),
+    "ema20_slope_5_1h": lambda ta, h, l, c, v: ta.ema_slope_atr(
+        c, h, l, ema_period=20, slope_bars=5, atr_period=14
+    ),
+}
+
+
 C07_FEATURE_COLUMNS = (
     "close",
     "bb_width",
@@ -633,6 +717,8 @@ __all__ = [
     "FeatureReplayConfig",
     "build_c02_feature_rows",
     "build_c07_feature_rows",
+    "build_strategy_feature_rows",
+    "STRATEGY_FEATURE_COLUMNS",
     "load_bars_from_parquet",
     "load_bars_from_parquet_dir",
     "validate_no_future_leakage",

@@ -21,6 +21,7 @@ from indodax_lab.contracts.workbench import (
     VerifiedRuntimePlan,
     verify_runtime_plan_bytes,
 )
+from indodax_lab.backtest.feature_replay import STRATEGY_FEATURE_COLUMNS
 from indodax_lab.runtime.candidate import _C02_FEATURE_COLUMNS, _C07_FEATURE_COLUMNS
 from indodax_lab.runtime.model_gate import ModelGate, ModelGateError, default_feature_registry
 from indodax_lab.strategies.registry import component_id_for_strategy
@@ -28,6 +29,7 @@ from indodax_lab.strategies.registry import component_id_for_strategy
 FEATURES_BY_COMPONENT: dict[str, tuple[str, ...]] = {
     "C07": tuple(dict.fromkeys(_C07_FEATURE_COLUMNS)),
     "C02": tuple(dict.fromkeys(_C02_FEATURE_COLUMNS)),
+    **{component: tuple(columns) for component, columns in STRATEGY_FEATURE_COLUMNS.items()},
 }
 POLICY_FIELDS = (
     "sizing_policy_ref",

@@ -27,9 +27,12 @@ def test_bootstrap_registers_strategies_datasets_and_pipelines_once(
         bootstrap_module, "DATA_ROOTS", {("btc_idr", "1h"): "lab-data-fetch2"}
     )
     first = bootstrap_module.bootstrap(tmp_path / "research")
-    assert first["strategies"] == ["BTC-C02", "BTC-C07", "ETH-C02", "ETH-C07", "SOL-C02", "SOL-C07"]
+    components = ["C01", "C02", "C03", "C05", "C06", "C07", "C09", "S02"]
+    assert first["strategies"] == sorted(
+        f"{pair}-{component}" for pair in ("BTC", "ETH", "SOL") for component in components
+    )
     assert len(first["datasets"]) == 1 and not first["skipped"]
-    assert len(first["pipelines"]) == 6
+    assert len(first["pipelines"]) == 24
 
     second = bootstrap_module.bootstrap(tmp_path / "research")
     assert second["pipelines"] == []

@@ -26,30 +26,41 @@ class BuiltinStrategyImplementation:
     source_path: Path
 
 
+# Statically allowlisted built-ins: component id -> (module, decision function). Nothing here is
+# derived from user input, so an unknown id is refused instead of imported.
+_BUILTIN_IMPLEMENTATIONS = {
+    "C01": ("c01", "c01_decide"),
+    "C02": ("c02", "c02_decide"),
+    "C03": ("c03", "c03_decide"),
+    "C05": ("c05", "c05_decide"),
+    "C06": ("c06", "c06_decide"),
+    "C07": ("c07", "c07_decide"),
+    "C09": ("c09", "c09_decide"),
+    "S02": ("s02", "s02_decide"),
+    "S08": ("s08", "s08_decide"),
+}
+
+
 def component_id_for_strategy(strategy_id: str) -> str:
     """Resolve a built-in component suffix without importing user-provided modules."""
     if not strategy_id or any(token in strategy_id for token in ("/", "\\", "..", ":")):
         raise ValueError("UNAPPROVED_STRATEGY_ID")
     component_id = strategy_id.rsplit("-", 1)[-1]
-    if component_id not in {"C02", "C07", "S08"}:
+    if component_id not in _BUILTIN_IMPLEMENTATIONS:
         raise ValueError(f"UNKNOWN_BUILTIN_STRATEGY_ID:{strategy_id}")
     return component_id
 
 
 def builtin_strategy_implementation(strategy_id: str) -> BuiltinStrategyImplementation:
     """Return one of the statically imported seed implementations."""
+    import importlib
+
     component_id = component_id_for_strategy(strategy_id)
-    if component_id == "C02":
-        from indodax_lab.strategies import c02
-
-        return BuiltinStrategyImplementation(component_id, c02.c02_decide, Path(c02.__file__))
-    if component_id == "S08":
-        from indodax_lab.strategies import s08
-
-        return BuiltinStrategyImplementation(component_id, s08.s08_decide, Path(s08.__file__))
-    from indodax_lab.strategies import c07
-
-    return BuiltinStrategyImplementation(component_id, c07.c07_decide, Path(c07.__file__))
+    module_name, function_name = _BUILTIN_IMPLEMENTATIONS[component_id]
+    module = importlib.import_module(f"indodax_lab.strategies.{module_name}")
+    return BuiltinStrategyImplementation(
+        component_id, getattr(module, function_name), Path(module.__file__)
+    )
 
 
 class StrategyRegistry:

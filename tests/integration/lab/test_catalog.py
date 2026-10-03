@@ -24,9 +24,10 @@ def test_seeded_strategies_are_registered_and_the_rest_say_why_not(catalog: dict
     by_id = {row["strategy_id"]: row for row in catalog["strategies"]}
     assert by_id["C07"]["state"] == "REGISTERED"
     assert by_id["C02"]["state"] == "REGISTERED"
-    assert by_id["S08"]["state"] == "EXECUTABLE_NOT_REGISTERED"
-    assert by_id["C01"]["state"] == "CATALOG_ONLY"
-    assert by_id["C01"]["reason"]
+    assert by_id["C01"]["state"] == "EXECUTABLE_NOT_REGISTERED"  # runnable, not published in the seeded root
+    assert by_id["S08"]["state"] == "CATALOG_ONLY"
+    assert "order book" in by_id["S08"]["reason"]
+    assert by_id["C04"]["state"] == "CATALOG_ONLY" and by_id["C04"]["reason"]
 
 
 def test_trained_artifacts_are_listed_with_hashes_and_never_claimed_registered(catalog: dict) -> None:
