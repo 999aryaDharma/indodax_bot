@@ -10,7 +10,12 @@ import pandas as pd
 
 from indodax_lab.backtest.events import MarketBar
 from indodax_lab.backtest.feature_replay import build_c02_feature_rows
-from indodax_lab.labels.base_trades import c02_meta_samples, c02_signal_mask
+from indodax_lab.labels.base_trades import (
+    RUNTIME_TA_BARS,
+    c02_meta_samples,
+    c02_signal_mask,
+    c02_windowed_signals,
+)
 from indodax_lab.strategies.base import create_decision_frame
 from indodax_lab.strategies.c02 import c02_decide, load_c02_specification
 
@@ -46,23 +51,34 @@ def _market_bars(frame: pd.DataFrame) -> list[MarketBar]:
     ]
 
 
-def test_the_signal_mask_equals_c02_decide_on_every_bar() -> None:
+def test_the_signals_equal_c02_decide_on_the_runtime_window_for_every_bar() -> None:
+    """The population M05 learns is the one the runtime will veto: same rolling window, same rule."""
     frame = _bars(500)
     bars = _market_bars(frame)
     spec = load_c02_specification()
     mult = float(spec.parameters.get("atr_multiplier", 1.5))
-    rows = build_c02_feature_rows(bars)
-    mask = c02_signal_mask(
+    signals, _atr = c02_windowed_signals(frame, atr_multiplier=mult)
+    direct = []
+    for i in range(len(bars)):
+        window = bars[max(0, i + 1 - RUNTIME_TA_BARS) : i + 1]
+        rows = build_c02_feature_rows(window)
+        direct.append(bool(c02_decide(create_decision_frame(rows, bars[i].close_time), spec)))
+    assert signals.tolist() == direct
+    assert signals.sum() >= 5, "the series must actually trigger entries"
+
+
+def test_full_history_indicators_would_have_produced_a_different_population() -> None:
+    """Guards the reason for the window: a seed-weight difference moves the signal bars."""
+    frame = _bars(1500, seed=9)
+    mult = float(load_c02_specification().parameters.get("atr_multiplier", 1.5))
+    windowed, _ = c02_windowed_signals(frame, atr_multiplier=mult)
+    rows = build_c02_feature_rows(_market_bars(frame))
+    full = c02_signal_mask(
         frame["close"].to_numpy(), frame["low"].to_numpy(),
         rows["ema_fast"].to_numpy(dtype=float), rows["ema_slow"].to_numpy(dtype=float),
         rows["atr_14"].to_numpy(dtype=float), mult,
     )
-    direct = []
-    for i in range(len(bars)):
-        decision = c02_decide(create_decision_frame(rows.iloc[: i + 1], bars[i].close_time), spec)
-        direct.append(bool(decision))
-    assert mask.tolist() == direct
-    assert mask.sum() >= 5, "the series must actually trigger entries"
+    assert (windowed[200:] != full[200:]).any()
 
 
 def _features(frame: pd.DataFrame) -> pd.DataFrame:

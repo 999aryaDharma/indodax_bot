@@ -476,6 +476,13 @@ class CandidateRuntime:
                 as_of=observation.close_time,
             )
             raw_entries = tuple(self._strategy.decide(frame))
+            # Ineligible rows are dropped from the frame, so a strategy reading its "latest" row
+            # would decide on an older bar: an event bar without a usable row produces no entry.
+            # (C02 and C07 check the row's timestamp themselves; the generic components do not all.)
+            if self._strategy_component() is not None and (
+                not len(feature_frame) or not bool(feature_frame["eligible"].iloc[-1])
+            ):
+                raw_entries = ()
             # Only entries are vetoed: any other side a strategy emits passes through untouched.
             passthrough = tuple(r for r in raw_entries if r.side != OrderSide.BUY)
             raw_entries = tuple(r for r in raw_entries if r.side == OrderSide.BUY)

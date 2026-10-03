@@ -189,6 +189,8 @@ def unmet_runtime_requirements(
         elif normalized_key == "feature_set":
             if value not in RUNNABLE_FEATURE_SETS:
                 reasons.append(f"FEATURE_SET_UNSUPPORTED:{value}")
+        elif normalized_key == "base_strategy":
+            pass  # a binding, not a host resource: the plan compiler refuses a different strategy
         else:
             reasons.append(f"RUNTIME_REQUIREMENT_UNSUPPORTED:{key}")
     return tuple(reasons)

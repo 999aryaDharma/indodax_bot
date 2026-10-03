@@ -35,22 +35,24 @@ FEATURES = (
 )
 
 
-def _register_m01(root: Path, pair: str = "btc_idr") -> dict:
+def _register_m01(root: Path, pair: str = "btc_idr", base_strategy: str | None = None) -> dict:
     registry = ModelRegistry(root / "models")
+    model_id = f"M01_{pair}" if base_strategy is None else f"M01_{pair}_{base_strategy.lower()}"
     rng = np.random.default_rng(11)
     x = pd.DataFrame(rng.standard_normal((300, len(FEATURES))), columns=list(FEATURES))
     y = pd.Series([i % 2 for i in range(300)])
-    trainer = M01LogisticTrainer(config=M01Config(model_id=f"M01_{pair}", version="1.0.0", max_iter=50, seed=5))
+    trainer = M01LogisticTrainer(config=M01Config(model_id=model_id, version="1.0.0", max_iter=50, seed=5))
     fitted = trainer.train_and_calibrate(
         X_train=x.iloc[:240], y_train=y.iloc[:240], X_val=x.iloc[240:], y_val=y.iloc[240:],
         feature_names=list(FEATURES),
     )
     payload = PortableBundle.from_m01(bundle=fitted, trainer=trainer).to_bytes()
-    bundle_ref = registry.put_bytes(payload, kind="model", artifact_id=f"M01_{pair}_bundle", version="1.0.0")
+    bundle_ref = registry.put_bytes(payload, kind="model", artifact_id=f"{model_id}_bundle", version="1.0.0")
     ref = registry.register(
         ModelManifest(
-            model_id=f"M01_{pair}", architecture="m01_logistic", version="1.0.0",
+            model_id=model_id, architecture="m01_logistic", version="1.0.0",
             artifact_refs=(bundle_ref,), ordered_feature_schema=FEATURES, universe=(pair,),
+            runtime_requirements={"base_strategy": base_strategy} if base_strategy else {},
         )
     )
     return ref.model_dump(mode="json")
@@ -176,3 +178,13 @@ def test_a_gated_run_never_has_more_orders_than_the_technical_run(workspace) -> 
     assert _plan(client, gated_ref)[0].status_code == 200
     gated = _run(client, gated_ref, dataset, "gated")
     assert _order_count(gated) <= _order_count(ta)
+
+
+def test_a_model_bound_to_another_strategy_is_refused_at_compile(workspace) -> None:
+    client, _model_ref, root = workspace
+    bound = _register_m01(root, pair="btc_idr", base_strategy="C02")  # a model that learned C02 outcomes
+    manifest = _with_model(_base_manifest(client, "pipe_bound"), bound, 0.4)
+    ref = _publish(client, manifest)
+    response, _dataset = _plan(client, ref)
+    assert response.status_code == 400, response.text
+    assert "MODEL_BASE_STRATEGY_MISMATCH" in response.text

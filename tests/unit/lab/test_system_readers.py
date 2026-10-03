@@ -158,7 +158,8 @@ def test_notifications_report_the_approvals_channel_without_revealing_it(env, st
     (item,) = notifications_reader(env)().items
     assert item["id"] == "approvals_telegram" and item["text"] == state
     assert f"authorized chats: {chats}" in item["detail"]
-    assert "secret" not in str(item) and "11" not in item["text"]
+    assert "secret" not in str(item)
+    assert "11" not in str(item) and "22" not in str(item)  # no chat id anywhere in the item
 
 
 def test_the_legacy_telegram_token_is_never_read_as_the_approvals_channel() -> None:

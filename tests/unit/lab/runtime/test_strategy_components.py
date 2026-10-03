@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -19,6 +20,7 @@ from indodax_lab.backtest.feature_replay import (
     STRATEGY_FEATURE_COLUMNS,
     build_strategy_feature_rows,
 )
+from indodax_lab.contracts.decision import SignalIntent
 from indodax_lab.contracts.identity import ArtifactRef
 from indodax_lab.contracts.workbench import (
     PipelineEdge,
@@ -216,3 +218,32 @@ def test_a_future_bar_never_changes_an_earlier_decision(component: str) -> None:
     base = _stream(runtime, plan, bars)
     after = _stream(runtime, plan, changed)
     assert base[:cut] == after[:cut]
+
+
+@pytest.mark.parametrize("component", ["C05", "C06", "C09"])
+def test_an_ineligible_event_bar_never_lets_an_older_row_decide(component: str, monkeypatch) -> None:
+    """Strategies that read the latest *eligible* row would otherwise replay an old signal."""
+    import indodax_lab.backtest.feature_replay as replay
+
+    runtime, plan, registered = _runtime(component)
+    bars = _series(300, seed=7)
+    real = replay.build_strategy_feature_rows
+
+    def last_row_ineligible(window, features):
+        frame = real(window, features)
+        frame.loc[frame.index[-1], "eligible"] = False
+        return frame
+
+    stale = SimpleNamespace(
+        decide=lambda frame: [
+            SignalIntent(
+                intent_id="stale", decision_ts=frame.as_of, pair=PAIR, side=OrderSide.BUY,
+                desired_qty=Decimal("0.1"), limit_price=Decimal("1"), stop_loss=Decimal("0.5"),
+            )
+        ],
+        specification=registered.specification,
+    )
+    monkeypatch.setattr(runtime, "_strategy", stale)
+    monkeypatch.setattr(replay, "build_strategy_feature_rows", last_row_ineligible)
+    decisions = _stream(runtime, plan, bars[:120])
+    assert all(not row for row in decisions)

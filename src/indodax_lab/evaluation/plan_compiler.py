@@ -127,6 +127,12 @@ class RuntimePlanCompiler:
                     f"MODEL_TIMEFRAME_MISMATCH:{dataset.timeframe} (model features are {interval})"
                 )
             for name, predictor in gate.predictors.items():
+                bound = predictor.manifest.runtime_requirements.get("base_strategy")
+                if bound and bound.strip().upper() != component:
+                    raise PlanCompilationError(
+                        f"MODEL_BASE_STRATEGY_MISMATCH:{name} was trained on {bound} trade "
+                        f"outcomes and cannot gate {component}"
+                    )
                 universe = {u.lower().replace("-", "_") for u in predictor.manifest.universe}
                 if universe and dataset.pair not in universe:
                     raise PlanCompilationError(

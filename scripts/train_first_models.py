@@ -227,7 +227,8 @@ def train_regime_gate(pair: str, state_root: Path, round_trip_cost: float) -> di
     features = features.loc[keep].reset_index(drop=True)
     stamp = stamp[keep].reset_index(drop=True)
     labels = labels[keep]
-    train_mask = (stamp < TRAIN_END).to_numpy()
+    # Purge: a training row's label reads closes up to HORIZON_BARS later, so none may cross into 2024.
+    train_mask = (stamp < TRAIN_END - pd.Timedelta(hours=HORIZON_BARS)).to_numpy()
     sealed_mask = (stamp >= HOLDOUT_END).to_numpy()
     matrix = features[list(FEATURES)]
     trainer = M03RFRegimeTrainer(
@@ -326,7 +327,7 @@ def train_meta_label(pair: str, state_root: Path, round_trip_cost: float) -> dic
         ModelManifest(
             model_id=f"M05_{pair}", architecture="m05_meta_label", version="1.0.0",
             artifact_refs=(bundle_ref,), ordered_feature_schema=tuple(names), universe=(pair,),
-            runtime_requirements={"feature_set": "tabular_bar_v1"},
+            runtime_requirements={"feature_set": "tabular_bar_v1", "base_strategy": "C02"},
         )
     )
     probabilities = trainer.predict_take_proba(sealed)
