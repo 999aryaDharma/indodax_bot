@@ -60,7 +60,7 @@ Each format declares: loader id, parity tolerance, resource budget, provenance f
 
 ### ASUS install check (read-only, 2026-10-03)
 
-Observed over SSH without installing or changing anything: Ubuntu 22.04, system Python 3.10.12 (no pip), Intel i3-6006U (4 cores, AVX2, no AVX-512), 3.8 GB RAM with about 1.9 GB available, 24 GB free disk, shared with other containers. No `indodax_lab` runtime is deployed there yet. Binary wheels for `onnxruntime` (1.16.3), `xgboost` (3.0.5), `numpy` and `scipy` exist for cp310 manylinux x86_64, so both native formats are installable in principle. The real constraints are memory and CPU: the per-bar deadline and memory ceiling in section 4 must be measured on this host (OPS-01 / QA-03) before any DL consumer is marked RUNNABLE. The repo's CI targets Python 3.11; the ASUS runtime image/venv has to be chosen deliberately.
+Observed over SSH without installing or changing anything: Ubuntu 22.04, system Python 3.10.12 (no pip), Intel i3-6006U (4 cores, AVX2, no AVX-512), 3.8 GB RAM with about 1.9 GB available, 24 GB free disk, shared with other containers. No `indodax_lab` runtime is deployed there yet. Binary wheels for `onnxruntime` (1.16.3), `xgboost` (3.0.5), `numpy` and `scipy` exist for cp310 manylinux x86_64, so both native formats are installable in principle. The real constraints are memory and CPU: the per-bar deadline and memory ceiling in section 4 were measured on this host on 2026-10-03 (see the runbook): every model, including ONNX, is inside the budget. OPS-01 / QA-03 still own the formal qualification. The repo's CI targets Python 3.11; the ASUS runtime image/venv has to be chosen deliberately.
 
 ## Contract implications
 

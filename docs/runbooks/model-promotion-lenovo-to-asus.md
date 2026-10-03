@@ -78,6 +78,41 @@ Measure on ASUS before trusting it: the host has 4 cores and about 1.9 GB free (
 qualified it). The gate adds roughly 0.7x to a replay for the tabular models and about 1x for the
 legacy XGBoost features (800-bar window).
 
+## Measured on ASUS (2026-10-03)
+
+Host: Linux-5.15.0-187-generic-x86_64-with-glibc2.35, Python 3.11.17 (a standalone CPython 3.11 inside the kit; the system Python 3.10
+cannot import the codebase), 4 cores, 3804 MiB RAM with 1860 MiB
+available, load average about 1.9 while Production and other services ran. Method: `scripts/build_measure_kit.py`
+-> one temporary directory under `/tmp` (single-threaded, `nice -n 19`, 3 GiB address-space cap), the verified package installed into a throwaway
+Research root, 200 inference calls per model on random feature rows of the right shape (cost, not accuracy), budget 250 ms per call and
+512 MiB per worker. The directory was deleted afterwards; nothing else on the host was touched. Raw report:
+`docs/research/evidence/asus-model-runtime-2026-10-03.json`.
+
+| Model | In process p50 / p95 (ms) | Sandboxed round trip p50 / p95 / max (ms) | Worker peak RSS (MiB) | Verdict |
+|---|---|---|---|---|
+| `D03_btc_idr:1.0.0` | 2.669 / 7.341 | 2.979 / 3.513 / 13.496 | 114.5 | WITHIN_BUDGET |
+| `M01_btc_idr:1.0.0` | 1.59 / 3.174 | 2.312 / 5.422 / 17.407 | 90.2 | WITHIN_BUDGET |
+| `M01_eth_idr:1.0.0` | 1.479 / 2.413 | 1.82 / 2.3 / 3.354 | 89.8 | WITHIN_BUDGET |
+| `M02_btc_idr:2.0.0` | 2.294 / 3.473 | 2.696 / 3.426 / 41.416 | 126.9 | WITHIN_BUDGET |
+| `M02_eth_idr:2.0.0` | 2.261 / 3.583 | 2.543 / 3.368 / 35.391 | 126.3 | WITHIN_BUDGET |
+| `M02_sol_idr:2.0.0` | 2.333 / 3.564 | 2.58 / 3.033 / 35.075 | 125.3 | WITHIN_BUDGET |
+| `M03_btc_idr:1.0.0` | 14.014 / 28.893 | 14.102 / 22.291 / 28.469 | 95.4 | WITHIN_BUDGET |
+| `M03_eth_idr:1.0.0` | 13.936 / 28.448 | 14.9 / 27.772 / 39.821 | 97.3 | WITHIN_BUDGET |
+| `M05_btc_idr:1.0.0` | 20.16 / 54.016 | 10.5 / 17.16 / 25.566 | 91.7 | WITHIN_BUDGET |
+| `M05_eth_idr:1.0.0` | 9.998 / 22.778 | 14.49 / 22.108 / 51.651 | 91.7 | WITHIN_BUDGET |
+| `M06_btc_idr:1.0.0` | 14.554 / 29.909 | 15.079 / 23.374 / 36.225 | 94.1 | WITHIN_BUDGET |
+| `M06_eth_idr:1.0.0` | 14.958 / 27.491 | 15.546 / 25.683 / 35.807 | 93.7 | WITHIN_BUDGET |
+
+Reading it: every model is inside the budget with a wide margin (the slowest p95 is 27.772 ms
+against 250 ms; the largest worker is 126.9 MiB against 512 MiB). The sandbox adds about 1 ms per call. The numpy tree
+models (M03, M05, M06, 100 trees) are the slowest, not the ONNX or XGBoost ones. One worker process per model costs 90-127 MiB, so a gate with
+several models costs several hundred MiB on a host with about 1.9 GiB free: size the agent count accordingly. This measures inference only; it does not
+include feature building (the 400-bar window dominates a gated replay) and it is a single sample on a busy host, not a qualification (OPS-01/QA-03).
+Worker start is about 3-4 s (interpreter plus model load), paid once per agent and again after a failure cooldown.
+
+Two defects this measurement exposed and fixed: the registry needed scikit-learn/scipy/pyarrow just to be imported (the trainers and the runtime facade
+are now lazy exports, pinned by tests that block those libraries), and the runbook claimed Python 3.10 was enough.
+
 ## 5. Rollback
 
 Registered versions are immutable (`IMMUTABLE_VERSION_CONFLICT` refuses a different artifact under

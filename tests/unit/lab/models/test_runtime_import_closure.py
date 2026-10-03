@@ -12,7 +12,7 @@ import sys
 sys.path.insert(0, {src!r})
 class Blocker:
     def find_spec(self, name, path=None, target=None):
-        if name.split('.')[0] in {{'sklearn', 'scipy', 'torch', 'onnx', 'xgboost', 'onnxruntime'}}:
+        if name.split('.')[0] in {{'sklearn', 'scipy', 'torch', 'onnx', 'xgboost', 'onnxruntime', 'pyarrow'}}:
             raise ImportError('BLOCKED:' + name)
 sys.meta_path.insert(0, Blocker())
 import indodax_lab.models.registry as registry

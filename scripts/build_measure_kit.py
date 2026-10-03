@@ -33,7 +33,7 @@ PYTHON_URL = (
 # foreign platform backtracks for a very long time, and an explicit list is also auditable.
 REQUIREMENTS = [
     "numpy>=1.26,<3", "pandas>=2.1,<3", "python-dateutil", "pytz", "tzdata", "six",
-    "pydantic>=2,<3", "pydantic-core", "annotated-types", "typing-extensions", "typing-inspection",
+    "pydantic>=2,<3", "pydantic-core==2.46.5", "annotated-types", "typing-extensions", "typing-inspection",
     "PyYAML>=6", "psutil>=5.9", "scipy>=1.11", "xgboost>=2.1,<4",
     "onnxruntime>=1.20,<2", "coloredlogs", "humanfriendly", "flatbuffers", "packaging", "protobuf", "sympy", "mpmath",
 ]
