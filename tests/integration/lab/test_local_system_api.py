@@ -217,3 +217,16 @@ def test_response_completion_discards_earlier_snapshot_that_became_stale(monkeyp
     assert body["status"] == "PARTIAL"
     assert body["data"]["sources"][0]["evidence"]["reason"] == "SOURCE_STALE"
     assert body["data"]["sources"][1]["evidence"]["status"] == "AVAILABLE"
+
+
+def test_notifications_page_serves_only_its_own_source():
+    ok = snapshot(
+        "local.notifications",
+        items=[{"id": "approvals_telegram", "label": "Telegram approvals", "text": "CONFIGURED"}],
+    )
+    client = TestClient(create_system_app({"local.notifications": lambda: ok}))
+    body = client.get("/api/v1/system/notifications").json()
+    assert body["status"] == "AVAILABLE"
+    assert [s["evidence"]["source"] for s in body["data"]["sources"]] == ["local.notifications"]
+    assert body["data"]["sources"][0]["items"][0]["text"] == "CONFIGURED"
+    assert TestClient(create_system_app()).get("/api/v1/system/notifications").json()["status"] == "UNAVAILABLE"

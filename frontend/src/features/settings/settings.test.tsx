@@ -168,11 +168,39 @@ describe("SettingsPage", () => {
     expect(text()).not.toContain("operator-1");
   });
 
-  it("says no notification service exists instead of listing fake channels as active", async () => {
+  const systemEnvelope = (items: object[], status = "AVAILABLE") => {
+    const asOf = new Date().toISOString();
+    const available = status === "AVAILABLE";
+    return {
+      request_id: "r1", as_of: asOf, source_revision: "rev", status: available ? "AVAILABLE" : "UNAVAILABLE",
+      provenance: { source: "local.system-api", revision: "rev" },
+      data: {
+        page: "notifications", process: null,
+        sources: [{
+          evidence: { status, source: "local.notifications", source_revision: available ? "1" : null,
+            as_of: available ? asOf : null, source_updated_at: available ? asOf : null,
+            freshness: available ? "FRESH" : "UNKNOWN", reason: available ? null : "SOURCE_UNCONFIGURED" },
+          items, next_cursor: null,
+        }],
+      },
+    };
+  };
+
+  it("says no notification service exists when the System API has no source", async () => {
+    fetcher.mockImplementation(async () => new Response(JSON.stringify(systemEnvelope([], "UNAVAILABLE"))));
     await render("notifications");
     expect(text()).toContain("No notification service is configured on this console.");
     for (const channel of ["Telegram", "Email", "In-app console"]) expect(text()).toContain(channel);
     expect(text()).not.toMatch(/verified|@indodax_ops|escalat\w+ after \d/i);
+  });
+
+  it("shows the approvals Telegram channel from the System API source and nothing invented beside it", async () => {
+    const item = { id: "approvals_telegram", label: "Telegram approvals", text: "CONFIGURED", detail: "bot token set: yes · authorized chats: 2" };
+    fetcher.mockImplementation(async () => new Response(JSON.stringify(systemEnvelope([item]))));
+    await render("notifications");
+    expect(text()).toContain("CONFIGURED · bot token set: yes · authorized chats: 2");
+    expect(text()).not.toContain("No notification service is configured");
+    expect(text()).toContain("no delivery source"); // Email still has none
   });
 
   it("states the access policy as properties of the API, never lists keys, and cannot reveal one", async () => {

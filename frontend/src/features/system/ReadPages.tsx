@@ -7,7 +7,7 @@ import type { ApiEnvelope } from "../../api/types";
 import { formatWitaTimestamp } from "../../app/time";
 import "./system.css";
 
-const titles: Record<SystemPage, string> = { overview: "System overview", "market-data": "Market data", infrastructure: "Infrastructure", logs: "Logs", audit: "Audit", settings: "Settings" };
+const titles: Record<SystemPage, string> = { overview: "System overview", "market-data": "Market data", infrastructure: "Infrastructure", logs: "Logs", audit: "Audit", settings: "Settings", notifications: "Notifications" };
 export function SystemReadPage({ page }: { page: SystemPage }) {
   const [snapshot, setResponse] = useState<ApiEnvelope<SystemView> | null>(null);
   const response = snapshot?.data.page === page ? snapshot : null;

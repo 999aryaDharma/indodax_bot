@@ -14,7 +14,7 @@ import socket
 import struct
 import time
 from collections import deque
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -238,6 +238,35 @@ def logs_reader(handler: RingLogHandler) -> Callable[[], SourceSnapshot]:
     return read
 
 
+# -- notifications ---------------------------------------------------------------------------
+def notifications_reader(environ: Mapping[str, str] | None = None) -> Callable[[], SourceSnapshot]:
+    """The approvals Telegram channel as this process's environment declares it.
+
+    Reports only whether the dedicated bot token is set and how many chats are authorized, never
+    the token or a chat id, and never probes Telegram: it is configuration, not delivery health.
+    """
+    env = os.environ if environ is None else environ
+
+    def read() -> SourceSnapshot:
+        token = bool(env.get("INDODAX_APPROVAL_BOT_TOKEN", "").strip())
+        chats = [c for c in env.get("INDODAX_APPROVAL_CHAT_IDS", "").split(",") if c.strip()]
+        if token and chats:
+            state = "CONFIGURED"
+        elif token:
+            state = "INCOMPLETE"  # a bot with an empty allow-list authorizes nobody
+        else:
+            state = "NOT_CONFIGURED"
+        detail = (
+            f"bot token set: {'yes' if token else 'no'} · authorized chats: {len(chats)} · "
+            "read from this process's environment; delivery is not probed"
+        )
+        return _snapshot(
+            "local.notifications", [_item("approvals_telegram", "Telegram approvals", state, detail)]
+        )
+
+    return read
+
+
 # -- settings --------------------------------------------------------------------------------
 def settings_reader(api_version: str = "1.0.0") -> Callable[[], SourceSnapshot]:
     def read() -> SourceSnapshot:
@@ -314,6 +343,7 @@ def build_system_readers(
         "production.market-data": public_market_reader(),
         "local.logs": logs_reader(handler),
         "local.settings": settings_reader(),
+        "local.notifications": notifications_reader(env),
         "local.infrastructure": services_reader(parse_probes(env.get("SYSTEM_SERVICE_PROBES", ""))),
     }
     try:

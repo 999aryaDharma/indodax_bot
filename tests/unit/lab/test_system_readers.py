@@ -13,6 +13,7 @@ from indodax_lab.web.system_readers import (
     backup_reader,
     clock_reader,
     logs_reader,
+    notifications_reader,
     parse_probes,
     public_market_reader,
     services_reader,
@@ -142,3 +143,24 @@ def test_backup_reader_reads_a_verified_bundle_directory(tmp_path: Path) -> None
     items = texts(backup_reader(tmp_path)())
     assert items["last_backup"] == "0 min ago"
     assert items["backup_count"] == "1"
+
+
+@pytest.mark.parametrize(
+    "env, state, chats",
+    [
+        ({}, "NOT_CONFIGURED", "0"),
+        ({"INDODAX_APPROVAL_BOT_TOKEN": "123:secret"}, "INCOMPLETE", "0"),
+        ({"INDODAX_APPROVAL_BOT_TOKEN": "123:secret", "INDODAX_APPROVAL_CHAT_IDS": "11, 22,"}, "CONFIGURED", "2"),
+        ({"INDODAX_APPROVAL_CHAT_IDS": "11"}, "NOT_CONFIGURED", "1"),
+    ],
+)
+def test_notifications_report_the_approvals_channel_without_revealing_it(env, state, chats) -> None:
+    (item,) = notifications_reader(env)().items
+    assert item["id"] == "approvals_telegram" and item["text"] == state
+    assert f"authorized chats: {chats}" in item["detail"]
+    assert "secret" not in str(item) and "11" not in item["text"]
+
+
+def test_the_legacy_telegram_token_is_never_read_as_the_approvals_channel() -> None:
+    (item,) = notifications_reader({"TELEGRAM_BOT_TOKEN": "1:legacy", "TELEGRAM_CHAT_ID": "9"})().items
+    assert item["text"] == "NOT_CONFIGURED"

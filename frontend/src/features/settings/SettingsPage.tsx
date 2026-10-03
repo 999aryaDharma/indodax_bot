@@ -3,6 +3,7 @@ import { Button } from "../../components/Button";
 import { Checkbox, Radio } from "@cloudflare/kumo";
 import { Notice } from "../../components/Notice";
 import { ControlPlaneError, getProductionSession } from "../../api/client";
+import { getSystemRead, type SystemView } from "../../api/system";
 import { SelectField, TabStrip } from "../../components/primitives";
 import type { SessionView } from "../../api/types";
 import { routes } from "../../app/context";
@@ -110,14 +111,44 @@ function OperatorProfile() {
 }
 
 function Notifications() {
+  const [state, setState] = useState<
+    { status: "loading" } | { status: "ready"; view: SystemView } | { status: "error" }
+  >({ status: "loading" });
+  useEffect(() => {
+    const controller = new AbortController();
+    getSystemRead("notifications", {}, controller.signal)
+      .then((envelope) => {
+        if (!controller.signal.aborted) setState({ status: "ready", view: envelope.data });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setState({ status: "error" });
+      });
+    return () => controller.abort();
+  }, []);
+
+  const source = state.status === "ready" ? state.view.sources[0] : undefined;
+  const telegram = source?.items.find((item) => item.id === "approvals_telegram");
   return (
     <section className="settings-section" aria-label="Notifications">
       <h2>Notifications</h2>
-      <Notice tone="info" role="status">
-        <strong>No notification service is configured on this console.</strong> Delivery channels and escalation rules appear here once a backend source provides them.
-      </Notice>
+      {state.status === "loading" && <p className="muted">Reading the notification source…</p>}
+      {state.status === "error" && (
+        <Notice tone="critical" role="alert">
+          <strong>The notification source could not be read</strong> · the System API did not answer.
+        </Notice>
+      )}
+      {state.status === "ready" && !telegram && (
+        <Notice tone="info" role="status">
+          <strong>No notification service is configured on this console.</strong>{" "}
+          {source?.evidence.reason ?? "The source reported nothing"} · delivery channels appear here once a backend source provides them.
+        </Notice>
+      )}
       <dl className="kv">
-        <Fact label="Telegram" value={null} note="no delivery source" />
+        <Fact
+          label="Telegram"
+          value={telegram ? `${telegram.text}${telegram.detail ? ` · ${telegram.detail}` : ""}` : null}
+          note="no delivery source"
+        />
         <Fact label="Email" value={null} note="no delivery source" />
         <Fact label="In-app console" value={null} note="no alert feed source" />
         <Fact label="Escalation" value={null} note="no escalation policy source" />

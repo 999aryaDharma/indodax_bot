@@ -29,6 +29,7 @@ PAGE_SOURCES = {
     "logs": ("local.logs",),
     "audit": ("local.audit",),
     "settings": ("local.settings",),
+    "notifications": ("local.notifications",),
 }
 READABLE = {
     "local.host",
@@ -38,6 +39,7 @@ READABLE = {
     "local.logs",
     "local.audit",
     "local.settings",
+    "local.notifications",
     "production.market-data",
     "research.market-data",
 }
