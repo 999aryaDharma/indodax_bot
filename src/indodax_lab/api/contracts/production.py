@@ -504,6 +504,16 @@ class IncidentEventView(ReadModel):
     payload: dict[str, Any] = Field(default_factory=dict)
 
 
+class IncidentTelegramView(ReadModel):
+    """Telegram escalation evidence for one incident (delivery, never a claim it was read)."""
+
+    state: Literal["NOT_SENT", "SENT", "ESCALATED", "ACKED"] = "NOT_SENT"
+    sent: int = 0
+    escalations: int = 0
+    acked_by: str | None = None
+    last_sent_at: datetime | None = None
+
+
 class IncidentView(ReadModel):
     id: str
     key: str
@@ -513,6 +523,7 @@ class IncidentView(ReadModel):
     started_at: datetime
     resolved_at: datetime | None = None
     duration_seconds: int | None = None
+    telegram: IncidentTelegramView = Field(default_factory=IncidentTelegramView)
     events: tuple[IncidentEventView, ...] = ()
 
 

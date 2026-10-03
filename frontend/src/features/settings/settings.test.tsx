@@ -191,16 +191,20 @@ describe("SettingsPage", () => {
     await render("notifications");
     expect(text()).toContain("No notification service is configured on this console.");
     for (const channel of ["Telegram", "Email", "In-app console"]) expect(text()).toContain(channel);
+    expect(text()).toContain("NOT OFFERED · incident escalation goes to Telegram instead");
+    expect(text()).toContain("no escalation policy source");
     expect(text()).not.toMatch(/verified|@indodax_ops|escalat\w+ after \d/i);
   });
 
   it("shows the approvals Telegram channel from the System API source and nothing invented beside it", async () => {
     const item = { id: "approvals_telegram", label: "Telegram approvals", text: "CONFIGURED", detail: "bot token set: yes · authorized chats: 2" };
-    fetcher.mockImplementation(async () => new Response(JSON.stringify(systemEnvelope([item]))));
+    const policy = { id: "incident_escalation", label: "Incident escalation (Telegram)", text: "ENABLED", detail: "from CRITICAL: sent once, re-sent every 10 min" };
+    fetcher.mockImplementation(async () => new Response(JSON.stringify(systemEnvelope([item, policy]))));
     await render("notifications");
     expect(text()).toContain("CONFIGURED · bot token set: yes · authorized chats: 2");
+    expect(text()).toContain("ENABLED · from CRITICAL: sent once, re-sent every 10 min");
     expect(text()).not.toContain("No notification service is configured");
-    expect(text()).toContain("no delivery source"); // Email still has none
+    expect(text()).not.toContain("no escalation policy source");
   });
 
   it("states the access policy as properties of the API, never lists keys, and cannot reveal one", async () => {

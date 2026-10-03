@@ -365,6 +365,12 @@ class IncidentDetector:
             self._last_mode = str(mode)
 
 
+def _telegram_state(store: IncidentStore, incident_id: int) -> dict[str, Any]:
+    from indodax_lab.control.incident_escalation import notification_status
+
+    return notification_status(store.notifications(incident_id), store.acknowledgement(incident_id))
+
+
 def build_incidents_view(store: IncidentStore, days: int, now: datetime) -> dict[str, Any]:
     """Plain dict mirroring `IncidentsView`; the router validates it through the contract."""
     since = now - timedelta(days=days)
@@ -390,6 +396,7 @@ def build_incidents_view(store: IncidentStore, days: int, now: datetime) -> dict
                 "started_at": started,
                 "resolved_at": resolved,
                 "duration_seconds": int((resolved - started).total_seconds()) if resolved else None,
+                "telegram": _telegram_state(store, row["id"]),
                 "events": [
                     {
                         "at": datetime.fromisoformat(e["at_utc"]),

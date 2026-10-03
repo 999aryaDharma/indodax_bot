@@ -196,3 +196,18 @@ def test_notification_status_reads_only_stored_evidence() -> None:
     sent = [{"kind": "FIRST", "sent_at": "2026-10-03T12:00:00+00:00"}]
     assert notification_status(sent, None)["state"] == "SENT"
     assert notification_status(sent, {"acked_by": "telegram:11"})["acked_by"] == "telegram:11"
+
+
+def test_the_incidents_read_model_carries_the_telegram_evidence(rig) -> None:
+    from indodax_lab.api.contracts.production import IncidentView
+    from indodax_lab.api.services.incidents import build_incidents_view
+
+    store, _api, _clock, escalator = rig
+    incident = _open(store)
+    quiet = _open(store, severity="WARN", key="venue")
+    escalator.run_once()
+    escalator.handle_ack(incident, "telegram:11")
+    view = build_incidents_view(store, 7, T0 + timedelta(hours=1))
+    by_title = {i["id"]: IncidentView.model_validate(i) for i in view["incidents"]}
+    assert by_title[f"INC-{incident:04d}"].telegram.state == "ACKED"
+    assert by_title[f"INC-{quiet:04d}"].telegram.state == "NOT_SENT"

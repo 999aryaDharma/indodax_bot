@@ -260,8 +260,26 @@ def notifications_reader(environ: Mapping[str, str] | None = None) -> Callable[[
             f"bot token set: {'yes' if token else 'no'} · authorized chats: {len(chats)} · "
             "read from this process's environment; delivery is not probed"
         )
+        from indodax_lab.control.incident_escalation import policy_from_env
+
+        policy = policy_from_env(env)
+        if state != "CONFIGURED":
+            escalation, why = "NOT_CONFIGURED", "needs the approvals Telegram bot above"
+        elif policy is None:
+            escalation, why = "DISABLED", "INDODAX_INCIDENT_ESCALATION=off"
+        else:
+            escalation, why = "ENABLED", policy.describe()
         return _snapshot(
-            "local.notifications", [_item("approvals_telegram", "Telegram approvals", state, detail)]
+            "local.notifications",
+            [
+                _item("approvals_telegram", "Telegram approvals", state, detail),
+                _item(
+                    "incident_escalation",
+                    "Incident escalation (Telegram)",
+                    escalation,
+                    f"{why} · acknowledged with a button in the chat",
+                ),
+            ],
         )
 
     return read

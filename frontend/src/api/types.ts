@@ -413,6 +413,13 @@ export type IncidentEventView = {
   message: string;
   payload: Record<string, unknown>;
 };
+export type IncidentTelegramView = {
+  state: "NOT_SENT" | "SENT" | "ESCALATED" | "ACKED";
+  sent: number;
+  escalations: number;
+  acked_by: string | null;
+  last_sent_at: string | null;
+};
 export type IncidentView = {
   id: string;
   key: string;
@@ -422,6 +429,7 @@ export type IncidentView = {
   started_at: string;
   resolved_at: string | null;
   duration_seconds: number | null;
+  telegram: IncidentTelegramView;
   events: IncidentEventView[];
 };
 export type IncidentsView = {

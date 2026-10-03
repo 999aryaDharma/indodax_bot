@@ -155,7 +155,7 @@ def test_backup_reader_reads_a_verified_bundle_directory(tmp_path: Path) -> None
     ],
 )
 def test_notifications_report_the_approvals_channel_without_revealing_it(env, state, chats) -> None:
-    (item,) = notifications_reader(env)().items
+    item = notifications_reader(env)().items[0]
     assert item["id"] == "approvals_telegram" and item["text"] == state
     assert f"authorized chats: {chats}" in item["detail"]
     assert "secret" not in str(item)
@@ -163,5 +163,20 @@ def test_notifications_report_the_approvals_channel_without_revealing_it(env, st
 
 
 def test_the_legacy_telegram_token_is_never_read_as_the_approvals_channel() -> None:
-    (item,) = notifications_reader({"TELEGRAM_BOT_TOKEN": "1:legacy", "TELEGRAM_CHAT_ID": "9"})().items
+    item = notifications_reader({"TELEGRAM_BOT_TOKEN": "1:legacy", "TELEGRAM_CHAT_ID": "9"})().items[0]
     assert item["text"] == "NOT_CONFIGURED"
+
+
+@pytest.mark.parametrize(
+    "extra, state",
+    [
+        ({}, "ENABLED"),
+        ({"INDODAX_INCIDENT_ESCALATION": "off"}, "DISABLED"),
+    ],
+)
+def test_incident_escalation_follows_the_bot_and_its_switch(extra, state) -> None:
+    env = {"INDODAX_APPROVAL_BOT_TOKEN": "1:t", "INDODAX_APPROVAL_CHAT_IDS": "5", **extra}
+    items = {i["id"]: i for i in notifications_reader(env)().items}
+    assert items["incident_escalation"]["text"] == state
+    assert "re-sent every 10 min" in items["incident_escalation"]["detail"] or state == "DISABLED"
+    assert notifications_reader({})().items[1]["text"] == "NOT_CONFIGURED"

@@ -128,6 +128,7 @@ function Notifications() {
 
   const source = state.status === "ready" ? state.view.sources[0] : undefined;
   const telegram = source?.items.find((item) => item.id === "approvals_telegram");
+  const escalation = source?.items.find((item) => item.id === "incident_escalation");
   return (
     <section className="settings-section" aria-label="Notifications">
       <h2>Notifications</h2>
@@ -149,9 +150,13 @@ function Notifications() {
           value={telegram ? `${telegram.text}${telegram.detail ? ` · ${telegram.detail}` : ""}` : null}
           note="no delivery source"
         />
-        <Fact label="Email" value={null} note="no delivery source" />
-        <Fact label="In-app console" value={null} note="no alert feed source" />
-        <Fact label="Escalation" value={null} note="no escalation policy source" />
+        <Fact label="Email" value="NOT OFFERED · incident escalation goes to Telegram instead" />
+        <Fact label="In-app console" value="Incidents page · conditions this console observed (source: console.observed_incidents)" />
+        <Fact
+          label="Escalation"
+          value={escalation ? `${escalation.text}${escalation.detail ? ` · ${escalation.detail}` : ""}` : null}
+          note="no escalation policy source"
+        />
       </dl>
     </section>
   );

@@ -76,6 +76,11 @@ function IncidentRow({ incident }: { incident: IncidentView }) {
           {formatWitaTimestamp(incident.started_at).slice(0, 17)} WITA ·{" "}
           {incident.resolved_at ? `resolved in ${duration(incident.duration_seconds)}` : "ongoing"}
         </span>
+        {incident.telegram.state !== "NOT_SENT" && (
+          <span className="muted" title="Telegram delivery evidence for this incident">
+            Telegram {incident.telegram.state === "ACKED" ? `acked by ${incident.telegram.acked_by}` : incident.telegram.state === "ESCALATED" ? `escalated ×${incident.telegram.escalations}` : "sent"}
+          </span>
+        )}
         {incident.resolved_at ? (
           <StatusBadge tone="good" icon={<CheckCircle size={11} weight="bold" />}>RESOLVED</StatusBadge>
         ) : (
