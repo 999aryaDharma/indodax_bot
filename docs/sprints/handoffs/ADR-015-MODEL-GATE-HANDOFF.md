@@ -43,3 +43,17 @@ Status: implemented on `dev` (local commits `acd2587`..HEAD, nothing pushed or d
 4. Settings > Notifications still has no backend source; the statusline needs an owner choice.
 5. M03/M05 need governed labels or trade samples before a real model exists; R01 needs a spec.
 6. Update `docs/sprints/sprint-manifest.json` only through a sprint owner; this work was done outside a manifest sprint.
+
+## Independent review (opus) and fix pass
+
+Verdict: "Ready to merge: with fixes". Fixed (tests RED→GREEN, full gate 2741 passed / 7 skipped, vitest 318):
+- #1 agents dropped `required_window` and the gate audit for gated candidates (forwarded now, audit bounded at 5000).
+- #3/#4/#10 tabular warmup of 200 bars, context features refused at build, gap checks (`MODEL_FEATURES_GAP`).
+- #5 install root guard is fail-closed (`NAMESPACE_UNMARKED`, refuses a root related to `PRODUCTION_STATE_ROOT`).
+- #6 install is two-phase and writes `deployments/failed-<hash>.json` on refusal.
+- #8 ONNX graph check (external data, foreign op domains, node cap) when `onnx` is importable; CI now installs onnx/onnxruntime/xgboost.
+- #9 `order_times`/`window` evidence changes result digests of ALL runs: digests recorded before this change are not comparable.
+- #11 `ui_audit.mjs` aborts and reports any non-GET `/api` call.
+- #7 ADR amended: only a load-time ONNX latency check exists; memory ceiling, per-bar deadline and subprocess isolation are NOT implemented and gate marking DL RUNNABLE on ASUS.
+
+Deferred minors: `read_model_catalog(runnable_model_ids=None)` default; Resume button only for expired leases; stale Backtests note on trade timestamps; fee-test guard for pre-2026-09-21 intervals; a streaming future-perturbation test; resample `available_at`/lineage; tree bundle leaf/row-sum validation and node cap. A host with only onnxruntime skips the graph check (reported as `SKIPPED_ONNX_UNAVAILABLE`).
