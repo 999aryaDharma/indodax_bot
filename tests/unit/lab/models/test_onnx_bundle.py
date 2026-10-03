@@ -253,3 +253,22 @@ def test_the_weight_hash_is_stable_and_changes_with_the_weights() -> None:
     with torch.no_grad():
         next(iter(b.parameters())).add_(1e-3)
     assert state_dict_sha256(a) != state_dict_sha256(b)
+
+
+def test_a_graph_with_a_custom_operator_domain_is_refused() -> None:
+    onnx = pytest.importorskip("onnx")
+    from onnx import TensorProto, helper
+
+    from indodax_lab.models.onnx_bundle import OnnxBundleIntegrityError, check_graph
+
+    node = helper.make_node("Foo", ["x"], ["y"], domain="evil.example")
+    graph = helper.make_graph(
+        [node],
+        "g",
+        [helper.make_tensor_value_info("x", TensorProto.FLOAT, [1])],
+        [helper.make_tensor_value_info("y", TensorProto.FLOAT, [1])],
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("evil.example", 1)])
+    with pytest.raises(OnnxBundleIntegrityError, match="custom operator"):
+        check_graph(model.SerializeToString())
+    assert onnx is not None

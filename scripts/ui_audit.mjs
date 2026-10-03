@@ -53,6 +53,14 @@ if (!executablePath) throw new Error("No Chrome/Edge found; set UI_AUDIT_BROWSER
 const browser = await chromium.launch({ executablePath, headless: true });
 const context = await browser.newContext({ viewport });
 const report = [];
+const blocked = [];
+// The crawler clicks real UI: any write to the API is aborted and reported, never sent.
+await context.route("**/api/**", (route) => {
+  const method = route.request().method();
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return route.continue();
+  blocked.push(`${method} ${new URL(route.request().url()).pathname}`);
+  return route.abort();
+});
 
 for (const route of routesFromContext()) {
   const page = await context.newPage();
@@ -90,6 +98,7 @@ await browser.close();
 const bad = report.filter((r) => r.problems.length);
 for (const r of report) console.log(`${r.problems.length ? "FAIL" : "ok  "} ${r.route} (${r.clicked} clicks)${r.problems.length ? `\n     ${r.problems.join("\n     ")}` : ""}`);
 console.log(`\n${report.length} routes, ${bad.length} with problems${flag("--mobile") ? " (390px)" : ""}`);
+if (blocked.length) console.log(`BLOCKED writes (aborted): ${[...new Set(blocked)].join(", ")}`);
 const out = option("--json", "");
 if (out) writeFileSync(out, JSON.stringify(report, null, 2));
 process.exit(bad.length ? 1 : 0);

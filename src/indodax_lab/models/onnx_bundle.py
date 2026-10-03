@@ -39,6 +39,8 @@ REQUIRED_PROVENANCE = (
 )
 _MAX_ONNX_BYTES = 128 * 1024 * 1024
 _MAX_SEQUENCE = 512
+_MAX_GRAPH_NODES = 2000
+_ALLOWED_OP_DOMAINS = frozenset({"", "ai.onnx"})
 
 
 class OnnxBundleIntegrityError(ValueError):
@@ -141,6 +143,7 @@ class OnnxBundle:
         self.provenance: dict[str, Any] = dict(doc["provenance"])
         self.bundle_hash: str = doc["bundle_hash"]
         self.latency_ms: float = 0.0
+        self.graph_check: str = "NOT_RUN"
         self._session = session
         self._input = session.get_inputs()[0].name
         pre = doc["preprocessing"]
@@ -179,6 +182,35 @@ class OnnxBundle:
                 f"SEQUENCE_LENGTH_MISMATCH: needs {self.sequence_length} rows, got {len(rows)}"
             )
         return self.predict_windows(rows[np.newaxis, :, :])
+
+
+def check_graph(onnx_bytes: bytes) -> str:
+    """Refuse graphs that reach outside the bytes or run custom operators (needs `onnx` to inspect).
+
+    Returns "CHECKED" or "SKIPPED_ONNX_UNAVAILABLE": a host with only ONNX Runtime still relies on
+    the hash, the CPU-only provider and the parity replay, and says so.
+    """
+    try:
+        import onnx
+    except Exception:
+        return "SKIPPED_ONNX_UNAVAILABLE"
+    try:
+        model = onnx.load_model_from_string(onnx_bytes)
+    except Exception as exc:
+        raise OnnxBundleIntegrityError(f"ONNX_GRAPH_REFUSED: {type(exc).__name__}: {exc}") from exc
+    graph = model.graph
+    if len(graph.node) > _MAX_GRAPH_NODES:
+        raise OnnxBundleIntegrityError(f"ONNX_GRAPH_REFUSED: {len(graph.node)} nodes exceeds the cap")
+    for tensor in graph.initializer:
+        if tensor.data_location == onnx.TensorProto.EXTERNAL or tensor.external_data:
+            raise OnnxBundleIntegrityError(
+                f"ONNX_GRAPH_REFUSED: initializer {tensor.name!r} reads external data"
+            )
+    domains = {node.domain for node in graph.node} | {imp.domain for imp in model.opset_import}
+    foreign = sorted(domains - _ALLOWED_OP_DOMAINS)
+    if foreign:
+        raise OnnxBundleIntegrityError(f"ONNX_GRAPH_REFUSED: custom operator domains {foreign}")
+    return "CHECKED"
 
 
 class OnnxLoader:
@@ -240,6 +272,7 @@ class OnnxLoader:
         if hashlib.sha256(onnx_bytes).hexdigest() != doc.get("onnx_sha256"):
             raise OnnxBundleIntegrityError("ONNX_CHECKSUM_MISMATCH: graph bytes do not match their hash")
 
+        graph_check = check_graph(onnx_bytes)
         if not check_onnxruntime_availability():
             raise OnnxUnavailableError("ONNXRUNTIME_UNAVAILABLE")
         import onnxruntime as ort
@@ -254,6 +287,7 @@ class OnnxLoader:
         except Exception as exc:
             raise OnnxBundleIntegrityError(f"ONNX_GRAPH_REFUSED: {type(exc).__name__}: {exc}") from exc
         bundle = OnnxBundle(doc, session)
+        bundle.graph_check = graph_check
 
         parity = doc.get("parity") or {}
         windows = np.asarray(parity.get("windows") or [], dtype=np.float64)

@@ -24,7 +24,7 @@ Date: 2026-10-03; owner: arya; related: RP-02 handoff (`docs/sprints/handoffs/RP
 
 - Wiring is `ta → gate_veto ← ml | dl | ensemble`. Exactly one strategy per plan (`EXACTLY_ONE_STRATEGY_REQUIRED` stays).
 - A raw TA entry intent passes only if the model probability is `>= threshold`. The threshold lives in the pipeline manifest as a node parameter, so it is part of the pipeline identity and digest.
-- The surviving intent keeps its identity as `gate_veto:<node_id>:<strategy intent id>`.
+- The surviving intent id is `intent_id(plan_digest, event_id, "gate_veto:<node_id>", ordinal)`; the ordinal is the entry's position among the strategy's entries.
 - Exits are never gated. Stop/take-profit/exit-state decisions are produced as today.
 - A missing, blocked or unloadable model, a feature-schema mismatch, or a warmup/gap bar produces **no entry**, with a named reason. It never degrades silently to TA-only (RP-02 AC4 stands).
 - Every decision records an audit item: model ref, probability, threshold, pass/veto, reason.
@@ -48,7 +48,7 @@ Each format declares: loader id, parity tolerance, resource budget, provenance f
 
 ### 4. Inference budget and fallback on ASUS
 
-- Model inference runs under a memory ceiling and a per-bar deadline, in a subprocess where the format needs a native library (xgboost/onnxruntime).
+- Target: model inference under a memory ceiling and a per-bar deadline, in a subprocess where the format needs a native library. **Implemented so far:** only a load-time latency measurement for ONNX (`latency_ms`, refused above `INFERENCE_BUDGET_MS=250`) and the single-threaded CPU-only session. The memory ceiling, per-bar deadline and subprocess isolation are NOT implemented; they remain required before any DL consumer is marked RUNNABLE on ASUS.
 - If a model consumer is not runnable (library absent, parity fail, deadline exceeded), only that consumer is turned off and named. Candidates built from rules alone stay eligible. ASUS never trains.
 - Before Phase 3, confirm `onnxruntime` and `xgboost` install on ASUS. If not, the affected formats stay Lenovo-only and are reported as REGISTERED, not RUNNABLE.
 

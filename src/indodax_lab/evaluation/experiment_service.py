@@ -1064,7 +1064,8 @@ class ExperimentService:
             ),
         }
         if gate_audit:
-            # Present only for a gated run, so technical-only result digests stay as they were.
+            # Gate decisions exist only for a gated run. `order_times` and `window` below are new
+            # evidence for every run: result digests recorded before this change are not comparable.
             evidence["gate_audit"] = gate_audit
         if order_times:
             evidence["order_times"] = order_times
