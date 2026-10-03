@@ -8,7 +8,7 @@ Per pair (BTC/IDR and ETH/IDR, 1h):
     shown to the trainer; it is scored afterwards and written to the report as sealed OOS evidence;
   * output: a `portable_bundle_json_v2` model registered in the Research ModelRegistry;
   * also registered: an M06 anomaly gate per pair (`tree_ensemble_json_v1`, unsupervised, same
-    training window), an M05 meta-label filter for C02 entries (`tree_ensemble_json_v1`, trained on
+    training window), an M03 regime gate (random forest on a stated forward-return regime label), an M05 meta-label filter for C02 entries (`tree_ensemble_json_v1`, trained on
     C02's own trade outcomes) and the converted M02 v2 XGBoost artifacts (`xgboost_ubj_v1`).
 
     python scripts/train_first_models.py --state-root .local-app/research
@@ -207,6 +207,78 @@ def train_anomaly_gate(pair: str, state_root: Path, round_trip_cost: float) -> d
     }
 
 
+def train_regime_gate(pair: str, state_root: Path, round_trip_cost: float) -> dict:
+    """M03: random-forest regime gate; the veto score is P(BULL) of a forward-return regime label.
+
+    The label definition is `labels/forward_regime.py` (the repo has no governed regime label, so
+    that definition is stated and recorded in the bundle). Train 2021-2023, 2025 scored once and
+    never shown to the trainer.
+    """
+    from indodax_lab.contracts.workbench import ModelManifest
+    from indodax_lab.labels.forward_regime import BULL, forward_regime_labels
+    from indodax_lab.models.m03_rf_regime import M03Config, M03RFRegimeTrainer
+
+    features, _binary, stamp = build_dataset(pair, round_trip_cost)
+    bars = load_bars(pair)
+    close = bars.set_index(pd.to_datetime(bars["close_time"], utc=True))["close"]
+    full = forward_regime_labels(close.to_numpy(), horizon=HORIZON_BARS, band=round_trip_cost)
+    labels = pd.Series(full, index=close.index).reindex(stamp).to_numpy()
+    keep = labels >= 0
+    features = features.loc[keep].reset_index(drop=True)
+    stamp = stamp[keep].reset_index(drop=True)
+    labels = labels[keep]
+    train_mask = (stamp < TRAIN_END).to_numpy()
+    sealed_mask = (stamp >= HOLDOUT_END).to_numpy()
+    matrix = features[list(FEATURES)]
+    trainer = M03RFRegimeTrainer(
+        M03Config(
+            model_id=f"M03_{pair}", version="1.0.0", n_estimators=100, max_depth=6,
+            min_samples_leaf=20, seed=42,
+        )
+    )
+    trainer.train(matrix[train_mask].reset_index(drop=True), pd.Series(labels[train_mask]), list(FEATURES))
+    parity = matrix[sealed_mask].iloc[:16].to_numpy(dtype=float).tolist()
+    data = trainer.export_portable(
+        feature_set="tabular_bar_v1",
+        positive_classes=[BULL],
+        parity_rows=parity,
+        provenance={
+            "label": (
+                f"forward {HORIZON_BARS}-bar return vs the round-trip cost band "
+                f"({round_trip_cost:.5f}): 2 bull, 0 bear, 1 sideways"
+            ),
+            "train_window": "2021-01-01/2024-01-01",
+            "pair": pair,
+        },
+    )
+    registry = ModelRegistry(state_root / "models")
+    bundle_ref = registry.put_bytes(data, kind="model", artifact_id=f"M03_{pair}_bundle", version="1.0.0")
+    ref = registry.register(
+        ModelManifest(
+            model_id=f"M03_{pair}", architecture="m03_rf_regime", version="1.0.0",
+            artifact_refs=(bundle_ref,), ordered_feature_schema=tuple(FEATURES), universe=(pair,),
+            runtime_requirements={"feature_set": "tabular_bar_v1"},
+        )
+    )
+    proba = trainer.predict_regime_proba(matrix[sealed_mask])
+    p_bull = proba[:, list(trainer.bundle.classes_).index(BULL)]
+    is_bull = (labels[sealed_mask] == BULL).astype(int)
+    order = np.argsort(-p_bull)
+    ranks = np.empty(len(order))
+    ranks[order[::-1]] = np.arange(1, len(order) + 1)
+    pos = is_bull.sum()
+    auc = (
+        float((ranks[is_bull == 1].sum() - pos * (pos + 1) / 2) / (pos * (len(is_bull) - pos)))
+        if 0 < pos < len(is_bull)
+        else None
+    )
+    return {
+        "pair": pair, "model": f"{ref.id} {ref.version}", "model_sha256": ref.sha256,
+        "train_rows": int(train_mask.sum()), "sealed_2025_rows": int(sealed_mask.sum()),
+        "sealed_2025_bull_rate": float(is_bull.mean()), "sealed_2025_bull_auc": auc,
+    }
+
+
 def train_meta_label(pair: str, state_root: Path, round_trip_cost: float) -> dict:
     """M05: TAKE/SKIP filter for C02 entries, trained on what C02's own trades did (2021-2023).
 
@@ -398,6 +470,8 @@ def ensure_extra_models(state_root: Path) -> dict:
         if f"M06_{pair}" not in have:
             out[f"M06_{pair}"] = train_anomaly_gate(pair, state_root, cost)["model"]
     for pair in PAIR_ROOTS:
+        if f"M03_{pair}" not in have:
+            out[f"M03_{pair}"] = train_regime_gate(pair, state_root, cost)["model"]
         if f"M05_{pair}" not in have:
             result = train_meta_label(pair, state_root, cost)
             out[f"M05_{pair}"] = result.get("model") or result.get("skipped")
@@ -422,6 +496,7 @@ def main(argv: list[str] | None = None) -> int:
     for pair in PAIR_ROOTS:
         print(json.dumps(train_pair(pair, args.state_root, cost), indent=1))
         print(json.dumps(train_anomaly_gate(pair, args.state_root, cost), indent=1))
+        print(json.dumps(train_regime_gate(pair, args.state_root, cost), indent=1))
         print(json.dumps(train_meta_label(pair, args.state_root, cost), indent=1))
     if args.dl:
         for pair in PAIR_ROOTS:
