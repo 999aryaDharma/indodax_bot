@@ -15,6 +15,8 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 from scipy.optimize import minimize
 
+from indodax_lab.models.calibration_segments import FORBIDDEN_SEGMENTS, VALID_SEGMENTS
+
 
 class CalibrationSegmentError(ValueError):
     """Raised when an invalid or forbidden segment (e.g. train/test) is used for calibration."""
@@ -54,23 +56,8 @@ class FittedCalibratorArtifact(BaseModel):
 class HeldOutCalibrator:
     """Platt scaling sigmoid calibrator fitted strictly on inner held-out validation data."""
 
-    FORBIDDEN_SEGMENTS = {
-        "train",
-        "training",
-        "test",
-        "sealed_test",
-        "outer_test",
-        "outer_val",
-        "outer_validation",
-    }
-
-    VALID_SEGMENTS = {
-        "inner_heldout",
-        "inner_val",
-        "inner_validation",
-        "validation",
-        "heldout",
-    }
+    FORBIDDEN_SEGMENTS = FORBIDDEN_SEGMENTS
+    VALID_SEGMENTS = VALID_SEGMENTS
 
     def __init__(
         self,

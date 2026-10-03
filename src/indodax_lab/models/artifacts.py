@@ -22,7 +22,8 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
-from indodax_lab.models.calibration import HeldOutCalibrator
+from indodax_lab.models.calibration_segments import FORBIDDEN_SEGMENTS, VALID_SEGMENTS
+
 
 # ---------------------------------------------------------------------------
 # Errors
@@ -92,10 +93,10 @@ def _assert_inner_heldout_calibration(calibration: dict[str, Any]) -> None:
     """
     segment = calibration.get("segment_type")
     normalized = str(segment).strip().lower()
-    if normalized in HeldOutCalibrator.FORBIDDEN_SEGMENTS or normalized not in HeldOutCalibrator.VALID_SEGMENTS:
+    if normalized in FORBIDDEN_SEGMENTS or normalized not in VALID_SEGMENTS:
         raise MissingCalibrationMetadataError(
             f"CALIBRATION_SEGMENT_FORBIDDEN: calibration segment_type '{segment}' is not an inner "
-            f"held-out segment. Allowed: {sorted(HeldOutCalibrator.VALID_SEGMENTS)}."
+            f"held-out segment. Allowed: {sorted(VALID_SEGMENTS)}."
         )
 
     for field in ("a", "b"):

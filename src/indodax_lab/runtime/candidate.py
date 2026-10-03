@@ -261,6 +261,7 @@ class CandidateRuntime:
         models: ModelRegistry | None = None,
         regimes: Sequence[Any] | None = None,
         feature_registry: Any | None = None,
+        model_isolation: Any | None = None,
     ) -> None:
         self._plan = plan
         self._candidate = candidate
@@ -291,7 +292,8 @@ class CandidateRuntime:
         self._model_refs = self._verify_models(pipeline, models)
         try:
             self._gate = ModelGate.build(
-                pipeline, models, self._model_refs, feature_registry=feature_registry
+                pipeline, models, self._model_refs, feature_registry=feature_registry,
+                isolation=model_isolation,
             )
         except ModelGateError as exc:
             raise CandidateRuntimeError(str(exc)) from exc
@@ -660,6 +662,14 @@ class CandidateRuntime:
         )
 
     # -- properties -----------------------------------------------------------------
+
+    def close(self) -> None:
+        """Release what the runtime holds outside this process (sandboxed model workers)."""
+        if self._gate is not None:
+            self._gate.close()
+
+    def isolation_report(self) -> list[dict[str, Any]]:
+        return self._gate.isolation_report() if self._gate is not None else []
 
     @property
     def required_window(self) -> int | None:

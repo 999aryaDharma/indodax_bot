@@ -414,3 +414,45 @@ def test_streaming_decisions_before_a_perturbed_bar_are_identical_and_after_it_d
     assert base[:cut] == changed[:cut]
     assert any(p is not None for p in base[GATE_WINDOW_BARS - 1 : cut])  # the test is not vacuous
     assert base[cut + 1 :] != changed[cut + 1 :]
+
+
+def _isolated_runtime(tmp_path, policy, shared=None):
+    registry, model_ref = shared or _model(tmp_path)
+    plan = _plan()
+    runtime = CandidateRuntime.load_plan(
+        plan, pipeline=_pipeline(model_ref, threshold=0.01), strategy_resolver=_always_buy_strategy,
+        models=registry, model_isolation=policy,
+    )
+    return runtime, plan
+
+
+def test_an_isolated_model_gives_the_same_probability_as_the_in_process_one(tmp_path):
+    from indodax_lab.runtime.model_sandbox import IsolationPolicy
+
+    plain, registry, model_ref, plan = _runtime(tmp_path)
+    isolated, _ = _isolated_runtime(
+        tmp_path, IsolationPolicy(deadline_ms=5000, memory_mb=1500), shared=(registry, model_ref)
+    )
+    try:
+        bars = _series(GATE_WINDOW_BARS + 10)
+        upto = GATE_WINDOW_BARS + 5
+        a = _evaluate(plain, plan, bars, upto)[1][0].probability
+        b = _evaluate(isolated, plan, bars, upto)[1][0].probability
+        assert a == pytest.approx(b, abs=1e-12)
+        report = isolated.isolation_report()
+        assert report[0]["calls"] == 1 and report[0]["deadline_ms"] == 5000
+    finally:
+        isolated.close()
+
+
+def test_a_model_that_misses_the_deadline_blocks_the_entry_with_a_named_reason(tmp_path):
+    from indodax_lab.runtime.model_sandbox import IsolationPolicy
+
+    isolated, plan = _isolated_runtime(tmp_path, IsolationPolicy(deadline_ms=0.001, memory_mb=1500))
+    try:
+        bars = _series(GATE_WINDOW_BARS + 10)
+        intents, audit = _evaluate(isolated, plan, bars, GATE_WINDOW_BARS + 5)
+        assert _entries(intents) == [], (audit, isolated.isolation_report())
+        assert audit[0].passed is False and audit[0].reason == "MODEL_GATE_BLOCKED:ModelDeadlineError"
+    finally:
+        isolated.close()

@@ -11,6 +11,8 @@ Research only: no credentials, no venue, no Production state.
 
 from __future__ import annotations
 
+import os
+
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -21,6 +23,7 @@ from indodax_lab.contracts.identity import ArtifactRef
 from indodax_lab.contracts.workbench import VerifiedRuntimePlan
 from indodax_lab.evaluation.candidates import CandidateRegistry
 from indodax_lab.models.registry import ModelRegistry
+from indodax_lab.runtime.model_sandbox import policy_from_env
 from indodax_lab.paper.agents import AgentError, AgentFactory
 from indodax_lab.pipelines.registry import PipelineService
 from indodax_lab.runtime.candidate import CandidateRuntime
@@ -74,12 +77,15 @@ class CandidateBehaviorResolver:
         plan_resolver: Callable[[ArtifactRef], VerifiedRuntimePlan],
         strategies: Callable[[ArtifactRef], Any],
         models: ModelRegistry,
+        model_isolation: Any = None,
     ) -> None:
         self._candidates = candidates
         self._pipelines = pipelines
         self._plans = plan_resolver
         self._strategies = strategies
         self._models = models
+        # Long-lived agents run their models in a worker process under a deadline and a memory ceiling.
+        self._model_isolation = model_isolation
         self._factory: AgentFactory | None = None
 
     def bind(self, factory: AgentFactory) -> None:
@@ -99,6 +105,7 @@ class CandidateBehaviorResolver:
                 pipeline=pipeline,
                 strategy_resolver=self._strategies,
                 models=self._models,
+                model_isolation=self._model_isolation,
             )
         except Exception as exc:  # noqa: BLE001 - every unresolved link must fail closed, typed
             raise AgentError(
@@ -140,7 +147,9 @@ def build_agent_factory(
         plan_resolver=PlanDirectory(root / "runtime_plans"),
         strategies=strategy_resolver(strategy_service, config_dir),
         models=models,
+        model_isolation=policy_from_env(os.environ),
     )
+
     def bind_candidate(ref: ArtifactRef) -> Any:
         verified = candidates.verify(ref)
         # The kernel binds state to the runtime plan digest, which the candidate pins.

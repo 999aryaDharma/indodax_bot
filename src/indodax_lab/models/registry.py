@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import pandas as pd
 
@@ -41,7 +41,9 @@ from indodax_lab.models.xgb_bundle import (
     XgboostUbjLoader,
     check_xgboost_availability,
 )
-from indodax_lab.orchestration.resources import ResourceProbe
+
+if TYPE_CHECKING:  # annotation only: importing orchestration drags in scipy.stats (over a second)
+    from indodax_lab.orchestration.resources import ResourceProbe
 
 # ---------------------------------------------------------------------------
 # Errors — fail-closed, ``<CODE>: <detail>`` messages
@@ -514,8 +516,8 @@ class ModelRegistry:
         except ValueError as exc:
             raise ModelManifestInvalidError(f"cannot parse manifest bytes: {exc}") from exc
 
-    def load_verified(self, ref: ArtifactRef) -> ModelPredictor:
-        """Load a registered model after integrity, loader and runtime checks."""
+    def verified_manifest(self, ref: ArtifactRef) -> tuple[ModelManifest, ArtifactRef, str]:
+        """Identity checks of `load_verified` without parsing the bundle: (manifest, ref, loader id)."""
         with self._connection() as conn:
             row = conn.execute(
                 "SELECT model_id, version, manifest_sha256, loader_id FROM model_registry "
@@ -536,6 +538,17 @@ class ModelRegistry:
             sha256=row["manifest_sha256"],
         )
         manifest = self._read_manifest(manifest_ref)
+        loader_id = ARCHITECTURE_LOADERS.get(manifest.architecture)
+        if loader_id is None or loader_id != row["loader_id"]:
+            raise LoaderNotAllowedError(
+                f"architecture {manifest.architecture!r} resolves to loader {loader_id!r}, "
+                f"registered loader is {row['loader_id']!r}"
+            )
+        return manifest, manifest_ref, loader_id
+
+    def load_verified(self, ref: ArtifactRef) -> ModelPredictor:
+        """Load a registered model after integrity, loader and runtime checks."""
+        manifest, manifest_ref, loader_id = self.verified_manifest(ref)
         if len(manifest.artifact_refs) != 1:
             raise ModelManifestInvalidError(
                 f"ARTIFACT_REFS_SINGLE_REQUIRED: manifest declares "
@@ -544,12 +557,6 @@ class ModelRegistry:
                 "silently dropping everything but the first"
             )
         artifact_bytes = [self.read_object(artifact) for artifact in manifest.artifact_refs]
-        loader_id = ARCHITECTURE_LOADERS.get(manifest.architecture)
-        if loader_id is None or loader_id != row["loader_id"]:
-            raise LoaderNotAllowedError(
-                f"architecture {manifest.architecture!r} resolves to loader {loader_id!r}, "
-                f"registered loader is {row['loader_id']!r}"
-            )
         unmet = unmet_runtime_requirements(manifest.runtime_requirements, probe=self._probe)
         if unmet:
             raise RuntimeBlockedError(

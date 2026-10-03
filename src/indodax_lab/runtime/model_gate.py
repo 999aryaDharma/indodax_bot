@@ -129,6 +129,7 @@ class ModelGate:
         models: ModelRegistry | None,
         refs: Sequence[ArtifactRef],
         feature_registry: FeatureRegistry | None = None,
+        isolation: Any = None,
     ) -> ModelGate | None:
         """Gate for a pipeline that declares models; ``None`` when it declares none."""
         if pipeline is None or not refs:
@@ -200,7 +201,12 @@ class ModelGate:
                 f"gate {gate.node_id!r} has no usable weight for {bad_weights or members}",
             )
         assert models is not None  # refs are only non-empty after _verify_models resolved them
-        predictors = {name: models.load_verified(ref_by_node[name]) for name in members}
+        if isolation is None:
+            predictors = {name: models.load_verified(ref_by_node[name]) for name in members}
+        else:
+            from indodax_lab.runtime.model_sandbox import isolate
+
+            predictors = {name: isolate(models, ref_by_node[name], isolation) for name in members}
         slow = [n for n, p in predictors.items() if p.latency_ms > INFERENCE_BUDGET_MS]
         if slow:
             raise ModelGateError(
@@ -220,6 +226,17 @@ class ModelGate:
             threshold=float(threshold),
             feature_registry=feature_registry or default_feature_registry(),
         )
+
+    def close(self) -> None:
+        """Stop sandbox workers, if the models run in any."""
+        for predictor in self.predictors.values():
+            closer = getattr(predictor, "close", None)
+            if callable(closer):
+                closer()
+
+    def isolation_report(self) -> list[dict[str, Any]]:
+        """Latency, memory and kill counters of every sandboxed model (empty when in-process)."""
+        return [p.describe() for p in self.predictors.values() if hasattr(p, "describe")]
 
     def evaluate(self, bars: Sequence[Any]) -> GateAudit:
         def veto(reason: str, probability: float | None = None, models: tuple = ()) -> GateAudit:
