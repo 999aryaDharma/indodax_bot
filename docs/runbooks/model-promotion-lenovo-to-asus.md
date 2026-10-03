@@ -36,7 +36,7 @@ digest, the git SHA and the building environment, under a SHA-256 transfer manif
 Copy the bundle directory (scp/rsync, any read-only transfer). Then, in the Research checkout:
 
 ```bash
-pip install -r requirements-model-runtime.txt        # optional libraries per format; Python 3.10 is fine
+pip install -r requirements-model-runtime.txt        # optional libraries per format; needs Python 3.11 or newer
 python scripts/install_models.py --bundle /srv/transfer/models-YYYY-MM-DD \
        --state-root /var/lib/indodax/research
 ```
@@ -69,6 +69,10 @@ Validate and Run. The run's evidence carries one `gate_audit` record per decisio
 probability, threshold, pass/veto, reason). A model slower than the host's inference budget
 (`runtime/model_gate.py: INFERENCE_BUDGET_MS`, measured at load) is refused with
 `RUNTIME_MODEL_OVER_BUDGET`.
+
+**Python version.** The codebase needs Python 3.11 (`datetime.UTC`, `StrEnum`). ASUS ships 3.10.12 without pip, so the Research runtime there needs its own interpreter (a standalone CPython 3.11 build, a venv or a container); the system Python cannot import it. Importing the registry no longer needs scikit-learn, scipy or torch (the trainers are lazy exports), so a runtime host needs only `requirements-model-runtime.txt` plus `pydantic`, `PyYAML` and `psutil`.
+
+**Measuring on a host without installing anything.** `scripts/build_measure_kit.py --package <package dir> --out dist/measure-kit` builds a self-contained directory (standalone CPython 3.11, unpacked wheels, sources, the verified package, `run.sh`, `cleanup.sh`). Copy it, run `./run.sh` (lowest CPU priority, capped address space, 15 minute timeout, writes only inside the directory), read `report.json`, run `./cleanup.sh`. It installs the package into a throwaway Research root and reports per model: in-process latency, sandboxed round trip (p50/p95/max), the worker's peak resident memory and a verdict against the deadline and memory budget (`scripts/measure_model_runtime.py`).
 
 Measure on ASUS before trusting it: the host has 4 cores and about 1.9 GB free (OPS-01/QA-03 have not
 qualified it). The gate adds roughly 0.7x to a replay for the tabular models and about 1x for the
