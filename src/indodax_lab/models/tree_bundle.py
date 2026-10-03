@@ -33,6 +33,7 @@ KINDS = ("rf_classifier", "isolation_forest", "gbr_quantile")
 DEFAULT_PARITY_TOLERANCE = 1e-9
 _MAX_TREES = 2000
 _MAX_NODES = 5_000_000
+_MAX_TOTAL_NODES = 20_000_000
 _EULER = 0.5772156649
 
 
@@ -145,6 +146,8 @@ class TreeEnsembleBundle:
         self.veto_capable = self.kind != "gbr_quantile"
         self._output: dict[str, Any] = dict(doc["output"])
         self._trees = [_Tree(t, self._n) for t in doc["trees"]]
+        if sum(len(t.left) for t in self._trees) > _MAX_TOTAL_NODES:
+            raise TreeBundleIntegrityError("TREE_TOTAL_NODES_EXCEEDED")
         if self.kind != "gbr_quantile" and not 0 < len(self._trees) <= _MAX_TREES:
             raise TreeBundleIntegrityError("TREE_COUNT_INVALID")
         if len(self._trees) > _MAX_TREES:
@@ -161,6 +164,10 @@ class TreeEnsembleBundle:
             width = len(self._classes)
             if any(t.value.ndim != 2 or t.value.shape[1] != width for t in self._trees):
                 raise TreeBundleIntegrityError("RF_VALUE_SHAPE_INVALID")
+            for tree in self._trees:
+                leaf_values = tree.value[tree.is_leaf]
+                if (leaf_values < 0).any() or not (leaf_values.sum(axis=1) > 0).all():
+                    raise TreeBundleIntegrityError("RF_LEAF_VALUES_INVALID")
         elif self.kind == "isolation_forest":
             iso = doc["isolation"]
             self._max_samples = float(iso["max_samples"])

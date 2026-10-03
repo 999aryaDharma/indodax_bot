@@ -19,6 +19,8 @@ def _interval(ts: datetime, side: OrderSide = OrderSide.BUY, role: OrderRole = O
         if item.market == "spot_idr" and item.side is side and item.role is role
         and item.valid_from <= ts and (item.valid_to is None or ts < item.valid_to)
     )
+    # Only the observed current interval is evidence-verified; every older one must stay unverified.
+    assert interval.evidence_verified == (ts >= datetime(2026, 9, 21, tzinfo=UTC))
     return interval
 
 

@@ -248,3 +248,17 @@ def test_a_manifest_architecture_must_agree_with_the_bundle_kind(tmp_path, rf_bi
 
     with pytest.raises(ModelManifestInvalidError, match="BUNDLE_KIND_MISMATCH"):
         registry.load_verified(mref)
+
+
+def test_a_forest_with_negative_or_empty_leaf_values_is_refused(rf_binary) -> None:
+    _, data, _ = rf_binary
+    for mutate in (
+        lambda tree, leaf: tree["value"][leaf].__setitem__(0, -1.0),
+        lambda tree, leaf: tree["value"].__setitem__(leaf, [0.0, 0.0]),
+    ):
+        doc = json.loads(data)
+        tree = doc["trees"][0]
+        leaf = next(i for i, left in enumerate(tree["left"]) if left < 0)
+        mutate(tree, leaf)
+        with pytest.raises(TreeBundleIntegrityError, match="RF_LEAF_VALUES_INVALID"):
+            TreeEnsembleLoader().load_from_bytes(seal(doc))

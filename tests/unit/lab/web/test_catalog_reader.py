@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from indodax_lab.web.catalog_reader import read_model_catalog
 
 ARTIFACTS = Path(__file__).resolve().parents[4] / "models" / "artifacts"
@@ -51,6 +53,8 @@ def test_pickled_checkpoints_are_never_loaded_and_say_so() -> None:
     assert row["state"] == "NOT_CONVERTED" and "pickle" in row["reason"].lower()
 
 
-def test_without_a_runnable_set_every_registered_model_counts_as_runnable() -> None:
-    rows = read_model_catalog(ARTIFACTS, {"M02_sol_idr"})
-    assert _row(rows, "m02_xgboost_sol_idr_v2")["state"] == "RUNNABLE"
+def test_a_registered_model_is_never_assumed_runnable() -> None:
+    with pytest.raises(TypeError):
+        read_model_catalog(ARTIFACTS, {"M02_sol_idr"})  # type: ignore[call-arg]
+    rows = read_model_catalog(ARTIFACTS, {"M02_sol_idr"}, runnable_model_ids=set())
+    assert _row(rows, "m02_xgboost_sol_idr_v2")["state"] == "REGISTERED_NOT_RUNNABLE"

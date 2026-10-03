@@ -386,3 +386,31 @@ def test_only_entries_are_vetoed_other_sides_pass_through(tmp_path):
     intents, audit = _evaluate(runtime, plan, bars, len(bars) - 1)
     assert audit[0].passed is False
     assert [i.side for i in intents] == [OrderSide.SELL]
+
+
+def _stream_probabilities(runtime, plan, bars):
+    """Feed every bar in order with the rolling causal window a kernel keeps."""
+    seen: list[MarketBar] = []
+    trace = []
+    for index, bar in enumerate(bars):
+        if len(seen) >= 60:  # the technical strategy's own minimum history
+            _, audit = runtime.evaluate_with_audit(_event(index, bar), _state(plan, seen))
+            trace.append(audit[0].probability if audit else None)
+        else:
+            trace.append(None)
+        seen.append(bar)
+    return trace
+
+
+def test_streaming_decisions_before_a_perturbed_bar_are_identical_and_after_it_differ(tmp_path):
+    runtime, _, _, plan = _runtime(tmp_path)
+    bars = _series(GATE_WINDOW_BARS + 60)
+    cut = GATE_WINDOW_BARS + 30
+    perturbed = list(bars)
+    for i in range(cut, len(perturbed)):
+        perturbed[i] = _bar(i, 5.0 + i)
+    base = _stream_probabilities(runtime, plan, bars)
+    changed = _stream_probabilities(runtime, plan, perturbed)
+    assert base[:cut] == changed[:cut]
+    assert any(p is not None for p in base[GATE_WINDOW_BARS - 1 : cut])  # the test is not vacuous
+    assert base[cut + 1 :] != changed[cut + 1 :]

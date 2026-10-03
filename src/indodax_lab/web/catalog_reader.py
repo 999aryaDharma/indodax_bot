@@ -15,7 +15,24 @@ from typing import Any
 
 import yaml
 
-from indodax_lab.strategies.registry import component_id_for_strategy
+from indodax_lab.strategies.store import RUNNABLE_COMPONENTS
+
+# Why a catalogued strategy cannot run in the bar-replay Research runtime today. Each names the
+# missing input; none of them is guessed or defaulted.
+BLOCKERS = {
+    "C04": "ranks several pairs against each other and needs listing dates: the runtime replays one pair",
+    "C08": "reads daily and 4h EMA columns whose periods its spec does not define, and needs closed 4h/1d bars: not built",
+    "C10": "routes by a causal regime label and the replay supplies none (C07 abstains for the same reason)",
+    "C11": "allocates across pairs from cross-pair volatility: the runtime replays one pair",
+    "C12": "ranks relative strength across pairs: the runtime replays one pair",
+    "S01": "needs order-book depth and spread, which candles do not carry",
+    "S03": "needs a pump-manipulation flag that has no governed source",
+    "S04": "needs a level-5 order book and 10 s trade imbalance, which candles do not carry",
+    "S05": "needs the bid/ask spread, which candles do not carry",
+    "S06": "needs listing age and bar completeness context: not available per bar",
+    "S07": "needs order-book depth and spread, which candles do not carry",
+    "S08": "needs a level-5 order book, mid price and trade imbalance, which candles do not carry",
+}
 
 WEIGHT_SUFFIXES = (".pt", ".ubj", ".pkl", ".joblib", ".npz")
 # The governed model registry loads exactly one pinned, non-pickle format.
@@ -44,11 +61,7 @@ def read_strategy_catalog(
                 {"strategy_id": path.stem, "state": "INVALID", "reason": type(exc).__name__}
             )
             continue
-        try:
-            component_id_for_strategy(component)
-            executable = True
-        except ValueError:
-            executable = False
+        executable = component in RUNNABLE_COMPONENTS
         if component in registered:
             state, reason = "REGISTERED", None
         elif executable:
@@ -59,7 +72,7 @@ def read_strategy_catalog(
         else:
             state, reason = (
                 "CATALOG_ONLY",
-                "no approved built-in implementation in the Research runtime",
+                BLOCKERS.get(component, "no approved built-in implementation in the Research runtime"),
             )
         rows.append(
             {
@@ -94,10 +107,10 @@ def _model_state(
     full_id: str,
     weights: list[Path],
     registered: set[str],
-    runnable: set[str] | None,
+    runnable: set[str],
 ) -> tuple[str, str | None]:
     if full_id in registered:
-        if runnable is None or full_id in runnable:
+        if full_id in runnable:
             return "RUNNABLE", None
         return (
             "REGISTERED_NOT_RUNNABLE",
@@ -132,14 +145,14 @@ def _model_state(
 def read_model_catalog(
     artifact_dir: Path,
     registered_model_ids: Iterable[str],
-    runnable_model_ids: Iterable[str] | None = None,
+    runnable_model_ids: Iterable[str],
 ) -> list[dict[str, Any]]:
     """One row per model artifact on disk, with whether it is registered/runnable and why not.
 
-    ``runnable_model_ids=None`` treats every registered model as runnable.
+    ``runnable_model_ids`` is required: a model is never assumed runnable.
     """
     registered = set(registered_model_ids)
-    runnable = None if runnable_model_ids is None else set(runnable_model_ids)
+    runnable = set(runnable_model_ids)
     rows: list[dict[str, Any]] = []
     directory = Path(artifact_dir)
     if not directory.is_dir():

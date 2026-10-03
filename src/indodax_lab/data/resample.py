@@ -24,6 +24,9 @@ class ResampleResult:
     frame: pd.DataFrame
     dropped_hours: tuple[datetime, ...]
     reasons: dict[datetime, str]
+    # Where the derived bars came from: the source interval, how many source bars were consumed, and
+    # the first and last source open times (so a derived dataset can name its parent).
+    lineage: dict[str, object]
 
 
 def _text(value: Decimal) -> str:
@@ -37,7 +40,11 @@ def resample_candles(candles: pd.DataFrame, target: str) -> ResampleResult:
     frame["open_time"] = pd.to_datetime(frame["open_time"], utc=True)
     frame = frame.drop_duplicates("open_time").sort_values("open_time").reset_index(drop=True)
 
+    has_available = "available_at" in frame.columns
+    if has_available:
+        frame["available_at"] = pd.to_datetime(frame["available_at"], utc=True)
     out: list[dict[str, object]] = []
+    used = 0
     reasons: dict[datetime, str] = {}
     hour_floor = frame["open_time"].dt.floor("h")
     for hour, group in frame.groupby(hour_floor, sort=True):
@@ -56,6 +63,10 @@ def resample_candles(candles: pd.DataFrame, target: str) -> ResampleResult:
         lows = [Decimal(str(v)) for v in group["low"]]
         closes = [Decimal(str(v)) for v in group["close"]]
         volumes = [Decimal(str(v)) for v in group["base_volume"]]
+        used += len(group)
+        row_available = (
+            group["available_at"].max().to_pydatetime().astimezone(UTC) if has_available else None
+        )
         out.append(
             {
                 "open_time": start,
@@ -65,11 +76,23 @@ def resample_candles(candles: pd.DataFrame, target: str) -> ResampleResult:
                 "low": _text(min(lows)),
                 "close": _text(closes[-1]),
                 "base_volume": _text(sum(volumes, Decimal(0))),
+                # An hour is knowable only once its last 5m bar is: never earlier than close_time.
+                "available_at": max(row_available, start + _HOUR) if row_available else start + _HOUR,
             }
         )
-    columns = ["open_time", "close_time", "open", "high", "low", "close", "base_volume"]
+    columns = [
+        "open_time", "close_time", "open", "high", "low", "close", "base_volume", "available_at",
+    ]
+    lineage: dict[str, object] = {
+        "derived_from_interval": "5m",
+        "source_bars_used": used,
+        "source_bars_total": len(frame),
+        "source_first_open_time": frame["open_time"].min().isoformat() if len(frame) else None,
+        "source_last_open_time": frame["open_time"].max().isoformat() if len(frame) else None,
+    }
     return ResampleResult(
         frame=pd.DataFrame(out, columns=columns),
         dropped_hours=tuple(sorted(reasons)),
         reasons=reasons,
+        lineage=lineage,
     )

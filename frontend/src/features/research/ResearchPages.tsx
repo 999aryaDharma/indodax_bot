@@ -28,12 +28,12 @@ import { Empty, Facts, Shell, day, initialSelected, list, obj, short, statusBadg
 function useAction(reload: () => void) {
   const [message, setMessage] = useState<string | null>(initialSelected);
   const [busy, setBusy] = useState(false);
-  const run = async (label: string, action: () => Promise<unknown>) => {
+  const run = async (label: string, action: () => Promise<unknown>, describe?: (result: unknown) => string | null) => {
     setBusy(true);
     setMessage(null);
     try {
-      await action();
-      setMessage(`${label}: done.`);
+      const result = await action();
+      setMessage(describe?.(result) ?? `${label}: done.`);
       reload();
     } catch (error) {
       setMessage(`${label} failed: ${error instanceof Error ? error.message : "unknown error"}`);
@@ -42,6 +42,12 @@ function useAction(reload: () => void) {
     }
   };
   return { message, busy, run };
+}
+
+// Recovery only takes over an expired lease: a RUNNING record after the call means a live worker owns it.
+function resumeOutcome(result: unknown): string | null {
+  const status = str(obj(obj(result).data).status);
+  return status === "RUNNING" ? "Resume: a worker still holds the lease, nothing was resumed." : null;
 }
 
 function ActionBar({ children, message }: { children: ReactNode; message: string | null }) {
@@ -533,7 +539,7 @@ export function ExperimentsPage() {
             <Button variant="secondary" size="sm" disabled={action.busy} onClick={() => void action.run("Validate", () => validateExperiment(id))}>Validate</Button>
             <Button variant="primary" size="sm" disabled={action.busy} onClick={() => void action.run("Run", () => runExperiment(id))}>Run</Button>
             {str(selected.status) === "RUNNING" && (
-              <Button variant="secondary" size="sm" disabled={action.busy} onClick={() => void action.run("Resume", () => recoverExperiment(id))}>Resume</Button>
+              <Button variant="secondary" size="sm" disabled={action.busy} onClick={() => void action.run("Resume", () => recoverExperiment(id), resumeOutcome)}>Resume</Button>
             )}
             <Button variant="secondary" size="sm" disabled={action.busy} onClick={() => void action.run("Cancel", () => cancelExperiment(id))}>Cancel</Button>
             <Button variant="secondary" size="sm" disabled={action.busy} onClick={() => void action.run("Load results", () => getExperimentResults(id))}>Reload results</Button>
@@ -604,7 +610,7 @@ export function BacktestsPage() {
           />
         )}
         <p className="panel-note panel-note--pad">
-          Gross figures are exact. Net return appears only when the fee schedule in force is evidence-verified, and then it is marked ≈ because trade timestamps are not recorded and one schedule is applied to every fill; until then it is UNAVAILABLE and the tooltip names the blocker. Sharpe is gross: the annualized ratio of daily realized returns over the experiment window, UNAVAILABLE for a window under 30 days, for runs recorded before bar times were kept, or with no variance. Nothing is estimated here; drawdown is measured on the realized-equity curve of closed trades.
+          Gross figures are exact. Net return appears only when the fee schedule in force is evidence-verified, and then it is marked ≈ because one fee schedule is applied to every fill; until then it is UNAVAILABLE and the tooltip names the blocker. Sharpe is gross: the annualized ratio of daily realized returns over the experiment window, UNAVAILABLE for a window under 30 days, for runs recorded before bar times were kept, or with no variance. Nothing is estimated here; drawdown is measured on the realized-equity curve of closed trades.
         </p>
       </Panel>
     </Shell>

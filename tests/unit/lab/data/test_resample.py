@@ -75,3 +75,18 @@ def test_only_the_five_minute_to_one_hour_resample_is_supported() -> None:
 
     with pytest.raises(ValueError, match="RESAMPLE_UNSUPPORTED"):
         resample_candles(_bars(1), "4h")
+
+
+def test_a_derived_hour_is_available_at_its_close_and_names_its_source() -> None:
+    result = resample_candles(_bars(2, skip={18}), "1h")
+    assert list(result.frame["available_at"]) == [START + timedelta(hours=1)]
+    assert result.lineage["derived_from_interval"] == "5m"
+    assert result.lineage["source_bars_used"] == 12
+    assert result.lineage["source_bars_total"] == 23
+
+
+def test_available_at_never_precedes_the_latest_source_availability() -> None:
+    bars = _bars(1)
+    bars["available_at"] = [START + timedelta(hours=1, minutes=3)] * len(bars)
+    result = resample_candles(bars, "1h")
+    assert result.frame.iloc[0]["available_at"] == START + timedelta(hours=1, minutes=3)

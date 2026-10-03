@@ -98,7 +98,7 @@ def compute_gross_metrics(
     """Gross metrics, plus net-of-fee ones only when a verified fee schedule is supplied.
 
     `fees` is {"buy_rate", "sell_rate", "schedule_id"} from a verified schedule, or
-    {"blocked": reason} when none may be used. Trade timestamps are not recorded, so one schedule
+    {"blocked": reason} when none may be used. Fills now carry bar times, but the schedule is still chosen once per trial, so one schedule
     (the one in force when the read happens) is applied to every fill and says so.
     """
     capital_value = Decimal(str(capital))
@@ -150,7 +150,7 @@ def compute_gross_metrics(
         net = gross - total_fees
         note = (
             f"schedule {fees['schedule_id']} applied to every fill; "
-            "trade timestamps are not recorded, so it is not point-in-time"
+            "one schedule per trial, not chosen per fill time, so it is not point-in-time"
         )
         metrics = {
             **metrics,
