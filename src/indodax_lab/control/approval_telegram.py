@@ -414,8 +414,11 @@ def attach_incident_escalation(
     if runner is None or incidents is None or policy is None:
         return None
     bridge = runner.bridge
+    transport = getattr(bridge, "transport", None)
+    if transport is None:
+        return None
     escalator = IncidentEscalator(
-        incidents, bridge.transport, chat_ids=bridge.allowed_chat_ids, policy=policy,
+        incidents, transport, chat_ids=bridge.allowed_chat_ids, policy=policy,
         bot_token=bridge.bot_token, clock=bridge.clock,
     )
     bridge.incident_escalator = escalator
