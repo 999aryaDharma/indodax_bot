@@ -208,7 +208,9 @@ def bootstrap(state_root: Path, *, full: bool = False, repo_root: Path = ROOT) -
 
 # Default veto thresholds the operator can edit in the Composer: an anomaly gate scores 1 (normal)
 # or 0 (anomalous); the probability models are read at the 0.40 point their reports quote.
-GATE_THRESHOLDS = {"m06_anomaly_gate": 0.5}
+GATE_THRESHOLDS = {"m06_anomaly_gate": 0.5, "m05_meta_label": 0.30}
+# A model trained on one strategy's own trades only gates that strategy (M05 learned C02's outcomes).
+MODEL_COMPONENTS = {"m05_meta_label": ("c02",)}
 DEFAULT_PROBABILITY_THRESHOLD = 0.40
 
 
@@ -250,6 +252,8 @@ def register_gated_pipelines(state_root: Path) -> list[str]:
         pair = f"{short_pair}_idr"
         for ref, predictor in veto_models:
             if pair not in predictor.manifest.universe:
+                continue
+            if component not in MODEL_COMPONENTS.get(predictor.manifest.architecture, GATED_COMPONENTS):
                 continue
             slug = predictor.model_id.split("_")[0].lower()
             gated_id = f"{pipeline_id}_{slug}"

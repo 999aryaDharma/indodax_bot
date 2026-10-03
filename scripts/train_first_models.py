@@ -8,7 +8,8 @@ Per pair (BTC/IDR and ETH/IDR, 1h):
     shown to the trainer; it is scored afterwards and written to the report as sealed OOS evidence;
   * output: a `portable_bundle_json_v2` model registered in the Research ModelRegistry;
   * also registered: an M06 anomaly gate per pair (`tree_ensemble_json_v1`, unsupervised, same
-    training window) and the converted M02 v2 XGBoost artifacts (`xgboost_ubj_v1`).
+    training window), an M05 meta-label filter for C02 entries (`tree_ensemble_json_v1`, trained on
+    C02's own trade outcomes) and the converted M02 v2 XGBoost artifacts (`xgboost_ubj_v1`).
 
     python scripts/train_first_models.py --state-root .local-app/research
 """
@@ -206,6 +207,75 @@ def train_anomaly_gate(pair: str, state_root: Path, round_trip_cost: float) -> d
     }
 
 
+def train_meta_label(pair: str, state_root: Path, round_trip_cost: float) -> dict:
+    """M05: TAKE/SKIP filter for C02 entries, trained on what C02's own trades did (2021-2023).
+
+    The trades come from `labels/base_trades.py` (C02's rule, its ATR stop, a 24-bar horizon,
+    net of cost). 2024 is the holdout, 2025 is scored once afterwards and never shown to the
+    trainer. The report compares the base and the filtered trades on the identical sealed candidates.
+    """
+    from indodax_lab.contracts.workbench import ModelManifest
+    from indodax_lab.labels.base_trades import c02_meta_samples
+    from indodax_lab.models.m05_meta_label import M05Config, M05MetaLabelTrainer
+    from indodax_lab.strategies.c02 import load_c02_specification
+
+    bars = load_bars(pair)
+    registry_yaml = load_feature_registry(ROOT / "configs" / "features" / "tabular_bar_v1.yaml")
+    frame = build_feature_frame(bars, registry=registry_yaml, dataset_snapshot_id=f"local-{pair}-1h")
+    atr_multiplier = float(load_c02_specification(ROOT / "configs" / "strategies" / "C02_v1.yaml").parameters.get("atr_multiplier", 1.5))
+    samples = c02_meta_samples(
+        bars, frame, list(FEATURES), atr_multiplier=atr_multiplier, horizon=HORIZON_BARS,
+        round_trip_cost=round_trip_cost,
+    )
+    # Train on trades that were fully resolved before 2024; hold out 2024; seal 2025.
+    train = [s for s in samples if s.exit_time < TRAIN_END.to_pydatetime()]
+    hold = [s for s in samples if TRAIN_END.to_pydatetime() <= s.entry_time < HOLDOUT_END.to_pydatetime()]
+    sealed = [s for s in samples if s.entry_time >= HOLDOUT_END.to_pydatetime()]
+    if len(train) < 100 or not sealed:
+        return {"pair": pair, "skipped": f"too few trades (train {len(train)}, sealed {len(sealed)})"}
+    trainer = M05MetaLabelTrainer(
+        M05Config(model_id=f"M05_{pair}", version="1.0.0", take_threshold=0.5, n_estimators=100, max_depth=4, seed=42)
+    )
+    trainer.train(train)
+    names = trainer.bundle.feature_names  # the trainer sorts them; the manifest must match
+    parity = [[s.features[n] for n in names] for s in sealed[:16]]
+    data = trainer.export_portable(
+        feature_set="tabular_bar_v1",
+        parity_rows=parity,
+        provenance={
+            "base_strategy": "C02", "train_trades": len(train), "horizon_bars": HORIZON_BARS,
+            "label": "net return of the C02 trade (ATR stop, 24-bar horizon) > 0",
+            "train_window": "exit before 2024-01-01",
+        },
+    )
+    registry = ModelRegistry(state_root / "models")
+    bundle_ref = registry.put_bytes(data, kind="model", artifact_id=f"M05_{pair}_bundle", version="1.0.0")
+    ref = registry.register(
+        ModelManifest(
+            model_id=f"M05_{pair}", architecture="m05_meta_label", version="1.0.0",
+            artifact_refs=(bundle_ref,), ordered_feature_schema=tuple(names), universe=(pair,),
+            runtime_requirements={"feature_set": "tabular_bar_v1"},
+        )
+    )
+    probabilities = trainer.predict_take_proba(sealed)
+    labels = np.array([s.label for s in sealed])
+    order = np.argsort(-probabilities)
+    ranks = np.empty(len(order))
+    ranks[order[::-1]] = np.arange(1, len(order) + 1)
+    pos = labels.sum()
+    auc = (
+        float((ranks[labels == 1].sum() - pos * (pos + 1) / 2) / (pos * (len(labels) - pos)))
+        if 0 < pos < len(labels)
+        else None
+    )
+    report = trainer.compare_base_vs_filtered(sealed)
+    return {
+        "pair": pair, "model": f"{ref.id} {ref.version}", "model_sha256": ref.sha256,
+        "train_trades": len(train), "holdout_trades": len(hold), "sealed_2025_trades": len(sealed),
+        "sealed_2025_auc": auc, "sealed_2025_base_vs_filtered": report.model_dump(),
+    }
+
+
 DL_SEQUENCE = 24
 DL_FEATURES = FEATURES
 
@@ -327,6 +397,10 @@ def ensure_extra_models(state_root: Path) -> dict:
     for pair in PAIR_ROOTS:
         if f"M06_{pair}" not in have:
             out[f"M06_{pair}"] = train_anomaly_gate(pair, state_root, cost)["model"]
+    for pair in PAIR_ROOTS:
+        if f"M05_{pair}" not in have:
+            result = train_meta_label(pair, state_root, cost)
+            out[f"M05_{pair}"] = result.get("model") or result.get("skipped")
     out.update(register_legacy_xgboost(state_root))
     return out
 
@@ -348,6 +422,7 @@ def main(argv: list[str] | None = None) -> int:
     for pair in PAIR_ROOTS:
         print(json.dumps(train_pair(pair, args.state_root, cost), indent=1))
         print(json.dumps(train_anomaly_gate(pair, args.state_root, cost), indent=1))
+        print(json.dumps(train_meta_label(pair, args.state_root, cost), indent=1))
     if args.dl:
         for pair in PAIR_ROOTS:
             print(json.dumps(train_deep_model(pair, args.state_root, cost), indent=1))

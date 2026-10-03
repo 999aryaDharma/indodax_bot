@@ -65,3 +65,23 @@ def test_a_gated_pipeline_is_published_for_each_runnable_veto_model_of_the_pair(
             assert {r.kind for r in manifest.component_refs} == {"strategy_manifest", "model"}
 
     assert register_gated_pipelines(root) == []  # idempotent
+
+
+def test_a_meta_label_model_only_gates_the_strategy_it_learned(tmp_path: Path) -> None:
+    from sklearn.ensemble import RandomForestClassifier
+
+    from indodax_lab.models.tree_export import export_rf_classifier
+
+    root = tmp_path / "research"
+    bootstrap(root, repo_root=tmp_path)
+    registry = ModelRegistry(root / "models")
+    rng = np.random.default_rng(2)
+    x = rng.normal(size=(300, 4))
+    y = (x[:, 0] > 0).astype(int)
+    forest = RandomForestClassifier(n_estimators=5, max_depth=3, random_state=1).fit(x, y)
+    data = export_rf_classifier(
+        forest, model_id="M05_btc_idr", version="1.0.0", feature_names=NAMES,
+        feature_set="tabular_bar_v1", positive_classes=[1], parity_rows=x[:4].tolist(), provenance={},
+    )
+    _register(registry, "M05_btc_idr", "btc_idr", data, "m05_meta_label")
+    assert register_gated_pipelines(root) == ["pipe_btc_c02_m05"]  # not C07, not the other strategies
