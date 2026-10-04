@@ -8,20 +8,31 @@ Contract:
 
 from __future__ import annotations
 
+import argparse
 import json
+import signal
+import sys
+import threading
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event, Thread
-from typing import Any, Callable
+from typing import Any, Protocol, TextIO
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from indodax_lab.orchestration.jobs import JobRecord
+from indodax_lab.orchestration.jobs import (
+    JobRecord,
+    LeaseFencingError,
+    PartialArtifactError,
+)
 from indodax_lab.orchestration.queue import SqliteJobQueue
 from indodax_lab.orchestration.resources import (
     AdmissionPolicy,
     HostProfile,
     ResourceProbe,
+    StaticResourceProbe,
+    SystemResourceReading,
     guard_asus_training_import,
     is_training_job,
 )
@@ -92,7 +103,8 @@ class ResearchWorker:
 
         If AC power is disconnected:
         - Saves current progress into a checkpoint JSON file.
-        - Immediately pauses execution with status PAUSED and reason AC_POWER_DISCONNECTED_CHECKPOINT_SAVED.
+        - Immediately pauses execution with status PAUSED and a checkpoint
+          reason (AC_POWER_DISCONNECTED_CHECKPOINT_SAVED).
         """
         # Guard: ASUS profile strictly cannot import or execute training (JOB-02-AC3)
         if self.config.host_profile == HostProfile.ASUS and is_training_job(job):
@@ -254,3 +266,289 @@ class ResearchWorker:
             )
 
         return self.execute_steps(job, total_steps, step_fn, start_step=next_step)
+
+
+class StepExecutor(Protocol):
+    """Pluggable step execution for one claimed job (L4 entry point).
+
+    The worker engine owns leases, heartbeats, checkpoints and fencing; the
+    executor owns domain work. No executor is registered by default, so the
+    entry point refuses unknown job types instead of inventing execution.
+    """
+
+    def total_steps(self, job: JobRecord) -> int:
+        ...
+
+    def step(
+        self, job: JobRecord, index: int, stop: threading.Event
+    ) -> dict[str, Any] | None:
+        ...
+
+    def result_artifact(
+        self, job: JobRecord, result: ExecutionResult
+    ) -> tuple[Path, str] | None:
+        """Return (artifact_path, sha256) for a SUCCESS, else None.
+
+        Returning None for a SUCCESS means the run produced no publishable
+        artifact, so the job must not complete (fail-closed).
+        """
+
+
+StepExecutorFactory = Callable[[JobRecord], StepExecutor]
+
+_STEP_EXECUTORS: dict[str, StepExecutorFactory] = {}
+
+
+def register_step_executor(job_type: str, factory: StepExecutorFactory) -> None:
+    """Register the executor for one job_type (a future dispatcher sprint)."""
+    _STEP_EXECUTORS[job_type] = factory
+
+
+class _WorkerStopRequested(Exception):
+    """Raised when the operator (SIGTERM/SIGINT) stops the run at a boundary."""
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Run one explicitly claimed research job (L4 worker entry point)."
+    )
+    parser.add_argument("--queue-db", type=Path, required=True)
+    parser.add_argument("--checkpoint-dir", type=Path, required=True)
+    parser.add_argument("--worker-id", required=True)
+    parser.add_argument("--host-profile", default="LENOVO")
+    parser.add_argument("--job-id", required=True)
+    parser.add_argument("--poll-interval-seconds", type=float, default=1.0)
+    parser.add_argument(
+        "--ac-power",
+        choices=("connected", "disconnected", "unknown"),
+        default="unknown",
+        help="operator-declared mains state (no live sensor exists yet; "
+        "disconnected pauses at the step boundary with a durable checkpoint)",
+    )
+    return parser
+
+
+def _emit(stdout: TextIO, payload: dict[str, Any]) -> None:
+    stdout.write(json.dumps(payload) + "\n")
+
+
+def _record_failure(
+    queue: SqliteJobQueue, worker_id: str, job: JobRecord, reason: str
+) -> bool:
+    """Best-effort FAILED_RETRYABLE marking (R2: never let fail_job break the envelope).
+
+    Returns True when the failure was recorded. A stale/fenced lease means
+    another owner already took the job, so losing the marking is reported
+    instead of raising.
+    """
+    try:
+        queue.fail_job(job.job_id, worker_id, job.generation, reason, retryable=True)
+        return True
+    except Exception:
+        return False
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    stdout: TextIO = sys.stdout,
+    executors: dict[str, StepExecutorFactory] | None = None,
+    stop_event: threading.Event | None = None,
+) -> int:
+    """Run one explicitly claimed job; never invent execution or SUCCESS."""
+    try:
+        args = _parser().parse_args(argv)
+    except SystemExit as exc:
+        return int(exc.code) if exc.code is not None else 3
+
+    try:
+        profile = HostProfile.parse(args.host_profile)
+    except ValueError:
+        _emit(stdout, {"ok": False, "error": "UNKNOWN_HOST_PROFILE"})
+        return 2
+
+    ac_power = {"connected": True, "disconnected": False, "unknown": None}[
+        args.ac_power
+    ]
+    try:
+        queue = SqliteJobQueue(args.queue_db)
+        worker = ResearchWorker(
+            WorkerConfig(
+                worker_id=args.worker_id,
+                host_profile=profile,
+                checkpoint_dir=args.checkpoint_dir,
+                poll_interval_seconds=args.poll_interval_seconds,
+            ),
+            queue,
+            StaticResourceProbe(SystemResourceReading(ac_power_connected=ac_power)),
+        )
+    except ValueError:
+        _emit(stdout, {"ok": False, "error": "INVALID_WORKER_CONFIG"})
+        return 2
+
+    try:
+        record = queue.get_job(args.job_id)
+    except KeyError:
+        _emit(stdout, {"ok": False, "error": "JOB_NOT_FOUND"})
+        return 2
+    except ValueError:
+        _emit(stdout, {"ok": False, "error": "JOB_PARAMETERS_CORRUPT"})
+        return 2
+
+    if profile == HostProfile.ASUS and is_training_job(record):
+        _emit(
+            stdout,
+            {
+                "ok": False,
+                "error": "ASUS_TRAINING_PROHIBITED",
+                "job_id": record.job_id,
+                "job_type": record.job_type,
+            },
+        )
+        return 2
+
+    registry = executors if executors is not None else _STEP_EXECUTORS
+    factory = registry.get(record.job_type)
+    if factory is None:
+        _emit(
+            stdout,
+            {
+                "ok": False,
+                "error": f"NO_EXECUTOR_FOR_JOB_TYPE:{record.job_type}",
+                "job_id": record.job_id,
+            },
+        )
+        return 2
+
+    claimed = queue.claim_job(args.worker_id, only_job_id=args.job_id)
+    if claimed is None:
+        _emit(
+            stdout,
+            {"ok": True, "claimed": False, "reason": "ALREADY_CLAIMED"},
+        )
+        return 0
+
+    try:
+        executor = factory(claimed)
+        total_steps = executor.total_steps(claimed)
+    except Exception:
+        _record_failure(
+            queue, args.worker_id, claimed, "EXECUTOR_SETUP_FAILED:factory"
+        )
+        _emit(stdout, {"ok": False, "error": "EXECUTOR_SETUP_FAILED"})
+        return 1
+    if (
+        isinstance(total_steps, bool)
+        or not isinstance(total_steps, int)
+        or total_steps < 1
+    ):
+        _record_failure(
+            queue, args.worker_id, claimed, "EXECUTOR_SETUP_FAILED:total_steps"
+        )
+        _emit(stdout, {"ok": False, "error": "EXECUTOR_SETUP_FAILED"})
+        return 1
+
+    stop = stop_event if stop_event is not None else threading.Event()
+    try:
+        signal.signal(signal.SIGINT, lambda *_: stop.set())
+        signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    except (ValueError, OSError):
+        pass  # not the main thread (tests); an injected stop event still works
+
+    def step_fn(index: int) -> dict[str, Any] | None:
+        if stop.is_set():
+            raise _WorkerStopRequested()
+        return executor.step(claimed, index, stop)
+
+    try:
+        result = worker.resume_from_checkpoint(claimed, total_steps, step_fn)
+    except _WorkerStopRequested:
+        _emit(
+            stdout,
+            {
+                "ok": True,
+                "stopped": True,
+                "reason": "STOP_REQUESTED",
+                "job_id": claimed.job_id,
+            },
+        )
+        return 0
+    except Exception as exc:
+        # R1: executor errors, corrupt checkpoints and stale-lease heartbeats
+        # must all land here as a recorded retryable failure, never as a
+        # traceback and never as SUCCESS.
+        recorded = _record_failure(
+            queue, args.worker_id, claimed, f"EXECUTION_FAILED:{type(exc).__name__}"
+        )
+        _emit(
+            stdout,
+            {
+                "ok": False,
+                "error": "EXECUTION_FAILED",
+                "failure_recorded": recorded,
+            },
+        )
+        return 1
+
+    if result.status == "PAUSED":
+        _emit(
+            stdout,
+            {
+                "ok": True,
+                "paused": True,
+                "reason": result.reason,
+                "job_id": claimed.job_id,
+                "last_completed_step": result.last_completed_step,
+            },
+        )
+        return 0
+
+    if result.status != "SUCCESS":
+        _record_failure(
+            queue, args.worker_id, claimed,
+            f"EXECUTOR_STATUS_NOT_SUCCESS:{result.status}:{result.reason}",
+        )
+        _emit(stdout, {"ok": False, "error": "EXECUTOR_STATUS_NOT_SUCCESS"})
+        return 1
+
+    try:
+        artifact = executor.result_artifact(claimed, result)
+    except Exception:
+        artifact = None
+    if artifact is None:
+        _record_failure(
+            queue, args.worker_id, claimed, "ARTIFACT_MISSING_FROM_EXECUTOR"
+        )
+        _emit(stdout, {"ok": False, "error": "ARTIFACT_MISSING_FROM_EXECUTOR"})
+        return 1
+
+    artifact_path, artifact_hash = artifact
+    try:
+        queue.complete_job(
+            claimed.job_id, args.worker_id, claimed.generation,
+            artifact_path=artifact_path, expected_hash=artifact_hash,
+        )
+    except LeaseFencingError:
+        _emit(stdout, {"ok": False, "error": "STALE_LEASE_FENCED"})
+        return 1
+    except PartialArtifactError:
+        _emit(stdout, {"ok": False, "error": "ARTIFACT_PUBLISH_REFUSED"})
+        return 1
+    except Exception:
+        _emit(stdout, {"ok": False, "error": "COMPLETE_FAILED"})
+        return 1
+
+    _emit(
+        stdout,
+        {
+            "ok": True,
+            "completed": True,
+            "job_id": claimed.job_id,
+            "steps": result.metrics.get("total_completed_steps", total_steps),
+        },
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

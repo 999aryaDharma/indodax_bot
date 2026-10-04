@@ -7,7 +7,12 @@ Type=simple
 User=indodax_lab
 WorkingDirectory=/var/data/indodax_lab
 EnvironmentFile=/etc/indodax_lab/lab.env
-ExecStart=/opt/conda/envs/indodax_lab/bin/python -m indodax_lab.orchestration.worker
+ExecStart=/opt/conda/envs/indodax_lab/bin/python -m indodax_lab.orchestration.worker --queue-db /var/data/indodax_lab/orchestration/queue.db --checkpoint-dir /var/data/indodax_lab/orchestration/checkpoints --worker-id lab-worker --host-profile ASUS --job-id ${WORKER_JOB_ID}
+# NOTE (L4): orchestration.worker runs exactly one explicitly claimed job
+# (--job-id, supplied on the host via EnvironmentFile as WORKER_JOB_ID; an
+# empty value fails closed at argparse with exit 2, never a silent no-op).
+# Unknown job types and ASUS training jobs are refused without mutating the
+# queue; partial artifacts are never SUCCESS. Validated statically only.
 Restart=on-failure
 RestartSec=30s
 KillSignal=SIGTERM
