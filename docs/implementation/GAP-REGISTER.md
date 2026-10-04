@@ -1,0 +1,156 @@
+# Gap register: requirements not yet implemented, or not implemented correctly
+
+Date: 2026-10-03. Basis: a read of the specs, ADRs, CRs, audits and the sprint manifest, plus a code check of the items marked **[code]**. Items without that mark are taken from the cited document and were not re-verified against code. This register records gaps; it does not change sprint status (the manifest does) and is not a review.
+
+Classes: **NOT BUILT** (no implementation) · **INCORRECT/LIMITED** (exists but wrong, partial or showing UNAVAILABLE) · **EXTERNAL** (needs hardware, credentials, time or an owner action that code cannot supply) · **DECISION** (owner or ADR decision missing) · **UNREVIEWED** (built, no independent review of the final SHA).
+
+## A. Cross-cutting (affects everything)
+
+| # | Gap | Class | Source |
+|---|---|---|---|
+| A1 | About 40 local commits on `dev` are unmerged, unpushed, undeployed. The late-session work (approvals/arenas/feed CR, ADR-015 gate, sandbox, escalation, Phase 5 strategies/models) has had at most one review of an intermediate state; the final fix pass `f1e76bc` has none. | UNREVIEWED | CR-20261002, FEATURE-AUDIT |
+| A2 | `sprint-manifest.json` is not repaired for APP-12/13; about 10 sprints name files that do not exist (e.g. UI-01 `Shell.tsx`/`ContextSwitcher.tsx`, ML-04 `trainer.py`, JOB-03 `schedule_research.py`, SHADOW-01/02 `runner.py`/`reconciliation.py`); `validate_planning.py` reports about 44 old diagnostics. Several RW8/API-04 handoffs are self-review by role, not an independent identity. | INCORRECT | FEATURE-AUDIT, LOCAL-APP-COMPLETION |
+| A3 | No merge/push policy for `dev` → `main`: `.github/workflows/deploy.yml` deploys the legacy bot to a GCP VM on every push to `main`. | DECISION | PHASE1 runbook **[code: file present]** |
+| A4 | Branch protection on `dev`/`main`, protected release refs, secret/history scan, dependency/CVE audit, SBOM do not exist (repo-admin settings or PM-06). | EXTERNAL / NOT BUILT | G0, PM-06 |
+| A5 | Strict ruff covers only listed paths; the repo-wide lint debt was 1101 findings at 2026-09-21 and is unreduced. | INCORRECT | lint-debt.md, ci.yml **[code]** |
+| A6 | Full-suite evidence is Windows Python 3.12 with 6–7 skips (Linux `/proc` memory smoke, symlink). Nothing proves Python 3.11 on Linux. | EXTERNAL | PHASE1 runbook B7 |
+
+## B. Market data and datasets
+
+| # | Gap | Class | Source |
+|---|---|---|---|
+| B1 | Shared Market Runtime (ADR-008) is design only: one WebSocket owner, durable canonical envelope/journal, bounded fan-out, shared feature and prediction cache, slow-consumer replay. The shadow `run` uses polled public bars (**[code]** `cli/shadow.py run`: `--poll-seconds`, bounded cycles/requests), not this. | NOT BUILT | SHARED-MARKET-RUNTIME.md |
+| B2 | Collector service: `deploy/lab-collector.service` points at `indodax_lab.cli.collector`, which does not exist **[code: no `cli/collector.py`]**; the real CLI is `collect_market_stream`. | INCORRECT | FEATURE-AUDIT |
+| B3 | No historical order-book or spread data exists; no forward LOB collection has accrued (needs ≥90 days PASS coverage with enough regimes). | EXTERNAL | spec 16, R-06 |
+| B4 | Historical coverage reliability per pair (first reliable date, gaps), provider licence and quota, historical market-cap source are unverified. SOL has only a 5m-derived 1h resample. | EXTERNAL | R-01, R-05 |
+| B5 | USDT pairs: no time-valid FX valuation, so no IDR aggregation; IDR cost policy cannot apply to USDT. | NOT BUILT | R-10, CR public-market |
+
+## C. Features, labels, splits
+
+| # | Gap | Class | Source |
+|---|---|---|---|
+| C1 | TA/ADX computed on a 50-bar runtime window are not converged and `adx_14_1h` in the runtime is not the registry feature despite the name. | INCORRECT | FEATURE-AUDIT 7th pass |
+| C2 | M03/M05 labels count bars, not hours, across data holes. | INCORRECT | same |
+| C3 | Fundamental and on-chain factor registries do not exist; Factors page shows technical only. | NOT BUILT | DESIGN-COVERAGE 18 |
+| C4 | Sealed-split exposure history for 2024/2025 is already consumed by earlier work; a genuinely unseen sealed period must be declared before any sealed claim. | DECISION | R-03, ADR-002 |
+
+## D. Costs, ledger, simulator, backtest
+
+| # | Gap | Class | Source |
+|---|---|---|---|
+| D1 | Current Indodax fee/tax/minimum schedule is `evidence_verified: false`, so net return, net PnL and the Experiments arena ranking are UNAVAILABLE; experiments show gross only ("experiment fee binding" not built). | INCORRECT / EXTERNAL | DESIGN-COVERAGE 22 |
+| D2 | Fee/slippage samples and regime coverage have no producer, so Qualification shows them UNAVAILABLE. | NOT BUILT | DESIGN-COVERAGE 25 |
+| D3 | Sharpe is gross, annualized from daily realized returns, only for windows ≥30 days with bar times. | LIMITED | FEATURE-AUDIT |
+| D4 | Replay is 4.9× faster than before (target 5× missed; remaining cost is the per-decision integrity check and frame building). | LIMITED | FEATURE-AUDIT |
+| D5 | No gap checks in C01/C05/C06/C09 across data holes. | INCORRECT | FEATURE-AUDIT |
+| D6 | Compare panel has reproducibility checks only (no metrics table or equity chart). | LIMITED | DESIGN-COVERAGE 23 |
+
+## E. Strategies
+
+| # | Gap | Class | Source |
+|---|---|---|---|
+| E1 | Not runnable in the runtime (DONE in the manifest but blocked): C04, C11, C12 (cross-pair ranking and a multi-pair runtime; C11 also needs `available_cash_idr`), C08 (EMA periods undefined in spec), C10 (no regime source), S01/S04/S05/S07/S08 (order book/spread), S03 (no pump flag source), S06 (no listing context). | NOT BUILT / DECISION | `strategies/store.py` blockers |
+| E2 | C07 is listed runnable but abstains (no regime source); C09 returned 0 orders on BTC Q4-2025 by its own rule. | LIMITED | FEATURE-AUDIT |
+| E3 | Seed families BTC-C07 and ALT-C02 (ETH/SOL) are named by the frozen docs; the runtime seeds C02/C07 per pair, but the exact immutable versions, thresholds and model bindings the owner selected (BTC-C07, ETH-C02, SOL-C02) are not bound or evidenced. | NOT BUILT | RISK-POLICY §5 |
+| E4 | Base C02 has a negative mean return (win rate 24–26%) on sealed 2025; no strategy has shown a net-positive edge. | EXTERNAL (research outcome) | FEATURE-AUDIT |
+
+## F. Models
+
+| # | Gap | Class | Source |
+|---|---|---|---|
+| F1 | Model edge is weak: sealed-2025 AUC ≈ 0.50–0.61; the veto does not make C02 positive. Mechanism is proven, value is not. | EXTERNAL (research outcome) | ADR-015, FEATURE-AUDIT |
+| F2 | v2 `d03`/`d04` pair checkpoints are weights only (architecture and preprocessing unrecorded), not converted; pickled checkpoints are never loaded. | NOT BUILT | FEATURE-AUDIT |
+| F3 | M04 (quantile risk) is not wired as a risk input; R01 is intentionally unexported. | NOT BUILT / by design | ADR-015 |
+| F4 | ASUS has no Python 3.11 runtime or model package installed; only a one-off, busy-host measurement exists. | EXTERNAL | model-promotion runbook, asus evidence JSON |
+| F5 | Artifact transfer signing policy and exact sandbox mechanism for ASUS are not chosen (ADR-009 leaves them open); no signature is claimed. | DECISION | ADR-009 |
+| F6 | DL/graph/foundation/LOB models, RL feasibility: optional, not scheduled; v1.1+ roadmap (regime router, MoE, drift/OOD, GAT, L2, alternative data, bandit, RL execution) is vision only. | NOT BUILT (future) | docs/future-update |
+
+## G. Evaluation and governance of experiments
+
+| # | Gap | Class | Source |
+|---|---|---|---|
+| G1 | Numeric evaluator policy terms ("materially negative", "stable plateau") must be versioned before a promotion run; until then the evaluator emits BLOCKED_POLICY. | DECISION | spec 11 |
+| G2 | No qualified forward champion exists; SHADOW-03 gate cannot pass without ≥90 days AND ≥100 closed forward trades. | EXTERNAL (time) | R-07 |
+| G3 | Tournament/qualification evidence is hand-recorded or seeded; no feed has produced real cohort evidence. Per-candidate incident history has no producer. | NOT BUILT | FEATURE-AUDIT |
+
+## H. Shadow, tournament, Portfolio Shadow
+
+| # | Gap | Class | Source |
+|---|---|---|---|
+| H1 | Shadow `run` is bounded (cycles/seconds/requests), Research-only and polled. There is no supervised long-running service, no systemd unit that works (`lab-shadow.service` runs `cli.shadow` with no subcommand, which requires one **[code: `subparsers required=True`]**), and no restart-supervision evidence. | INCORRECT / NOT BUILT | FEATURE-AUDIT, deploy/ |
+| H2 | ADR-011 (several agents per pair, position attribution, fill arbitration, exit authority) is an unaccepted DRAFT; ADR-010 enforces exclusive pair ownership (`PAIR_ALREADY_OWNED`). | DECISION | ADR-011-DRAFT |
+| H3 | Portfolio Shadow evaluation of the exact Production candidate set and allocation policy has not been run on real data. | NOT BUILT | BOT-TRADE-PROGRAM |
+| H4 | Rank on the Experiments arena is gross PnL (fees unknown). | LIMITED | DESIGN-COVERAGE 26 |
+
+## I. Runtime parity
+
+| # | Gap | Class | Source |
+|---|---|---|---|
+| I1 | RP-05 fixtures are DONE, but parity of the live shadow path (REST ticker proxy fills) with the simulator is only at the decision boundary; identical fills are not promised. Old shadow history must not be relabelled as new-runtime evidence. | LIMITED | RUNTIME-PARITY |
+| I2 | Cross-pair strategy support requires a multi-pair runtime that does not exist (see E1). | NOT BUILT | strategies blockers |
+
+## J. Production Main (execution, OMS, ledger, risk, release)
+
+| # | Gap | Class | Source |
+|---|---|---|---|
+| J1 | **No Production agent runtime.** `TradingPipeline` is referenced only by its own module and `control/__init__` **[code: grep over `src`, `scripts`, `runtimes`]**; nothing composes agents → proposal → approval → pipeline → trading venue → ledger/reconciliation as a process. `IndodaxTradingClient` is started nowhere. | NOT BUILT | FEATURE-AUDIT, PRODUCTION-READINESS L3/L4 |
+| J2 | **Command store is in-process and not durable** (`ProductionCommandStore` has no persistence **[code]**; audit is a log call): receipts, proposals and idempotency are lost on restart, so commands stay disabled on any real host. | NOT BUILT | HOMELAB plan B2, CR sandbox |
+| J3 | G5 never run: no view-only key smoke, no timestamp/recvWindow/rate-limit/outage observation, no extended reconciliation run against the real account; fee/tax appearance in real fills unverified. | EXTERNAL | G5, 08-private-readonly |
+| J4 | Venue write path unproven against the real venue: supported order semantics, partial-fill/cancel races on the real API, protective/stop order support (`stoplimit` in a read response is not proof of a create-stop API), Deadman Switch interaction. | EXTERNAL / DECISION | RISK-POLICY §7–8 |
+| J5 | Release evidence: PM-06 (CI security, secret scan, CVE/SBOM, operational release evidence) PLANNED; release bundle is a digest not a signature; no complete immutable bundle written by `release-lab.sh`. | NOT BUILT | PM-06, A14 |
+| J6 | Risk Policy v1 OPEN items: external cash-flow valuation and fee treatment; remaining-risk definition for open positions and trailing stops; order timeouts/reprice/TIF/emergency exit semantics; liquidity gate numbers and bar-vs-book freshness; agent drawdown allowance and retirement thresholds; daily-stop auto-reset policy; benchmarks; notification channel and stale-UNKNOWN criteria; staged-launch duration/trade/incident criteria; ranking by expected edge per risk. | DECISION | PRODUCTION-RISK-POLICY-V1 |
+| J7 | The three selected candidates (BTC-C07, ETH-C02, SOL-C02) are not bound to final model/feature/scaler/calibrator hashes, thresholds, cost and release provenance; adoption of existing assets, allocation policy and release for the real account are not activated (sandbox only). | NOT BUILT | RISK-POLICY §5 |
+| J8 | Earlier findings A01–A16 in `CURRENT-STATE.md` (fabricated re-risk capital, split commits, mode-store bypass, throttle load-and-continue, etc.) were assigned to PM-01..04 and are marked DONE; their closure has not been re-verified in this pass. | UNREVIEWED | CURRENT-STATE |
+| J9 | It is not confirmed where the live Production Main runs: a read-only inspection of asus-server on 2026-10-01 found no trading unit, container or process. | DECISION / EXTERNAL | HOMELAB plan |
+| J10 | Legacy flat bot remains the only historically live signal bot; per-module decommission with parity evidence not done. | NOT BUILT | 07-canonical-runtime-migration |
+
+## K. Control plane: API, UI, design
+
+| # | Gap | Class | Source |
+|---|---|---|---|
+| K1 | Production readers for reconciliation, release lineage, audit history, risk limits/equity/drawdown series, order price/age/strategy, equity history, backup time have no authoritative source and render UNAVAILABLE. | INCORRECT / NOT BUILT | DESIGN-COVERAGE |
+| K2 | Frames LIMITED rather than DONE: Order Detail, Risk, Reconciliation, Infrastructure, Release, Audit, Indodax health, Market Data, Backtests, Compare, Settings 32–36, Service Logs, Global Search, Readiness Gates (sign-off registry file only), Incidents (observed since console start only), Live Operations (legacy scan panels UNAVAILABLE), Factors, Qualification, Candidate Exit. | LIMITED | DESIGN-COVERAGE |
+| K3 | Settings: email, in-app alert feed, escalation-policy editor, API keys and security factors/sessions have no backend (identity service, key registry, notifier). | NOT BUILT | DESIGN-COVERAGE 32–36 |
+| K4 | G0–G7 sign-off workflow lives outside the console. | NOT BUILT | DESIGN-COVERAGE 06 |
+| K5 | Production event stream (API-05, UI-07), cross-context browser qualification (API-06, UI-08), Research API admin items named in the control-plane roadmap are not admitted or built. | NOT BUILT | CONTROL-PLANE-ROADMAP |
+| K6 | QuantOps MCP has Python dispatchers only; no transport (needs its own CR). | NOT BUILT | LOCAL-APP-COMPLETION |
+| K7 | Pages were verified by tests and a route smoke, not by eye or pixel-matched to mobile frames (checked at 500 px). Statusline needs the owner's choice. | LIMITED / DECISION | PRODUCTION-READINESS |
+| K8 | Tailscale Serve identity header trust requires network isolation from the co-resident Research runtime; not verified on ASUS. | EXTERNAL | ADR-011-tailscale |
+
+## L. Operations, hosts, capacity
+
+| # | Gap | Class | Source |
+|---|---|---|---|
+| L1 | **ASUS is not qualified.** QA-03 and OPS-01 evidence are old fixtures; no mixed-load run (Production + Research + co-tenants), no 30-min/multi-hour thermal/24 h+ soak, no 1×/2×/5×/10× replay, no measured admitted-workload fingerprint. Free RAM ≈ 1.9 GiB with swap in use; no agent/pair count is certified. | EXTERNAL | ASUS-BOT-CAPACITY-CROSSCHECK |
+| L2 | Per-mount path resolution and free-space/inode/I-O budgets are not enforced; a Research data root under `/srv/storage` is only a candidate, no approved migration. LVM free extents unknown. | NOT BUILT / DECISION | CROSSCHECK |
+| L3 | Backup/restore drills, RPO/RTO, clock/network/429/5xx/process-kill/disk-full/clock-jump drills, secret-rotation rehearsal, telemetry/alerts on target host: not run (RPO/RTO UNMEASURED). | EXTERNAL | G4, 04-slo |
+| L4 | Services: `lab-worker.service` runs `indodax_lab.orchestration.worker`, which has no `__main__` **[code]**; `cli/schedule_research.py` (JOB-03) is absent **[code]**; `lab-shadow.service` and `lab-collector.service` broken (B2, H1). Production service units (market, trader, reconciler, control-api, backup/healthcheck timers) are only a design sketch. | NOT BUILT / INCORRECT | 06-build-sheet |
+| L5 | Phase 1 read-only homelab console (`deploy/phase1/`: Dockerfile, compose, nginx) was never built or run; blockers are owner decisions (target host, view-only key, Tailscale allow-list). Host Node 12 and Python 3.10 mean container/dev-machine builds. | EXTERNAL / UNVERIFIED | PHASE1 runbook |
+| L6 | Unattended operation for 8–12 h without operator response is a requirement with no qualification evidence for stale feed, disconnection, process death, uncertain orders. | EXTERNAL | BOT-TRADE-PROGRAM |
+| L7 | Disk thresholds (80% warn / 90% no-new-entry), maintenance handling of open positions, and restore/rollback drill evidence are undefined or unproven. | DECISION | RISK-POLICY §12 |
+| L8 | Optional Production watchdog/backup node in a separate failure domain is unplanned; ASUS co-location gives no HA. | DECISION | 01-target-architecture |
+
+## M. Notifications and incidents
+
+| # | Gap | Class | Source |
+|---|---|---|---|
+| M1 | Escalation through the approvals Telegram bot exists but was tested with fakes only; no real bot, no delivery evidence, wired only in the live local stack, not in a Production process. | UNREVIEWED / EXTERNAL | session record |
+| M2 | Email and a separate in-app alert feed are not offered; stale-UNKNOWN duration, heartbeat failure criteria and retry intervals are not decided. | NOT BUILT / DECISION | RISK-POLICY §11 |
+| M3 | Telegram approval bridge is not composed into any Production process. | NOT BUILT | CR-20261002 |
+
+## N. Workflow and documentation
+
+| # | Gap | Class | Source |
+|---|---|---|---|
+| N1 | Two documents that describe Production Main as live on ASUS conflict with the 2026-10-01 inspection (J9). | DECISION | FROZEN-SYSTEMS, HOMELAB plan |
+| N2 | Several audit/readiness documents are stale in places (e.g. FEATURE-AUDIT says the shadow CLI has no live run; `run` now exists). They need a refresh after the owner picks next scope. | INCORRECT | **[code]** |
+| N3 | Older planning text (35-task crosswalk, Task15 WIP, Lenovo/ASUS host wording in superseded files) is historical and can mislead agents. | LIMITED | AGENTS.md |
+
+## O. Ordering that the docs imply (not a schedule)
+
+1. Owner decisions: J9 target host, A3 `main`/deploy workflow, view-only key, Tailscale allow-list, ADR-011, Risk Policy open items (J6), statusline.
+2. Independent review of the whole `dev` range and manifest repair (A1, A2, J8).
+3. L2 live feed service + worker entry point + corrected units (B2, H1, L4); fee binding (D1).
+4. L3 Production runtime with a durable command store and audit (J1, J2), PM-06 (J5).
+5. External evidence: G5 smoke (J3), ASUS qualification (L1, L3, L6), ≥90 days AND ≥100 closed forward trades (G2).
+6. G6 micro-live with one candidate, then expansion (G7). Nothing here authorizes real orders.
