@@ -143,7 +143,7 @@ Classes: **NOT BUILT** (no implementation) · **INCORRECT/LIMITED** (exists but 
 | # | Gap | Class | Source |
 |---|---|---|---|
 | N1 | Two documents that describe Production Main as live on ASUS conflict with the 2026-10-01 inspection (J9). | RESOLVED AS STALE 2026-10-05: owner confirms ASUS holds none of this project yet (designated target, not live). "Live" wording in FROZEN-SYSTEMS/amendment annotated as aspirational until first A3 deploy; N1 closes when Phase-1 console is deployed | FROZEN-SYSTEMS, HOMELAB plan |
-| N2 | Several audit/readiness documents are stale in places (e.g. FEATURE-AUDIT says the shadow CLI has no live run; `run` now exists). They need a refresh after the owner picks next scope. | INCORRECT | **[code]** |
+| N2 | Several audit/readiness documents are stale in places. The shadow-CLI example is fixed 2026-10-05: FEATURE-AUDIT shadow row corrected to the bounded `run` (`docs/implementation/FEATURE-AUDIT.md` shadow row; `src/indodax_lab/cli/shadow.py:85-98`, bound at `shadow.py:193-199`). Remaining doc refresh after owner picks next scope stays open. | PARTIALLY CLOSED 2026-10-05 (shadow-CLI example; evidence in Gap column) | **[code]** |
 | N3 | Older planning text (35-task crosswalk, Task15 WIP, Lenovo/ASUS host wording in superseded files) is historical and can mislead agents. | LIMITED | AGENTS.md |
 
 ## O. Ordering that the docs imply (not a schedule)
