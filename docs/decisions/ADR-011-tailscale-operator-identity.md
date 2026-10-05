@@ -2,6 +2,16 @@
 
 Status: Accepted by owner in this task, 2026-09-24. Applies to the read-only dashboard/API boundary.
 
+## Amendment 2026-10-05 (owner: access via Tailscale Funnel)
+
+The owner chose Funnel for operator access, lifting the "Do not use Funnel"
+constraint below for transport. Serve loopback-only reasoning no longer
+applies: Funnel is public ingress, so identity headers MUST be enforced in
+the app (operator allow-list + per-request Tailscale identity verification)
+and Research-runtime isolation re-proven (K8 re-opened as Funnel
+verification). No public console until that proof exists. Details:
+CR-20261005-asus-deploy-and-funnel.md.
+
 ## Context
 
 Production API capability policy already fails closed without a principal. Indodax view-only credentials authenticate server-to-exchange requests; they do not identify the human using the dashboard. The operator selected Tailscale/reverse proxy for dashboard access.

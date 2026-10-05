@@ -1,7 +1,8 @@
 # Keputusan pemilik yang ditunggu — Oktober 2026
 
-Tanggal: 2026-10-04. Status: MENUNGGU JAWABAN PEMILIK.
-Agent menyiapkan opsi/rekomendasi/dampak saja; agent TIDAK memilih.
+Tanggal: 2026-10-04. Status: SEBAGIAN TERJAWAB 2026-10-05 (lihat bagian Jawaban).
+Agent menyiapkan opsi/rekomendasi/dampak saja; agent TIDAK memilih
+(kecuali J6 yang didelegasikan eksplisit pada 2026-10-05).
 Tanpa jawaban, butir terkait ditandai `BLOCKED(owner)` dengan alasan bernama;
 nilai default dilarang (fail-closed: `PolicyUndecided` / `UNAVAILABLE`).
 
@@ -205,3 +206,31 @@ S-book/S03/S06 bisa menunggu koleksi forward (Fase 5).
 Butir terbuka setelah diputuskan: Fase 4 per strategi; F2 (konversi d03/d04
 hanya bila arsitektur + preprocessing terdokumentasi); F3 (M04 sebagai input
 risk hanya via CR + ADR baru).
+
+---
+
+## Jawaban pemilik 2026-10-05 (dicatat verbatim + interpretasi agent)
+
+- **J9: Production berjalan di ASUS.** = Opsi A dikonfirmasi. Tindak lanjut:
+  N1 butuh verifikasi ulang keberadaan unit di ASUS (nama unit/container
+  dari pemilik belum diberikan → diminta saat kualifikasi host).
+- **A3: sesuaikan dengan alur baru ke ASUS; deploy via main.** = Opsitran:
+  `deploy.yml` diganti dari GCP/legacy (`ibs.service`) menjadi alur ASUS
+  dengan trigger push ke `main` (+ `workflow_dispatch`). diimplementasikan di
+  `dev` sesi ini (CR-20261005), TANPA push/merge (otorisasi push terpisah).
+  Deploy nyata pertama butuh: secrets Tailscale/SSH di GitHub environment
+  `asus-production` + dry-run via dispatch + reviewer environment.
+- **J3: ya, lewat Tailscale Funnel.** = Transport akses diputuskan: Funnel
+  (bukan Serve loopback-only). KONSEKUENSI: ADR-011-tailscale §"Do not use
+  Funnel" diamandemen; K8 (isolasi) harus dibuktikan ulang di lapisan app
+  (Funnel = ingress publik; header identitas wajib ditegakkan di app, bukan
+  mengandalkan loopback). Kunci view-only BELUM diterima → J3 tetap
+  `BLOCKED(owner:view-key)`.
+- **H2: terima ADR-011.** = ADR-011-DRAFT diterima 2026-10-05; jalur Opsi B
+  (shared pair, satu posisi terbuka dalam satu waktu) sebagai langkah
+  pertama. Konsekuensi: program runtime multi-pair + `available_cash_idr`
+  (ADR-013); E1 (C04/C11/C12) dan I2 kini punya jalur (belum diimplementasi).
+- **J6: dipakai keputusan terbaik agent (didelegasikan).** = Nilai v1.1 di
+  `docs/decisions/J6-RESOLUTIONS-2026-10.md` berlaku sebagai keputusan
+  pemilik berversion; butir yang butuh bukti venue (Deadman demo, likuiditas
+  live) tetap evidence-gated, bukan dibuktikan oleh dokumen.

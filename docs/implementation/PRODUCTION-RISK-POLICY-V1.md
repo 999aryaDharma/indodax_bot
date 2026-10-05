@@ -110,3 +110,12 @@ Checked 2026-09-24 from official documentation, not authenticated account access
 - [Trade API v2](https://github.com/btcid/indodax-official-api-docs/blob/master/INDODAX-TradeAPI-2.md): current order/trade history interfaces.
 
 Authoritative release qualification, current fees, candidate identity and physical venue behavior remain separate evidence requirements. This register does not assert whether an independently running live deployment has passed those checks.
+
+## 15. v1.1 owner-delegated resolutions (2026-10-05)
+
+All OPEN items in §1–§14 are DECIDED by `docs/decisions/J6-RESOLUTIONS-2026-10.md`
+(owner delegated the choice to the agent 2026-10-05; versioned, binding until
+amended). Values marked (P) are provisional pending venue evidence (G5/J4);
+items marked (E) remain evidence-gated — the decision is not the proof.
+Code implementation (Task 3.5) follows; until then the previous
+`PolicyUndecided` fail-closed behavior stands for unimplemented parts.

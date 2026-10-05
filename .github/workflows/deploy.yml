@@ -1,46 +1,105 @@
-name: Deploy to GCP VM
+# Deploy to ASUS (owner decision A3, 2026-10-05; CR-20261005).
+# Replaces the legacy GCP/ibs.service flow. Deploys the Phase-1 READ-ONLY
+# console only — never trading units, never the legacy bot, never credentials.
+# Fail-closed: every host input comes from secrets; a missing secret aborts
+# before anything touches ASUS. First real run must be workflow_dispatch
+# dry-review + GitHub environment reviewers configured by the owner.
+
+name: Deploy to ASUS
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: asus-production
+  cancel-in-progress: false
+
 jobs:
   deploy:
-    name: Deploy to GCP e2-micro
+    name: Deploy read-only console to ASUS
     runs-on: ubuntu-latest
+    environment: asus-production
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Arming check
+        run: |
+          test "${{ vars.ASUS_DEPLOY_ARMED }}" = "true" || {
+            echo "Refusing: repo variable ASUS_DEPLOY_ARMED is not 'true'.";
+            echo "Arm it only after GitHub environment 'asus-production' has reviewers + secrets (CR-20261005).";
+            exit 1; }
+
+      - name: Connect to tailnet
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TAILSCALE_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TAILSCALE_OAUTH_SECRET }}
+          tags: tag:deployer
+
       - name: Setup SSH key
         run: |
+          set -e
+          test -n "${{ secrets.ASUS_SSH_PRIVATE_KEY }}" || \
+            { echo "ASUS_SSH_PRIVATE_KEY is not set"; exit 1; }
+          test -n "${{ secrets.ASUS_SSH_KNOWN_HOSTS }}" || \
+            { echo "ASUS_SSH_KNOWN_HOSTS is not set"; exit 1; }
           mkdir -p ~/.ssh
-          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          printf '%s\n' "${{ secrets.ASUS_SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H ${{ secrets.GCP_VM_IP }} >> ~/.ssh/known_hosts
+          printf '%s\n' "${{ secrets.ASUS_SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
           ssh-keygen -l -f ~/.ssh/deploy_key
 
       - name: Test SSH connection
         run: |
           ssh -i ~/.ssh/deploy_key \
-              -o StrictHostKeyChecking=no \
-              -o ConnectTimeout=10 \
-              ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }} \
-              "echo '✅ SSH OK — $(hostname)'"
+              -o StrictHostKeyChecking=yes \
+              -o ConnectTimeout=15 \
+              ${{ secrets.ASUS_DEPLOY_USER }}@${{ secrets.ASUS_TAILSCALE_HOST }} \
+              "echo SSH OK; hostname"
 
-      - name: Pull & restart service
+      - name: Deploy Phase-1 read-only console
         run: |
           ssh -i ~/.ssh/deploy_key \
-              -o StrictHostKeyChecking=no \
-              ${{ secrets.GCP_VM_USER }}@${{ secrets.GCP_VM_IP }} << 'EOF'
+              -o StrictHostKeyChecking=yes \
+              ${{ secrets.ASUS_DEPLOY_USER }}@${{ secrets.ASUS_TAILSCALE_HOST }} << 'EOF'
             set -e
-            cd ~/indodax_bot
-            git pull origin main
-            source venv/bin/activate
-            pip install -r requirements.txt --quiet
-            sudo systemctl restart ibs.service
-            echo "✅ Deploy selesai — $(date)"
-            sudo systemctl status ibs.service --no-pager -l
-          EOF
+            cd "${{ secrets.ASUS_DEPLOY_PATH }}"
+            PREV_SHA="$(git rev-parse HEAD)"
+            echo "Previous SHA: ${PREV_SHA}"
+            git fetch origin
+            git checkout main
+            git pull --ff-only origin main
+            echo "Deployed SHA: $(git rev-parse HEAD)"
+            # Read-only console only. Trading units and the legacy ibs.service
+            # are never started by this workflow. --wait gates on containers
+            # actually running (not just created).
+            docker compose -f deploy/phase1/docker-compose.yml up -d --build --wait --wait-timeout 120
+            docker compose -f deploy/phase1/docker-compose.yml ps
+            EOF
+
+      # Health = containers running AND the loopback listener answering.
+      # NOTE: this proves serving, not console completeness — `/` needs
+      # frontend/dist (built separately; K7) and API reads need operator
+      # identity, so any HTTP status from nginx counts; only a dead
+      # connection (000) fails. API-level health is owner post-deploy check.
+      - name: Health check
+        run: |
+          ssh -i ~/.ssh/deploy_key \
+              -o StrictHostKeyChecking=yes \
+              ${{ secrets.ASUS_DEPLOY_USER }}@${{ secrets.ASUS_TAILSCALE_HOST }} \
+              'set -e
+               docker compose -f "${{ secrets.ASUS_DEPLOY_PATH }}/deploy/phase1/docker-compose.yml" ps
+               PORT="${{ secrets.ASUS_CONSOLE_PORT }}"; PORT="${PORT:-8449}"
+               CODE="$(curl -s -o /dev/null -m 10 -w "%{http_code}" "http://127.0.0.1:${PORT}/")"
+               echo "listener http_code=${CODE}"
+               test "${CODE}" != "000"'
+
+      - name: Rollback hint
+        if: failure()
+        run: |
+          echo "To roll back on ASUS: git checkout <PREV_SHA from log above>, then re-run the compose up step."

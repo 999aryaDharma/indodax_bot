@@ -1,6 +1,9 @@
-# ADR-011 (DRAFT, not accepted): several agents on one pair in Production Main
+# ADR-011 (ACCEPTED 2026-10-05 by owner): several agents on one pair in Production Main
 
-Status: **PROPOSAL for the owner.** Nothing in code changes until this is accepted. ADR-010 currently requires exclusive pair ownership and `StrategyLifecycleManager.register_strategy` refuses a second owner (`PAIR_ALREADY_OWNED`).
+Status: **ACCEPTED 2026-10-05 (owner: "Terima").** Approved path: Option B
+(shared pair, one open position at a time) as the first step; Option C only
+with later evidence. ADR-010 exclusive ownership stays in force until the
+multi-pair runtime program lands (with independent review).
 
 ## Context
 
