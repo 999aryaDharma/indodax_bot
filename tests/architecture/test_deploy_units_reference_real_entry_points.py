@@ -1,7 +1,10 @@
 """Every systemd unit must start a module that exists and can be run with `python -m`.
 
-Two units are known to be stale (their entry points were never written to match). They are
+One unit is known to be stale (its entry point was never written to match). It is
 listed explicitly so the gap stays visible and a new broken unit fails the build.
+`lab-collector.service` and `lab-worker.service` were removed from this list on
+2026-10-05 (GAP-2.1: real entry points + static tests in
+tests/unit/lab/cli/test_service_units.py).
 """
 
 from __future__ import annotations
@@ -12,9 +15,6 @@ from pathlib import Path
 
 DEPLOY = Path(__file__).resolve().parents[2] / "deploy"
 KNOWN_STALE = {
-    "lab-collector.service": "indodax_lab.cli.collector does not exist; the real collector is "
-    "cli.collect_market_stream and needs --pair/--public-token/--data-root per instance",
-    "lab-worker.service": "orchestration.worker has no __main__; ResearchWorker is driven by jobs",
     "ibs.service": "legacy flat bot (src/main.py), decommissioned after runtime parity",
 }
 

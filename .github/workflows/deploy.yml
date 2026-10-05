@@ -32,6 +32,10 @@ jobs:
             echo "Refusing: repo variable ASUS_DEPLOY_ARMED is not 'true'.";
             echo "Arm it only after GitHub environment 'asus-production' has reviewers + secrets (CR-20261005).";
             exit 1; }
+          case "${{ secrets.ASUS_REPO_URL }}" in
+            https://github.com/*|git@github.com:* ) ;;
+            *) echo "Refusing: ASUS_REPO_URL is not a github.com URL."; exit 1;;
+          esac
 
       - name: Connect to tailnet
         uses: tailscale/github-action@v3
@@ -68,6 +72,10 @@ jobs:
               -o StrictHostKeyChecking=yes \
               ${{ secrets.ASUS_DEPLOY_USER }}@${{ secrets.ASUS_TAILSCALE_HOST }} << 'EOF'
             set -e
+            # Fresh host (project not yet on ASUS): clone once, then track main.
+            if [ ! -d "${{ secrets.ASUS_DEPLOY_PATH }}/.git" ]; then
+              git clone --branch main "${{ secrets.ASUS_REPO_URL }}" "${{ secrets.ASUS_DEPLOY_PATH }}"
+            fi
             cd "${{ secrets.ASUS_DEPLOY_PATH }}"
             PREV_SHA="$(git rev-parse HEAD)"
             echo "Previous SHA: ${PREV_SHA}"

@@ -214,6 +214,14 @@ risk hanya via CR + ADR baru).
 - **J9: Production berjalan di ASUS.** = Opsi A dikonfirmasi. Tindak lanjut:
   N1 butuh verifikasi ulang keberadaan unit di ASUS (nama unit/container
   dari pemilik belum diberikan → diminta saat kualifikasi host).
+- **Klarifikasi 2026-10-05: ASUS belum berisi project ini.** Project lain ada
+  di ASUS; project trading ini belum disiapkan di sana. Maka: ASUS = host
+  target yang ditunjuk (designated), BUKAN host yang sudah live. Klaim
+  "live" di dokumen beku = stale → dikoreksi via refresh N1/N2 (bukan di
+  interpretasi sebagai running). Deploy pertama = setup segar (clone +
+  env + state dir), didukung workflow A3 sesudah fallback clone. Fokus
+  sampai pemberitahuan berikutnya: level code (kebijakan J6, runtime,
+  komposisi) dengan venue PALSU + DB sementara.
 - **A3: sesuaikan dengan alur baru ke ASUS; deploy via main.** = Opsitran:
   `deploy.yml` diganti dari GCP/legacy (`ibs.service`) menjadi alur ASUS
   dengan trigger push ke `main` (+ `workflow_dispatch`). diimplementasikan di

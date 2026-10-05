@@ -8,7 +8,16 @@ This document freezes the two-system architecture of the Indodax systematic trad
 
 **2026-09-24 host clarification:** [ADR-009](../decisions/ADR-009-asus-production-and-research-runtime.md) records the owner's allocation: ASUS hosts Production Main and Research Workbench execution (experiments, backtests, shadow and tournaments); Lenovo handles ML/DL training and tuning. Separate Production and Research processes, state, authority and measured resource budgets are required on ASUS. Host capacity and deployment remain unqualified. ADR-009 supersedes ADR-008 only on Production host placement; the two-system authority boundary and G0–G7 remain frozen. See [Shared Market Runtime](research-workbench/SHARED-MARKET-RUNTIME.md) for its remaining contracts and qualification.
 
-**Live Production clarification:** Production Main is the owner's live real-trading system on ASUS and reads real Indodax account/portfolio state. It owns Production orders, risk, ledger and reconciliation authority. Research, shadow and tournament runtimes are separate and cannot read or mutate Production financial state or use Production credentials. Existing live operation is distinct from this repository's read-only control-plane API/UI work; those read surfaces must show live authoritative data with provenance and freshness, and report unavailable/unknown rather than fabricate values.
+**Live Production clarification:** Production Main is the owner's designated
+real-trading system for ASUS and reads real Indodax account/portfolio state
+once deployed.
+
+> **Amendment 2026-10-05 (owner clarification, supersedes "live" wording above
+> until first deploy):** ASUS is the *designated* target host but holds none
+> of this project yet (other projects reside there; this project is
+> unprepared). "Live" above is aspirational/stale. First presence = Phase-1
+> read-only console via the A3 deploy flow (CR-20261005). No trading
+> authority exists anywhere until G0–G7. It owns Production orders, risk, ledger and reconciliation authority — effective upon first deployment; until then designated-only. Research, shadow and tournament runtimes are separate and cannot read or mutate Production financial state or use Production credentials. Existing live operation is distinct from this repository's read-only control-plane API/UI work; those read surfaces must show live authoritative data with provenance and freshness, and report unavailable/unknown rather than fabricate values.
 
 ## Canonical systems
 

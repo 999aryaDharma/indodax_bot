@@ -26,7 +26,7 @@ import sqlite3
 import threading
 import uuid
 from collections.abc import Generator, Mapping, Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
 from typing import Any
@@ -264,6 +264,7 @@ class PortfolioValuationReport(BaseModel):
     daily_start_equity: Decimal
     daily_loss: Decimal
     is_daily_loss_breached: bool
+    daily_stop_latched: bool = False
     total_verified_cash_flows: Decimal
 
 
@@ -689,6 +690,8 @@ class AllocationStore:
         cumulative_trading_loss: Decimal | None = None,
         is_breached: bool | None = None,
         position_risks: Mapping[str, Decimal] | None = None,
+        daily_stop_latched: bool | None = None,
+        daily_stop_latched_date: date | str | None = None,
     ) -> None:
         with self._lock, self._connect() as conn:
             now_str = datetime.now(UTC).isoformat()
@@ -716,6 +719,18 @@ class AllocationStore:
                     "INSERT OR REPLACE INTO risk_state (key, value, updated_at_utc) "
                     "VALUES ('position_risks_json', ?, ?)",
                     (json_str, now_str),
+                )
+            if daily_stop_latched is not None:
+                conn.execute(
+                    "INSERT OR REPLACE INTO risk_state (key, value, updated_at_utc) "
+                    "VALUES ('daily_stop_latched', ?, ?)",
+                    ("1" if daily_stop_latched else "0", now_str),
+                )
+            if daily_stop_latched_date is not None:
+                conn.execute(
+                    "INSERT OR REPLACE INTO risk_state (key, value, updated_at_utc) "
+                    "VALUES ('daily_stop_latched_date', ?, ?)",
+                    (str(daily_stop_latched_date), now_str),
                 )
 
     def load_risk_state(self) -> dict[str, str]:
@@ -774,6 +789,20 @@ class SharedAllocationManager:
 
         self.daily_start_equity = self.initial_equity
         self.daily_start_date = self.start_time.date()
+        # J6-2: the daily-stop latch survives restart; only explicit approval
+        # opens it (never a date roll).
+        self.daily_stop_latched: bool = loaded_state.get("daily_stop_latched") == "1"
+        latched_raw = loaded_state.get("daily_stop_latched_date")
+        self.daily_stop_latched_date: date | None = None
+        if latched_raw:
+            try:
+                self.daily_stop_latched_date = date.fromisoformat(latched_raw)
+            except ValueError:
+                # Corrupt date: stay latched with a sentinel old date so the
+                # latch can still only be opened by a fully gated approval.
+                self.daily_stop_latched_date = date(1970, 1, 1)
+        if self.daily_stop_latched and self.daily_stop_latched_date is None:
+            self.daily_stop_latched_date = date(1970, 1, 1)
         self.active_breach_intent: FloorBreachIntent | None = (
             self.store.get_active_breach_intent() if self.store else None
         )
@@ -880,6 +909,17 @@ class SharedAllocationManager:
         daily_loss = max(Decimal("0"), self.daily_start_equity - net_equity)
         is_daily_breached = daily_loss >= self.active_policy.max_daily_loss
 
+        # J6-2: a breached daily brake latches here and stays latched across
+        # date rolls; only approve_daily_stop_reset() opens it again.
+        if is_daily_breached and not self.daily_stop_latched:
+            self.daily_stop_latched = True
+            self.daily_stop_latched_date = evaluation_time.date()
+            if self.store:
+                self.store.save_risk_state(
+                    daily_stop_latched=True,
+                    daily_stop_latched_date=self.daily_stop_latched_date,
+                )
+
         # Peak update (losses NEVER lower peak or floor)
         if net_equity > self.adjusted_peak_equity:
             self.adjusted_peak_equity = net_equity
@@ -934,6 +974,7 @@ class SharedAllocationManager:
             daily_start_equity=self.daily_start_equity,
             daily_loss=daily_loss,
             is_daily_loss_breached=is_daily_breached,
+            daily_stop_latched=self.daily_stop_latched,
             total_verified_cash_flows=total_flows,
         )
 
@@ -960,6 +1001,24 @@ class SharedAllocationManager:
                 side=intent.side,
                 reason_code="DRAWDOWN_BREACH_HALT",
                 rejection_reason="Drawdown floor breach has halted new trading entries.",
+                portfolio_revision=state.revision,
+            )
+
+        # 1b. Daily-stop latch (J6-2: only explicit approval re-opens it).
+        # The latch is no-NEW-entry: exits (SELL) stay eligible so positions
+        # can always be reduced while entry is halted (Risk Policy §2).
+        if self.daily_stop_latched and intent.side != OrderSide.SELL:
+            return AllocationAssessment(
+                approved=False,
+                intent_id=intent.intent_id,
+                strategy_id=intent.strategy_id,
+                pair=intent.pair,
+                side=intent.side,
+                reason_code="DAILY_STOP_LATCHED",
+                rejection_reason=(
+                    "Daily loss brake is latched; explicit approve_daily_stop_reset "
+                    "required before new entries."
+                ),
                 portfolio_revision=state.revision,
             )
 
@@ -1507,8 +1566,47 @@ class SharedAllocationManager:
         )
 
     def resume_trading(self) -> None:
-        """Attempt manual trading resume, blocked under active drawdown breach."""
+        """Attempt manual trading resume, blocked under active breaches."""
         if self.is_breached:
             raise AllocationError(
                 "CANNOT_RESUME_BREACHED_PERIOD: separately approved new risk period required"
+            )
+        if self.daily_stop_latched:
+            raise AllocationError(
+                "DAILY_STOP_LATCHED: explicit approve_daily_stop_reset required"
+            )
+
+    def approve_daily_stop_reset(
+        self,
+        *,
+        reconciliation_healthy: bool,
+        unknown_count: int,
+        approval_ref: str,
+        as_of: datetime,
+    ) -> None:
+        """Open the daily-stop latch by explicit operator approval (J6-2).
+
+        Allowed only with fresh HEALTHY reconciliation, zero UNKNOWN, a
+        non-empty approval reference, and on a later UTC day than the latch.
+        Never opens a drawdown breach or any other halt.
+        """
+        if not self.daily_stop_latched:
+            return
+        if not approval_ref or not approval_ref.strip():
+            raise AllocationError("DAILY_RESET_APPROVAL_REF_REQUIRED")
+        if not reconciliation_healthy:
+            raise AllocationError("DAILY_RESET_RECONCILIATION_UNHEALTHY")
+        if unknown_count != 0:
+            raise AllocationError("DAILY_RESET_UNKNOWN_PRESENT")
+        if as_of.tzinfo is None or as_of.utcoffset() != timedelta(0):
+            raise AllocationError("DAILY_RESET_NON_UTC_TIME")
+        latched_date = self.daily_stop_latched_date
+        if latched_date is not None and as_of.date() <= latched_date:
+            raise AllocationError("DAILY_RESET_SAME_DAY")
+        self.daily_stop_latched = False
+        self.daily_stop_latched_date = None
+        if self.store:
+            self.store.save_risk_state(
+                daily_stop_latched=False,
+                daily_stop_latched_date=None,
             )
