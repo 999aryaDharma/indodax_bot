@@ -260,6 +260,11 @@ class ProductionLedgerStore:
                     f"LEDGER_SNAPSHOT_CORRUPTED: expected {snap['state_sha256']} got {computed_sha}"
                 )
 
+            # A05: a valid snapshot sha is not enough — the transaction chain
+            # behind it must verify too, otherwise a forged tail with a fresh
+            # snapshot would load as truth.
+            self.verify_chain_integrity()
+
             data: dict[str, Any] = json.loads(snap["state_json"])
             ledger = ResearchLedger.from_dict(data)
             return ledger

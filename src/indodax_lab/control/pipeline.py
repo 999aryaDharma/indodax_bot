@@ -227,37 +227,66 @@ class TradingPipeline:
                     kill_switch_triggered=True,
                 )
 
-        # 3b. Mandatory fresh healthy reconciliation before venue writes
+        # 3b. Mandatory fresh healthy reconciliation before venue writes.
+        # Absent report blocks too (A01): an unwatched venue is not a healthy one.
         if self.mode.can_write_venue:
             rec_report = reconciliation_report
             if rec_report is None and self.reconciliation_coordinator is not None:
                 rec_report = getattr(self.reconciliation_coordinator, "latest_report", None)
-            if rec_report is not None:
-                rec_age = (now - rec_report.evaluated_at).total_seconds()
-                if not rec_report.healthy:
-                    logger.critical(
-                        "TradingPipeline: Latest reconciliation UNHEALTHY. Blocking venue writes."
+            if rec_report is None:
+                logger.critical(
+                    "TradingPipeline: No reconciliation report available. Blocking venue writes."
+                )
+                return PipelineStepReport(
+                    mode=self.mode,
+                    evaluated_at=now,
+                    intents_evaluated=len(intents),
+                    approved_count=0,
+                    rejected_reasons=("RECONCILIATION_UNKNOWN",),
+                )
+            rec_age = (now - rec_report.evaluated_at).total_seconds()
+            if not rec_report.healthy:
+                logger.critical(
+                    "TradingPipeline: Latest reconciliation UNHEALTHY. Blocking venue writes."
+                )
+                return PipelineStepReport(
+                    mode=self.mode,
+                    evaluated_at=now,
+                    intents_evaluated=len(intents),
+                    approved_count=0,
+                    rejected_reasons=("RECONCILIATION_UNHEALTHY",),
+                )
+            if rec_age > self.max_reconciliation_age_seconds:
+                logger.critical(
+                    "TradingPipeline: Reconciliation stale (%ss > %ss). Blocking venue writes.",
+                    rec_age,
+                    self.max_reconciliation_age_seconds,
+                )
+                return PipelineStepReport(
+                    mode=self.mode,
+                    evaluated_at=now,
+                    intents_evaluated=len(intents),
+                    approved_count=0,
+                    rejected_reasons=("RECONCILIATION_STALE",),
                     )
-                    return PipelineStepReport(
-                        mode=self.mode,
-                        evaluated_at=now,
-                        intents_evaluated=len(intents),
-                        approved_count=0,
-                        rejected_reasons=("RECONCILIATION_UNHEALTHY",),
-                    )
-                if rec_age > self.max_reconciliation_age_seconds:
-                    logger.critical(
-                        "TradingPipeline: Reconciliation stale (%ss > %ss). Blocking venue writes.",
-                        rec_age,
-                        self.max_reconciliation_age_seconds,
-                    )
-                    return PipelineStepReport(
-                        mode=self.mode,
-                        evaluated_at=now,
-                        intents_evaluated=len(intents),
-                        approved_count=0,
-                        rejected_reasons=("RECONCILIATION_STALE",),
-                    )
+
+        # 3b2. Risk-state integrity on the write path (A08): a corrupt or
+        # unverifiable throttle/risk history blocks venue writes even though
+        # the engine loads leniently (recovery design) — verification decides.
+        # An engine without the verification method is unverifiable too.
+        if self.mode.can_write_venue:
+            verify = getattr(self.risk_engine, "verify_risk_state_integrity", None)
+            if not callable(verify) or verify() is not True:
+                logger.critical(
+                    "TradingPipeline: Risk state integrity unverified. Blocking venue writes."
+                )
+                return PipelineStepReport(
+                    mode=self.mode,
+                    evaluated_at=now,
+                    intents_evaluated=len(intents),
+                    approved_count=0,
+                    rejected_reasons=("RISK_STATE_UNVERIFIED",),
+                )
 
         # 3c. Pre-write execution snapshot requirement
         if (
@@ -680,16 +709,21 @@ class TradingPipeline:
             self.risk_engine.trigger_kill_switch("UNRESOLVED_UNKNOWN_ORDERS_IN_OMS")
             raise RuntimeError("UNRESOLVED_UNKNOWN_ORDERS_IN_OMS")
 
-        # 2a. Reconciliation health check
+        verify = getattr(self.risk_engine, "verify_risk_state_integrity", None)
+        if not callable(verify) or verify() is not True:
+            raise RuntimeError("RISK_STATE_UNVERIFIED")
+
+        # 2a. Reconciliation health check (A01: absent report raises, never passes).
         rec_report = reconciliation_report
         if rec_report is None and self.reconciliation_coordinator is not None:
             rec_report = getattr(self.reconciliation_coordinator, "latest_report", None)
-        if rec_report is not None:
-            rec_age = (exec_now - rec_report.evaluated_at).total_seconds()
-            if not rec_report.healthy:
-                raise RuntimeError("RECONCILIATION_UNHEALTHY")
-            if rec_age > self.max_reconciliation_age_seconds:
-                raise RuntimeError(f"RECONCILIATION_STALE:{rec_age:.1f}s")
+        if rec_report is None:
+            raise RuntimeError("RECONCILIATION_UNKNOWN")
+        rec_age = (exec_now - rec_report.evaluated_at).total_seconds()
+        if not rec_report.healthy:
+            raise RuntimeError("RECONCILIATION_UNHEALTHY")
+        if rec_age > self.max_reconciliation_age_seconds:
+            raise RuntimeError(f"RECONCILIATION_STALE:{rec_age:.1f}s")
 
         # 3. Re-validate market health & price slippage
         snapshot = market_snapshot or self.gateway.get_market_snapshot(
@@ -888,12 +922,13 @@ class TradingPipeline:
                 f"CANNOT_PROMOTE_WITH_UNKNOWN_ORDERS:{len(unknown_orders)}_orders_unresolved"
             )
 
-        if reconciliation_report is not None:
-            rec_age = (check_now - reconciliation_report.evaluated_at).total_seconds()
-            if not reconciliation_report.healthy:
-                raise RuntimeError("CANNOT_PROMOTE_WITH_UNHEALTHY_RECONCILIATION")
-            if rec_age > self.max_reconciliation_age_seconds:
-                raise RuntimeError("CANNOT_PROMOTE_WITH_STALE_RECONCILIATION")
+        if reconciliation_report is None:
+            raise RuntimeError("CANNOT_PROMOTE_WITHOUT_RECONCILIATION")
+        rec_age = (check_now - reconciliation_report.evaluated_at).total_seconds()
+        if not reconciliation_report.healthy:
+            raise RuntimeError("CANNOT_PROMOTE_WITH_UNHEALTHY_RECONCILIATION")
+        if rec_age > self.max_reconciliation_age_seconds:
+            raise RuntimeError("CANNOT_PROMOTE_WITH_STALE_RECONCILIATION")
 
         # Step through transition graph to target_mode
         path_map = {

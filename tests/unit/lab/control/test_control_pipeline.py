@@ -26,6 +26,20 @@ from indodax_lab.risk.engine import RiskEngine
 NOW = datetime(2026, 9, 21, 10, 0, tzinfo=UTC)
 
 
+def _healthy_reconciliation_report(at: datetime = NOW):
+    """Fresh healthy report (A01: write paths require one; absence blocks)."""
+    from indodax_lab.execution.reconciliation import (
+        ReconciliationReport,
+        ReconciliationStatus,
+    )
+
+    return ReconciliationReport(
+        status=ReconciliationStatus.HEALTHY,
+        evaluated_at=at,
+        issues=(),
+    )
+
+
 @pytest.fixture
 def pipeline_fixture(tmp_path: Path):
     gateway = MarketGateway()
@@ -240,6 +254,7 @@ def test_pipeline_pending_proposal_reserves_cash_until_decision(pipeline_fixture
         [intent], current_positions={}, available_cash=Decimal("100000000"),
         current_equity=Decimal("100000000"), now=NOW,
         ticker_overrides={"btc_idr": ticker},
+        reconciliation_report=_healthy_reconciliation_report(),
     )
     assert len(first.pending_proposals) == 1
 
@@ -248,6 +263,7 @@ def test_pipeline_pending_proposal_reserves_cash_until_decision(pipeline_fixture
         [], current_positions={}, available_cash=free_cash,
         current_equity=Decimal("100000000"), now=NOW,
         ticker_overrides={"btc_idr": ticker},
+        reconciliation_report=_healthy_reconciliation_report(),
     )
     assert empty.rejected_reasons == ()
 
@@ -255,6 +271,7 @@ def test_pipeline_pending_proposal_reserves_cash_until_decision(pipeline_fixture
         [intent], current_positions={}, available_cash=free_cash,
         current_equity=Decimal("100000000"), now=NOW,
         ticker_overrides={"btc_idr": ticker},
+        reconciliation_report=_healthy_reconciliation_report(),
     )
 
     assert second.approved_count == 1
@@ -300,6 +317,7 @@ def test_pipeline_manual_approval_queues_proposal(pipeline_fixture) -> None:
         current_equity=Decimal("100000000"),
         now=NOW,
         ticker_overrides={"btc_idr": ticker},
+        reconciliation_report=_healthy_reconciliation_report(),
     )
 
     assert len(report.pending_proposals) == 1
@@ -338,6 +356,7 @@ def test_pipeline_autonomous_limited_success_and_breach(pipeline_fixture) -> Non
         current_equity=Decimal("100000000"),
         now=NOW,
         ticker_overrides={"btc_idr": ticker},
+        reconciliation_report=_healthy_reconciliation_report(),
     )
     assert len(report_ok.submitted_orders) == 1
     assert not report_ok.kill_switch_triggered
@@ -358,6 +377,7 @@ def test_pipeline_autonomous_limited_success_and_breach(pipeline_fixture) -> Non
         current_equity=Decimal("100000000"),
         now=NOW,
         ticker_overrides={"btc_idr": ticker},
+        reconciliation_report=_healthy_reconciliation_report(),
     )
     assert report_breach.kill_switch_triggered
     assert risk_engine.is_kill_switch_active
@@ -389,6 +409,7 @@ def test_pipeline_autonomous_limited_uncertain_submit_trips_kill_switch(
         current_equity=Decimal("100000000"),
         now=NOW,
         ticker_overrides={"btc_idr": ticker},
+        reconciliation_report=_healthy_reconciliation_report(),
     )
 
     assert report.kill_switch_triggered
@@ -536,6 +557,10 @@ def test_pipeline_execute_approved_proposal_with_hmac_and_risk_recheck(
 ) -> None:
     from indodax_lab.control.approval import generate_approval_token
     from indodax_lab.execution.oms import OmsOrder
+    from indodax_lab.execution.reconciliation import (
+        ReconciliationReport,
+        ReconciliationStatus,
+    )
 
     pipeline, fake_venue, oms_store, _, risk_engine, ticker = pipeline_fixture
     secret = b"topsecret_approval_key"
@@ -579,6 +604,11 @@ def test_pipeline_execute_approved_proposal_with_hmac_and_risk_recheck(
             ),
             available_cash=Decimal("99899700"),
             current_equity=Decimal("100000000"),
+            reconciliation_report=ReconciliationReport(
+                status=ReconciliationStatus.HEALTHY,
+                evaluated_at=NOW + timedelta(seconds=2),
+                issues=(),
+            ),
         )
     pipeline.max_risk_amount_by_strategy = {}
 
@@ -593,6 +623,11 @@ def test_pipeline_execute_approved_proposal_with_hmac_and_risk_recheck(
         market_snapshot=clean_snapshot,
         available_cash=Decimal("99899700"),
         current_equity=Decimal("100000000"),
+        reconciliation_report=ReconciliationReport(
+            status=ReconciliationStatus.HEALTHY,
+            evaluated_at=NOW + timedelta(seconds=2),
+            issues=(),
+        ),
     )
     assert submitted.internal_order_id == "ord_hmac_1"
 
@@ -626,4 +661,9 @@ def test_pipeline_execute_approved_proposal_with_hmac_and_risk_recheck(
             market_snapshot=clean_snapshot,
             available_cash=Decimal("399700"),
             current_equity=Decimal("100000000"),
+            reconciliation_report=ReconciliationReport(
+                status=ReconciliationStatus.HEALTHY,
+                evaluated_at=NOW + timedelta(seconds=2),
+                issues=(),
+            ),
         )

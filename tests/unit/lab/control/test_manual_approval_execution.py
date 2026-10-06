@@ -24,6 +24,7 @@ from indodax_lab.control.pipeline import TradingPipeline
 from indodax_lab.execution.fake_venue import FakeVenueAdapter
 from indodax_lab.execution.oms import OmsOrderState, OmsStateMachine, OmsStore
 from indodax_lab.execution.order_router import OrderRouter
+from indodax_lab.execution.reconciliation import ReconciliationReport, ReconciliationStatus
 from indodax_lab.market.gateway import MarketGateway
 from indodax_lab.market.quality import TickerSnapshot
 from indodax_lab.portfolio.constructor import PortfolioConstructor
@@ -31,6 +32,15 @@ from indodax_lab.risk.engine import RiskEngine
 
 NOW = datetime(2026, 9, 21, 10, 0, tzinfo=UTC)
 SECRET_KEY = b"institutional_super_secret_hmac_key"
+
+
+def _healthy_reconciliation_report(at: datetime = NOW) -> ReconciliationReport:
+    """Fresh healthy report (A01: execution requires one; absence blocks)."""
+    return ReconciliationReport(
+        status=ReconciliationStatus.HEALTHY,
+        evaluated_at=at,
+        issues=(),
+    )
 
 
 def test_manual_approval_hmac_token_verification(tmp_path: Path) -> None:
@@ -103,6 +113,7 @@ def test_trading_pipeline_execute_approved_proposal(tmp_path: Path) -> None:
 
     risk_engine = MagicMock(spec=RiskEngine)
     risk_engine.is_kill_switch_active = False
+    risk_engine.verify_risk_state_integrity.return_value = True
 
     pipeline = TradingPipeline(
         mode=ExecutionMode.MANUAL_APPROVAL,
@@ -179,6 +190,7 @@ def test_trading_pipeline_execute_approved_proposal(tmp_path: Path) -> None:
         at=NOW,
         market_snapshot=snapshot,
         execution_snapshot=execution_snapshot,
+        reconciliation_report=_healthy_reconciliation_report(at=NOW),
     )
 
     # Order was acknowledged/filled via router

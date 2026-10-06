@@ -222,13 +222,29 @@ class VenueFillIngester:
             OmsOrderState.CANCELLED,
             OmsOrderState.REJECTED,
         ):
-            # Terminal orders cannot transition further; record applied fill and return
+            # A04: a late fill still moved money (posted at step 4), so converge
+            # the OMS row too (quantities + average) while RETAINING the
+            # terminal lifecycle fact. The machine forbids terminal transitions,
+            # hence the explicit converged copy with a version-guarded persist.
+            converged = target_order.model_copy(
+                update={
+                    "filled_qty": total_filled_qty,
+                    "average_fill_price": avg_price,
+                    "updated_at": step_time,
+                    "version": target_order.version + 1,
+                }
+            )
+            self.oms_store.apply_transition(
+                target_order,
+                converged,
+                event_id=f"evt_fill_terminal_{norm_fill.fill_id}_{uuid.uuid4().hex[:8]}",
+            )
             self.oms_store.record_applied_fill(
                 norm_fill.fill_id,
                 target_order.internal_order_id,
                 applied_at=step_time,
             )
-            return target_order
+            return converged
 
         if total_filled_qty >= target_order.desired_qty:
             target_state = OmsOrderState.FILLED
