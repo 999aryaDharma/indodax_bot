@@ -10,8 +10,22 @@ import pandas as pd
 
 from indodax_lab.backtest.costs import OrderSide
 from indodax_lab.contracts.decision import SignalIntent
-from indodax_lab.strategies.base import DecisionFrame, StrategySpecification
+from indodax_lab.strategies.base import (
+    DecisionFrame,
+    StrategySpecification,
+    expected_bar_interval,
+    window_has_data_gap,
+)
 from indodax_lab.strategies.registry import StrategyRegistry
+
+#: Named skip reason: the entry bar is not adjacent to its predecessor, so the
+#: trend readings may be computed across unseen price action.
+C06_DATA_GAP_SKIP_REASON = "C06_DATA_GAP_IN_LOOKBACK"
+
+#: Indicator lookback gated for holes: adx_14/di_spread_14 read a trailing
+#: 51-bar runtime window (mirrors RUNTIME_ADX_WINDOW_BARS; kept local so
+#: strategies never import the backtest replay layer).
+C06_INDICATOR_WINDOW_BARS = 51
 
 
 def load_c06_specification(
@@ -34,9 +48,21 @@ def c06_decide(
         raise ValueError("C06_ADX_THRESHOLD_OUT_OF_RANGE")
     if not math.isfinite(atr_multiplier) or atr_multiplier <= 0 or desired_qty <= 0:
         raise ValueError("C06_INVALID_RISK_OR_SIZE_PARAMETER")
+    bar_interval = expected_bar_interval(spec.timeframes)
 
     intents: list[SignalIntent] = []
     for pair in frame.eligible_pairs:
+        # GAP D5: no entry spanning a data hole (skip reason C06_DATA_GAP_IN_LOOKBACK).
+        # The full indicator window is gated, not just entry-bar adjacency:
+        # adx_14/di_spread_14 read 51 trailing bars, so a hole 5 bars back
+        # would otherwise poison the reading silently.
+        history = frame.get_pair_features(pair)
+        if bar_interval is None:
+            continue
+        if window_has_data_gap(
+            history["decision_ts"].iloc[-C06_INDICATOR_WINDOW_BARS:], bar_interval
+        ):
+            continue
         row = frame.latest_row(pair)
         if row is None:
             continue

@@ -1,5 +1,6 @@
 import { IconButton } from "../../components/primitives";
 import { Table } from "@cloudflare/kumo";
+import { Sparkline } from "../../components/charts";
 import { Notice } from "../../components/Notice";
 import { useEffect, useState } from "react";
 import { X } from "@phosphor-icons/react";
@@ -7,6 +8,7 @@ import {
   compareExperiments,
   ResearchError,
   type ExperimentComparison,
+  type ExperimentEvidence,
   type ResearchItem,
 } from "../../api/research";
 
@@ -32,6 +34,44 @@ type PanelState =
   | { status: "loading" }
   | { status: "ready"; data: ExperimentComparison }
   | { status: "refused"; message: string };
+
+const experimentKey = (item: ResearchItem): string => String(item.id ?? item.experiment_id ?? UNREPORTED);
+
+function evidenceFor(data: ExperimentComparison, item: ResearchItem): ExperimentEvidence | null {
+  if (!data.evidence) return null;
+  return data.evidence[experimentKey(item)] ?? null;
+}
+
+function GrossCell({ evidence }: { evidence: ExperimentEvidence | null }) {
+  const performance = evidence?.performance;
+  if (!performance) return <>{UNREPORTED}</>;
+  if (performance.status !== "AVAILABLE") return <>{`UNAVAILABLE${performance.reason ? ` (${performance.reason})` : ""}`}</>;
+  const pnl = record(performance.gross_pnl) ? String(performance.gross_pnl.value ?? UNREPORTED) : UNREPORTED;
+  return <>{`${pnl} · ${String(performance.basis ?? "GROSS")}`}</>;
+}
+
+function SharpeCell({ evidence }: { evidence: ExperimentEvidence | null }) {
+  const sharpe = evidence?.performance && record(evidence.performance.sharpe) ? evidence.performance.sharpe : null;
+  if (!sharpe) return <>{UNREPORTED}</>;
+  return <>{`${String(sharpe.status ?? UNREPORTED)}${sharpe.reason ? ` · ${String(sharpe.reason)}` : ""}`}</>;
+}
+
+function EquityCell({ evidence, label }: { evidence: ExperimentEvidence | null; label: string }) {
+  const curve = evidence?.equity_curve;
+  if (!curve) return <>{UNREPORTED}</>;
+  if (curve.status !== "AVAILABLE" || curve.points.length < 2) {
+    return <>{curve.status === "AVAILABLE" ? "One observation so far; a line needs at least two." : `UNAVAILABLE${curve.reason ? ` (${curve.reason})` : ""}`}</>;
+  }
+  const values = curve.points.map((point) => Number(point.equity)).filter((value) => Number.isFinite(value));
+  if (values.length < 2) return <>{`UNAVAILABLE (non-numeric equity points)`}</>;
+  const first = curve.points[0];
+  const last = curve.points[curve.points.length - 1];
+  return (
+    <span>
+      <Sparkline values={values} label={label} /> {first.equity} → {last.equity} · {curve.points.length} points
+    </span>
+  );
+}
 
 /** Reproducibility comparison. It never ranks experiments or declares a winner. */
 export function ExperimentComparePanel({ ids, onClose }: { ids: string[]; onClose: () => void }) {
@@ -128,6 +168,49 @@ export function ExperimentComparePanel({ ids, onClose }: { ids: string[]; onClos
               ))}
             </ul>
           )}
+          {state.data.evidence ? (
+          <>
+          <Notice tone="info" role="note">
+            <strong>Gross performance, realized only</strong> · return and drawdown below come from closed
+            trades; fees are unknown until a verified cost schedule binds, so nothing here is net. Sharpe stays
+            unavailable (gross-only, 30-day minimum window).
+          </Notice>
+          <div className="table-scroll">
+            <Table className="read-table">
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>Experiment</Table.Head>
+                  <Table.Head className="numeric">Gross PnL</Table.Head>
+                  <Table.Head>Sharpe</Table.Head>
+                  <Table.Head>Equity curve (gross realized)</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
+                {state.data.experiments.map((item, index) => {
+                  const key = experimentKey(item);
+                  const evidence = evidenceFor(state.data, item);
+                  return (
+                    <Table.Row key={String(item.id ?? index)}>
+                      <Table.Cell>{key}</Table.Cell>
+                      <Table.Cell className="numeric"><GrossCell evidence={evidence} /></Table.Cell>
+                      <Table.Cell><SharpeCell evidence={evidence} /></Table.Cell>
+                      <Table.Cell><EquityCell evidence={evidence} label={`Gross realized equity for ${key}`} /></Table.Cell>
+                    </Table.Row>
+                  );
+                })}
+              </Table.Body>
+            </Table>
+          </div>
+          <div className="sandbox-banner" role="note">
+            <strong>NO AUTOMATIC WINNER</strong>
+            <span>
+              Interpret, do not auto-select. A comparison creates evidence; it does not qualify or promote a
+              candidate.
+            </span>
+          </div>
+          </>
+          ) : (
+          <>
           <Notice tone="info" role="note">
             <strong>Performance metrics unavailable</strong> · experiment results carry order traces and
             digests only; return, drawdown and risk-adjusted ratios are not computed by the backend, so none are
@@ -140,6 +223,8 @@ export function ExperimentComparePanel({ ids, onClose }: { ids: string[]; onClos
               candidate.
             </span>
           </div>
+          </>
+          )}
         </>
       )}
     </section>

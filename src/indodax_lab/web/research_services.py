@@ -480,6 +480,7 @@ class DurableExperimentAdapter:
                 "assumptions": [dict(a) for a in comparison.assumptions],
                 "reasons": list(comparison.reasons),
                 "experiments": experiments,
+                "evidence": self.compare_evidence(experiment_ids),
             }
         except KeyError as err:
             raise HTTPException(status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{err}") from err
@@ -487,6 +488,42 @@ class DurableExperimentAdapter:
             raise HTTPException(status_code=400, detail=str(err)) from err
         except Exception as err:
             raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def compare_evidence(self, experiment_ids: list[str]) -> dict[str, Any]:
+        """Per-experiment gross performance + realized-equity curve, or why not.
+
+        Reuses `compare_evidence` from the research API; a missing or unreadable
+        report is UNAVAILABLE with its reason, never raised and never zero-filled.
+        """
+        from indodax_lab.web.research_api import compare_evidence as build_evidence
+
+        def unavailable(reason: str) -> dict[str, Any]:
+            return {
+                "performance": {"status": "UNAVAILABLE", "reason": reason},
+                "equity_curve": {"status": "UNAVAILABLE", "reason": reason, "points": []},
+            }
+
+        def load(experiment_id: str) -> dict[str, Any]:
+            report = self.service.trade_report(experiment_id)
+            payload = (
+                report.model_dump(mode="json") if hasattr(report, "model_dump") else report
+            )
+            if not isinstance(payload, dict):
+                raise ValueError("EXPERIMENT_REPORT_UNREADABLE")
+            return payload
+
+        evidence: dict[str, Any] = {}
+        for experiment_id in experiment_ids:
+            try:
+                capital = str(self.service.get(experiment_id).manifest.capital)
+            except Exception:
+                evidence[experiment_id] = unavailable("EXPERIMENT_NOT_READABLE")
+                continue
+            try:
+                evidence[experiment_id] = build_evidence(experiment_id, capital, load)
+            except Exception:
+                evidence[experiment_id] = unavailable("EXPERIMENT_REPORT_UNREADABLE")
+        return evidence
 
 
 class DurableCandidateAdapter:

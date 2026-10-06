@@ -315,6 +315,37 @@ def create_decision_frame(
     )
 
 
+def expected_bar_interval(timeframes: Sequence[str]) -> pd.Timedelta | None:
+    """Expected decision-time step for a strategy's bar timeframe, or None.
+
+    None (missing, unparseable, or non-positive interval) means contiguity
+    cannot be proven, so callers must fail closed and skip the entry.
+    """
+    try:
+        interval = pd.Timedelta(
+            pd.tseries.frequencies.to_offset(timeframes[0]).nanos, unit="ns"
+        )
+    except (IndexError, ValueError, TypeError):
+        return None
+    return interval if interval > pd.Timedelta(0) else None
+
+
+def window_has_data_gap(
+    decision_times: pd.Series, bar_interval: pd.Timedelta
+) -> bool:
+    """True when a decision-time window is not exactly contiguous at the bar interval.
+
+    Any NaT timestamp or any step other than ``bar_interval`` is a data hole:
+    the indicators over the window may have been computed across unseen price
+    action, so an entry spanning it must be skipped (fail-closed, GAP D5). A
+    window shorter than two bars carries no observable step and reports no gap.
+    """
+    times = pd.to_datetime(decision_times, utc=True, errors="coerce")
+    if times.isna().any() or len(times) < 2:
+        return bool(times.isna().any())
+    return bool((times.diff().iloc[1:] != bar_interval).any())
+
+
 class RegisteredStrategy:
     """Registered strategy instance bound to a validated spec and stateless function.
 

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from indodax_lab.control.authority import WritePermit
+from indodax_lab.backtest.costs import OrderSide
 from indodax_lab.execution.oms import (
     OmsOrder,
     OmsOrderState,
@@ -105,6 +106,18 @@ class OrderRouter:
                     f"UNSUPPORTED_ORDER_SEMANTICS:{order.order_type}:{order.time_in_force} - "
                     "Production Indodax venue requires order_type=limit and time_in_force=GTC"
                 )
+
+        # J6-5: stale entries never reach the venue. An unfilled BUY older
+        # than the entry TTL is refused here (ENTRY_TTL_EXPIRED); cancelling
+        # it and re-pricing as a new proposal is the operator/OMS path, never
+        # an in-place edit. SELL exits are not entries and pass through.
+        from indodax_lab.execution.entry_ttl import is_entry_expired
+
+        if order.side == OrderSide.BUY and is_entry_expired(order.created_at, current_time):
+            raise ValueError(
+                f"ENTRY_TTL_EXPIRED:{order.internal_order_id} - "
+                "unfilled entry outlived the 120s limit; cancel and re-propose"
+            )
 
         # 1. NEW -> SUBMITTING
         submitting_order = OmsStateMachine.transition(

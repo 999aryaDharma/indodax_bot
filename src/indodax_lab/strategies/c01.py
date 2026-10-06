@@ -10,8 +10,17 @@ import pandas as pd
 
 from indodax_lab.backtest.costs import OrderSide
 from indodax_lab.contracts.decision import SignalIntent
-from indodax_lab.strategies.base import DecisionFrame, StrategySpecification
+from indodax_lab.strategies.base import (
+    DecisionFrame,
+    StrategySpecification,
+    expected_bar_interval,
+    window_has_data_gap,
+)
 from indodax_lab.strategies.registry import StrategyRegistry
+
+#: Named skip reason: the breakout window spans a data hole, so the previous
+#: high and volume baseline may be computed across unseen price action.
+C01_DATA_GAP_SKIP_REASON = "C01_DATA_GAP_IN_LOOKBACK"
 
 
 def _finite_float(value: object) -> float | None:
@@ -48,6 +57,7 @@ def c01_decide(
     volume_mult = float(spec.parameters.get("volume_multiplier", 1.0))
     atr_mult = float(spec.parameters.get("atr_multiplier", 2.0))
     desired_qty = Decimal(str(spec.parameters.get("desired_qty", "0.1")))
+    bar_interval = expected_bar_interval(spec.timeframes)
 
     intents: list[SignalIntent] = []
 
@@ -55,6 +65,11 @@ def c01_decide(
         p_df = frame.get_pair_features(pair)
         # C01-01-AC3: Must have at least lookback_bars completed prior bars + 1 current bar
         if len(p_df) < lookback_bars + 1:
+            continue
+        # GAP D5: no entry spanning a data hole (skip reason C01_DATA_GAP_IN_LOOKBACK).
+        if bar_interval is None or window_has_data_gap(
+            p_df["decision_ts"].iloc[-lookback_bars - 1 :], bar_interval
+        ):
             continue
 
         curr_row = p_df.iloc[-1]

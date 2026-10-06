@@ -288,6 +288,37 @@ class AllocationAssessment(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# J6-1 remaining risk at stop (Risk Policy v1.1, owner-delegated 2026-10-05)
+# ---------------------------------------------------------------------------
+
+#: J6-1 (P): cost allowance on notional.
+COST_ALLOWANCE_RATE = Decimal("0.003")
+#: J6-1 (P): slippage allowance on notional.
+SLIPPAGE_ALLOWANCE_RATE = Decimal("0.005")
+
+
+def remaining_risk_per_unit(entry_price: Decimal, current_stop: Decimal) -> Decimal:
+    """Remaining risk per unit at the modeled stop (J6-1).
+
+    ``(entry - stop) + 0.3% cost allowance + 0.5% slippage allowance``
+    on notional. The stop is modeled, not a worst-case gap/outage.
+    """
+    entry = Decimal(str(entry_price))
+    stop = Decimal(str(current_stop))
+    return (entry - stop) + COST_ALLOWANCE_RATE * entry + SLIPPAGE_ALLOWANCE_RATE * entry
+
+
+def recompute_trailing_risk(entry_price: Decimal, current_stop: Decimal) -> Decimal:
+    """Recompute remaining risk from the CURRENT trailing stop each evaluation.
+
+    Pure function: identical inputs always yield identical outputs and the
+    inputs are never mutated. Callers pass the live trailing-stop level, so
+    a tightened stop narrows the remaining risk (J6-1).
+    """
+    return remaining_risk_per_unit(Decimal(str(entry_price)), Decimal(str(current_stop)))
+
+
+# ---------------------------------------------------------------------------
 # Durable SQLite Store
 # ---------------------------------------------------------------------------
 
@@ -374,7 +405,12 @@ class AllocationStore:
                     timestamp_utc TEXT NOT NULL,
                     evidence_ref TEXT NOT NULL,
                     actor TEXT NOT NULL,
-                    reason TEXT NOT NULL
+                    reason TEXT NOT NULL,
+                    currency TEXT NOT NULL DEFAULT 'IDR',
+                    valuation_rate TEXT,
+                    transfer_fee TEXT NOT NULL DEFAULT '0',
+                    idr_net TEXT,
+                    status TEXT NOT NULL DEFAULT 'VERIFIED'
                 );
 
                 CREATE TABLE IF NOT EXISTS risk_state (
@@ -396,6 +432,23 @@ class AllocationStore:
                 "VALUES ('is_breached', '0', ?)",
                 (now_str,),
             )
+            # J6-3 migration for pre-existing databases: add valuation columns
+            # to cash_flows when the table predates Risk Policy v1.1. A
+            # duplicate-column error means the migration already ran (benign);
+            # any other database error is raised, never swallowed.
+            for ddl in (
+                "ALTER TABLE cash_flows ADD COLUMN currency TEXT NOT NULL DEFAULT 'IDR'",
+                "ALTER TABLE cash_flows ADD COLUMN valuation_rate TEXT",
+                "ALTER TABLE cash_flows ADD COLUMN transfer_fee TEXT NOT NULL DEFAULT '0'",
+                "ALTER TABLE cash_flows ADD COLUMN idr_net TEXT",
+                "ALTER TABLE cash_flows ADD COLUMN status TEXT NOT NULL DEFAULT 'VERIFIED'",
+            ):
+                try:
+                    conn.execute(ddl)
+                except sqlite3.OperationalError as exc:
+                    if "duplicate column name" not in str(exc).lower():
+                        raise
+            conn.execute("UPDATE cash_flows SET idr_net = amount WHERE idr_net IS NULL")
 
     def save_policy(self, policy: AllocationPolicy) -> None:
         with self._lock, self._connect() as conn:
@@ -656,14 +709,28 @@ class AllocationStore:
         evidence_ref: str,
         actor: str,
         reason: str,
+        currency: str = "IDR",
+        valuation_rate: Decimal | None = None,
+        transfer_fee: Decimal = Decimal("0"),
+        idr_net: Decimal | None = None,
+        status: str = "VERIFIED",
     ) -> Decimal:
-        """Record external cash deposit/withdrawal. Returns cumulative cash flows."""
+        """Record external cash deposit/withdrawal. Returns cumulative VERIFIED IDR net.
+
+        J6-3: ``amount`` is the gross in ``currency``; ``idr_net`` is the net
+        IDR credited after venue valuation and transfer fees. Dedup is
+        enforced with INSERT OR IGNORE so replaying a ``flow_id`` never
+        double-counts. UNKNOWN flows persist with ``idr_net`` 0 and are
+        excluded from the cumulative total until resolved.
+        """
+        net = Decimal(str(idr_net)) if idr_net is not None else Decimal(str(amount))
         with self._lock, self._connect() as conn:
             conn.execute(
                 """
-                INSERT OR REPLACE INTO cash_flows (
-                    flow_id, amount, flow_type, timestamp_utc, evidence_ref, actor, reason
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT OR IGNORE INTO cash_flows (
+                    flow_id, amount, flow_type, timestamp_utc, evidence_ref, actor,
+                    reason, currency, valuation_rate, transfer_fee, idr_net, status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     flow_id,
@@ -673,15 +740,67 @@ class AllocationStore:
                     evidence_ref,
                     actor,
                     reason,
+                    currency.upper(),
+                    str(valuation_rate) if valuation_rate is not None else None,
+                    str(transfer_fee),
+                    str(net),
+                    status,
                 ),
             )
-            rows = conn.execute("SELECT amount FROM cash_flows").fetchall()
-            return sum((Decimal(r["amount"]) for r in rows), Decimal("0"))
+            rows = conn.execute(
+                "SELECT idr_net FROM cash_flows WHERE status = 'VERIFIED'"
+            ).fetchall()
+            return sum(
+                (Decimal(r["idr_net"]) for r in rows if r["idr_net"] is not None),
+                Decimal("0"),
+            )
+
+    def has_cash_flow(self, flow_id: str) -> bool:
+        """J6-3 dedup probe: True when ``flow_id`` was already recorded."""
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM cash_flows WHERE flow_id = ?", (flow_id,)
+            ).fetchone()
+            return row is not None
+
+    def get_cash_flow(self, flow_id: str) -> dict[str, str | None] | None:
+        """Fetch a recorded flow row for UNKNOWN valuation resolution."""
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT flow_id, amount, currency, valuation_rate, transfer_fee,"
+                " idr_net, status FROM cash_flows WHERE flow_id = ?",
+                (flow_id,),
+            ).fetchone()
+            return dict(row) if row is not None else None
+
+    def mark_cash_flow_verified(
+        self, flow_id: str, *, valuation_rate: Decimal, idr_net: Decimal
+    ) -> None:
+        """Resolve an UNKNOWN flow with its venue rate and net IDR credit."""
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "UPDATE cash_flows SET status = 'VERIFIED', valuation_rate = ?,"
+                " idr_net = ? WHERE flow_id = ?",
+                (str(valuation_rate), str(idr_net), flow_id),
+            )
+
+    def count_unknown_cash_flows(self) -> int:
+        """Number of recorded flows still awaiting valuation (J6-3 UNKNOWN)."""
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS n FROM cash_flows WHERE status = 'UNKNOWN'"
+            ).fetchone()
+            return int(row["n"]) if row else 0
 
     def get_total_cash_flows(self) -> Decimal:
         with self._lock, self._connect() as conn:
-            rows = conn.execute("SELECT amount FROM cash_flows").fetchall()
-            return sum((Decimal(r["amount"]) for r in rows), Decimal("0"))
+            rows = conn.execute(
+                "SELECT idr_net FROM cash_flows WHERE status = 'VERIFIED'"
+            ).fetchall()
+            return sum(
+                (Decimal(r["idr_net"]) for r in rows if r["idr_net"] is not None),
+                Decimal("0"),
+            )
 
     def save_risk_state(
         self,
@@ -692,6 +811,7 @@ class AllocationStore:
         position_risks: Mapping[str, Decimal] | None = None,
         daily_stop_latched: bool | None = None,
         daily_stop_latched_date: date | str | None = None,
+        cash_flow_unknown_count: int | None = None,
     ) -> None:
         with self._lock, self._connect() as conn:
             now_str = datetime.now(UTC).isoformat()
@@ -731,6 +851,12 @@ class AllocationStore:
                     "INSERT OR REPLACE INTO risk_state (key, value, updated_at_utc) "
                     "VALUES ('daily_stop_latched_date', ?, ?)",
                     (str(daily_stop_latched_date), now_str),
+                )
+            if cash_flow_unknown_count is not None:
+                conn.execute(
+                    "INSERT OR REPLACE INTO risk_state (key, value, updated_at_utc) "
+                    "VALUES ('cash_flow_unknown_count', ?, ?)",
+                    (str(int(cash_flow_unknown_count)), now_str),
                 )
 
     def load_risk_state(self) -> dict[str, str]:
@@ -803,6 +929,22 @@ class SharedAllocationManager:
                 self.daily_stop_latched_date = date(1970, 1, 1)
         if self.daily_stop_latched and self.daily_stop_latched_date is None:
             self.daily_stop_latched_date = date(1970, 1, 1)
+        # J6-3: UNKNOWN cash-flow valuations survive restart and block entry
+        # until resolved (they never reset the drawdown). The DB count is
+        # authoritative: always recount when a store exists, so a stale
+        # risk_state value can never block entry forever after the DB was
+        # resolved elsewhere (review #4). Without a store, keep the parsed
+        # value (fail-closed: unknown count only ever blocks).
+        raw_unknown = loaded_state.get("cash_flow_unknown_count")
+        try:
+            parsed_unknown = max(0, int(raw_unknown or 0))
+        except ValueError:
+            parsed_unknown = 0
+        if self.store is not None:
+            self._unknown_cash_flow_count: int = self.store.count_unknown_cash_flows()
+        else:
+            self._unknown_cash_flow_count = parsed_unknown
+        self._unknown_cash_flows: dict[str, dict[str, Decimal | str]] = {}
         self.active_breach_intent: FloorBreachIntent | None = (
             self.store.get_active_breach_intent() if self.store else None
         )
@@ -848,24 +990,123 @@ class SharedAllocationManager:
         evidence_ref: str = "audit-evidence",
         actor: str = "operator",
         reason: str = "capital adjustment",
+        transfer_fee: Decimal = Decimal("0"),
+        currency: str = "IDR",
+        valuation_rate: Decimal | None = None,
+        reconciled: bool = True,
     ) -> None:
-        """Apply verified external cash flow to adjust peak and equity basis equally."""
+        """Apply verified external cash flow to adjust peak and equity basis equally.
+
+        J6-3: the credited amount is the NET received after transfer fees
+        (fees are never equity basis). Non-IDR flows are valued in IDR at the
+        credit timestamp with the venue rate; without a rate the flow stays
+        UNKNOWN, never touches the peak/drawdown, and blocks new entries
+        until resolved. Reconciliation plus ``flow_id`` dedup are mandatory
+        before any peak adjustment.
+        """
+        fee = Decimal(str(transfer_fee))
+        if not fee.is_finite() or fee < Decimal("0"):
+            raise AllocationError("CASH_FLOW_FEE_INVALID")
+        if not reconciled:
+            raise AllocationError("CASH_FLOW_UNRECONCILED")
+        cur = currency.strip().upper() or "IDR"
+        rate = Decimal(str(valuation_rate)) if valuation_rate is not None else None
+        if rate is not None and (not rate.is_finite() or rate <= Decimal("0")):
+            raise AllocationError("CASH_FLOW_VALUATION_INVALID")
+        # Dedup before peak adjust: a replayed flow_id is idempotent.
+        if self.store is not None and self.store.has_cash_flow(flow_id):
+            return
+        if cur != "IDR" and rate is None:
+            ts = timestamp_utc or datetime.now(UTC)
+            if self.store is not None:
+                self.store.record_cash_flow(
+                    flow_id=flow_id,
+                    amount=Decimal(str(amount)),
+                    flow_type=flow_type,
+                    timestamp_utc=ts,
+                    evidence_ref=evidence_ref,
+                    actor=actor,
+                    reason=reason,
+                    currency=cur,
+                    transfer_fee=fee,
+                    idr_net=Decimal("0"),
+                    status="UNKNOWN",
+                )
+            else:
+                self._unknown_cash_flows[flow_id] = {
+                    "amount": Decimal(str(amount)),
+                    "currency": cur,
+                    "transfer_fee": fee,
+                }
+            self._unknown_cash_flow_count += 1
+            if self.store:
+                self.store.save_risk_state(
+                    cash_flow_unknown_count=self._unknown_cash_flow_count
+                )
+            raise AllocationError(
+                f"CASH_FLOW_VALUATION_UNKNOWN:{cur} flow {flow_id} has no venue rate"
+            )
+        gross_idr = Decimal(str(amount)) * (rate if rate is not None else Decimal("1"))
+        net = gross_idr - fee
         ts = timestamp_utc or datetime.now(UTC)
-        amt = Decimal(str(amount))
         if self.store:
             self.store.record_cash_flow(
                 flow_id=flow_id,
-                amount=amt,
+                amount=Decimal(str(amount)),
                 flow_type=flow_type,
                 timestamp_utc=ts,
                 evidence_ref=evidence_ref,
                 actor=actor,
                 reason=reason,
+                currency=cur,
+                valuation_rate=rate,
+                transfer_fee=fee,
+                idr_net=net,
+                status="VERIFIED",
             )
-        # Direct formula: adjust peak by flow amount
-        self.adjusted_peak_equity += amt
+        # Direct formula: adjust peak by the NET credited amount.
+        self.adjusted_peak_equity += net
         if self.store:
             self.store.save_risk_state(adjusted_peak_equity=self.adjusted_peak_equity)
+
+    def resolve_cash_flow_valuation(
+        self, flow_id: str, valuation_rate: Decimal
+    ) -> Decimal:
+        """Value a pending UNKNOWN flow in IDR and credit its net to the peak.
+
+        Returns the net IDR credited. The drawdown is never reset: only the
+        verified net moves the peak, preserving any trading loss.
+        """
+        rate = Decimal(str(valuation_rate))
+        if not rate.is_finite() or rate <= Decimal("0"):
+            raise AllocationError("CASH_FLOW_VALUATION_INVALID")
+        row = self.store.get_cash_flow(flow_id) if self.store is not None else None
+        if row is None:
+            pending = self._unknown_cash_flows.get(flow_id)
+            if pending is None:
+                raise AllocationError(f"CASH_FLOW_UNKNOWN_NOT_FOUND:{flow_id}")
+            amount = Decimal(str(pending["amount"]))
+            fee = Decimal(str(pending["transfer_fee"]))
+        else:
+            if row["status"] != "UNKNOWN":
+                raise AllocationError(f"CASH_FLOW_NOT_UNKNOWN:{flow_id}")
+            amount = Decimal(str(row["amount"]))
+            fee = Decimal(str(row["transfer_fee"] or "0"))
+        net = amount * rate - fee
+        if self.store is not None:
+            self.store.mark_cash_flow_verified(
+                flow_id, valuation_rate=rate, idr_net=net
+            )
+        else:
+            self._unknown_cash_flows.pop(flow_id, None)
+        self._unknown_cash_flow_count = max(0, self._unknown_cash_flow_count - 1)
+        self.adjusted_peak_equity += net
+        if self.store:
+            self.store.save_risk_state(
+                adjusted_peak_equity=self.adjusted_peak_equity,
+                cash_flow_unknown_count=self._unknown_cash_flow_count,
+            )
+        return net
 
     def evaluate_portfolio(
         self,
@@ -1018,6 +1259,24 @@ class SharedAllocationManager:
                 rejection_reason=(
                     "Daily loss brake is latched; explicit approve_daily_stop_reset "
                     "required before new entries."
+                ),
+                portfolio_revision=state.revision,
+            )
+
+        # 1c. UNKNOWN cash-flow valuation (J6-3: no valuation, no new entry).
+        # The UNKNOWN flow never resets the drawdown; exits stay eligible so
+        # positions can always be reduced while entry is halted.
+        if self._unknown_cash_flow_count > 0 and intent.side != OrderSide.SELL:
+            return AllocationAssessment(
+                approved=False,
+                intent_id=intent.intent_id,
+                strategy_id=intent.strategy_id,
+                pair=intent.pair,
+                side=intent.side,
+                reason_code="CASH_FLOW_VALUATION_UNKNOWN",
+                rejection_reason=(
+                    "A non-IDR cash flow lacks venue valuation; resolve it via"
+                    " resolve_cash_flow_valuation before new entries."
                 ),
                 portfolio_revision=state.revision,
             )
@@ -1185,11 +1444,29 @@ class SharedAllocationManager:
 
         # Sizing & Headroom calculations
         current_equity = state.equity
-        stop_dist = price - intent.stop_loss
         fee_quantum = Decimal(10) ** -fee_precision
 
-        # Calculate risk per unit = stop_dist + entry_fee + exit_fee_at_stop
-        risk_per_unit = stop_dist + estimated_fee_rate * (price + intent.stop_loss)
+        # J6-1: remaining risk per unit = stop-distance loss + 0.3% cost
+        # allowance + 0.5% slippage allowance on notional. Trailing stops
+        # recompute from the current stop each evaluation (pure function).
+        # NOTE on fees: `reserved_fee` (below) reserves CASH at the estimated
+        # venue rate; the 0.3% here sizes RISK headroom. Separate pools, no
+        # double count — one bounds cash, the other bounds modeled loss.
+        risk_per_unit = recompute_trailing_risk(price, intent.stop_loss)
+        if risk_per_unit <= Decimal("0"):
+            return AllocationAssessment(
+                approved=False,
+                intent_id=intent.intent_id,
+                strategy_id=intent.strategy_id,
+                pair=intent.pair,
+                side=intent.side,
+                reason_code="INVALID_STOP_RISK",
+                rejection_reason=(
+                    "Stop implies non-positive modeled risk "
+                    f"(risk_per_unit={risk_per_unit}); check stop side/level."
+                ),
+                portfolio_revision=state.revision,
+            )
 
         # Risk allowances
         rem_global_risk = self.get_remaining_global_risk(state)
@@ -1272,20 +1549,20 @@ class SharedAllocationManager:
         )
         approved_notional = approved_qty * price
 
-        # Verify stop risk does not exceed headroom after rounding
+        # Verify stop risk does not exceed headroom after rounding.
+        # J6-1: recorded risk is qty * risk_per_unit (stop-distance loss +
+        # cost + slippage allowances), consistent with sizing above.
+        # entry_fee stays for cash reservation (reserved_fee is separate).
         entry_fee = (approved_notional * estimated_fee_rate).quantize(fee_quantum)
-        exit_fee = (approved_qty * intent.stop_loss * estimated_fee_rate).quantize(fee_quantum)
-        actual_risk = approved_qty * stop_dist + entry_fee + exit_fee
+        actual_risk = approved_qty * risk_per_unit
 
         if actual_risk > effective_max_risk:
-            avail_risk = max(Decimal("0"), effective_max_risk - entry_fee - exit_fee)
-            approved_qty = (avail_risk / stop_dist).quantize(
+            approved_qty = (effective_max_risk / risk_per_unit).quantize(
                 Decimal(10) ** -q_prec, rounding=ROUND_DOWN
             )
             approved_notional = approved_qty * price
             entry_fee = (approved_notional * estimated_fee_rate).quantize(fee_quantum)
-            exit_fee = (approved_qty * intent.stop_loss * estimated_fee_rate).quantize(fee_quantum)
-            actual_risk = approved_qty * stop_dist + entry_fee + exit_fee
+            actual_risk = approved_qty * risk_per_unit
 
         # Venue min size checks (PM-08-AC4: never round up or tighten stop!)
         if approved_notional < self.active_policy.min_order_notional or approved_qty <= Decimal(

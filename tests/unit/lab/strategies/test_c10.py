@@ -139,7 +139,8 @@ def test_c10_01_contract_3() -> None:
     intent = intents[0]
     # Check that member ID and version are explicitly recorded in intent_id
     assert "C01" in intent.intent_id
-    assert "v1.0.0" in intent.intent_id or "1.0.0" in intent.intent_id
+    # C01 bumped to 1.1.0 with the D5 gap gate; the member version must follow.
+    assert "v1.1.0" in intent.intent_id or "1.1.0" in intent.intent_id
 
 
 def test_c10_reversion_preserves_take_profit() -> None:

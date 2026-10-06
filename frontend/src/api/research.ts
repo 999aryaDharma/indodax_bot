@@ -554,20 +554,43 @@ export async function exportPromotion(requestId: string, author = "research_oper
   return { status: "AVAILABLE", data: body.data as Record<string, unknown> };
 }
 
+export type ExperimentEvidencePoint = { at: string; equity: string };
+
+export type ExperimentEvidence = {
+  performance: {
+    status: string;
+    basis?: string;
+    gross_pnl?: { value: string };
+    sharpe?: { status: string; reason?: string };
+    reason?: string;
+  };
+  equity_curve: { status: string; reason?: string; points: ExperimentEvidencePoint[] };
+};
+
 export type ExperimentComparison = {
   equal: boolean;
   digests: string[];
   assumptions: { assumption: string; matched: boolean }[];
   reasons: string[];
   experiments: ResearchItem[];
+  evidence?: Record<string, ExperimentEvidence>;
 };
+
+const isEvidencePoint = (v: unknown): v is ExperimentEvidencePoint =>
+  record(v) && typeof v.at === "string" && typeof v.equity === "string";
+
+const isEvidence = (v: unknown): v is ExperimentEvidence =>
+  record(v) && record(v.performance) && typeof v.performance.status === "string"
+  && record(v.equity_curve) && typeof v.equity_curve.status === "string"
+  && Array.isArray(v.equity_curve.points) && v.equity_curve.points.every(isEvidencePoint);
 
 const isComparison = (v: unknown): v is ExperimentComparison =>
   record(v) && typeof v.equal === "boolean"
   && Array.isArray(v.digests) && v.digests.every((d: unknown) => typeof d === "string")
   && Array.isArray(v.assumptions) && v.assumptions.every((a: unknown) => record(a) && typeof a.assumption === "string" && typeof a.matched === "boolean")
   && Array.isArray(v.reasons) && v.reasons.every((r: unknown) => typeof r === "string")
-  && Array.isArray(v.experiments) && v.experiments.every(record);
+  && Array.isArray(v.experiments) && v.experiments.every(record)
+  && (v.evidence === undefined || (record(v.evidence) && Object.values(v.evidence).every(isEvidence)));
 
 /** Reproducibility comparison of finished experiments; it ranks nothing and names no winner. */
 export async function compareExperiments(ids: string[], signal?: AbortSignal): Promise<ResearchEnvelope<ExperimentComparison>> {

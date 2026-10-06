@@ -33,6 +33,22 @@ const comparison = (over: Record<string, unknown> = {}) => ({
   },
 });
 
+const evidence = (pnl: string, last: string) => ({
+  performance: {
+    status: "AVAILABLE",
+    basis: "GROSS",
+    gross_pnl: { value: pnl },
+    sharpe: { status: "UNAVAILABLE", reason: "SHARPE_GROSS_ONLY_AND_MIN_WINDOW_DAYS_30: sub-30d windows stay unranked" },
+  },
+  equity_curve: {
+    status: "AVAILABLE",
+    reason: "gross realized equity curve; fees unknown until cost binding",
+    points: [
+      { at: "2025-01-01", equity: "1000" },
+      { at: "2025-01-02", equity: last },
+    ],
+  },
+});
 let container: HTMLDivElement;
 let root: Root;
 let fetcher: ReturnType<typeof vi.fn>;
@@ -95,6 +111,21 @@ describe("compareExperiments client", () => {
     compareResponse = () => new Response(JSON.stringify({ status: "AVAILABLE", data: { equal: "yes" } }));
     await expect(compareExperiments(["exp_a", "exp_b"])).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
   });
+
+  it("rejects malformed evidence", async () => {
+    compareResponse = () =>
+      new Response(
+        JSON.stringify({ status: "AVAILABLE", data: { ...comparison().data, evidence: { exp_a: { performance: { status: "AVAILABLE" } } } } }),
+      );
+    await expect(compareExperiments(["exp_a", "exp_b"])).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+  });
+
+  it("accepts a comparison that carries per-experiment evidence", async () => {
+    compareResponse = () =>
+      new Response(JSON.stringify(comparison({ evidence: { exp_a: evidence("60", "1060"), exp_b: evidence("-10", "990") } })));
+    const result = await compareExperiments(["exp_a", "exp_b"]);
+    expect(result.data!.evidence!["exp_a"].performance.gross_pnl).toEqual({ value: "60" });
+  });
 });
 
 describe("ExperimentComparePanel", () => {
@@ -117,6 +148,18 @@ describe("ExperimentComparePanel", () => {
     expect(text()).toContain("NO AUTOMATIC WINNER");
     expect(text()).toContain("A comparison creates evidence; it does not qualify or promote a candidate.");
     expect(text()).toContain("Performance metrics unavailable");
+    expect(text()).not.toMatch(/winner:|best experiment|recommended/i);
+  });
+
+  it("shows gross performance and equity curves when the backend attaches evidence", async () => {
+    compareResponse = () =>
+      new Response(JSON.stringify(comparison({ evidence: { exp_a: evidence("60", "1060"), exp_b: evidence("-10", "990") } })));
+    await render();
+    expect(text()).toContain("Gross performance, realized only");
+    expect(text()).toContain("60 · GROSS");
+    expect(text()).toContain("1000 → 1060 · 2 points");
+    expect(container.querySelector("polyline")).not.toBeNull();
+    expect(text()).toContain("NO AUTOMATIC WINNER");
     expect(text()).not.toMatch(/winner:|best experiment|recommended/i);
   });
 

@@ -17,7 +17,10 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import numpy as np
 
 import pandas as pd
 
@@ -655,10 +658,23 @@ def build_strategy_feature_rows(
     highs = pd.Series([float(bar.high) for bar in bars], dtype="float64")
     lows = pd.Series([float(bar.low) for bar in bars], dtype="float64")
     volumes = pd.Series([float(bar.base_volume) for bar in bars], dtype="float64")
-    values = {
-        name: np.asarray(_STRATEGY_TRANSFORMS[name](ta, highs, lows, closes, volumes), dtype="float64")
-        for name in features
-    }
+    # The ADX family shares one trailing-window pass (not one per feature).
+    adx_columns = [name for name in features if name in _ADX_FAMILY_COLUMNS]
+    adx_values: np.ndarray | None = None
+    spread_values: np.ndarray | None = None
+    if adx_columns:
+        adx_values, spread_values = _windowed_adx_family(highs, lows, closes)
+    values = {}
+    for name in features:
+        if name in ("adx_14", "adx_14_1h"):
+            values[name] = np.asarray(adx_values, dtype="float64")
+        elif name == "di_spread_14":
+            values[name] = np.asarray(spread_values, dtype="float64")
+        else:
+            values[name] = np.asarray(
+                _STRATEGY_TRANSFORMS[name](ta, highs, lows, closes, volumes),
+                dtype="float64",
+            )
     closes_arr, highs_arr, lows_arr, volumes_arr = (
         closes.to_numpy(), highs.to_numpy(), lows.to_numpy(), volumes.to_numpy()
     )
@@ -686,11 +702,159 @@ def build_strategy_feature_rows(
     return pd.DataFrame(rows, columns=columns)
 
 
+# ---------------------------------------------------------------------------
+# C1: runtime-window ADX parity (Risk Policy GAP C1, 2026-10-06).
+#
+# The runtime only ever sees a trailing 51-bar window (RUNTIME_TA_BARS in
+# labels/base_trades.py; hardcoded here to avoid a backtest->labels import).
+# Full-history Wilder recursion carries a seed transient, so a trailing
+# window cannot reproduce a full-history value. The strategy replay
+# therefore computes the ADX family per row over the SAME trailing window
+# the runtime sees: replay row and runtime value share one definition and
+# agree to <=1 ULP of float op-order noise (pinned by test, far below
+# decision relevance) — not bit-identical, and not equal to full-history
+# values (bounded separately by ADX_PARITY_TOLERANCE).
+# Semantic change: all adx_14/adx_14_1h/di_spread_14 replay values shift;
+# evidence digests change (recorded in the handoff). C07's own builder above
+# is untouched (separate evidence lineage).
+# ---------------------------------------------------------------------------
+
+#: Bars of trailing runtime context (mirrors labels.base_trades.RUNTIME_TA_BARS).
+RUNTIME_ADX_WINDOW_BARS = 51
+#: ADX needs two Wilder smoothings of period 14: first finite at 2*14-1.
+ADX_MIN_BARS = 2 * 14 - 1
+#: Provisional bound for windowed-vs-full-history Wilder seed transient
+#: (measured max 0.059 over pinned seeds; characterization bound, not equivalence).
+ADX_PARITY_TOLERANCE = 0.10
+
+
+def runtime_adx_1h(high: pd.Series, low: pd.Series, close: pd.Series) -> float:
+    """ADX over the trailing runtime window (NaN when shorter than ADX_MIN_BARS).
+
+    Warmup is null (INSUFFICIENT_LOOKBACK downstream), never a neutral zero.
+    """
+    window = RUNTIME_ADX_WINDOW_BARS
+    high_w = high.iloc[-window:]
+    low_w = low.iloc[-window:]
+    close_w = close.iloc[-window:]
+    if len(close_w) < ADX_MIN_BARS:
+        return float("nan")
+    from indodax_lab.features import technical as ta
+
+    return float(ta.adx_di(high_w, low_w, close_w, period=14)["adx"].iloc[-1])
+
+
+def _windowed_adx_family(
+    highs: pd.Series, lows: pd.Series, closes: pd.Series
+) -> tuple[np.ndarray, np.ndarray]:
+    """Per-row trailing-window (adx, di_spread); rows before ADX_MIN_BARS are NaN.
+
+    Vectorized equivalent of per-row ``adx_di`` over the trailing window
+    (same SMA seed + Wilder recursion, agreeing to <=1 ULP of float op-order
+    noise): full 51-bar windows run as strided array ops; the first 50
+    (short) rows use the scalar path. Any window where the scalar path would
+    reset or divide by zero (non-finite bars, zero true range, zero DX
+    denominator) falls back to the scalar path for that row.
+    """
+    import numpy as np
+
+    from indodax_lab.features import technical as ta
+
+    period = 14
+    window = RUNTIME_ADX_WINDOW_BARS
+    count = len(closes)
+    adx_out = np.full(count, np.nan, dtype="float64")
+    spread_out = np.full(count, np.nan, dtype="float64")
+    if count == 0:
+        return adx_out, spread_out
+
+    def _scalar_row(index: int) -> None:
+        start = max(0, index - window + 1)
+        if index + 1 - start < ADX_MIN_BARS:
+            return
+        frame = ta.adx_di(
+            highs.iloc[start : index + 1],
+            lows.iloc[start : index + 1],
+            closes.iloc[start : index + 1],
+            period=period,
+        )
+        adx_out[index] = frame["adx"].iloc[-1]
+        spread_out[index] = frame["di_spread"].iloc[-1]
+
+    short_end = min(count, window)
+    for index in range(short_end):
+        _scalar_row(index)
+    if count <= window:
+        return adx_out, spread_out
+
+    h_all = np.asarray(highs, dtype="float64")
+    l_all = np.asarray(lows, dtype="float64")
+    c_all = np.asarray(closes, dtype="float64")
+    n_full = count - window
+    # Full window j covers bars[1+j .. window+j] and is assigned to row window+j
+    # (the trailing `window` bars ending at that row).
+    stride = c_all.strides[0]
+    shape = (n_full, window)
+    kw = {"shape": shape, "strides": (stride, stride)}
+    h = np.lib.stride_tricks.as_strided(h_all[1:], **kw)
+    l = np.lib.stride_tricks.as_strided(l_all[1:], **kw)
+    c = np.lib.stride_tricks.as_strided(c_all[1:], **kw)
+
+    prev_c = np.empty_like(c)
+    prev_c[:, 0] = np.nan
+    prev_c[:, 1:] = c[:, :-1]
+    bar_tr = np.fmax(np.fmax(h - l, np.abs(h - prev_c)), np.abs(l - prev_c))
+    up = np.diff(h, axis=1, prepend=np.nan)
+    down = -np.diff(l, axis=1, prepend=np.nan)
+    plus_dm = np.where((up > down) & (up > 0), up, 0.0)
+    minus_dm = np.where((down > up) & (down > 0), down, 0.0)
+
+    with np.errstate(divide="ignore", invalid="ignore"):
+        avg_tr = np.nanmean(bar_tr[:, :period], axis=1)
+        avg_plus = np.nanmean(plus_dm[:, :period], axis=1)
+        avg_minus = np.nanmean(minus_dm[:, :period], axis=1)
+        dx_series = np.full((n_full, window), np.nan, dtype="float64")
+        for k in range(period - 1, window):
+            if k >= period:
+                avg_tr = avg_tr + (bar_tr[:, k] - avg_tr) / period
+                avg_plus = avg_plus + (plus_dm[:, k] - avg_plus) / period
+                avg_minus = avg_minus + (minus_dm[:, k] - avg_minus) / period
+            safe_tr = np.where(avg_tr == 0, np.nan, avg_tr)
+            pdi = 100.0 * avg_plus / safe_tr
+            mdi = 100.0 * avg_minus / safe_tr
+            den = pdi + mdi
+            dx_series[:, k] = np.where(
+                den != 0, 100.0 * np.abs(pdi - mdi) / np.where(den == 0, 1.0, den), np.nan
+            )
+        # Scalar Wilder seeds on DX[13..26] (first finite DX at 13); ADX from 26.
+        avg_dx = np.nanmean(dx_series[:, period - 1 : 2 * period - 1], axis=1)
+        for k in range(2 * period - 1, window):
+            avg_dx = avg_dx + (dx_series[:, k] - avg_dx) / period
+        plus_di_last = 100.0 * avg_plus / np.where(avg_tr == 0, np.nan, avg_tr)
+        minus_di_last = 100.0 * avg_minus / np.where(avg_tr == 0, np.nan, avg_tr)
+
+    tricky = (
+        ~np.isfinite(bar_tr).all(axis=1)
+        | (bar_tr == 0).any(axis=1)
+        # DX below index 13 is NaN by construction (seed zone), like the scalar path.
+        | ~np.isfinite(dx_series[:, period - 1 :]).all(axis=1)
+    )
+    good = ~tricky
+    adx_out[window:][good] = (avg_dx[good] / 100.0)
+    spread_out[window:][good] = (plus_di_last[good] - minus_di_last[good]) / 100.0
+    for offset in np.flatnonzero(tricky):
+        _scalar_row(window + int(offset))
+    return adx_out, spread_out
+
+
+_ADX_FAMILY_COLUMNS = frozenset({"adx_14", "adx_14_1h", "di_spread_14"})
+
+
 _STRATEGY_TRANSFORMS: dict[str, Any] = {
     "atr_14": lambda ta, h, l, c, v: ta.atr(h, l, c, 14),
-    "adx_14": lambda ta, h, l, c, v: ta.adx_di(h, l, c, period=14)["adx"],
-    "di_spread_14": lambda ta, h, l, c, v: ta.adx_di(h, l, c, period=14)["di_spread"],
-    "adx_14_1h": lambda ta, h, l, c, v: ta.adx_di(h, l, c, period=14)["adx"],
+    "adx_14": lambda ta, h, l, c, v: _windowed_adx_family(h, l, c)[0],
+    "di_spread_14": lambda ta, h, l, c, v: _windowed_adx_family(h, l, c)[1],
+    "adx_14_1h": lambda ta, h, l, c, v: _windowed_adx_family(h, l, c)[0],
     "vwap_dev_24_1h": lambda ta, h, l, c, v: ta.vwap_deviation(h, l, c, v, period=24),
     "ema20_slope_5_1h": lambda ta, h, l, c, v: ta.ema_slope_atr(
         c, h, l, ema_period=20, slope_bars=5, atr_period=14
@@ -711,15 +875,19 @@ C07_FEATURE_COLUMNS = (
 
 
 __all__ = [
+    "ADX_MIN_BARS",
+    "ADX_PARITY_TOLERANCE",
     "C02_FEATURE_COLUMNS",
     "C07_FEATURE_COLUMNS",
     "FeatureReplayAdapter",
     "FeatureReplayConfig",
+    "RUNTIME_ADX_WINDOW_BARS",
     "build_c02_feature_rows",
     "build_c07_feature_rows",
     "build_strategy_feature_rows",
     "STRATEGY_FEATURE_COLUMNS",
     "load_bars_from_parquet",
     "load_bars_from_parquet_dir",
+    "runtime_adx_1h",
     "validate_no_future_leakage",
 ]

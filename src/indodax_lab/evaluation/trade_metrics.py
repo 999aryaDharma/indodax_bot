@@ -89,6 +89,56 @@ def _sharpe(
     }
 
 
+def realized_equity_curve(
+    closed_trades: Sequence[Mapping[str, Any]],
+    capital: Decimal | str,
+    window: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """Daily realized-equity points over the experiment window (gross of fees).
+
+    One point per UTC calendar day, equity compounding on realized PnL only. Descriptive, not
+    statistical, so there is no minimum-window gate; anything missing is UNAVAILABLE with the
+    reason, never estimated. All figures are Decimal rendered as strings.
+    """
+    capital_value = Decimal(str(capital))
+    if capital_value <= ZERO:
+        return {"points": [], "status": "UNAVAILABLE", "reason": "CAPITAL_NOT_POSITIVE"}
+    if window is None or not window.get("start") or not window.get("end"):
+        return {"points": [], "status": "UNAVAILABLE",
+                "reason": "the experiment window is not recorded, so no daily series exists"}
+    start, end = _utc_day(window["start"]), _utc_day(window["end"])
+    if start is None or end is None or end < start:
+        return {"points": [], "status": "UNAVAILABLE",
+                "reason": "the experiment window is not a valid UTC range"}
+    pnl_by_day: dict[date, Decimal] = {}
+    for trade in closed_trades:
+        closed = _utc_day(trade.get("closed_at")) if trade.get("closed_at") else None
+        if closed is None:
+            return {"points": [], "status": "UNAVAILABLE",
+                    "reason": "closed trades carry no timestamps, so no equity series exists"}
+        if not start <= closed <= end:
+            return {"points": [], "status": "UNAVAILABLE",
+                    "reason": "a trade closed outside the experiment window; nothing is clipped"}
+        pnl_by_day[closed] = pnl_by_day.get(closed, ZERO) + Decimal(str(trade["realized_pnl"]))
+    points: list[dict[str, str]] = []
+    equity = capital_value
+    days = (end - start).days + 1
+    for offset in range(days):
+        if equity <= ZERO:
+            return {"points": [], "status": "UNAVAILABLE",
+                    "reason": "realized equity reached zero"}
+        equity += pnl_by_day.get(start + timedelta(days=offset), ZERO)
+        points.append({"at": (start + timedelta(days=offset)).isoformat(), "equity": str(equity)})
+    return {
+        "points": points,
+        "status": "AVAILABLE",
+        "reason": (
+            f"gross of fees; daily realized equity over {days} UTC days, "
+            "compounding on realized PnL only"
+        ),
+    }
+
+
 def compute_gross_metrics(
     closed_trades: Sequence[Mapping[str, Any]],
     capital: Decimal | str,

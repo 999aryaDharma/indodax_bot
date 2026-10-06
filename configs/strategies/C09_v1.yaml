@@ -1,5 +1,5 @@
 strategy_id: "C09"
-version: "1.0.0"
+version: "1.2.0"
 family: "vwap_deviation_reversion"
 universe_tier: "top_liquid"
 timeframes:

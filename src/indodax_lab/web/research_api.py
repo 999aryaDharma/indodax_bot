@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -14,8 +14,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from indodax_lab.contracts.identity import ArtifactRef, manifest_digest
 from indodax_lab.contracts.workbench import PipelineEdge, PipelineManifest, PipelineNode
+from indodax_lab.evaluation.trade_metrics import (
+    compute_gross_metrics,
+    realized_equity_curve,
+)
 from indodax_lab.pipelines.validation import canonicalize, import_yaml
-from indodax_lab.evaluation.trade_metrics import compute_gross_metrics
 from indodax_lab.web.research_arenas import build_experiment_arena, build_shadow_arena
 from indodax_lab.web.research_services import (
     DurableAgentAdapter,
@@ -686,6 +689,83 @@ class ExperimentRepository:
         orig["status"] = "RUNNING"
         orig["updated_at_utc"] = datetime.now(UTC)
         return orig
+
+
+def compare_evidence(
+    experiment_id: str,
+    initial_equity: str,
+    load_report: Any,
+) -> dict[str, Any]:
+    """Per-experiment gross performance plus realized-equity curve, or why not.
+
+    Thin adapter over compute_gross_metrics and realized_equity_curve
+    (single implementation of each rule). Gross only, Sharpe stays
+    UNAVAILABLE with the gross and 30-day reason. The compare contract is
+    stricter than either callee: an unknown window or a timestamp-less
+    trade makes both sections UNAVAILABLE, never raised, never zero-filled.
+    """
+    try:
+        report = load_report(experiment_id)
+        window = {"start": report["window_start"], "end": report["window_end"]}
+        trades = list(report["closed_trades"])
+    except Exception:
+        return {
+            "performance": {
+                "status": "UNAVAILABLE",
+                "reason": "EXPERIMENT_REPORT_UNREADABLE",
+            },
+            "equity_curve": {
+                "status": "UNAVAILABLE",
+                "reason": "EXPERIMENT_REPORT_UNREADABLE",
+                "points": [],
+            },
+        }
+    if not _comparable_window(window) or not _all_timestamped(trades):
+        return {
+            "performance": {
+                "status": "UNAVAILABLE",
+                "reason": "EXPERIMENT_REPORT_UNREADABLE",
+            },
+            "equity_curve": {
+                "status": "UNAVAILABLE",
+                "reason": "EXPERIMENT_REPORT_UNREADABLE",
+                "points": [],
+            },
+        }
+    metrics = compute_gross_metrics(trades, initial_equity, fees=None, window=window)
+    curve = realized_equity_curve(trades, initial_equity, window)
+    return {
+        "performance": {"status": "AVAILABLE", **metrics},
+        "equity_curve": curve,
+    }
+
+
+def _comparable_window(window: Mapping[str, Any]) -> bool:
+    """UTC start/end range present and ordered, else the compare has no axis."""
+
+    def _day(value: Any) -> datetime | None:
+        try:
+            parsed = datetime.fromisoformat(str(value))
+        except ValueError:
+            return None
+        if parsed.tzinfo is None:
+            return None
+        return parsed
+
+    start, end = _day(window.get("start")), _day(window.get("end"))
+    return start is not None and end is not None and end >= start
+
+
+def _all_timestamped(trades: Sequence[Any]) -> bool:
+    """Every closed trade carries a parseable tz-aware close time."""
+    for trade in trades:
+        try:
+            parsed = datetime.fromisoformat(str(trade.get("closed_at")))
+        except (ValueError, TypeError, AttributeError):
+            return False
+        if parsed.tzinfo is None:
+            return False
+    return True
 
 
 def create_research_app(

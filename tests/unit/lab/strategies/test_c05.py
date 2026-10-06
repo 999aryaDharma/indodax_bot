@@ -59,8 +59,8 @@ def test_c05_01_valid_contract():
 def test_c05_01_contract_1_future_range_does_not_create_earlier_signal():
     df = _rows(expansion=False)
     future = df.iloc[[-1]].copy()
-    future["decision_ts"] += timedelta(hours=1)
-    future["row_ready_at"] += timedelta(hours=1)
+    # The breakout bar keeps its own hour: shifting it forward would leave a
+    # data hole in the window, which the D5 gap gate must (and does) skip.
     future["high"], future["low"], future["close"] = 112.0, 100.0, 111.0
     combined = pd.concat([df.iloc[:-1], future], ignore_index=True)
     visible_at_future = create_decision_frame(

@@ -1,5 +1,5 @@
 strategy_id: "C05"
-version: "1.0.0"
+version: "1.1.0"
 family: "volatility_breakout"
 universe_tier: "top_liquid"
 timeframes:

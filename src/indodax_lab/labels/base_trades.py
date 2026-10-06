@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from datetime import UTC
+from datetime import UTC, timedelta
 
 import numpy as np
 import pandas as pd
@@ -30,6 +30,18 @@ from indodax_lab.models.m05_meta_label import MetaTradeSample
 
 # Closed bars the runtime hands C02: the kernel's 50-bar window plus the event bar.
 RUNTIME_TA_BARS = 51
+
+#: Semantic label version. ``1.0.0`` is the legacy bar-count horizon
+#: (``horizon`` bars later, which drifts across data holes); ``1.1.0`` adds
+#: the wall-clock horizon (GAP C2, 2026-10-06): the exit is the first bar at
+#: or past entry + horizon, and a trade whose holding window spans a data
+#: hole is excluded, fail-closed like triple_barrier's INTERIOR_BAR_GAP.
+#: Evidence digests change with this semantic.
+C02_META_LABEL_VERSION = "1.1.0"
+
+#: A consecutive close-time step larger than this multiple of the expected bar
+#: interval is a data hole (mirrors labels.forward_regime.TIME_GAP_FACTOR).
+TIME_GAP_FACTOR = 1.5
 
 
 def c02_signal_mask(
@@ -95,7 +107,7 @@ def c02_meta_samples(
     feature_names: Sequence[str],
     *,
     atr_multiplier: float,
-    horizon: int,
+    horizon: int | timedelta,
     round_trip_cost: float,
     fast_period: int = 20,
     slow_period: int = 50,
@@ -106,6 +118,12 @@ def c02_meta_samples(
 
     ``bars`` carries open/high/low/close and ``close_time`` (UTC), ascending. ``features`` is indexed
     by the same bar close time (`decision_ts`) and holds every name in ``feature_names``.
+
+    ``horizon`` is the holding exit: an ``int`` counts bars (legacy 1.0.0
+    semantics, unchanged), a ``timedelta`` is wall-clock (1.1.0): the exit is
+    the first bar at or past entry + horizon, and a trade whose holding window
+    spans a data hole is excluded rather than labelled across unseen price
+    action.
     """
     signals, atr = c02_windowed_signals(
         bars, atr_multiplier=atr_multiplier, fast_period=fast_period, slow_period=slow_period,
@@ -116,12 +134,39 @@ def c02_meta_samples(
     open_ = bars["open"].astype(float).to_numpy()
 
     close_times = pd.to_datetime(bars["close_time"], utc=True).reset_index(drop=True)
+    use_time_horizon = isinstance(horizon, timedelta)
+    horizon_ns = (
+        int(horizon.total_seconds() * 1_000_000_000) if use_time_horizon else None
+    )
+    stamps_ns = close_times.astype("int64").to_numpy() if use_time_horizon else None
+    if use_time_horizon:
+        if horizon <= timedelta(0) or close_times.isna().any():
+            raise ValueError("C02_META_HORIZON_INVALID")
+        diffs = np.diff(stamps_ns)
+        expected_ns = int(np.median(diffs)) if len(diffs) else 0
+        gap_ns = (
+            int(expected_ns * TIME_GAP_FACTOR) if expected_ns > 0 else None
+        )
     indexed = features.set_index(pd.to_datetime(features["decision_ts"], utc=True))
     samples: list[MetaTradeSample] = []
     busy_until = -1
     for i in np.flatnonzero(signals):
-        if i <= busy_until or i + horizon >= len(close):
-            continue  # a position is open, or the outcome is not yet observable
+        if i <= busy_until:
+            continue  # a position is open, as a single position per pair would
+        if use_time_horizon:
+            if gap_ns is None:
+                continue  # bar step unknowable: fail closed
+            target = stamps_ns[i] + horizon_ns
+            j = int(np.searchsorted(stamps_ns, target, side="left"))
+            if j <= i or j >= len(close):
+                continue  # the outcome is not yet observable
+            if (np.diff(stamps_ns[i : j + 1]) > gap_ns).any():
+                continue  # the holding window spans a data hole: excluded
+            exit_bar = j
+        else:
+            if i + horizon >= len(close):
+                continue  # the outcome is not yet observable
+            exit_bar = i + horizon
         stamp = close_times.iloc[i]
         if stamp not in indexed.index:
             continue
@@ -133,8 +178,8 @@ def c02_meta_samples(
             continue
         entry = close[i]
         stop = entry - atr_multiplier * atr[i]
-        exit_index, exit_price = i + horizon, close[i + horizon]
-        for j in range(i + 1, i + horizon + 1):
+        exit_index, exit_price = exit_bar, close[exit_bar]
+        for j in range(i + 1, exit_bar + 1):
             if open_[j] <= stop:
                 exit_index, exit_price = j, open_[j]
                 break
