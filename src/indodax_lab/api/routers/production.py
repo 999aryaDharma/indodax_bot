@@ -240,7 +240,7 @@ def read_command_state(request: Request, _policy: Policy) -> dict[str, Any]:
         command_revision=command_store.get_revision(),
         entries_paused=command_store.is_entries_paused(),
         adoption_revision=adoption_revision,
-        command_store_durable=False,
+        command_store_durable=command_store.is_durable,
         can_control=_caller_may_control(request),
         command_scope=getattr(request.app.state, "command_scope", None),
     )

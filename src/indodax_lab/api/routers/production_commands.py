@@ -7,6 +7,7 @@ import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -37,6 +38,9 @@ from indodax_lab.control.approval import (
     approval_binding_hash,
     generate_approval_token,
 )
+from indodax_lab.control.command_store import DurableCommandStore
+from indodax_lab.control.command_store import StaleRevisionError as _StaleRevisionError
+from indodax_lab.control.command_store import IdempotencyConflictError as _IdempotencyConflictError
 from indodax_lab.control.mode import ExecutionMode, validate_mode_transition
 from indodax_lab.execution.oms import TERMINAL_STATES, OmsOrderState
 from indodax_lab.execution.reconciliation import ReconciliationReport, ReconciliationStatus
@@ -63,38 +67,103 @@ Policy = Annotated[PolicyContext, Depends(require_production_control)]
 
 
 class ProductionCommandStore:
-    """Thread-safe store for command idempotency, proposals, and revision fencing."""
+    """Durable store for command idempotency, proposals, and revision fencing.
 
-    def __init__(self) -> None:
-        self._idempotency: dict[str, tuple[str, CommandReceipt]] = {}
-        self._proposals: dict[str, dict[str, Any]] = {}
-        self._active_revision: int = 1
-        self._entries_paused: bool = False
+    File-backed SQLite when `path` is given (receipts, proposals, idempotency
+    and the revision fence survive restart); in-memory SQLite otherwise.
+    Mutating commits are single SQLite transactions: a kill mid-transaction
+    rolls back, and retrying the same request-id applies exactly one effect.
+    """
+
+    def __init__(
+        self, path: Path | str | None = None, _durable: DurableCommandStore | None = None
+    ) -> None:
+        self._durable = _durable if _durable is not None else DurableCommandStore(path)
+
+    @property
+    def is_durable(self) -> bool:
+        return self._durable.is_durable
+
+    def close(self) -> None:
+        self._durable.close()
 
     def get_revision(self) -> int:
-        return self._active_revision
+        return self._durable.get_revision()
 
     def increment_revision(self) -> int:
-        self._active_revision += 1
-        return self._active_revision
+        current = self._durable.get_revision()
+        return self._durable.commit_applied(
+            request_id=f"__rev-bump-{uuid.uuid4().hex}",
+            payload_hash="internal",
+            receipt={"status": "INTERNAL", "effective_revision": current},
+            expected_revision=current,
+        )
 
     def get_idempotency(self, request_id: str) -> tuple[str, CommandReceipt] | None:
-        return self._idempotency.get(request_id)
+        # Compat reader: payload hash is unknown here, so replay via stored rows.
+        payload_hash = self._durable.get_payload_hash(request_id)
+        if payload_hash is None:
+            return None
+        receipt = self._durable.get_receipt(request_id)
+        if receipt is None:  # pragma: no cover - row vanished mid-read
+            return None
+        return payload_hash, CommandReceipt.model_validate(receipt)
 
     def save_idempotency(self, request_id: str, payload_hash: str, receipt: CommandReceipt) -> None:
-        self._idempotency[request_id] = (payload_hash, receipt)
+        self._durable.commit_record(
+            request_id=request_id,
+            payload_hash=payload_hash,
+            receipt=receipt.model_dump(mode="json"),
+            expected_revision=int(receipt.effective_revision or self._durable.get_revision()),
+        )
+
+    def commit_applied(
+        self,
+        request_id: str,
+        payload_hash: str,
+        receipt: CommandReceipt,
+        expected_revision: int,
+        meta_updates: dict[str, str] | None = None,
+    ) -> int:
+        """Atomically bump revision and persist receipt; replay returns stored revision."""
+        return self._durable.commit_applied(
+            request_id=request_id,
+            payload_hash=payload_hash,
+            receipt=receipt.model_dump(mode="json"),
+            expected_revision=expected_revision,
+            meta_updates=meta_updates,
+        )
+
+    def commit_record(
+        self,
+        request_id: str,
+        payload_hash: str,
+        receipt: CommandReceipt,
+        expected_revision: int,
+        proposal_id: str | None = None,
+        proposal: dict[str, Any] | None = None,
+    ) -> int:
+        """Atomically persist a non-bumping receipt (and optional proposal)."""
+        return self._durable.commit_record(
+            request_id=request_id,
+            payload_hash=payload_hash,
+            receipt=receipt.model_dump(mode="json"),
+            expected_revision=expected_revision,
+            proposal_id=proposal_id,
+            proposal=proposal,
+        )
 
     def save_proposal(self, proposal_id: str, data: dict[str, Any]) -> None:
-        self._proposals[proposal_id] = data
+        self._durable.save_proposal(proposal_id, data)
 
     def get_proposal(self, proposal_id: str) -> dict[str, Any] | None:
-        return self._proposals.get(proposal_id)
+        return self._durable.get_proposal(proposal_id)
 
     def set_entries_paused(self, paused: bool) -> None:
-        self._entries_paused = paused
+        self._durable.set_entries_paused(paused)
 
     def is_entries_paused(self) -> bool:
-        return self._entries_paused
+        return self._durable.is_entries_paused()
 
 
 class CommandAuthorityError(ValueError):
@@ -103,10 +172,16 @@ class CommandAuthorityError(ValueError):
 
 def _get_command_store(request: Request) -> ProductionCommandStore:
     store = getattr(request.app.state, "command_store", None)
-    if store is None:
-        store = ProductionCommandStore()
-        request.app.state.command_store = store
-    return store
+    if isinstance(store, ProductionCommandStore):
+        return store
+    if isinstance(store, DurableCommandStore):
+        wrapped = ProductionCommandStore(_durable=store)
+        request.app.state.command_store = wrapped
+        return wrapped
+    path = getattr(request.app.state, "command_store_path", None)
+    wrapped = ProductionCommandStore(path=path)
+    request.app.state.command_store = wrapped
+    return wrapped
 
 
 get_command_store = _get_command_store
@@ -269,9 +344,9 @@ def _record_audit(
 
 def _audit_intent(
     request: Request, policy: PolicyContext, command_type: str, body: Any, payload_hash: str
-) -> None:
+) -> str:
     """Record that an irreversible decision is about to happen. Raises HTTP 500 if it cannot."""
-    _record_audit(
+    return _record_audit(
         request,
         policy,
         command_type=command_type,
@@ -330,20 +405,11 @@ def pause_entry(
             },
         )
 
-    store.set_entries_paused(True)
-    new_rev = store.increment_revision()
-
-    event_id = _record_audit(
-        request,
-        policy,
-        command_type="pause-entry",
-        status="APPLIED",
-        reason=body.reason,
-        expected_revision=body.expected_revision,
-        effective_revision=new_rev,
-        payload_hash=payload_hash,
-        details={"entries_paused": True},
-    )
+    # Pre-write INTENT audit first (fail-closed): the decision is traceable
+    # even if the commit below never lands. Its id links the receipt below
+    # and the APPLIED record after, so no audit row ever claims an effect
+    # whose receipt was not durably committed with it.
+    intent_id = _audit_intent(request, policy, "pause-entry", body, payload_hash)
 
     receipt = CommandReceipt(
         request_id=body.request_id,
@@ -352,12 +418,33 @@ def pause_entry(
         actor=policy.actor_class.value,
         reason=body.reason,
         expected_revision=body.expected_revision,
-        effective_revision=new_rev,
+        effective_revision=body.expected_revision + 1,
         created_at_utc=datetime.now(UTC),
         data={"entries_paused": True},
-        audit_event_id=event_id,
+        audit_event_id=intent_id,
     )
-    store.save_idempotency(body.request_id, payload_hash, receipt)
+    # One atomic transaction: revision fence + paused flag + receipt. A kill
+    # mid-commit rolls back; retry replays the stored receipt exactly once.
+    new_rev = _commit_applied_or_stale(
+        store,
+        request_id=body.request_id,
+        payload_hash=payload_hash,
+        receipt=receipt,
+        expected_revision=body.expected_revision,
+        meta_updates={"entries_paused": "1"},
+    )
+
+    _record_audit(
+        request,
+        policy,
+        command_type="pause-entry",
+        status="APPLIED",
+        reason=body.reason,
+        expected_revision=body.expected_revision,
+        effective_revision=new_rev,
+        payload_hash=payload_hash,
+        details={"entries_paused": True, "intent_audit_event_id": intent_id},
+    )
     return receipt
 
 
@@ -460,6 +547,11 @@ def kill_switch(
             },
         )
 
+    # Intent precedes the external halt effects below; a crash between them
+    # and the commit retries into the same (idempotent, re-halt allowed)
+    # halted state, never into a half-recorded command.
+    intent_id = _audit_intent(request, policy, "kill-switch", body, payload_hash)
+
     risk_engine = getattr(request.app.state, "risk_engine", None)
     if risk_engine is not None and hasattr(risk_engine, "trigger_kill_switch"):
         risk_engine.trigger_kill_switch()
@@ -468,8 +560,27 @@ def kill_switch(
     if mode_store is not None and hasattr(mode_store, "transition_to"):
         mode_store.transition_to(ExecutionMode.HALTED)
 
-    new_rev = store.increment_revision()
-    event_id = _record_audit(
+    receipt = CommandReceipt(
+        request_id=body.request_id,
+        command_type="kill-switch",
+        status="APPLIED",
+        actor=policy.actor_class.value,
+        reason=body.reason,
+        expected_revision=body.expected_revision,
+        effective_revision=body.expected_revision + 1,
+        created_at_utc=datetime.now(UTC),
+        data={"mode": "HALTED"},
+        audit_event_id=intent_id,
+    )
+    new_rev = _commit_applied_or_stale(
+        store,
+        request_id=body.request_id,
+        payload_hash=payload_hash,
+        receipt=receipt,
+        expected_revision=body.expected_revision,
+    )
+
+    _record_audit(
         request,
         policy,
         command_type="kill-switch",
@@ -478,22 +589,8 @@ def kill_switch(
         expected_revision=body.expected_revision,
         effective_revision=new_rev,
         payload_hash=payload_hash,
-        details={"mode": "HALTED"},
+        details={"mode": "HALTED", "intent_audit_event_id": intent_id},
     )
-
-    receipt = CommandReceipt(
-        request_id=body.request_id,
-        command_type="kill-switch",
-        status="APPLIED",
-        actor=policy.actor_class.value,
-        reason=body.reason,
-        expected_revision=body.expected_revision,
-        effective_revision=new_rev,
-        created_at_utc=datetime.now(UTC),
-        data={"mode": "HALTED"},
-        audit_event_id=event_id,
-    )
-    store.save_idempotency(body.request_id, payload_hash, receipt)
     return receipt
 
 
@@ -621,7 +718,16 @@ def propose_allocation(
         validation_issues=tuple(validation_issues),
         audit_event_id=event_id,
     )
-    store.save_idempotency(body.request_id, payload_hash, receipt)
+    # Echo (non-bumping) receipt in one fenced transaction; a concurrent
+    # revision move retries once instead of surfacing a raw 500.
+    _commit_record_resilient(
+        store,
+        request_id=body.request_id,
+        payload_hash=payload_hash,
+        receipt=receipt,
+        proposal_id=proposal_id,
+        proposal=proposal_content,
+    )
     return receipt
 
 
@@ -683,7 +789,12 @@ def decide_allocation(
             validation_issues=tuple(validation_issues),
             data={"proposal_id": body.proposal_id, "decision": body.decision},
         )
-        store.save_idempotency(body.request_id, payload_hash, receipt)
+        _commit_record_resilient(
+            store,
+            request_id=body.request_id,
+            payload_hash=payload_hash,
+            receipt=receipt,
+        )
         return receipt
 
     if body.decision == "REJECT":
@@ -710,13 +821,22 @@ def decide_allocation(
             data={"proposal_id": body.proposal_id, "decision": "REJECT"},
             audit_event_id=event_id,
         )
-        store.save_idempotency(body.request_id, payload_hash, receipt)
+        _commit_record_resilient(
+            store,
+            request_id=body.request_id,
+            payload_hash=payload_hash,
+            receipt=receipt,
+        )
         return receipt
 
     # Decision == APPROVE
     data: dict[str, Any] = {"proposal_id": body.proposal_id, "decision": "APPROVE"}
     lifecycle_manager = getattr(request.app.state, "lifecycle_manager", None)
     allocation_store = getattr(request.app.state, "allocation_store", None)
+
+    # Intent is recorded before the external renewal below, so a crash
+    # between renew and commit retries into a traceable, idempotent path.
+    intent_id = _audit_intent(request, policy, "allocation/decide", body, payload_hash)
 
     if stored_proposal["purpose"] == "NEW_RISK_PERIOD":
         now_utc = datetime.now(UTC)
@@ -821,24 +941,16 @@ def decide_allocation(
                 data=data,
                 validation_issues=(issue,),
             )
-            store.save_idempotency(body.request_id, payload_hash, receipt)
+            _commit_record_resilient(
+                store,
+                request_id=body.request_id,
+                payload_hash=payload_hash,
+                receipt=receipt,
+            )
             return receipt
         else:
             data["new_period_id"] = new_period.period_id
             data["prior_terminal_id"] = prior_terminal.period_id
-
-    new_rev = store.increment_revision()
-    event_id = _record_audit(
-        request,
-        policy,
-        command_type="allocation/decide",
-        status="APPLIED",
-        reason=body.reason,
-        expected_revision=body.expected_revision,
-        effective_revision=new_rev,
-        payload_hash=payload_hash,
-        details=data,
-    )
 
     receipt = CommandReceipt(
         request_id=body.request_id,
@@ -847,12 +959,30 @@ def decide_allocation(
         actor=policy.actor_class.value,
         reason=body.reason,
         expected_revision=body.expected_revision,
-        effective_revision=new_rev,
+        effective_revision=body.expected_revision + 1,
         created_at_utc=datetime.now(UTC),
         data=data,
-        audit_event_id=event_id,
+        audit_event_id=intent_id,
     )
-    store.save_idempotency(body.request_id, payload_hash, receipt)
+    new_rev = _commit_applied_or_stale(
+        store,
+        request_id=body.request_id,
+        payload_hash=payload_hash,
+        receipt=receipt,
+        expected_revision=body.expected_revision,
+    )
+
+    _record_audit(
+        request,
+        policy,
+        command_type="allocation/decide",
+        status="APPLIED",
+        reason=body.reason,
+        expected_revision=body.expected_revision,
+        effective_revision=new_rev,
+        payload_hash=payload_hash,
+        details={**data, "intent_audit_event_id": intent_id},
+    )
     return receipt
 
 
@@ -882,6 +1012,11 @@ def drain_strategy(
 
     lifecycle_manager = getattr(request.app.state, "lifecycle_manager", None)
     drain_data: dict[str, Any] = {"strategy_id": strategy_id}
+
+    # Intent precedes the external drain request so a crash between them
+    # retries into a traceable, idempotent (request_id-bound) path.
+    intent_id = _audit_intent(request, policy, "drain", body, payload_hash)
+
     if lifecycle_manager is not None and hasattr(lifecycle_manager, "request_drain"):
         receipt_obj = lifecycle_manager.request_drain(
             strategy_id=strategy_id,
@@ -895,8 +1030,27 @@ def drain_strategy(
             else str(receipt_obj)
         )
 
-    new_rev = store.increment_revision()
-    event_id = _record_audit(
+    receipt = CommandReceipt(
+        request_id=body.request_id,
+        command_type="drain",
+        status="APPLIED",
+        actor=policy.actor_class.value,
+        reason=body.reason,
+        expected_revision=body.expected_revision,
+        effective_revision=body.expected_revision + 1,
+        created_at_utc=datetime.now(UTC),
+        data=drain_data,
+        audit_event_id=intent_id,
+    )
+    new_rev = _commit_applied_or_stale(
+        store,
+        request_id=body.request_id,
+        payload_hash=payload_hash,
+        receipt=receipt,
+        expected_revision=body.expected_revision,
+    )
+
+    _record_audit(
         request,
         policy,
         command_type="drain",
@@ -905,22 +1059,8 @@ def drain_strategy(
         expected_revision=body.expected_revision,
         effective_revision=new_rev,
         payload_hash=payload_hash,
-        details=drain_data,
+        details={**drain_data, "intent_audit_event_id": intent_id},
     )
-
-    receipt = CommandReceipt(
-        request_id=body.request_id,
-        command_type="drain",
-        status="APPLIED",
-        actor=policy.actor_class.value,
-        reason=body.reason,
-        expected_revision=body.expected_revision,
-        effective_revision=new_rev,
-        created_at_utc=datetime.now(UTC),
-        data=drain_data,
-        audit_event_id=event_id,
-    )
-    store.save_idempotency(body.request_id, payload_hash, receipt)
     return receipt
 
 
@@ -1018,8 +1158,85 @@ def _command_receipt(
         validation_issues=issues,
         audit_event_id=event_id,
     )
-    store.save_idempotency(body.request_id, payload_hash, receipt)
+    # Echo (non-bumping) receipt in one fenced transaction; concurrent moves
+    # retry once instead of surfacing a raw store error.
+    _commit_record_resilient(
+        store,
+        request_id=body.request_id,
+        payload_hash=payload_hash,
+        receipt=receipt,
+    )
     return receipt
+
+
+def _commit_record_resilient(
+    store: ProductionCommandStore,
+    *,
+    request_id: str,
+    payload_hash: str,
+    receipt: CommandReceipt,
+    proposal_id: str | None = None,
+    proposal: dict[str, Any] | None = None,
+) -> None:
+    """Persist a non-bumping receipt; retries once on a concurrent revision move."""
+    try:
+        store.commit_record(
+            request_id,
+            payload_hash,
+            receipt,
+            expected_revision=store.get_revision(),
+            proposal_id=proposal_id,
+            proposal=proposal,
+        )
+    except _IdempotencyConflictError:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "CONFLICTING_IDEMPOTENCY_PAYLOAD",
+                "request_id": request_id,
+                "message": "Same request_id submitted with conflicting payload",
+            },
+        ) from None
+    except _StaleRevisionError:
+        store.commit_record(
+            request_id,
+            payload_hash,
+            receipt,
+            expected_revision=store.get_revision(),
+            proposal_id=proposal_id,
+            proposal=proposal,
+        )
+
+
+def _commit_applied_or_stale(
+    store: ProductionCommandStore,
+    *,
+    request_id: str,
+    payload_hash: str,
+    receipt: CommandReceipt,
+    expected_revision: int,
+    meta_updates: dict[str, str] | None = None,
+) -> int:
+    """Atomically bump revision and persist receipt; stale fence becomes HTTP 409."""
+    try:
+        return store.commit_applied(
+            request_id,
+            payload_hash,
+            receipt,
+            expected_revision=expected_revision,
+            meta_updates=meta_updates,
+        )
+    except _IdempotencyConflictError:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "CONFLICTING_IDEMPOTENCY_PAYLOAD",
+                "request_id": request_id,
+                "message": "Same request_id submitted with conflicting payload",
+            },
+        ) from None
+    except _StaleRevisionError:
+        raise _stale_revision(request_id, expected_revision, store.get_revision()) from None
 
 
 def _stale_revision(request_id: str, expected: int, current: int) -> HTTPException:
@@ -1416,7 +1633,7 @@ def reset_kill_switch(
     principal = getattr(request.state, "principal", None)
     operator = f"dashboard:{getattr(principal, 'subject', 'unknown')}"
     now = datetime.now(UTC)
-    _audit_intent(request, policy, "kill-switch/reset", body, payload_hash)
+    intent_id = _audit_intent(request, policy, "kill-switch/reset", body, payload_hash)
     evidence = HealthEvidence(
         timestamp_utc=report.evaluated_at,
         reconciliation_healthy=True,
@@ -1442,11 +1659,37 @@ def reset_kill_switch(
     except (PermissionError, TimeoutError, ValueError) as exc:
         return respond("BLOCKED", (f"RESET_REJECTED:{type(exc).__name__}",))
 
-    store.increment_revision()
-    return respond(
-        "APPLIED",
+    receipt = CommandReceipt(
+        request_id=body.request_id,
+        command_type="kill-switch/reset",
+        status="APPLIED",
+        actor=policy.actor_class.value,
+        reason=body.reason,
+        expected_revision=body.expected_revision,
+        effective_revision=body.expected_revision + 1,
+        created_at_utc=datetime.now(UTC),
         data={
             "kill_switch_active": False,
             "next_step": "Entries stay paused: run Resume once its own gates pass.",
         },
+        audit_event_id=intent_id,
     )
+    new_rev = _commit_applied_or_stale(
+        store,
+        request_id=body.request_id,
+        payload_hash=payload_hash,
+        receipt=receipt,
+        expected_revision=body.expected_revision,
+    )
+    _record_audit(
+        request,
+        policy,
+        command_type="kill-switch/reset",
+        status="APPLIED",
+        reason=body.reason,
+        expected_revision=body.expected_revision,
+        effective_revision=new_rev,
+        payload_hash=payload_hash,
+        details={"intent_audit_event_id": intent_id},
+    )
+    return receipt

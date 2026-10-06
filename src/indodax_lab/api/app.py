@@ -50,6 +50,8 @@ def create_app(
     release_manager: Any = None,
     reconciliation_service: Any = None,
     command_audit_sink: Any = None,
+    command_store: Any = None,
+    command_store_path: str | Path | None = None,
     principal_resolver: Callable[[Request], Principal | None] | None = None,
     command_scope: str | None = None,
     approval_store: Any = None,
@@ -129,6 +131,13 @@ def create_app(
     app.state.release_manager = release_manager
     app.state.reconciliation_service = reconciliation_service
     app.state.command_audit_sink = command_audit_sink
+    if command_store is None and command_store_path is not None:
+        # File-backed durable command store; without a path the store stays
+        # in-memory (ephemeral) and command-state honestly reports is_durable.
+        from indodax_lab.api.routers.production_commands import ProductionCommandStore
+
+        command_store = ProductionCommandStore(path=command_store_path)
+    app.state.command_store = command_store
     app.state.commands_enabled = enable_commands
     app.state.command_scope = command_scope
     app.state.approval_store = approval_store
