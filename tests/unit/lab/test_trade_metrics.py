@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from indodax_lab.evaluation.trade_metrics import compute_gross_metrics
+from indodax_lab.evaluation.trade_metrics import compute_gross_metrics, realized_equity_curve
 
 
 def trades(*pnls: str) -> list[dict]:
@@ -119,3 +119,36 @@ def test_a_trade_closed_outside_the_window_is_refused_not_clipped() -> None:
     late = {**_timed("10", 3), "closed_at": "2025-06-01T00:00:00+00:00"}
     m = compute_gross_metrics([late], "1000", window=WINDOW_60)
     assert m["sharpe"]["status"] == "UNAVAILABLE" and "outside" in m["sharpe"]["reason"]
+
+
+# -- Realized-equity curve for the Compare panel -------------------------------------------
+
+CURVE_WINDOW = {"start": "2025-01-01T00:00:00+00:00", "end": "2025-01-05T00:00:00+00:00"}
+
+
+def test_equity_curve_compounds_daily_pnl_over_the_window_and_says_gross() -> None:
+    curve = realized_equity_curve([_timed("100", 2), _timed("-40", 4)], "1000", CURVE_WINDOW)
+    assert curve["status"] == "AVAILABLE"
+    assert [p["at"] for p in curve["points"]] == [
+        "2025-01-01", "2025-01-02", "2025-01-03", "2025-01-04", "2025-01-05",
+    ]
+    assert [p["equity"] for p in curve["points"]] == ["1000", "1100", "1100", "1060", "1060"]
+    assert "gross" in curve["reason"].lower()
+
+
+def test_equity_curve_needs_timestamps_a_window_and_a_positive_capital() -> None:
+    assert realized_equity_curve([_trade("10")], "1000", CURVE_WINDOW)["status"] == "UNAVAILABLE"
+    assert realized_equity_curve([_timed("10", 2)], "1000", None)["status"] == "UNAVAILABLE"
+    assert realized_equity_curve([_timed("10", 2)], "0", CURVE_WINDOW)["status"] == "UNAVAILABLE"
+
+
+def test_equity_curve_refuses_a_trade_closed_outside_the_window() -> None:
+    late = {**_timed("10", 2), "closed_at": "2025-06-01T00:00:00+00:00"}
+    curve = realized_equity_curve([late], "1000", CURVE_WINDOW)
+    assert curve["status"] == "UNAVAILABLE" and "outside" in curve["reason"]
+
+
+def test_equity_curve_with_no_closed_trades_is_a_flat_line_at_capital() -> None:
+    curve = realized_equity_curve([], "1000", CURVE_WINDOW)
+    assert curve["status"] == "AVAILABLE"
+    assert [p["equity"] for p in curve["points"]] == ["1000"] * 5
