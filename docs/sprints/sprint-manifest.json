@@ -3722,8 +3722,8 @@
         "Report downside dan net utility"
       ],
       "files": [
-        "src/indodax_lab/models/m03.py",
-        "tests/unit/lab/models/test_m03.py"
+        "src/indodax_lab/models/m03_rf_regime.py",
+        "tests/unit/lab/models/test_m03_rf_regime.py"
       ],
       "type": "research",
       "tier": "EXTENSION",
@@ -3811,8 +3811,8 @@
         "Tail target tidak masuk input"
       ],
       "files": [
-        "src/indodax_lab/models/m04.py",
-        "tests/unit/lab/models/test_m04.py"
+        "src/indodax_lab/models/m04_quantile_risk.py",
+        "tests/unit/lab/models/test_m04_quantile_risk.py"
       ],
       "type": "research",
       "tier": "EXTENSION",
@@ -3901,8 +3901,8 @@
         "Compare base vs filtered pada same candidates"
       ],
       "files": [
-        "src/indodax_lab/models/m05.py",
-        "tests/unit/lab/models/test_m05.py"
+        "src/indodax_lab/models/m05_meta_label.py",
+        "tests/unit/lab/models/test_m05_meta_label.py"
       ],
       "type": "research",
       "tier": "EXTENSION",
@@ -3990,8 +3990,8 @@
         "Missing data berbeda dari anomaly market"
       ],
       "files": [
-        "src/indodax_lab/models/m06.py",
-        "tests/unit/lab/models/test_m06.py"
+        "src/indodax_lab/models/m06_anomaly_gate.py",
+        "tests/unit/lab/models/test_m06_anomaly_gate.py"
       ],
       "type": "research",
       "tier": "EXTENSION",
@@ -4348,9 +4348,8 @@
       ],
       "files": [
         "src/indodax_lab/models/artifacts.py",
-        "src/indodax_lab/models/trainer.py",
-        "src/indodax_lab/cli/train_model.py",
-        "tests/integration/lab/test_ml_walk_forward.py"
+        "src/indodax_lab/models/__init__.py",
+        "tests/unit/lab/models/test_ml04_bundle_loader.py"
       ],
       "type": "integration",
       "tier": "CORE",
@@ -5054,7 +5053,7 @@
       ],
       "files": [
         "src/indodax_lab/orchestration/dag.py",
-        "src/indodax_lab/orchestration/policies.py",
+        "src/indodax_lab/evaluation/gates.py",
         "src/indodax_lab/cli/schedule_research.py",
         "tests/unit/lab/orchestration/test_repeat_policy.py"
       ],
@@ -5338,9 +5337,9 @@
         "Manual intent bukan ground truth"
       ],
       "files": [
+        "src/indodax_lab/paper/__init__.py",
         "src/indodax_lab/paper/contracts.py",
-        "src/indodax_lab/paper/runner.py",
-        "tests/integration/lab/test_shadow_replay.py"
+        "tests/unit/lab/paper/test_forward_decisions.py"
       ],
       "type": "feature",
       "tier": "CORE",
@@ -5433,8 +5432,8 @@
       ],
       "files": [
         "src/indodax_lab/paper/portfolio.py",
-        "src/indodax_lab/paper/reconciliation.py",
-        "tests/integration/lab/test_shadow_restart.py"
+        "src/indodax_lab/paper/__init__.py",
+        "tests/unit/lab/paper/test_shared_reconciliation.py"
       ],
       "type": "safety",
       "tier": "CORE",
@@ -12044,11 +12043,10 @@
         "Navigation remains grouped and usable on desktop and smartphone"
       ],
       "files": [
-        "frontend/src/app/Shell.tsx",
-        "frontend/src/app/ContextSwitcher.tsx",
-        "frontend/src/app/CapabilityBoundary.tsx",
-        "frontend/src/components/StatusStrip.tsx",
-        "frontend/src/app/CapabilityBoundary.test.tsx"
+        "frontend/src/app/App.tsx",
+        "frontend/src/app/context.ts",
+        "frontend/src/app/context.test.ts",
+        "frontend/src/styles/tokens.css"
       ],
       "type": "integration",
       "tier": "CORE",
@@ -14043,6 +14041,10 @@
         "APP-11"
       ],
       "goal": "Expose durable ExperimentService lifecycle, validation, execution, results, order traces, and downloads to HTTP API and frontend UI without memory-only stubs.",
+      "files": [
+        "src/indodax_lab/web/research_services.py",
+        "tests/unit/lab/web/test_research_services.py"
+      ],
       "type": "integration",
       "tier": "CORE",
       "spec": "docs/sprints/local-application/APP-12-durable-experiment-api-and-ui.md",
@@ -14111,6 +14113,10 @@
         "APP-12"
       ],
       "goal": "Wire durable domain owners (CandidateRegistry, AgentFactory, TournamentService, PortfolioShadowService, PromotionService) to HTTP API and frontend read/action pages without memory-only stubs, fake qualification, or live authority.",
+      "files": [
+        "src/indodax_lab/web/research_services.py",
+        "tests/unit/lab/web/test_research_services.py"
+      ],
       "type": "integration",
       "tier": "CORE",
       "spec": "docs/sprints/local-application/APP-13-research-lifecycle-adapters.md",
