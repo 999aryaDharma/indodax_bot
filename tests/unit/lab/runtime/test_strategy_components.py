@@ -17,6 +17,7 @@ import pytest
 from indodax_lab.backtest.costs import OrderSide
 from indodax_lab.backtest.events import MarketBar
 from indodax_lab.backtest.feature_replay import (
+    CONTEXT_COMPONENTS,
     STRATEGY_FEATURE_COLUMNS,
     build_strategy_feature_rows,
 )
@@ -43,7 +44,8 @@ from indodax_lab.strategies.store import StrategyService
 PAIR = "btc_idr"
 START = datetime(2024, 1, 1, tzinfo=UTC)
 HOUR = timedelta(hours=1)
-COMPONENTS = tuple(sorted(STRATEGY_FEATURE_COLUMNS))
+# Context-bound components (listing age, higher-timeframe EMAs) are driven in test_context_strategies.
+COMPONENTS = tuple(sorted(set(STRATEGY_FEATURE_COLUMNS) - CONTEXT_COMPONENTS))
 WINDOW = 50
 
 
@@ -229,8 +231,8 @@ def test_an_ineligible_event_bar_never_lets_an_older_row_decide(component: str, 
     bars = _series(300, seed=7)
     real = replay.build_strategy_feature_rows
 
-    def last_row_ineligible(window, features):
-        frame = real(window, features)
+    def last_row_ineligible(window, features, **context):
+        frame = real(window, features, **context)
         frame.loc[frame.index[-1], "eligible"] = False
         return frame
 

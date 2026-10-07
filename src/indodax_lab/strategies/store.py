@@ -10,7 +10,7 @@ import threading
 import uuid
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -105,6 +105,41 @@ class _S02Parameters(_PairParameters):
     atr_multiplier: float = Field(default=2.0, gt=0)
 
 
+class _C08Parameters(_PairParameters):
+    daily_max_age_hours: float = Field(default=36, gt=0)
+    four_hour_max_age_hours: float = Field(default=6, gt=0)
+    trigger_lookback_bars: Literal[20] = 20
+    ema_fast_period: Literal[20] = 20
+    ema_slow_period: Literal[50] = 50
+    atr_multiplier: float = Field(default=2.0, gt=0)
+    desired_qty: Decimal = Field(default=Decimal("0.1"), gt=0)
+
+
+class _C10Parameters(_PairParameters):
+    trend_member_id: str = "C01"
+    trend_member_version: str = "1.0.0"
+    reversion_member_id: str = "C07"
+    reversion_member_version: str = "1.0.0"
+    regime_feature: str = "regime"
+    trend_regimes: list[str] = Field(default_factory=lambda: ["trending", "trend_up", "bull"])
+    reversion_regimes: list[str] = Field(default_factory=lambda: ["sideways", "range", "neutral"])
+
+
+class _S03Parameters(_PairParameters):
+    min_volume_z: float = Field(default=2.0, gt=0)
+    max_24h_log_return: float = Field(default=0.25, gt=0)
+    atr_multiplier: float = Field(default=2.0, gt=0)
+    target_notional_idr: Decimal = Field(default=Decimal("10000"), ge=Decimal("10000"))
+
+
+class _S06Parameters(_PairParameters):
+    minimum_listing_age_days: int = Field(default=180, ge=0)
+    max_24h_log_return: float = Field(default=0.25, gt=0)
+    min_history_completeness: float = Field(default=0.95, gt=0, le=1)
+    atr_multiplier: float = Field(default=2.0, gt=0)
+    target_notional_idr: Decimal = Field(default=Decimal("10000"), ge=Decimal("10000"))
+
+
 _PARAMETER_MODELS: dict[str, type[BaseModel]] = {
     "C01": _C01Parameters,
     "C02": _C02Parameters,
@@ -112,8 +147,12 @@ _PARAMETER_MODELS: dict[str, type[BaseModel]] = {
     "C05": _C05Parameters,
     "C06": _C06Parameters,
     "C07": _C07Parameters,
+    "C08": _C08Parameters,
     "C09": _C09Parameters,
+    "C10": _C10Parameters,
     "S02": _S02Parameters,
+    "S03": _S03Parameters,
+    "S06": _S06Parameters,
 }
 # Components the Research runtime can actually run end to end: a governed manifest, a feature
 # builder (`backtest/feature_replay.py`) and a decision function.
@@ -134,6 +173,39 @@ _COMPONENTS: dict[str, tuple[str, tuple[str, ...], dict[str, Any]]] = {
         dict(_ATR_STOP),
     ),
     "S02": ("squeeze_expansion", ("close", "base_volume", "atr_14"), dict(_ATR_STOP)),
+    "S03": (
+        "abnormal_volume_continuation",
+        ("volume_z_20_1h", "log_ret_24_1h", "atr_pct_14_1h", "pump_manipulation_flag"),
+        dict(_ATR_STOP),
+    ),
+    "S06": (
+        "post_listing_momentum",
+        ("log_ret_24_1h", "atr_pct_14_1h", "bar_completeness_24_1h", "log_listing_age_days"),
+        dict(_ATR_STOP),
+    ),
+    "C08": (
+        "multi_timeframe_confirmation",
+        (
+            "atr_14",
+            "lower_prev_20_high",
+            "daily_close",
+            "daily_ema_fast",
+            "daily_ema_slow",
+            "four_hour_close",
+            "four_hour_ema_fast",
+            "four_hour_ema_slow",
+        ),
+        dict(_ATR_STOP),
+    ),
+    "C10": (
+        "regime_ensemble",
+        ("close", "bb_width", "bb_z", "rsi_14", "adx_14", "di_spread_14", "regime", "atr_14"),
+        {
+            "kind": "atr_stop_and_target",
+            "version": "v1",
+            "atr_parameter": "atr_multiplier",
+        },
+    ),
     "C02": (
         "trend_pullback",
         ("close", "ema_fast", "ema_slow", "low", "atr_14"),

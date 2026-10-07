@@ -1,5 +1,5 @@
 strategy_id: "C08"
-version: "1.0.0"
+version: "1.1.0"
 family: "multi_timeframe_confirmation"
 universe_tier: "top_liquid"
 timeframes:
@@ -12,6 +12,8 @@ parameters:
   daily_max_age_hours: 36
   four_hour_max_age_hours: 6
   trigger_lookback_bars: 20
+  ema_fast_period: 20
+  ema_slow_period: 50
   atr_multiplier: 2.0
   desired_qty: "0.1"
 risk_profile:
@@ -19,4 +21,4 @@ risk_profile:
   stop_loss_pct: 0.02
 split: "train"
 status: "active"
-description: "Closed daily and 4h trend aligned with lower timeframe breakout trigger"
+description: "Closed daily and 4h trend (close > EMA50 and EMA20 > EMA50) aligned with a 20-bar 1h breakout trigger"

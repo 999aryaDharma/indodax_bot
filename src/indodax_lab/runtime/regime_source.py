@@ -20,13 +20,13 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
-from decimal import Decimal
+from datetime import timedelta
 
 import pandas as pd
 
 from indodax_lab.backtest.events import MarketBar
 from indodax_lab.features.technical import adx_di
+from indodax_lab.runtime.context_features import aggregate_intraday_bars, contiguous_segments
 from indodax_lab.runtime.regime import CausalRegimeObservation, RegimeState
 
 REGIME_POLICY_ID = "regime-daily-adx-ema200-v1"
@@ -39,61 +39,9 @@ ADX_STRONG = 0.35
 REGIME_MAX_AGE = timedelta(hours=36)
 
 
-_DAY = timedelta(days=1)
-
-
-def _utc_day(ts: datetime) -> datetime:
-    return datetime(ts.year, ts.month, ts.day, tzinfo=UTC)
-
-
 def daily_bars_from_intraday(bars: Sequence[MarketBar]) -> list[MarketBar]:
-    """Aggregate closed intraday bars into COMPLETE UTC-day bars only.
-
-    A day is produced only when its bars tile ``[D, D+1)`` contiguously; an
-    incomplete day is dropped (a hole, never a guessed bar). Exact Decimal
-    arithmetic; available no earlier than the day close.
-    """
-    by_key: dict[tuple[str, datetime], list[MarketBar]] = {}
-    for bar in bars:
-        if bar.is_closed:
-            by_key.setdefault((bar.pair, _utc_day(bar.open_time)), []).append(bar)
-    daily: list[MarketBar] = []
-    for (pair, day), group in sorted(by_key.items()):
-        group.sort(key=lambda b: b.open_time)
-        tiles = group[0].open_time == day and group[-1].close_time == day + _DAY and all(
-            a.close_time == b.open_time for a, b in zip(group, group[1:], strict=False)
-        )
-        if not tiles:
-            continue
-        available = max((b.available_at or b.close_time) for b in group)
-        daily.append(
-            MarketBar(
-                pair=pair,
-                open_time=day,
-                close_time=day + _DAY,
-                open=group[0].open,
-                high=max(b.high for b in group),
-                low=min(b.low for b in group),
-                close=group[-1].close,
-                base_volume=sum((b.base_volume for b in group), Decimal(0)),
-                quote_volume=sum((b.quote_volume for b in group), Decimal(0)),
-                available_at=max(available, day + _DAY),
-            )
-        )
-    return daily
-
-
-def _segments(bars: Sequence[MarketBar]) -> list[list[MarketBar]]:
-    segments: list[list[MarketBar]] = []
-    for bar in bars:
-        if not bar.is_closed:
-            continue
-        prev = segments[-1][-1] if segments else None
-        if prev is not None and prev.pair == bar.pair and prev.close_time == bar.open_time:
-            segments[-1].append(bar)
-        else:
-            segments.append([bar])
-    return segments
+    """Complete UTC-day bars only (see ``context_features.aggregate_intraday_bars``)."""
+    return aggregate_intraday_bars(bars, hours=24)
 
 
 def _classify(adx: float, close: float, ema: float) -> tuple[RegimeState, str]:
@@ -113,7 +61,7 @@ def _classify(adx: float, close: float, ema: float) -> tuple[RegimeState, str]:
 def classify_daily_regimes(bars: Sequence[MarketBar]) -> list[CausalRegimeObservation]:
     """One observation per closed daily bar, ordered by pair then close time."""
     observations: list[CausalRegimeObservation] = []
-    for segment in _segments(sorted(bars, key=lambda b: (b.pair, b.close_time))):
+    for segment in contiguous_segments(bars):
         closes = pd.Series([float(b.close) for b in segment], dtype="float64")
         highs = pd.Series([float(b.high) for b in segment], dtype="float64")
         lows = pd.Series([float(b.low) for b in segment], dtype="float64")

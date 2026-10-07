@@ -955,16 +955,21 @@ class ExperimentService:
         if self._candidate_factory is not None:
             return self._candidate_factory(plan, pair)
         from indodax_lab.backtest.events import MarketBar
+        from indodax_lab.runtime.context_features import build_mtf_context, first_seen_by_pair
         from indodax_lab.runtime.regime_source import regimes_for_intraday_bars
 
-        # E1: the causal daily regime (complete UTC days of this replay's own
-        # closed bars) feeds regime-routed strategies such as C07; others
-        # ignore it. Each observation is available only at its day close.
+        # E1: causal context derived from this replay's own closed bars. The daily regime feeds
+        # regime-routed strategies (C07, C10); listing age (S06) and the daily / 4h EMA tables
+        # (C08) are built only when the plan asks for those features. Each row is available
+        # only at its bucket close; absent context leaves rows ineligible, never defaulted.
         bars = [e.observation for e in events if isinstance(e.observation, MarketBar)]
-        return _PlanBoundCandidate(
-            CandidateRuntime.load_plan(plan, regimes=regimes_for_intraday_bars(bars)),
-            plan.plan_digest,
-        )
+        wanted = set(plan.plan.ordered_feature_names)
+        context: dict[str, Any] = {"regimes": regimes_for_intraday_bars(bars)}
+        if "log_listing_age_days" in wanted:
+            context["listing_first_seen"] = first_seen_by_pair(bars)
+        if wanted & {"daily_ema_fast", "four_hour_ema_fast"}:
+            context["mtf_context"] = build_mtf_context(bars)
+        return _PlanBoundCandidate(CandidateRuntime.load_plan(plan, **context), plan.plan_digest)
 
     def _execute_children(
         self,

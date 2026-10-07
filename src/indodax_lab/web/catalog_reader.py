@@ -21,15 +21,11 @@ from indodax_lab.strategies.store import RUNNABLE_COMPONENTS
 # missing input; none of them is guessed or defaulted.
 BLOCKERS = {
     "C04": "ranks several pairs against each other and needs listing dates: the runtime replays one pair",
-    "C08": "reads daily and 4h EMA columns whose periods its spec does not define, and needs closed 4h/1d bars: not built",
-    "C10": "routes C01/C07 by the causal daily regime; the regime source exists but C10 is not a runnable component yet",
     "C11": "allocates across pairs from cross-pair volatility: the runtime replays one pair",
     "C12": "ranks relative strength across pairs: the runtime replays one pair",
     "S01": "needs order-book depth and spread, which candles do not carry",
-    "S03": "needs a pump-manipulation flag that has no governed source",
     "S04": "needs a level-5 order book and 10 s trade imbalance, which candles do not carry",
     "S05": "needs the bid/ask spread, which candles do not carry",
-    "S06": "needs listing age and bar completeness context: not available per bar",
     "S07": "needs order-book depth and spread, which candles do not carry",
     "S08": "needs a level-5 order book, mid price and trade imbalance, which candles do not carry",
 }

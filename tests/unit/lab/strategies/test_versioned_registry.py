@@ -186,7 +186,7 @@ def test_rw2_01_program_4_component_metadata_yaml_and_durable_reload(tmp_path) -
     service = _service(tmp_path)
     components = service.component_metadata()
     assert {component.component_id for component in components} == {
-        "C01", "C02", "C03", "C05", "C06", "C07", "C09", "S02",
+        "C01", "C02", "C03", "C05", "C06", "C07", "C08", "C09", "C10", "S02", "S03", "S06",
     }
     assert all(component.parameter_schema_version for component in components)
     assert all("import_path" not in component.model_dump(mode="json") for component in components)

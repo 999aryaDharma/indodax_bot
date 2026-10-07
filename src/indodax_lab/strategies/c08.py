@@ -38,6 +38,13 @@ def c08_decide(
     daily_max_age = timedelta(hours=daily_age_hours)
     four_hour_max_age = timedelta(hours=four_hour_age_hours)
     trigger_lookback = int(params.get("trigger_lookback_bars", 20))
+    # 1.1.0: the daily/4h context tables are built with EMA20/EMA50 (runtime/context_features.py);
+    # a spec that asks for other periods would silently be fed the wrong columns.
+    if (
+        int(params.get("ema_fast_period", 20)) != 20
+        or int(params.get("ema_slow_period", 50)) != 50
+    ):
+        raise ValueError("C08_EMA_PERIODS_UNSUPPORTED")
     atr_multiplier = float(params.get("atr_multiplier", 2.0))
     desired_qty = Decimal(str(params.get("desired_qty", "0.1")))
     if trigger_lookback < 1:

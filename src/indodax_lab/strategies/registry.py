@@ -35,8 +35,12 @@ _BUILTIN_IMPLEMENTATIONS = {
     "C05": ("c05", "c05_decide"),
     "C06": ("c06", "c06_decide"),
     "C07": ("c07", "c07_decide"),
+    "C08": ("c08", "c08_decide"),
     "C09": ("c09", "c09_decide"),
+    "C10": ("c10", "c10_decide"),
     "S02": ("s02", "s02_decide"),
+    "S03": ("s03", "s03_decide"),
+    "S06": ("s06", "s06_decide"),
     "S08": ("s08", "s08_decide"),
 }
 

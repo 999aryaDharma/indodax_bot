@@ -187,7 +187,41 @@ def test_experiment_replay_passes_causal_regimes_to_runtime(monkeypatch) -> None
     service = svc.ExperimentService.__new__(svc.ExperimentService)
     service._candidate_factory = None
     events = [SimpleNamespace(observation=bar) for bar in _hourly(3)]
-    service._candidate_for(SimpleNamespace(plan_digest="d" * 64), "eth_idr", events)
+    plan = SimpleNamespace(plan_digest="d" * 64, plan=SimpleNamespace(ordered_feature_names=()))
+    service._candidate_for(plan, "eth_idr", events)
     regimes = captured["regimes"]
     assert [r.as_of for r in regimes] == [T0 + DAY, T0 + 2 * DAY, T0 + 3 * DAY]
     assert all(r.regime == RegimeState.UNKNOWN for r in regimes)  # 3 days = warmup
+
+
+def test_experiment_replay_builds_listing_and_mtf_context_only_when_the_plan_asks(
+    monkeypatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from indodax_lab.evaluation import experiment_service as svc
+
+    seen: list[dict] = []
+
+    def fake_load_plan(plan, **deps):
+        seen.append(deps)
+        return SimpleNamespace()
+
+    monkeypatch.setattr(svc.CandidateRuntime, "load_plan", staticmethod(fake_load_plan))
+    service = svc.ExperimentService.__new__(svc.ExperimentService)
+    service._candidate_factory = None
+    events = [SimpleNamespace(observation=bar) for bar in _hourly(3)]
+
+    def plan(names):
+        return SimpleNamespace(
+            plan_digest="d" * 64, plan=SimpleNamespace(ordered_feature_names=names)
+        )
+
+    service._candidate_for(plan(("atr_14",)), "eth_idr", events)
+    service._candidate_for(
+        plan(("log_listing_age_days", "daily_ema_fast", "four_hour_ema_fast")), "eth_idr", events
+    )
+    assert set(seen[0]) == {"regimes"}
+    assert set(seen[1]) == {"regimes", "listing_first_seen", "mtf_context"}
+    assert seen[1]["listing_first_seen"] == {"eth_idr": T0}
+    assert set(seen[1]["mtf_context"]["eth_idr"]) == {"daily", "four_hour"}

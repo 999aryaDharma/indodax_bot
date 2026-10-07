@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import hashlib
 from collections import OrderedDict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
@@ -260,6 +260,8 @@ class CandidateRuntime:
         strategy_resolver: Callable[[ArtifactRef], RegisteredStrategy] | None = None,
         models: ModelRegistry | None = None,
         regimes: Sequence[Any] | None = None,
+        listing_first_seen: Mapping[str, Any] | None = None,
+        mtf_context: Mapping[str, Mapping[str, Any]] | None = None,
         feature_registry: Any | None = None,
         model_isolation: Any | None = None,
     ) -> None:
@@ -268,6 +270,10 @@ class CandidateRuntime:
         self._pipeline = pipeline
         self._models = models
         self._regimes = tuple(regimes) if regimes is not None else ()
+        # E1 context the bar window cannot supply: first-candle time per pair (S06 listing age)
+        # and closed daily / 4h EMA tables per pair (C08). Absent context -> rows ineligible.
+        self._listing_first_seen = dict(listing_first_seen or {})
+        self._mtf_context = {pair: dict(tables) for pair, tables in (mtf_context or {}).items()}
 
         # Verify candidate/package linkage before any evaluation.
         if candidate is not None:
@@ -555,6 +561,10 @@ class CandidateRuntime:
         component = str(strategy_id).rsplit("-", 1)[-1]
         return component if component in STRATEGY_FEATURE_COLUMNS else None
 
+    def _component_id(self) -> str:
+        strategy_id = getattr(getattr(self._strategy, "specification", None), "strategy_id", "")
+        return str(strategy_id).rsplit("-", 1)[-1]
+
     def _is_c07(self, expected: tuple[str, ...]) -> bool:
         """Which technical feature family the plan asks for.
 
@@ -563,8 +573,8 @@ class CandidateRuntime:
         """
         strategy_id = getattr(getattr(self._strategy, "specification", None), "strategy_id", "")
         if self._gate is not None:
-            return strategy_id == "C07"
-        return strategy_id == "C07" or any(
+            return strategy_id.rsplit("-", 1)[-1] in ("C07", "C10")
+        return strategy_id.rsplit("-", 1)[-1] in ("C07", "C10") or any(
             col in expected
             for col in ("bb_width", "bb_z", "rsi_14", "adx_14", "di_spread_14", "regime")
         )
@@ -590,7 +600,13 @@ class CandidateRuntime:
                 build_strategy_feature_rows,
             )
 
-            return build_strategy_feature_rows(bars, STRATEGY_FEATURE_COLUMNS[component])
+            pair = getattr(event.observation, "pair", None)
+            return build_strategy_feature_rows(
+                bars,
+                STRATEGY_FEATURE_COLUMNS[component],
+                listing_first_seen=self._listing_first_seen.get(pair),
+                mtf_context=self._mtf_context.get(pair),
+            )
         is_c07 = self._is_c07(expected)
 
         if is_c07:
@@ -603,9 +619,13 @@ class CandidateRuntime:
 
             # A daily regime older than 36 h is stale: the row carries no
             # regime and C07 abstains rather than trading on an old label.
-            return build_c07_feature_rows(
+            rows = build_c07_feature_rows(
                 bars, regimes=all_regimes, max_regime_age=REGIME_MAX_AGE
             )
+            if self._component_id() == "C10":
+                # C10 routes to C01 (breakout) or C07 (reversion): C01 also reads volume.
+                rows["base_volume"] = [float(bar.base_volume) for bar in bars]
+            return rows
 
         return build_c02_feature_rows(bars)
 

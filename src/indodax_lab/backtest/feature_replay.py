@@ -13,7 +13,7 @@ to the ReplayBacktestEngine interface.  All temporal invariants are enforced:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -626,11 +626,144 @@ STRATEGY_FEATURE_COLUMNS: dict[str, tuple[str, ...]] = {
     "C06": ("adx_14", "di_spread_14", "atr_14"),
     "C09": ("vwap_dev_24_1h", "ema20_slope_5_1h", "adx_14_1h", "atr_14"),
     "S02": ("atr_14",),
+    "S03": ("volume_z_20_1h", "log_ret_24_1h", "atr_pct_14_1h", "pump_manipulation_flag"),
+    "S06": ("log_ret_24_1h", "atr_pct_14_1h", "bar_completeness_24_1h", "log_listing_age_days"),
+    "C08": (
+        "atr_14",
+        "lower_prev_20_high",
+        "daily_close",
+        "daily_ema_fast",
+        "daily_ema_slow",
+        "four_hour_close",
+        "four_hour_ema_fast",
+        "four_hour_ema_slow",
+    ),
 }
+
+#: Components whose features need context the bar window alone cannot supply (listing age,
+#: higher-timeframe EMA tables): the runtime must be given that context explicitly.
+CONTEXT_COMPONENTS = frozenset({"S06", "C08"})
+
+
+#: S03 pump-manipulation rule (owner decision 2026-10-07): a bar is raw-flagged when its 1-bar
+#: return exceeds 3 x ATR% with volume z > 4, or its 24 h log return exceeds 0.25; the flagged
+#: bar and the 24 bars after it block entries.
+PUMP_ATR_MULTIPLE = 3.0
+PUMP_VOLUME_Z = 4.0
+PUMP_LOG_RETURN_24H = 0.25
+PUMP_COOLDOWN_BARS = 24
+#: C08 trigger: previous 20-bar high (current bar excluded).
+TRIGGER_LOOKBACK_BARS = 20
+_MTF_PREFIXES = ("daily", "four_hour")
+_MTF_VALUE_NAMES = ("close", "ema_fast", "ema_slow")
+_MTF_FEATURES = frozenset(f"{p}_{n}" for p in _MTF_PREFIXES for n in _MTF_VALUE_NAMES)
+#: Features that need bar timestamps or external context, not just OHLCV arrays.
+_BAR_AWARE_FEATURES = frozenset(
+    {"pump_manipulation_flag", "bar_completeness_24_1h", "log_listing_age_days"}
+    | {f"lower_prev_{TRIGGER_LOOKBACK_BARS}_high"}
+    | _MTF_FEATURES
+)
+
+
+def _pump_flags(highs: pd.Series, lows: pd.Series, closes: pd.Series, volumes: pd.Series) -> list:
+    """Per-bar S03 flag: True / False, or None while any input is still warming up."""
+    import numpy as np
+
+    from indodax_lab.features import technical as ta
+
+    ret1 = closes.div(closes.shift(1)).sub(1.0).to_numpy(dtype="float64")
+    atr_pct = ta.atr_pct(highs, lows, closes, period=14).to_numpy(dtype="float64")
+    volz = ta.volume_zscore(volumes, period=20).to_numpy(dtype="float64")
+    lr24 = ta.log_return(closes, periods=24).to_numpy(dtype="float64")
+    with np.errstate(invalid="ignore"):
+        a_known = np.isfinite(ret1) & np.isfinite(atr_pct) & np.isfinite(volz)
+        a = a_known & (ret1 > PUMP_ATR_MULTIPLE * atr_pct) & (volz > PUMP_VOLUME_Z)
+        b_known = np.isfinite(lr24)
+        b = b_known & (lr24 > PUMP_LOG_RETURN_24H)
+    raw_true = a | b
+    raw_known = raw_true | (a_known & b_known)
+    window = PUMP_COOLDOWN_BARS + 1
+    flagged = pd.Series(raw_true.astype(float)).rolling(window, min_periods=1).max().to_numpy() > 0
+    settled = (
+        pd.Series(raw_known.astype(float)).rolling(window, min_periods=window).min().to_numpy()
+        == 1.0
+    )
+    return [True if f else (False if k else None) for f, k in zip(flagged, settled, strict=True)]
+
+
+def _hourly_completeness(bars: Sequence[MarketBar]) -> np.ndarray:
+    """Share of the trailing 24 hourly slots that hold a bar, from real timestamps."""
+    import numpy as np
+
+    closes = [bar.close_time for bar in bars]
+    out = np.full(len(closes), np.nan, dtype="float64")
+    start = 0
+    for index, ts in enumerate(closes):
+        floor = ts - timedelta(hours=24)
+        while closes[start] <= floor:
+            start += 1
+        out[index] = (index - start + 1) / 24.0
+    return out
+
+
+def _listing_age_log(bars: Sequence[MarketBar], first_seen: datetime | None) -> np.ndarray:
+    import math
+
+    import numpy as np
+
+    if first_seen is None:
+        return np.full(len(bars), np.nan, dtype="float64")
+    return np.array(
+        [
+            math.log1p(max((bar.close_time - first_seen).total_seconds(), 0.0) / 86400.0)
+            for bar in bars
+        ],
+        dtype="float64",
+    )
+
+
+def _attach_mtf_context(
+    frame: pd.DataFrame, mtf_context: Mapping[str, pd.DataFrame] | None
+) -> pd.DataFrame:
+    """As-of join of closed daily / 4h rows: only rows READY at the signal time are visible."""
+    import numpy as np
+
+    signal_ts = pd.DatetimeIndex(frame["decision_ts"]).asi8
+    n = len(frame)
+    for prefix in _MTF_PREFIXES:
+        table = (mtf_context or {}).get(prefix)
+        cols: dict[str, Any] = {
+            f"{prefix}_{name}": np.full(n, np.nan, dtype="float64") for name in _MTF_VALUE_NAMES
+        }
+        closed = np.full(n, None, dtype=object)
+        decision = np.full(n, None, dtype=object)
+        ready = np.full(n, None, dtype=object)
+        if table is not None and len(table):
+            table = table.sort_values(["row_ready_at", "decision_ts"]).reset_index(drop=True)
+            ready_ns = pd.DatetimeIndex(table["row_ready_at"]).asi8
+            idx = np.searchsorted(ready_ns, signal_ts, side="right") - 1
+            for row, k in enumerate(idx):
+                if k < 0:
+                    continue
+                for name in _MTF_VALUE_NAMES:
+                    cols[f"{prefix}_{name}"][row] = table[name].iloc[k]
+                closed[row] = bool(table["closed"].iloc[k])
+                decision[row] = table["decision_ts"].iloc[k]
+                ready[row] = table["row_ready_at"].iloc[k]
+        for name, values in cols.items():
+            frame[name] = values
+        frame[f"{prefix}_closed"] = closed
+        frame[f"{prefix}_decision_ts"] = decision
+        frame[f"{prefix}_row_ready_at"] = ready
+    return frame
 
 
 def build_strategy_feature_rows(
-    bars: Sequence[MarketBar], features: Sequence[str]
+    bars: Sequence[MarketBar],
+    features: Sequence[str],
+    *,
+    listing_first_seen: datetime | None = None,
+    mtf_context: Mapping[str, pd.DataFrame] | None = None,
 ) -> pd.DataFrame:
     """Causal rows of OHLCV plus the named technical features, one row per closed bar.
 
@@ -638,6 +771,11 @@ def build_strategy_feature_rows(
     and a row is `eligible` only when every requested feature is finite (and ATR positive), so
     warmup rows are excluded rather than treated as neutral. Definitions come from the
     registry's own transforms (`features/technical.py`).
+
+    Context-bound features (E1): ``log_listing_age_days`` needs ``listing_first_seen`` and the
+    ``daily_*`` / ``four_hour_*`` features need ``mtf_context`` (see
+    ``runtime/context_features.py``); without that context they are NaN and the row is
+    ineligible, never a default.
     """
     import math
 
@@ -645,9 +783,14 @@ def build_strategy_feature_rows(
 
     from indodax_lab.features import technical as ta
 
-    unknown = [name for name in features if name not in _STRATEGY_TRANSFORMS]
+    unknown = [
+        name
+        for name in features
+        if name not in _STRATEGY_TRANSFORMS and name not in _BAR_AWARE_FEATURES
+    ]
     if unknown:
         raise ValueError(f"STRATEGY_FEATURE_UNKNOWN:{unknown}")
+    mtf_requested = [name for name in features if name in _MTF_FEATURES]
     columns = [
         "pair", "decision_ts", "row_ready_at", "eligible",
         "close", "high", "low", "base_volume", *features,
@@ -664,12 +807,28 @@ def build_strategy_feature_rows(
     spread_values: np.ndarray | None = None
     if adx_columns:
         adx_values, spread_values = _windowed_adx_family(highs, lows, closes)
-    values = {}
+    trigger_name = f"lower_prev_{TRIGGER_LOOKBACK_BARS}_high"
+    values: dict[str, Any] = {}
     for name in features:
         if name in ("adx_14", "adx_14_1h"):
             values[name] = np.asarray(adx_values, dtype="float64")
         elif name == "di_spread_14":
             values[name] = np.asarray(spread_values, dtype="float64")
+        elif name == "pump_manipulation_flag":
+            values[name] = np.array(_pump_flags(highs, lows, closes, volumes), dtype=object)
+        elif name == "bar_completeness_24_1h":
+            values[name] = _hourly_completeness(bars)
+        elif name == "log_listing_age_days":
+            values[name] = _listing_age_log(bars, listing_first_seen)
+        elif name == trigger_name:
+            values[name] = (
+                highs.shift(1)
+                .rolling(TRIGGER_LOOKBACK_BARS, min_periods=TRIGGER_LOOKBACK_BARS)
+                .max()
+                .to_numpy(dtype="float64")
+            )
+        elif name in _MTF_FEATURES:
+            values[name] = np.full(len(bars), np.nan, dtype="float64")  # filled by the as-of join
         else:
             values[name] = np.asarray(
                 _STRATEGY_TRANSFORMS[name](ta, highs, lows, closes, volumes),
@@ -681,9 +840,13 @@ def build_strategy_feature_rows(
     rows = []
     for index, bar in enumerate(bars):
         row_values = {name: values[name][index] for name in features}
-        eligible = all(math.isfinite(v) for v in row_values.values()) and (
-            row_values.get("atr_14", 1.0) > 0
-        )
+        # Context-joined columns are NaN placeholders here; their finiteness is ANDed in after
+        # the as-of join below.
+        eligible = all(
+            (v is not None) if name == "pump_manipulation_flag" else math.isfinite(v)
+            for name, v in row_values.items()
+            if name not in _MTF_FEATURES
+        ) and (row_values.get("atr_14", 1.0) > 0)
         rows.append(
             {
                 "pair": bar.pair,
@@ -699,7 +862,12 @@ def build_strategy_feature_rows(
                 **row_values,
             }
         )
-    return pd.DataFrame(rows, columns=columns)
+    frame = pd.DataFrame(rows, columns=columns)
+    if mtf_requested:
+        frame = _attach_mtf_context(frame, mtf_context)
+        joined = np.isfinite(frame[mtf_requested].to_numpy(dtype="float64")).all(axis=1)
+        frame["eligible"] = frame["eligible"].to_numpy(dtype=bool) & joined
+    return frame
 
 
 # ---------------------------------------------------------------------------
@@ -855,6 +1023,9 @@ _STRATEGY_TRANSFORMS: dict[str, Any] = {
     "adx_14": lambda ta, h, l, c, v: _windowed_adx_family(h, l, c)[0],
     "di_spread_14": lambda ta, h, l, c, v: _windowed_adx_family(h, l, c)[1],
     "adx_14_1h": lambda ta, h, l, c, v: _windowed_adx_family(h, l, c)[0],
+    "volume_z_20_1h": lambda ta, h, l, c, v: ta.volume_zscore(v, period=20),
+    "log_ret_24_1h": lambda ta, h, l, c, v: ta.log_return(c, periods=24),
+    "atr_pct_14_1h": lambda ta, h, l, c, v: ta.atr_pct(h, l, c, period=14),
     "vwap_dev_24_1h": lambda ta, h, l, c, v: ta.vwap_deviation(h, l, c, v, period=24),
     "ema20_slope_5_1h": lambda ta, h, l, c, v: ta.ema_slope_atr(
         c, h, l, ema_period=20, slope_bars=5, atr_period=14
@@ -885,6 +1056,7 @@ __all__ = [
     "build_c02_feature_rows",
     "build_c07_feature_rows",
     "build_strategy_feature_rows",
+    "CONTEXT_COMPONENTS",
     "STRATEGY_FEATURE_COLUMNS",
     "load_bars_from_parquet",
     "load_bars_from_parquet_dir",

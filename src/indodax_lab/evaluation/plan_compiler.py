@@ -28,6 +28,7 @@ from indodax_lab.strategies.registry import component_id_for_strategy
 
 FEATURES_BY_COMPONENT: dict[str, tuple[str, ...]] = {
     "C07": tuple(dict.fromkeys(_C07_FEATURE_COLUMNS)),
+    "C10": tuple(dict.fromkeys(_C07_FEATURE_COLUMNS)),
     "C02": tuple(dict.fromkeys(_C02_FEATURE_COLUMNS)),
     **{component: tuple(columns) for component, columns in STRATEGY_FEATURE_COLUMNS.items()},
 }
