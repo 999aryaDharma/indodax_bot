@@ -1,0 +1,193 @@
+"""E1 causal daily regime source (owner decision 2026-10-07).
+
+Closed daily bars only: ADX(14) < 0.20 -> sideways; ADX >= 0.20 and close >
+EMA200 -> bull; ADX >= 0.20 and close < EMA200 -> downtrend; ADX >= 0.35 and
+close < EMA200 -> strong_downtrend; warmup, gaps, open bars -> unknown.
+ADX is normalized (ADX/100) as everywhere else in the feature layer.
+"""
+
+from __future__ import annotations
+
+import math
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+from indodax_lab.backtest.events import MarketBar
+from indodax_lab.runtime.regime import RegimeState
+from indodax_lab.runtime.regime_source import (
+    ADX_STRONG,
+    ADX_TREND,
+    EMA_PERIOD,
+    REGIME_MAX_AGE,
+    REGIME_POLICY_ID,
+    classify_daily_regimes,
+)
+
+T0 = datetime(2024, 1, 1, tzinfo=UTC)
+DAY = timedelta(days=1)
+
+
+def _bars(closes: list[float], *, pair: str = "btc_idr", skip: set[int] | None = None):
+    bars = []
+    for i, close in enumerate(closes):
+        if skip and i in skip:
+            continue
+        c = Decimal(str(round(close, 2)))
+        bars.append(
+            MarketBar(
+                pair=pair,
+                open_time=T0 + i * DAY,
+                close_time=T0 + (i + 1) * DAY,
+                open=c,
+                high=c * Decimal("1.01"),
+                low=c * Decimal("0.99"),
+                close=c,
+                base_volume=Decimal("1"),
+                quote_volume=c,
+            )
+        )
+    return bars
+
+
+def _trend(n: int, start: float, step: float) -> list[float]:
+    return [start + step * i for i in range(n)]
+
+
+def _flat(n: int, level: float = 1000.0) -> list[float]:
+    return [level + 5.0 * math.sin(i) for i in range(n)]
+
+
+def test_policy_constants() -> None:
+    assert ADX_TREND == 0.20
+    assert ADX_STRONG == 0.35
+    assert EMA_PERIOD == 200
+    assert REGIME_MAX_AGE == timedelta(hours=36)
+    assert REGIME_POLICY_ID == "regime-daily-adx-ema200-v1"
+
+
+def test_warmup_is_unknown_never_a_default() -> None:
+    obs = classify_daily_regimes(_bars(_trend(260, 1000.0, 10.0)))
+    assert len(obs) == 260
+    assert all(o.regime == RegimeState.UNKNOWN for o in obs[: EMA_PERIOD - 1])
+    assert obs[-1].regime != RegimeState.UNKNOWN
+
+
+def test_uptrend_is_bull() -> None:
+    obs = classify_daily_regimes(_bars(_trend(260, 1000.0, 10.0)))
+    assert obs[-1].regime == RegimeState.BULL
+    assert obs[-1].lineage["adx_14"] >= ADX_TREND
+
+
+def test_flat_market_is_sideways() -> None:
+    obs = classify_daily_regimes(_bars(_flat(260)))
+    assert obs[-1].regime == RegimeState.SIDEWAYS
+
+
+def test_steep_downtrend_after_long_rise_is_strong_downtrend() -> None:
+    closes = _trend(230, 1000.0, 10.0) + _trend(40, 3290.0, -40.0)
+    obs = classify_daily_regimes(_bars(closes))
+    assert obs[-1].regime == RegimeState.STRONG_DOWNTREND
+
+
+def test_gap_restarts_warmup() -> None:
+    obs = classify_daily_regimes(_bars(_trend(260, 1000.0, 10.0), skip={250}))
+    # The 9 bars after the gap form a new, too-short segment.
+    assert all(o.regime == RegimeState.UNKNOWN for o in obs[-9:])
+    assert obs[-9].lineage["reason"] == "INSUFFICIENT_LOOKBACK"
+
+
+def test_observations_are_causal_and_prefix_stable() -> None:
+    closes = _trend(230, 1000.0, 10.0) + _trend(40, 3290.0, -40.0)
+    full = classify_daily_regimes(_bars(closes))
+    prefix = classify_daily_regimes(_bars(closes[:240]))
+    assert [o.regime for o in prefix] == [o.regime for o in full[:240]]
+    for o in full:
+        assert o.available_at == o.as_of
+        assert o.policy_or_model_id == REGIME_POLICY_ID
+
+
+def test_observation_ids_are_deterministic() -> None:
+    a = classify_daily_regimes(_bars(_flat(210)))
+    b = classify_daily_regimes(_bars(_flat(210)))
+    assert [o.observation_id for o in a] == [o.observation_id for o in b]
+    assert len({o.observation_id for o in a}) == len(a)
+
+
+def test_open_bar_is_rejected() -> None:
+    bars = _bars(_flat(210))
+    bars[-1] = bars[-1].model_copy(update={"is_closed": False})
+    obs = classify_daily_regimes(bars)
+    assert len(obs) == 209
+
+
+def _hourly(days: int, *, skip_hours: set[int] | None = None) -> list[MarketBar]:
+    bars = []
+    for h in range(days * 24):
+        if skip_hours and h in skip_hours:
+            continue
+        c = Decimal(1000 + h)
+        bars.append(
+            MarketBar(
+                pair="eth_idr",
+                open_time=T0 + timedelta(hours=h),
+                close_time=T0 + timedelta(hours=h + 1),
+                open=c,
+                high=c + 2,
+                low=c - 3,
+                close=c + 1,
+                base_volume=Decimal("2"),
+                quote_volume=c * 2,
+            )
+        )
+    return bars
+
+
+def test_daily_bars_only_from_complete_utc_days() -> None:
+    from indodax_lab.runtime.regime_source import daily_bars_from_intraday
+
+    daily = daily_bars_from_intraday(_hourly(3, skip_hours={30}))
+    assert [d.open_time for d in daily] == [T0, T0 + 2 * DAY]  # day 1 incomplete -> dropped
+    first = daily[0]
+    assert first.close_time == T0 + DAY
+    assert first.open == Decimal("1000")
+    assert first.close == Decimal("1024")
+    assert first.high == Decimal("1025")
+    assert first.low == Decimal("997")
+    assert first.base_volume == Decimal("48")
+    assert first.available_at == T0 + DAY
+
+
+def test_regimes_for_intraday_bars_feed_c07_rows() -> None:
+    from indodax_lab.backtest.feature_replay import build_c07_feature_rows
+    from indodax_lab.runtime.regime_source import regimes_for_intraday_bars
+
+    hourly = _hourly(205)
+    regimes = regimes_for_intraday_bars(hourly)
+    assert len(regimes) == 205
+    rows = build_c07_feature_rows(hourly, regimes=regimes, max_regime_age=REGIME_MAX_AGE)
+    # Every hourly row sees the latest completed day's label, never a future one.
+    assert rows["regime"].iloc[23] == "unknown"  # day 0 still warming up
+    assert rows["regime"].iloc[-1] in {s.value for s in RegimeState}
+    assert rows["regime"].isna().sum() == 23  # first 23 hours: no day closed yet
+
+
+def test_experiment_replay_passes_causal_regimes_to_runtime(monkeypatch) -> None:
+    """E1 wiring: the experiment child runtime receives this replay's daily regimes."""
+    from types import SimpleNamespace
+
+    from indodax_lab.evaluation import experiment_service as svc
+
+    captured: dict[str, object] = {}
+
+    def fake_load_plan(plan, **deps):
+        captured.update(deps)
+        return SimpleNamespace()
+
+    monkeypatch.setattr(svc.CandidateRuntime, "load_plan", staticmethod(fake_load_plan))
+    service = svc.ExperimentService.__new__(svc.ExperimentService)
+    service._candidate_factory = None
+    events = [SimpleNamespace(observation=bar) for bar in _hourly(3)]
+    service._candidate_for(SimpleNamespace(plan_digest="d" * 64), "eth_idr", events)
+    regimes = captured["regimes"]
+    assert [r.as_of for r in regimes] == [T0 + DAY, T0 + 2 * DAY, T0 + 3 * DAY]
+    assert all(r.regime == RegimeState.UNKNOWN for r in regimes)  # 3 days = warmup

@@ -26,7 +26,7 @@ import os
 import sqlite3
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -949,10 +949,22 @@ class ExperimentService:
 
     # -- trial execution -----------------------------------------------
 
-    def _candidate_for(self, plan: VerifiedRuntimePlan, pair: str) -> Any:
+    def _candidate_for(
+        self, plan: VerifiedRuntimePlan, pair: str, events: Sequence[Any] = ()
+    ) -> Any:
         if self._candidate_factory is not None:
             return self._candidate_factory(plan, pair)
-        return _PlanBoundCandidate(CandidateRuntime.load_plan(plan), plan.plan_digest)
+        from indodax_lab.backtest.events import MarketBar
+        from indodax_lab.runtime.regime_source import regimes_for_intraday_bars
+
+        # E1: the causal daily regime (complete UTC days of this replay's own
+        # closed bars) feeds regime-routed strategies such as C07; others
+        # ignore it. Each observation is available only at its day close.
+        bars = [e.observation for e in events if isinstance(e.observation, MarketBar)]
+        return _PlanBoundCandidate(
+            CandidateRuntime.load_plan(plan, regimes=regimes_for_intraday_bars(bars)),
+            plan.plan_digest,
+        )
 
     def _execute_children(
         self,
@@ -998,7 +1010,7 @@ class ExperimentService:
                     initial_cash=share,
                     durability="replay",  # scratch evidence of a re-runnable replay
                 )
-                candidate = self._candidate_for(plan, pair)
+                candidate = self._candidate_for(plan, pair, events)
                 kernel = RuntimeKernel(
                     candidate_runtime=candidate,
                     store=store,

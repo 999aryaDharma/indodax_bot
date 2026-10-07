@@ -247,3 +247,21 @@ risk hanya via CR + ADR baru).
   harga 0,3%, J6-7 definisi depth, J6-9/10 bukti delivery Telegram + drill
   restore sebelum fase-1). Lihat bagian v1.2 di
   `docs/decisions/J6-RESOLUTIONS-2026-10.md`.
+- **E1 (2026-10-07): Opsi A diterima, usulan agent disetujui pemilik.**
+  - C07/C10 sumber regime: bar harian UTC lengkap yang sudah tutup; ADX(14)
+    (ternormalisasi /100) < 0,20 → `sideways`; ≥ 0,20 dan close > EMA200 →
+    `bull`; ≥ 0,20 dan close < EMA200 → `downtrend`; ≥ 0,35 dan close <
+    EMA200 → `strong_downtrend`; warmup/gap/close = EMA200 → `unknown`
+    (abstain). Umur maksimum observasi 36 jam. Policy
+    `regime-daily-adx-ema200-v1`, kode `runtime/regime_source.py`.
+    Catatan: C10 v1 sudah memuat `bull`/`sideways`/`neutral`, jadi tidak
+    perlu C10 v1.1 untuk label (klaim sebaliknya keliru).
+  - C08 1.1.0: tren 1d dan 4h = close > EMA50 dan EMA20 > EMA50 pada bar
+    tutup; batas umur 36 jam (1d) / 6 jam (4h); trigger breakout 20 bar 1h.
+  - S03: pump flag = return 1 bar > 3 × ATR(14) dan volume z > 4, atau log
+    return 24 jam > 0,25; bar ber-flag + 24 jam sesudahnya tidak boleh entry.
+  - S06: umur listing = tanggal candle pertama di data kita (batas bawah
+    konservatif); `minimum_listing_age_days: 180` tetap.
+  - S-book (S01/S04/S05/S07/S08): mulai koleksi order book forward
+    BTC/ETH/SOL sekarang; evaluasi setelah ≥ 90 hari coverage PASS; candle
+    bukan pengganti.

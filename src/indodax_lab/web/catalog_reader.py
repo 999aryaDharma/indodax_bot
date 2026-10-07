@@ -22,7 +22,7 @@ from indodax_lab.strategies.store import RUNNABLE_COMPONENTS
 BLOCKERS = {
     "C04": "ranks several pairs against each other and needs listing dates: the runtime replays one pair",
     "C08": "reads daily and 4h EMA columns whose periods its spec does not define, and needs closed 4h/1d bars: not built",
-    "C10": "routes by a causal regime label and the replay supplies none (C07 abstains for the same reason)",
+    "C10": "routes C01/C07 by the causal daily regime; the regime source exists but C10 is not a runnable component yet",
     "C11": "allocates across pairs from cross-pair volatility: the runtime replays one pair",
     "C12": "ranks relative strength across pairs: the runtime replays one pair",
     "S01": "needs order-book depth and spread, which candles do not carry",

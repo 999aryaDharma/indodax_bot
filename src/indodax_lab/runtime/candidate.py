@@ -599,7 +599,13 @@ class CandidateRuntime:
                 all_regimes.extend(window.regimes)
             if hasattr(event.observation, "regime") and event.observation.regime is not None:
                 all_regimes.append(event.observation.regime)
-            return build_c07_feature_rows(bars, regimes=all_regimes)
+            from indodax_lab.runtime.regime_source import REGIME_MAX_AGE
+
+            # A daily regime older than 36 h is stale: the row carries no
+            # regime and C07 abstains rather than trading on an old label.
+            return build_c07_feature_rows(
+                bars, regimes=all_regimes, max_regime_age=REGIME_MAX_AGE
+            )
 
         return build_c02_feature_rows(bars)
 
