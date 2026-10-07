@@ -19,7 +19,7 @@ Classes: **NOT BUILT** (no implementation) · **INCORRECT/LIMITED** (exists but 
 
 | # | Gap | Class | Source |
 |---|---|---|---|
-| B1 | Shared Market Runtime (ADR-008) is design only: one WebSocket owner, durable canonical envelope/journal, bounded fan-out, shared feature and prediction cache, slow-consumer replay. The shadow `run` uses polled public bars (**[code]** `cli/shadow.py run`: `--poll-seconds`, bounded cycles/requests), not this. | NOT BUILT | SHARED-MARKET-RUNTIME.md |
+| B1 | Shared Market Runtime (ADR-008) is design only: one WebSocket owner, durable canonical envelope/journal, bounded fan-out, shared feature and prediction cache, slow-consumer replay. The shadow `run` uses polled public bars (**[code]** `cli/shadow.py run`: `--poll-seconds`, bounded cycles/requests), not this. | DEFERRED 2026-10-07 (ADR-016 §5): no value before a host and a running collector exist; design stays in SHARED-MARKET-RUNTIME.md | SHARED-MARKET-RUNTIME.md |
 | B2 | Collector service: `deploy/lab-collector.service` points at `indodax_lab.cli.collector`, which does not exist **[code: no `cli/collector.py`]**; the real CLI is `collect_market_stream`. | CLOSED 2026-10-04: unit now runs `cli.collect_market_stream --data-root …` (GAP-2.1-HANDOFF, `test_service_units.py::test_collector_unit_points_at_real_module`) | FEATURE-AUDIT |
 | B3 | No historical order-book or spread data exists; no forward LOB collection has accrued (needs ≥90 days PASS coverage with enough regimes). | EXTERNAL | spec 16, R-06 |
 | B4 | Historical coverage reliability per pair (first reliable date, gaps), provider licence and quota, historical market-cap source are unverified. SOL has only a 5m-derived 1h resample. | EXTERNAL | R-01, R-05 |
@@ -87,7 +87,7 @@ Classes: **NOT BUILT** (no implementation) · **INCORRECT/LIMITED** (exists but 
 | # | Gap | Class | Source |
 |---|---|---|---|
 | I1 | RP-05 fixtures are DONE, but parity of the live shadow path (REST ticker proxy fills) with the simulator is only at the decision boundary; identical fills are not promised. Old shadow history must not be relabelled as new-runtime evidence. | LIMITED | RUNTIME-PARITY |
-| I2 | Cross-pair strategy support requires a multi-pair runtime that does not exist (see E1). | PATH DECIDED 2026-10-05 (H2 Option B); runtime NOT BUILT | strategies blockers |
+| I2 | Cross-pair strategy support requires a multi-pair runtime that does not exist (see E1). | PATH DECIDED 2026-10-05 (H2 Option B). Slice 1 BUILT 2026-10-07 (`runtime/multi_pair.py`: causal cross-pair frame + decision replay for C04/C11/C12, 8 tests); slices 2-4 (shared-cash execution, manifest semantics, evidence) specified in ADR-016 DRAFT and NOT BUILT | strategies blockers |
 
 ## J. Production Main (execution, OMS, ledger, risk, release)
 

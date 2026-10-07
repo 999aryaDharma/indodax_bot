@@ -1034,6 +1034,7 @@ _STRATEGY_TRANSFORMS: dict[str, Any] = {
     "volume_z_20_1h": lambda ta, h, l, c, v: ta.volume_zscore(v, period=20),
     "log_ret_24_1h": lambda ta, h, l, c, v: ta.log_return(c, periods=24),
     "atr_pct_14_1h": lambda ta, h, l, c, v: ta.atr_pct(h, l, c, period=14),
+    "rv_24_1h": lambda ta, h, l, c, v: ta.realized_volatility(c, period=24),
     "vwap_dev_24_1h": lambda ta, h, l, c, v: ta.vwap_deviation(h, l, c, v, period=24),
     "ema20_slope_5_1h": lambda ta, h, l, c, v: ta.ema_slope_atr(
         c, h, l, ema_period=20, slope_bars=5, atr_period=14
