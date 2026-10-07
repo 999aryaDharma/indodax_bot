@@ -6,7 +6,8 @@ Chain proven here, FAKE venue only:
 
 agent intent -> ProposalEmitter -> hash-bound ManualApprovalStore
 -> ApprovalTelegramBridge (FAKE transport, first decision wins)
--> PreWriteGate (named reasons) -> TradingPipeline.execute_approved_proposal
+-> PreWriteGate (named reasons) -> J6-7 liquidity + J6-5 price drift (entries)
+-> TradingPipeline.execute_approved_proposal
 -> DeterministicFakeVenue -> AtomicSettlement (ledger + OMS mirror + audit in
 ONE sqlite transaction) -> reconcile.
 
@@ -25,11 +26,13 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from indodax_lab.backtest.costs import OrderSide
 from indodax_lab.control.approval import ManualApprovalStore, approval_binding_hash
 from indodax_lab.control.approval_telegram import ApprovalTelegramBridge
 from indodax_lab.control.mode import ExecutionMode
 from indodax_lab.control.pipeline import TradingPipeline
 from indodax_lab.control.proposal_emitter import ProposalEmitter
+from indodax_lab.execution.entry_ttl import check_entry_price_drift
 from indodax_lab.execution.fake_venue import DeterministicFakeVenue
 from indodax_lab.execution.oms import OmsOrder, OmsOrderState, OmsStore
 from indodax_lab.execution.order_router import OrderRouter
@@ -39,6 +42,7 @@ from indodax_lab.market.health import UNSAFE_TRADING_STATES
 from indodax_lab.market.quality import TickerSnapshot
 from indodax_lab.portfolio.constructor import PortfolioConstructor
 from indodax_lab.risk.engine import RiskEngine
+from indodax_lab.risk.liquidity_gate import OrderBookSnapshot, evaluate_liquidity
 from indodax_lab.runtimes.production.read_sources import TRADING_CREDENTIAL_NAMES
 
 KILL_POINTS = frozenset({"BEFORE_LEDGER", "BEFORE_OMS", "BEFORE_AUDIT", "BEFORE_COMMIT"})
@@ -119,6 +123,41 @@ class PreWriteGate:
             raise GateBlockedError("UNRESOLVED_UNKNOWN_ORDERS")
         if not risk_ok:
             raise GateBlockedError("RISK_REJECTED")
+
+    @staticmethod
+    def check_entry_market(
+        order: OmsOrder,
+        *,
+        order_book: OrderBookSnapshot | None,
+        bar_available_at: datetime | None,
+        now: datetime,
+    ) -> None:
+        """J6-7 liquidity then J6-5 submit-price drift, BUY entries only.
+
+        SELL exits are risk-reducing and are never blocked by these
+        entry-only rules (Risk Policy v1.2).
+        """
+        if order.side != OrderSide.BUY:
+            return
+        limit_price = order.limit_price
+        if limit_price is None or limit_price <= 0:
+            raise GateBlockedError("ENTRY_PRICE_REFERENCE_UNAVAILABLE")
+        decision = evaluate_liquidity(
+            order_book,
+            side=order.side,
+            order_notional_idr=order.desired_qty * limit_price,
+            risk_reducing=False,
+            bar_available_at=bar_available_at,
+            now=now,
+        )
+        if not decision.eligible:
+            raise GateBlockedError("LIQUIDITY_INELIGIBLE:" + ",".join(decision.reasons))
+        if order_book is None:  # pragma: no cover - eligible implies a book
+            raise GateBlockedError("LIQUIDITY_INELIGIBLE:BOOK_UNAVAILABLE")
+        try:
+            check_entry_price_drift(limit_price, order_book.asks[0].price)
+        except ValueError as exc:
+            raise GateBlockedError(str(exc)) from exc
 
 
 @dataclass(frozen=True)
@@ -356,6 +395,8 @@ class FakeProductionComposition:
         available_cash: Decimal,
         reconciliation_ok: bool | None = None,
         reconciliation_report: ReconciliationReport | None = None,
+        order_book: OrderBookSnapshot | None = None,
+        bar_available_at: datetime | None = None,
     ) -> ExecuteReceipt:
         # Gate order is load-bearing: mode first (no proposal lookup, no market
         # read, no venue touch when the mode cannot write).
@@ -419,6 +460,14 @@ class FakeProductionComposition:
                 duplicate=True,
             )
         if venue_existing is None:
+            # Market gates apply only before a NEW venue write; a retry of an
+            # order already at the venue must still settle and reconcile.
+            PreWriteGate.check_entry_market(
+                order,
+                order_book=order_book,
+                bar_available_at=bar_available_at,
+                now=now,
+            )
             submitted = self.pipeline.execute_approved_proposal(
                 proposal_id,
                 at=now,

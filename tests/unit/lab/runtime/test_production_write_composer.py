@@ -194,6 +194,23 @@ def _healthy_report() -> object:
     )
 
 
+def _book(ask: Decimal = PRICE, ask_qty: str = "1", spread: Decimal = Decimal("100000")):
+    """Deep, tight, fresh book around PRICE (J6-7 v1.2 eligible by default)."""
+    from indodax_lab.risk.liquidity_gate import BookLevel, OrderBookSnapshot
+
+    return OrderBookSnapshot(
+        pair=PAIR,
+        asks=(BookLevel(price=ask, qty=Decimal(ask_qty)),),
+        bids=(BookLevel(price=ask - spread, qty=Decimal("1")),),
+        venue_ts=NOW,
+        received_at=NOW,
+    )
+
+
+def _market() -> dict:
+    return {"order_book": _book(), "bar_available_at": NOW}
+
+
 def test_end_to_end_fake_agent_to_reconciled_fill(tmp_path: Path) -> None:
     comp = _compose(tmp_path)
     assert comp.pipeline.mode == ExecutionMode.MANUAL_APPROVAL
@@ -215,6 +232,7 @@ def test_end_to_end_fake_agent_to_reconciled_fill(tmp_path: Path) -> None:
         current_equity=EQUITY,
         available_cash=CASH,
         reconciliation_report=_healthy_report(),
+        **_market(),
     )
     assert receipt.reconciled is True
     assert receipt.order_state in (OmsOrderState.ACKNOWLEDGED, OmsOrderState.FILLED)
@@ -273,6 +291,7 @@ def test_execute_retry_after_kill_keeps_single_venue_order(tmp_path: Path) -> No
             current_equity=EQUITY,
             available_cash=CASH,
             reconciliation_report=_healthy_report(),
+            **_market(),
         )
     comp.settlement.disarm_kill()
     receipt = comp.execute_approved(
@@ -282,6 +301,7 @@ def test_execute_retry_after_kill_keeps_single_venue_order(tmp_path: Path) -> No
         current_equity=EQUITY,
         available_cash=CASH,
         reconciliation_report=_healthy_report(),
+        **_market(),
     )
     assert receipt.reconciled is True
     assert len(comp.venue.orders_by_client_id) == 1
@@ -387,3 +407,48 @@ def test_settlement_rejects_non_positive_fill(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="NON_POSITIVE_FILL"):
         settlement.settle("tx-bad", order, Decimal("0"), PRICE, decided_by="telegram:7")
+
+
+@pytest.mark.parametrize(
+    ("market", "reason"),
+    [
+        ({"order_book": None, "bar_available_at": NOW}, "LIQUIDITY_INELIGIBLE:BOOK_UNAVAILABLE"),
+        (
+            {"order_book": _book(ask_qty="0.05"), "bar_available_at": NOW},
+            "LIQUIDITY_INELIGIBLE:DEPTH_TOO_LOW",
+        ),
+        (
+            {"order_book": _book(), "bar_available_at": None},
+            "LIQUIDITY_INELIGIBLE:BAR_STALE",
+        ),
+        (
+            {"order_book": _book(ask=PRICE * Decimal("1.005")), "bar_available_at": NOW},
+            "ENTRY_PRICE_DRIFT",
+        ),
+    ],
+)
+def test_entry_market_gates_block_before_venue(
+    tmp_path: Path, market: dict, reason: str
+) -> None:
+    """J6-5/J6-7 v1.2: liquidity and submit-price drift gate BUY entries."""
+    from indodax_lab.runtimes.production.write_composer import GateBlockedError
+
+    comp = _compose(tmp_path)
+    emitted = comp.emitter.emit(
+        [_intent()], agent_kind="TA", rationale=["fake signal"], reference_price=PRICE
+    )
+    proposal = emitted.proposals[0]
+    _approve_via_bridge(comp, proposal.proposal_id)
+    with pytest.raises(GateBlockedError) as exc:
+        comp.execute_approved(
+            proposal.proposal_id,
+            expected_binding_hash=approval_binding_hash(proposal),
+            now=NOW,
+            current_equity=EQUITY,
+            available_cash=CASH,
+            reconciliation_report=_healthy_report(),
+            **market,
+        )
+    assert exc.value.reason.startswith(reason)
+    assert len(comp.venue.orders_by_client_id) == 0
+    assert comp.settlement.count_transactions() == 0
