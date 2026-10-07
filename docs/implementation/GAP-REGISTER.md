@@ -30,7 +30,7 @@ Classes: **NOT BUILT** (no implementation) · **INCORRECT/LIMITED** (exists but 
 | # | Gap | Class | Source |
 |---|---|---|---|
 | C1 | TA/ADX computed on a 50-bar runtime window are not converged and `adx_14_1h` in the runtime is not the registry feature despite the name. | FIXED 2026-10-06 in code (GAP-2.3-C1-COMPARE-HANDOFF): replay computes ADX family per-row over the same trailing 51-bar window (vectorized, ≤1 ULP vs runtime); `ADX_MIN_BARS=27`, tolerance 0.10; all replay values shift (digest change recorded); review pending | FEATURE-AUDIT 7th pass |
-| C2 | M03/M05 labels count bars, not hours, across data holes. | INCORRECT | same |
+| C2 | M03/M05 labels count bars, not hours, across data holes. | FIXED in code 2026-10-06 (GAP-2.3-C2D5-HANDOFF: time-horizon labels `forward_regime_labels_time` / `c02_meta_samples(timedelta)`, label version 1.1.0, hole-spanning windows excluded). Open: `scripts/train_first_models.py` still trains on the legacy bar-count labels, so existing models need retraining on Lenovo before they carry 1.1.0 semantics | same |
 | C3 | Fundamental and on-chain factor registries do not exist; Factors page shows technical only. | NOT BUILT | DESIGN-COVERAGE 18 |
 | C4 | Sealed-split exposure history for 2024/2025 is already consumed by earlier work; a genuinely unseen sealed period must be declared before any sealed claim. | DECISION | R-03, ADR-002 |
 
@@ -108,7 +108,7 @@ Classes: **NOT BUILT** (no implementation) · **INCORRECT/LIMITED** (exists but 
 
 | # | Gap | Class | Source |
 |---|---|---|---|
-| K1 | Production readers for reconciliation, release lineage, audit history, risk limits/equity/drawdown series, order price/age/strategy, equity history, backup time have no authoritative source and render UNAVAILABLE. | INCORRECT / NOT BUILT | DESIGN-COVERAGE |
+| K1 | Production readers for reconciliation, release lineage, audit history, risk limits/equity/drawdown series, order price/age/strategy, equity history, backup time have no authoritative source and render UNAVAILABLE. | READERS EXIST 2026-10-06 (GAP-6-K1-HANDOFF: each returns UNAVAILABLE with a named reason when its source store is absent). The sources are populated only once a Production runtime writes them (reconciliation runs, release lineage, audit, equity), so on a fresh host these still render UNAVAILABLE | DESIGN-COVERAGE |
 | K2 | Frames LIMITED rather than DONE: Order Detail, Risk, Reconciliation, Infrastructure, Release, Audit, Indodax health, Market Data, Backtests, Compare, Settings 32–36, Service Logs, Global Search, Readiness Gates (sign-off registry file only), Incidents (observed since console start only), Live Operations (legacy scan panels UNAVAILABLE), Factors, Qualification, Candidate Exit. | LIMITED | DESIGN-COVERAGE |
 | K3 | Settings: email, in-app alert feed, escalation-policy editor, API keys and security factors/sessions have no backend (identity service, key registry, notifier). | NOT BUILT | DESIGN-COVERAGE 32–36 |
 | K4 | G0–G7 sign-off workflow lives outside the console. | NOT BUILT | DESIGN-COVERAGE 06 |

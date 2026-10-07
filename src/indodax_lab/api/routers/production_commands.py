@@ -39,8 +39,8 @@ from indodax_lab.control.approval import (
     generate_approval_token,
 )
 from indodax_lab.control.command_store import DurableCommandStore
-from indodax_lab.control.command_store import StaleRevisionError as _StaleRevisionError
 from indodax_lab.control.command_store import IdempotencyConflictError as _IdempotencyConflictError
+from indodax_lab.control.command_store import StaleRevisionError as _StaleRevisionError
 from indodax_lab.control.mode import ExecutionMode, validate_mode_transition
 from indodax_lab.execution.oms import TERMINAL_STATES, OmsOrderState
 from indodax_lab.execution.reconciliation import ReconciliationReport, ReconciliationStatus
