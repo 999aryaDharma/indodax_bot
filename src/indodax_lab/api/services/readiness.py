@@ -174,6 +174,19 @@ GATES: tuple[GateDefinition, ...] = (
 
 
 def read_registry(root: Path) -> dict[str, Any] | None:
+    """Registry for the console. A sign-off journal, when present, is the only authority: a
+    broken chain reads as absent (nothing passes). Without one, the hand-kept file is read."""
+    from indodax_lab.api.services.readiness_journal import (
+        JOURNAL_FILE,
+        SignoffError,
+        derive_registry,
+    )
+
+    if (Path(root) / JOURNAL_FILE).is_file():
+        try:
+            return derive_registry(Path(root))
+        except (SignoffError, OSError, ValueError):
+            return None
     path = Path(root) / REGISTRY_FILE
     if not path.is_file():
         return None
