@@ -1,5 +1,7 @@
 # TASK H — Manifest Governance: BLOCKED
 
+> **HISTORICAL SNAPSHOT (2026-09-15).** Not current status. Current status lives in `docs/sprints/sprint-manifest.json`, `docs/implementation/GAP-REGISTER.md` and `docs/implementation/RELEASE-READINESS-REPORT-2026-10-07.md`. Host placement here is superseded by ADR-009 (ASUS hosts Production and Research runtimes; Lenovo trains). Task numbering and "WIP" wording below describe the old plan and must not be used to pick work.
+
 **Date:** 2026-09-15
 **Branch:** dev
 **HEAD:** b5cdfc9 (after TASK A commit)

@@ -200,12 +200,12 @@ def test_commit_helpers_map_conflicts_to_409(tmp_path: Path) -> None:
 
     from fastapi import HTTPException
 
+    from indodax_lab.api.contracts.production import CommandReceipt
     from indodax_lab.api.routers.production_commands import (
         ProductionCommandStore,
         _commit_applied_or_stale,
         _commit_record_resilient,
     )
-    from indodax_lab.api.contracts.production import CommandReceipt
 
     store = ProductionCommandStore(path=tmp_path / "h.db")
     try:

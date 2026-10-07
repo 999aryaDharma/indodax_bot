@@ -81,7 +81,7 @@ class _FakeMessage:
     def __init__(self) -> None:
         self.replies: list[str] = []
 
-    async def reply_text(self, text: str, *args: Any, **kwargs: Any) -> "_FakeMessage":
+    async def reply_text(self, text: str, *args: Any, **kwargs: Any) -> _FakeMessage:
         self.replies.append(text)
         return self
 

@@ -299,7 +299,10 @@ class SecurityAuditRunner:
             msg = "TELEGRAM_ALLOWLIST_BROKEN: an allowlisted chat was rejected by the reporter."
             raise SecurityViolationError(msg)
         if reporter.is_authorized("99999"):
-            msg = "TELEGRAM_ALLOWLIST_BROKEN: a non-allowlisted chat was authorized by the reporter."
+            msg = (
+                "TELEGRAM_ALLOWLIST_BROKEN: "
+                "a non-allowlisted chat was authorized by the reporter."
+            )
             raise SecurityViolationError(msg)
         verified.append("TELEGRAM_ALLOWLIST_VERIFIED")
 

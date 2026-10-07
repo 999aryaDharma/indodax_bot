@@ -1,5 +1,7 @@
 # Repository and planning audit — 2026-09-14
 
+> **HISTORICAL SNAPSHOT (2026-09-14).** Not current status. Current status lives in `docs/sprints/sprint-manifest.json`, `docs/implementation/GAP-REGISTER.md` and `docs/implementation/RELEASE-READINESS-REPORT-2026-10-07.md`. Host placement here is superseded by ADR-009 (ASUS hosts Production and Research runtimes; Lenovo trains). Task numbering and "WIP" wording below describe the old plan and must not be used to pick work.
+
 ## Observed baseline
 
 Repository code present in local checkout. Implementation branch `feat/strategy-research-lab-implementation-20260806`; HEAD `8a8e9f2` (Phase1 evidence), prior code `f093407`. Documentation branch `docs/trading-bot-master-plan-20260914` created in separate worktree from that HEAD. Original WIP paths: `src/indodax_lab/features/`, `tests/fixtures/features/`, `tests/unit/lab/features/`; untouched by this docs task.

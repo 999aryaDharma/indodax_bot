@@ -1,5 +1,7 @@
 # Planning delivery report — 2026-09-14
 
+> **HISTORICAL SNAPSHOT (2026-09-14).** Not current status. Current status lives in `docs/sprints/sprint-manifest.json`, `docs/implementation/GAP-REGISTER.md` and `docs/implementation/RELEASE-READINESS-REPORT-2026-10-07.md`. Host placement here is superseded by ADR-009 (ASUS hosts Production and Research runtimes; Lenovo trains). Task numbering and "WIP" wording below describe the old plan and must not be used to pick work.
+
 Classification: PARTIALLY IMPLEMENTED / RESEARCH-EXPERIMENTAL.
 Branch: `docs/trading-bot-master-plan-20260914`.
 Parent implementation baseline: `8a8e9f2`.

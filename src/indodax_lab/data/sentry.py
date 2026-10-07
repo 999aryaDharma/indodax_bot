@@ -276,7 +276,9 @@ def require_approved_snapshot_decision(
     except (OSError, ValueError, TypeError, SnapshotPathUnresolvableError) as error:
         raise ValueError("source snapshot quality decision checksum mismatch") from error
 
-    directory = _contained_path(root, "quality", "snapshots", content_id_path_component(snapshot_id))
+    directory = _contained_path(
+        root, "quality", "snapshots", content_id_path_component(snapshot_id)
+    )
     if directory is None or not directory.is_dir():
         raise ValueError("source snapshot quality decision is missing")
     records = sorted(directory.glob("*.json"))

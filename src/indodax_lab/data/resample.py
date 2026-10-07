@@ -77,7 +77,9 @@ def resample_candles(candles: pd.DataFrame, target: str) -> ResampleResult:
                 "close": _text(closes[-1]),
                 "base_volume": _text(sum(volumes, Decimal(0))),
                 # An hour is knowable only once its last 5m bar is: never earlier than close_time.
-                "available_at": max(row_available, start + _HOUR) if row_available else start + _HOUR,
+                "available_at": (
+                    max(row_available, start + _HOUR) if row_available else start + _HOUR
+                ),
             }
         )
     columns = [

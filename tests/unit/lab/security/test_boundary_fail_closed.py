@@ -17,9 +17,9 @@ opencode/muse-spark-1.3-contributor-free (Muse Spark 1.3 Free)
 from __future__ import annotations
 
 import ast
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 

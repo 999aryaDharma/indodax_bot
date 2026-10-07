@@ -40,3 +40,13 @@ Phase 1 container files were never built; the dependency list was checked by a t
 ## Addendum 2026-10-03: models
 
 Registered models now run in Research as entry vetoes (ADR-015) and can be shipped from Lenovo to the Research host with `scripts/package_models.py` / `scripts/install_models.py` (runbook `docs/runbooks/model-promotion-lenovo-to-asus.md`). This moves nothing up the readiness ladder: a model is evidence for a candidate, not a release. Still required before any model influences a real order: forward shadow evidence (the sealed-2025 AUC of the first models is only 0.51-0.56, so a backtest cannot justify promotion), measured latency and memory on the Research host, the G0-G7 programme and an independent review. The Research host (asus-server) was inspected read-only; it has no runtime installed yet.
+
+## Update 2026-10-07 (what changed since this page was written)
+
+The ladder above still holds (L0 done, L1 engineering done and unverified on a host, L3/L4 not built and not authorized). Items in "What remains" that have since moved:
+
+- Owner decisions: host (ASUS, empty), deploy via `main` with a fail-closed armed workflow, ADR-011 accepted, Risk Policy v1.2 (J6) decided. Still owner-held: view-only key, deploy secrets, unit names.
+- Collector and worker entry points exist and their units were fixed (`GAP-2.1`); the shadow unit runs the bounded `run` under Restart=always.
+- Experiment fee binding exists (net PnL/rank only with a verified schedule; none is verified yet). Qualification producers (fee/slippage samples, regime coverage, incident history) exist and read only real forward data.
+- PM-06 CI security/release evidence is built (manifest status not yet updated).
+- Backend suite is 3129 passed / 7 skipped, frontend 323 passed; see `RELEASE-READINESS-REPORT-2026-10-07.md` for the current ready / not-ready breakdown.

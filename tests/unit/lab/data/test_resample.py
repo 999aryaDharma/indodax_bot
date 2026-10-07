@@ -47,7 +47,9 @@ def test_a_complete_hour_aggregates_with_exact_decimals() -> None:
 def test_an_incomplete_hour_is_dropped_and_reported_not_filled() -> None:
     result = resample_candles(_bars(3, skip={14}), "1h")  # the second hour misses one 5m bar
     assert len(result.frame) == 2
-    assert [h.isoformat() for h in result.dropped_hours] == [(START + timedelta(hours=1)).isoformat()]
+    assert [h.isoformat() for h in result.dropped_hours] == [
+        (START + timedelta(hours=1)).isoformat()
+    ]
     assert result.reasons[(START + timedelta(hours=1))] == "INCOMPLETE_HOUR:11/12"
 
 
