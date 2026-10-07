@@ -135,6 +135,9 @@ def test_verified_schedule_computes_exact_net_once() -> None:
     rank = arena_rank_status(metrics)
     assert rank["status"] == "ELIGIBLE"
     assert Decimal(rank["net_pnl"]) == Decimal("92.6")
+    # Owner condition (2026-10-07): the estimate label always travels with the rank.
+    assert rank["net_status"] and rank["net_status"] == metrics["net_pnl"]["status"]
+    assert "net_reason" in rank
 
 
 def test_cost_version_enters_identity_hash_and_old_manifest_immutable() -> None:
