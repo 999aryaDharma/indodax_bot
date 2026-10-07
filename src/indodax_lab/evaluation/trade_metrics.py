@@ -38,12 +38,25 @@ def _utc_day(value: Any) -> date | None:
     return parsed.astimezone(UTC).date()
 
 
+def _trade_fees(trade: Mapping[str, Any], buy_rate: Decimal, sell_rate: Decimal) -> Decimal:
+    qty = Decimal(str(trade["qty"]))
+    return (
+        qty * Decimal(str(trade["buy_price"])) * buy_rate
+        + qty * Decimal(str(trade["sell_price"])) * sell_rate
+    )
+
+
 def _sharpe(
     closed_trades: Sequence[Mapping[str, Any]],
     capital: Decimal,
     window: Mapping[str, Any] | None,
+    fee_rates: tuple[Decimal, Decimal] | None = None,
+    fee_note: str | None = None,
 ) -> dict[str, Any]:
-    """Annualized Sharpe of daily realized returns over the experiment window (gross of fees).
+    """Annualized Sharpe of daily realized returns over the experiment window.
+
+    Gross of fees by default; with ``fee_rates`` (verified schedule only) each trade's fees are
+    subtracted first and the result is an ESTIMATE, not point-in-time.
 
     Equity compounds with realized PnL only (no mark-to-market), one return per UTC calendar day of
     the window, zero on days without a close. Anything missing makes it UNAVAILABLE with the reason.
@@ -65,7 +78,10 @@ def _sharpe(
             return _unavailable("closed trades carry no timestamps, so no equity series exists")
         if not start <= closed <= end:
             return _unavailable("a trade closed outside the experiment window; nothing is clipped")
-        pnl_by_day[closed] = pnl_by_day.get(closed, ZERO) + Decimal(str(trade["realized_pnl"]))
+        pnl = Decimal(str(trade["realized_pnl"]))
+        if fee_rates is not None:
+            pnl -= _trade_fees(trade, *fee_rates)
+        pnl_by_day[closed] = pnl_by_day.get(closed, ZERO) + pnl
     equity = capital
     returns: list[float] = []
     for offset in range(days):
@@ -79,6 +95,15 @@ def _sharpe(
     if variance <= 0:
         return _unavailable("the daily realized return has zero variance")
     value = mean / math.sqrt(variance) * math.sqrt(ANNUALIZATION_DAYS)
+    if fee_rates is not None:
+        return {
+            "value": repr(value),
+            "status": "ESTIMATED",
+            "reason": (
+                f"net of fees; annualized (x sqrt({ANNUALIZATION_DAYS})) ratio of daily realized "
+                f"returns over {days} UTC days; {fee_note}"
+            ),
+        }
     return {
         "value": repr(value),
         "status": "AVAILABLE",
@@ -159,6 +184,9 @@ def compute_gross_metrics(
             (fees or {}).get("blocked") or "FEES_UNKNOWN:no fee schedule bound to the trial"
         ),
         "sharpe": _unavailable("closed trades carry no timestamps, so no equity series exists"),
+        "sharpe_net": _unavailable(
+            (fees or {}).get("blocked") or "FEES_UNKNOWN:no fee schedule bound to the trial"
+        ),
         "closed_trades": len(pnls),
     }
     if closed_trades and capital_value > ZERO:
@@ -202,6 +230,10 @@ def compute_gross_metrics(
             f"schedule {fees['schedule_id']} applied to every fill; "
             "one schedule per trial, not chosen per fill time, so it is not point-in-time"
         )
+        if closed_trades:
+            metrics["sharpe_net"] = _sharpe(
+                closed_trades, capital_value, window, (buy_rate, sell_rate), note
+            )
         metrics = {
             **metrics,
             "basis": "GROSS_AND_NET",

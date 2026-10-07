@@ -152,3 +152,57 @@ def test_equity_curve_with_no_closed_trades_is_a_flat_line_at_capital() -> None:
     curve = realized_equity_curve([], "1000", CURVE_WINDOW)
     assert curve["status"] == "AVAILABLE"
     assert [p["equity"] for p in curve["points"]] == ["1000"] * 5
+
+
+# -- Net Sharpe (D3): only with a verified schedule, labelled an estimate -------------------
+
+
+def test_net_sharpe_subtracts_each_trades_fees_and_is_labelled_estimated() -> None:
+    import datetime as dt
+    import math
+
+    fees = {"buy_rate": "0.002", "sell_rate": "0.003", "schedule_id": "sched"}
+    trades_ = [_timed("100", 3), _timed("-40", 10), _timed("60", 11), _timed("-20", 20)]
+    m = compute_gross_metrics(trades_, "10000", fees, window=WINDOW_60)
+    assert m["sharpe"]["status"] == "AVAILABLE"  # gross value is untouched
+    net = m["sharpe_net"]
+    assert net["status"] == "ESTIMATED"
+    assert "not point-in-time" in net["reason"] and "net of fees" in net["reason"]
+    fee_per_trade = 1 * 1000 * 0.002 + 1 * 1100 * 0.003  # 5.3
+    pnl_by_day = {
+        dt.date(2025, 1, 3): 100.0 - fee_per_trade,
+        dt.date(2025, 1, 10): -40.0 - fee_per_trade,
+        dt.date(2025, 1, 11): 60.0 - fee_per_trade,
+        dt.date(2025, 1, 20): -20.0 - fee_per_trade,
+    }
+    equity, returns, day = 10000.0, [], dt.date(2025, 1, 1)
+    while day <= dt.date(2025, 3, 1):
+        pnl = pnl_by_day.get(day, 0.0)
+        returns.append(pnl / equity)
+        equity += pnl
+        day += dt.timedelta(days=1)
+    mean = sum(returns) / len(returns)
+    var = sum((r - mean) ** 2 for r in returns) / (len(returns) - 1)
+    assert math.isclose(float(net["value"]), mean / math.sqrt(var) * math.sqrt(365), rel_tol=1e-9)
+    assert float(net["value"]) < float(m["sharpe"]["value"])
+
+
+def test_net_sharpe_is_unavailable_without_a_verified_schedule() -> None:
+    trades_ = [_timed("100", 3), _timed("-40", 10)]
+    gross_only = compute_gross_metrics(trades_, "10000", window=WINDOW_60)
+    assert gross_only["sharpe_net"]["status"] == "UNAVAILABLE"
+    assert gross_only["sharpe_net"]["value"] is None
+    blocked = compute_gross_metrics(
+        trades_, "10000", {"blocked": "COST_SCHEDULE_NOT_VERIFIED:x"}, window=WINDOW_60
+    )
+    assert blocked["sharpe_net"]["reason"] == "COST_SCHEDULE_NOT_VERIFIED:x"
+
+
+def test_net_sharpe_keeps_the_window_rules() -> None:
+    fees = {"buy_rate": "0.002", "sell_rate": "0.002", "schedule_id": "sched"}
+    m = compute_gross_metrics([_timed("10", 3)], "10000", fees, window=WINDOW_60)
+    # a single day of trades leaves zero-variance? no: other days are zero returns, so variance > 0
+    assert m["sharpe_net"]["status"] == "ESTIMATED"
+    short = {"start": "2025-01-01T00:00:00+00:00", "end": "2025-01-10T00:00:00+00:00"}
+    s = compute_gross_metrics([_timed("10", 3)], "10000", fees, window=short)
+    assert s["sharpe_net"]["status"] == "UNAVAILABLE" and "30" in s["sharpe_net"]["reason"]

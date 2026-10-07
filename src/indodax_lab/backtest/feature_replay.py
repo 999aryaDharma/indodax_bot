@@ -950,8 +950,16 @@ def _windowed_adx_family(
         spread_out[index] = frame["di_spread"].iloc[-1]
 
     short_end = min(count, window)
-    for index in range(short_end):
-        _scalar_row(index)
+    # Rows 0..window-1 all start their trailing window at bar 0 (start = max(0, i-window+1) = 0),
+    # and ADX/DI are causal, so ONE pass over the leading bars yields every short-window row. This
+    # replaces `short_end` separate adx_di calls per event (D4); bit-identical, pinned by test.
+    leading = ta.adx_di(
+        highs.iloc[:short_end], lows.iloc[:short_end], closes.iloc[:short_end], period=period
+    )
+    adx_out[:short_end] = leading["adx"].to_numpy(dtype="float64")
+    spread_out[:short_end] = leading["di_spread"].to_numpy(dtype="float64")
+    adx_out[: ADX_MIN_BARS - 1] = np.nan  # warmup stays null (INSUFFICIENT_LOOKBACK)
+    spread_out[: ADX_MIN_BARS - 1] = np.nan
     if count <= window:
         return adx_out, spread_out
 

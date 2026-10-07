@@ -121,3 +121,41 @@ def test_windowed_value_matches_full_history_within_tolerance() -> None:
             close.iloc[-RUNTIME_ADX_WINDOW_BARS:],
         )
         assert abs(float(windowed) - float(registry)) <= ADX_PARITY_TOLERANCE
+
+
+def test_leading_rows_come_from_one_pass_and_equal_the_per_row_trailing_window() -> None:
+    """D4: rows 0..50 share a window start at bar 0, so one adx_di pass must give the exact value
+    each row would get from its own trailing window (exact, warmup stays NaN)."""
+    import numpy as np
+    import pandas as pd
+
+    from indodax_lab.backtest.feature_replay import (
+        ADX_MIN_BARS,
+        RUNTIME_ADX_WINDOW_BARS,
+        _windowed_adx_family,
+    )
+    from indodax_lab.features import technical as ta
+
+    rng = np.random.default_rng(42)
+    close = pd.Series(1000 * np.exp(np.cumsum(rng.normal(0, 0.01, 130))))
+    high, low = close * 1.004, close * 0.996
+    for count in (10, ADX_MIN_BARS - 1, ADX_MIN_BARS, 40, RUNTIME_ADX_WINDOW_BARS, 90, 130):
+        adx, spread = _windowed_adx_family(high.iloc[:count], low.iloc[:count], close.iloc[:count])
+        for index in range(count):
+            start = max(0, index - RUNTIME_ADX_WINDOW_BARS + 1)
+            if index + 1 - start < ADX_MIN_BARS:
+                assert np.isnan(adx[index]) and np.isnan(spread[index])
+                continue
+            frame = ta.adx_di(
+                high.iloc[start : index + 1],
+                low.iloc[start : index + 1],
+                close.iloc[start : index + 1],
+                period=14,
+            )
+            if index < RUNTIME_ADX_WINDOW_BARS:  # the single-pass rows: exact
+                assert adx[index] == frame["adx"].iloc[-1]
+                assert spread[index] == frame["di_spread"].iloc[-1]
+            else:  # strided full windows: <= 1 ULP of float op-order noise (module docstring)
+                assert np.isclose(adx[index], frame["adx"].iloc[-1], rtol=1e-12, atol=0)
+                expected = frame["di_spread"].iloc[-1]
+                assert np.isclose(spread[index], expected, rtol=1e-12, atol=1e-15)
