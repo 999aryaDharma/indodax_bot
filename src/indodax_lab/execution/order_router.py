@@ -111,12 +111,16 @@ class OrderRouter:
         # than the entry TTL is refused here (ENTRY_TTL_EXPIRED); cancelling
         # it and re-pricing as a new proposal is the operator/OMS path, never
         # an in-place edit. SELL exits are not entries and pass through.
-        from indodax_lab.execution.entry_ttl import is_entry_expired
+        from indodax_lab.execution.entry_ttl import (
+            ENTRY_LIMIT_TTL_SECONDS,
+            is_entry_expired,
+        )
 
         if order.side == OrderSide.BUY and is_entry_expired(order.created_at, current_time):
             raise ValueError(
                 f"ENTRY_TTL_EXPIRED:{order.internal_order_id} - "
-                "unfilled entry outlived the 120s limit; cancel and re-propose"
+                f"unfilled entry outlived the {ENTRY_LIMIT_TTL_SECONDS}s limit; "
+                "cancel and re-propose"
             )
 
         # 1. NEW -> SUBMITTING

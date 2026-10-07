@@ -1,6 +1,6 @@
 """J6-5 entry TTL / TIF / emergency exit (Risk Policy v1.1, 2026-10-05).
 
-TDD for Task 3.5 slice-2: entry limit TTL 120s unfilled -> cancel with no
+TDD for Task 3.5 slice-2: entry limit TTL 900s (v1.2; was 120s) unfilled -> cancel with no
 automatic reprice (a reprice is a new proposal); TIF entry is GTC
 (limit-first, no market chasing); emergency market exit needs explicit
 approval and otherwise fails closed.
@@ -19,7 +19,9 @@ from pydantic import ValidationError
 from indodax_lab.backtest.costs import OrderSide
 from indodax_lab.execution.entry_ttl import (
     ENTRY_LIMIT_TTL_SECONDS,
+    ENTRY_PRICE_TOLERANCE,
     authorize_emergency_market_exit,
+    check_entry_price_drift,
     is_entry_expired,
     resolve_expired_entry,
 )
@@ -45,20 +47,36 @@ def _entry(internal_id: str = "entry-1", created_at: datetime = _T0) -> OmsOrder
     )
 
 
-def test_entry_limit_ttl_is_120_seconds() -> None:
-    """J6-5 (P): unfilled entry limit expires after 120s."""
-    assert ENTRY_LIMIT_TTL_SECONDS == 120
+def test_entry_limit_ttl_is_900_seconds() -> None:
+    """J6-5 v1.2 (P): unfilled entry limit expires after 15 minutes."""
+    assert ENTRY_LIMIT_TTL_SECONDS == 900
 
 
 def test_entry_ttl_boundary() -> None:
-    assert is_entry_expired(_T0, _T0 + timedelta(seconds=119)) is False
-    assert is_entry_expired(_T0, _T0 + timedelta(seconds=120)) is True
-    assert is_entry_expired(_T0, _T0 + timedelta(seconds=121)) is True
+    assert is_entry_expired(_T0, _T0 + timedelta(seconds=899)) is False
+    assert is_entry_expired(_T0, _T0 + timedelta(seconds=900)) is True
+    assert is_entry_expired(_T0, _T0 + timedelta(seconds=901)) is True
+
+
+def test_entry_price_tolerance_is_0_3_percent() -> None:
+    """J6-5 v1.2: reject submit when best ask drifted > 0.3% from proposal."""
+    assert ENTRY_PRICE_TOLERANCE == Decimal("0.003")
+    check_entry_price_drift(Decimal("100000"), Decimal("100300"))  # exactly 0.3%
+    check_entry_price_drift(Decimal("100000"), Decimal("99000"))  # cheaper: allowed
+    with pytest.raises(ValueError, match="ENTRY_PRICE_DRIFT"):
+        check_entry_price_drift(Decimal("100000"), Decimal("100301"))
+
+
+def test_entry_price_drift_fails_closed_without_reference() -> None:
+    with pytest.raises(ValueError, match="ENTRY_PRICE_REFERENCE_UNAVAILABLE"):
+        check_entry_price_drift(Decimal("100000"), None)
+    with pytest.raises(ValueError, match="ENTRY_PRICE_REFERENCE_UNAVAILABLE"):
+        check_entry_price_drift(Decimal("100000"), Decimal("0"))
 
 
 def test_expired_entry_resolves_to_cancel_never_reprice() -> None:
     """Expired entry -> cancel. Reprice is a new proposal, never an edit."""
-    assert resolve_expired_entry(_T0, _T0 + timedelta(seconds=300)) == "CANCEL"
+    assert resolve_expired_entry(_T0, _T0 + timedelta(seconds=1000)) == "CANCEL"
     assert resolve_expired_entry(_T0, _T0 + timedelta(seconds=10)) == "HOLD"
     assert not hasattr(resolve_expired_entry, "reprice")
     import indodax_lab.execution.entry_ttl as entry_ttl
@@ -116,7 +134,7 @@ def test_router_refuses_stale_entry_before_any_venue_touch(tmp_path: Path) -> No
     router = OrderRouter(oms_store=OmsStore(tmp_path / "ttl.db"), venue=venue)
     stale = _entry("entry-stale", created_at=_T0)
     with pytest.raises(ValueError, match="ENTRY_TTL_EXPIRED"):
-        router.submit_order(stale, now=_T0 + timedelta(seconds=121))
+        router.submit_order(stale, now=_T0 + timedelta(seconds=901))
     fresh = _entry("entry-fresh", created_at=_T0)
     router.oms_store.create_order(fresh, event_id="evt-ttl-fresh")
     submitted = router.submit_order(fresh, now=_T0 + timedelta(seconds=10))

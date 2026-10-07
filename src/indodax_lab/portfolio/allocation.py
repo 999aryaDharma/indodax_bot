@@ -300,12 +300,15 @@ SLIPPAGE_ALLOWANCE_RATE = Decimal("0.005")
 def remaining_risk_per_unit(entry_price: Decimal, current_stop: Decimal) -> Decimal:
     """Remaining risk per unit at the modeled stop (J6-1).
 
-    ``(entry - stop) + 0.3% cost allowance + 0.5% slippage allowance``
-    on notional. The stop is modeled, not a worst-case gap/outage.
+    ``max(entry - stop, 0) + 0.3% cost allowance + 0.5% slippage allowance``
+    on notional. v1.2: the allowance is the floor, so a trailing stop at or
+    above entry never yields negative risk. The stop is modeled, not a
+    worst-case gap/outage.
     """
     entry = Decimal(str(entry_price))
     stop = Decimal(str(current_stop))
-    return (entry - stop) + COST_ALLOWANCE_RATE * entry + SLIPPAGE_ALLOWANCE_RATE * entry
+    stop_loss = max(entry - stop, Decimal("0"))
+    return stop_loss + COST_ALLOWANCE_RATE * entry + SLIPPAGE_ALLOWANCE_RATE * entry
 
 
 def recompute_trailing_risk(entry_price: Decimal, current_stop: Decimal) -> Decimal:

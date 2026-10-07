@@ -242,3 +242,8 @@ risk hanya via CR + ADR baru).
   `docs/decisions/J6-RESOLUTIONS-2026-10.md` berlaku sebagai keputusan
   pemilik berversion; butir yang butuh bukti venue (Deadman demo, likuiditas
   live) tetap evidence-gated, bukan dibuktikan oleh dokumen.
+- **J6 (2026-10-07): pemilik meninjau v1.1.** = Dikonfirmasi dengan
+  amandemen v1.2 (J6-1 floor risiko trailing, J6-5 TTL 15 mnt + toleransi
+  harga 0,3%, J6-7 definisi depth, J6-9/10 bukti delivery Telegram + drill
+  restore sebelum fase-1). Lihat bagian v1.2 di
+  `docs/decisions/J6-RESOLUTIONS-2026-10.md`.

@@ -69,6 +69,15 @@ def test_trailing_risk_recomputes_from_current_stop() -> None:
     assert recompute_trailing_risk(Decimal("100000"), Decimal("95000")) == after
 
 
+def test_remaining_risk_floor_is_allowance_when_stop_reaches_entry() -> None:
+    """J6-1 v1.2: a trailing stop at/above entry never yields negative risk."""
+    floor = (COST_ALLOWANCE_RATE + SLIPPAGE_ALLOWANCE_RATE) * Decimal("100000")
+    assert floor == Decimal("800")
+    assert remaining_risk_per_unit(Decimal("100000"), Decimal("100000")) == floor
+    assert remaining_risk_per_unit(Decimal("100000"), Decimal("110000")) == floor
+    assert recompute_trailing_risk(Decimal("100000"), Decimal("125000")) == floor
+
+
 def test_assess_intent_sizes_by_j6_remaining_risk() -> None:
     """BUY sizing caps quantity by the J6-1 formula, not the old fee model.
 

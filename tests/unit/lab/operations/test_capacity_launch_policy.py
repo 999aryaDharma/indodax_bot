@@ -12,6 +12,7 @@ from indodax_lab.operations.capacity_launch_policy import (
     STAGED_LAUNCH_POLICY_ID,
     STAGED_LAUNCH_POLICY_VERSION,
     evaluate_mount,
+    evaluate_phase1_admission,
     evaluate_staged_phase,
 )
 
@@ -42,7 +43,7 @@ def test_disk_absolute_floor_5gib() -> None:
 
 def test_staged_launch_policy_is_versioned() -> None:
     assert STAGED_LAUNCH_POLICY_ID == "staged-launch"
-    assert STAGED_LAUNCH_POLICY_VERSION == "1.1.0"
+    assert STAGED_LAUNCH_POLICY_VERSION == "1.2.0"
     assert len(STAGED_LAUNCH_PHASES) == 3
     for phase in STAGED_LAUNCH_PHASES:
         assert phase.policy_id == STAGED_LAUNCH_POLICY_ID
@@ -109,3 +110,28 @@ def test_unknown_phase_rejects() -> None:
             "phase-9", days=90, closed_trades=100, critical_incidents=0,
             drawdown_idr=Decimal("0"),
         )
+
+
+def test_phase1_admission_needs_delivery_and_restore_evidence() -> None:
+    """J6-9/J6-10 v1.2: Telegram delivery+ack and a restore drill before phase-1."""
+    blocked = evaluate_phase1_admission(
+        telegram_delivery_ack_evidence=None, restore_drill_evidence="  "
+    )
+    assert blocked.passed is False
+    assert blocked.phase == "phase-1-admission"
+    assert "MISSING_TELEGRAM_DELIVERY_ACK_EVIDENCE" in blocked.reasons
+    assert "MISSING_RESTORE_DRILL_EVIDENCE" in blocked.reasons
+
+    half = evaluate_phase1_admission(
+        telegram_delivery_ack_evidence="evidence/telegram-ack.json",
+        restore_drill_evidence=None,
+    )
+    assert half.passed is False
+    assert half.reasons == ("MISSING_RESTORE_DRILL_EVIDENCE",)
+
+    ok = evaluate_phase1_admission(
+        telegram_delivery_ack_evidence="evidence/telegram-ack.json",
+        restore_drill_evidence="evidence/restore-drill.json",
+    )
+    assert ok.passed is True
+    assert ok.reasons == ("PHASE_ADMISSION_EVIDENCE_PRESENT",)

@@ -92,6 +92,30 @@ Aturan: nilai provisional bertanda (P) direvisi setelah bukti venue
   drawdown < 50.000; fase-3 (3 agent) total ≥90 hari DAN ≥100 trade (G3).
 - Benchmark: cash + buy-and-hold per pair, termasuk biaya (P).
 
+## v1.2 — amandemen pemilik (2026-10-07)
+
+Pemilik meninjau v1.1 dan mengonfirmasinya, dengan amandemen berikut atas
+celah yang belum dijawab v1.1. Nilai v1.1 yang diganti tetap tercatat di
+atas sebagai riwayat.
+
+- J6-1: sisa risiko per unit = `max(entry − stop, 0)` + allowance biaya
+  0,3% + slippage 0,5% notional. Floor = allowance (0,8% notional); tidak
+  pernah negatif, juga saat trailing stop melewati harga entry.
+- J6-5: TTL entry limit **900 dtk (15 mnt)**, menggantikan 120 dtk (P).
+  Toleransi harga saat submit: tolak bila best ask bergeser > **0,3%** dari
+  harga proposal (`ENTRY_PRICE_DRIFT`); referensi harga tidak ada → tolak.
+  Tetap tanpa reprice otomatis, GTC, exit darurat hanya via approval.
+- J6-7: depth dihitung pada **sisi yang dikonsumsi** (BUY → ask, SELL →
+  bid), dijumlah dalam **best price ± 0,20%** (= impact ceiling), unit
+  **notional IDR**. Umur book diukur dari timestamp **yang lebih tua** dari
+  (server venue, terima lokal); tanpa timestamp server → pakai terima lokal.
+- J6-9/J6-10: syarat fase-1 menambah dua bukti: (a) tes delivery CRITICAL ke
+  bot approvals Telegram yang diterima dan di-ack, tercatat; (b) drill
+  restore ke root baru (backup → transfer → restore → rekonsiliasi cocok),
+  sekali sebelum fase-1 dan sesudah tiap upgrade besar. Drill rollback
+  release tidak diwajibkan.
+- J6-2, J6-3, J6-4, J6-6, J6-8 dan sisa J6-9/J6-10: dikonfirmasi seperti v1.1.
+
 ## Implementasi
 
 Nilai di atas mengikat sebagai policy; Task 3.5 (Risk Policy di kode)

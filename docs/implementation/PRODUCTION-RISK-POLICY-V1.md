@@ -119,3 +119,8 @@ amended). Values marked (P) are provisional pending venue evidence (G5/J4);
 items marked (E) remain evidence-gated — the decision is not the proof.
 Code implementation (Task 3.5) follows; until then the previous
 `PolicyUndecided` fail-closed behavior stands for unimplemented parts.
+
+2026-10-07: the owner reviewed v1.1 and confirmed it with the v1.2
+amendments in the same file (J6-1 trailing-risk floor, J6-5 900 s TTL plus
+0.3% submit price tolerance, J6-7 depth definition, J6-9/J6-10 Telegram
+delivery and restore-drill evidence before phase 1).

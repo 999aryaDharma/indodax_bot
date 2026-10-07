@@ -8,6 +8,12 @@ Protect immutable manifests and their reachable data, local registry/ledger cons
 
 Use new empty root, verify backup checksums, load schemas with expected version, run SQLite integrity/foreign-key checks, verify reachable artifact closure, replay deterministic fixture, then compare ledger/checkpoint identities. Record elapsed restore and newest recoverable event to establish RTO/RPO. Fail rehearsal on missing artifacts even if DB opens.
 
+Phase-1 admission (Risk Policy v1.2, J6-10): run this rehearsal once before phase-1 micro-live and after every major upgrade, ending with a reconciliation of the restored root that matches the source. Record the evidence file path; `operations/capacity_launch_policy.py:evaluate_phase1_admission` blocks phase-1 without it.
+
+## Notification delivery check
+
+Before phase-1 (J6-9 v1.2): send one CRITICAL test incident through the approvals bot (`INDODAX_APPROVAL_BOT_TOKEN`, never the legacy `TELEGRAM_*` token) to an allow-listed chat, ack it via the `inc:<id>:ack` callback, and record message id, delivery time and ack time as evidence. The ack silences the test incident only; it never clears a trading gate.
+
 ## Incidents
 
 | Symptom | Immediate containment | Evidence and recovery |

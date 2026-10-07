@@ -1,4 +1,4 @@
-"""J6-10 disk capacity guards and staged-launch phase gates (Risk Policy v1.1).
+"""J6-10 disk capacity guards and staged-launch phase gates (Risk Policy v1.2).
 
 Versioned values from ``docs/decisions/J6-RESOLUTIONS-2026-10.md`` §J6-10:
 - Disk per mount: warn at 80% used, no-new-entry at 90% used, plus an
@@ -8,6 +8,10 @@ Versioned values from ``docs/decisions/J6-RESOLUTIONS-2026-10.md`` §J6-10:
   phase-1 needs ≥30 days + ≥30 closed trades + 0 Critical incidents;
   phase-2 needs +30 days and drawdown < 50.000;
   phase-3 needs totals ≥90 days AND ≥100 trades (G3).
+- v1.2 (owner, 2026-10-07): admission to phase-1 needs recorded evidence of
+  a CRITICAL test message delivered to and acked on the approvals Telegram
+  bot, and of a restore drill into a new root (backup -> transfer -> restore
+  -> matching reconciliation). A rollback drill is not required.
 
 Pure evaluation helpers; callers supply usage numbers (e.g. from
 ``operations/recovery.py`` mount resolution) and launch evidence.
@@ -22,7 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 POLICY_ID = "risk-ops-launch"
 POLICY_VERSION = "1.1.0"
 STAGED_LAUNCH_POLICY_ID = "staged-launch"
-STAGED_LAUNCH_POLICY_VERSION = "1.1.0"
+STAGED_LAUNCH_POLICY_VERSION = "1.2.0"
 
 DISK_WARN_FRACTION = 0.80
 DISK_NO_NEW_ENTRY_FRACTION = 0.90
@@ -122,3 +126,20 @@ def evaluate_staged_phase(
         passed=not any(r.startswith(("INSUFFICIENT", "CRITICAL", "DRAWDOWN")) for r in reasons),
         reasons=tuple(reasons),
     )
+
+
+def evaluate_phase1_admission(
+    *,
+    telegram_delivery_ack_evidence: str | None,
+    restore_drill_evidence: str | None,
+) -> PhaseVerdict:
+    """Fail closed unless both v1.2 evidence references are recorded."""
+    reasons: list[str] = []
+    if not (telegram_delivery_ack_evidence or "").strip():
+        reasons.append("MISSING_TELEGRAM_DELIVERY_ACK_EVIDENCE")
+    if not (restore_drill_evidence or "").strip():
+        reasons.append("MISSING_RESTORE_DRILL_EVIDENCE")
+    passed = not reasons
+    if passed:
+        reasons.append("PHASE_ADMISSION_EVIDENCE_PRESENT")
+    return PhaseVerdict(phase="phase-1-admission", passed=passed, reasons=tuple(reasons))
