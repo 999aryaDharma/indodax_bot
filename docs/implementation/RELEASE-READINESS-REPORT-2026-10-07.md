@@ -12,10 +12,10 @@ Status: laporan teknis agent, **bukan sign-off**. Manifest sprint tetap otoritas
 
 | Pemeriksaan | Hasil |
 |---|---|
-| Backend `pytest` penuh (Windows, Python 3.12) | **3129 passed, 7 skipped, 0 failed**. Tujuh skip = hak symlink Windows dan `/proc` Linux; bukan PASS |
+| Backend `pytest` penuh (Windows, Python 3.12) | **3163 passed, 7 skipped, 0 failed**. Tujuh skip = hak symlink Windows dan `/proc` Linux; bukan PASS |
 | Frontend `typecheck`, `npm test`, `npm run build` | bersih; 323 passed, 38 skipped; build berhasil (peringatan ukuran bundle 1 MB saja) |
 | `ruff --select=E9,F63,F7,F82` seluruh repo | bersih |
-| Semua 16 langkah lint ketat CI | bersih (satu pelanggaran urutan import di `production_commands.py` ditemukan dan diperbaiki hari ini) |
+| Semua 23 langkah lint ketat CI | bersih (7 langkah baru untuk subsistem tanpa utang lint; satu pelanggaran urutan import di `production_commands.py` diperbaiki) |
 | `validate_planning.py` | 44 diagnostik lama, tidak bertambah |
 | Docker / Linux Python 3.11 | **tidak diverifikasi** (tidak ada Docker di mesin ini; CI Linux belum dijalankan untuk 150+ commit terakhir) |
 
@@ -85,3 +85,22 @@ Arti "ready": diimplementasikan, diuji, dan fail-closed. Tidak berarti terbukti 
 | `335725b` | Test penjaga: rank ESTIMATED tidak masuk promosi/G1 |
 | `9586e74` | C08 1.1.0, C10, S03, S06 runnable dengan konteks kausal |
 | (commit berikut) | Perbaikan lint CI, koreksi baris GAP-REGISTER yang basi (C2, K1), laporan ini |
+
+## 8. Pembaruan: 16 butir belum dibangun + 9 butir sebagian
+
+Dikerjakan setelah laporan di atas, dengan hasil jujur per butir:
+
+| Butir | Hasil |
+|---|---|
+| B5 FX USDT→IDR | **Dibangun** (`data/fx_valuation.py`): as-of, batas usang 2 jam, tak ada total sebagian |
+| D3 Sharpe net | **Dibangun**, ESTIMATED dan hanya dengan jadwal biaya terverifikasi |
+| D4 kecepatan replay | **Diperbaiki** untuk C06/C09: 16-20x pada langkah ADX, identik bit-per-bit. Target "5x" lama tidak diukur ulang end-to-end |
+| H4, G3 (producer insiden) | Sudah ada di kode; baris register yang basi dikoreksi. Bukti kohort nyata tetap butuh feed dan waktu |
+| K4 sign-off G0–G7 | **Dibangun**: jurnal hash-chained + CLI; reviewer wajib berbeda dari pemilik pekerjaan |
+| K6 transport MCP | CR **didraft**, belum ada kode; menunggu keputusan pemilik |
+| K3, K5 | **Disposisi tertulis** (CR-20261007): email ditolak, feed alert sudah dilayani, editor kebijakan ditolak, key/faktor di luar desain; event stream butuh admisi sprint |
+| I2 multi-pair | **Slice 1 dibangun** (frame lintas-pair kausal + replay keputusan C04/C11/C12); slice 2-4 spesifikasinya di ADR-016 (draft), **belum dibangun**. C04/C11/C12 masih belum runnable |
+| B1 Shared Market Runtime | Ditunda secara eksplisit sampai ada host dan kolektor berjalan |
+| A5 utang lint | Terukur 1199 temuan; direktori hampir-bersih dibereskan dan semua subsistem tanpa utang masuk CI ketat. Utang sisa (terutama `models`) sengaja tidak ditulis ulang massal |
+| N2, N3 dokumen basi | **Ditutup**: banner HISTORICAL dan pembaruan bertanggal |
+| E3, F2, F3, F6, G3 (bukti), H3, J10, K2, K8, I1, E2 (C09) | **Tidak bisa diselesaikan dengan kode**: butuh bukti nyata, host, waktu, keputusan pemilik atau memang by design |

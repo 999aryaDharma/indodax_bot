@@ -40,8 +40,8 @@ Classes: **NOT BUILT** (no implementation) · **INCORRECT/LIMITED** (exists but 
 |---|---|---|---|
 | D1 | Current Indodax fee/tax/minimum schedule is `evidence_verified: false`, so net return, net PnL and the Experiments arena ranking are UNAVAILABLE; experiments show gross only ("experiment fee binding" not built). | CLOSED (binding) 2026-10-06 (GAP-2.2 via DELTA-PASS: unverified→UNAVAILABLE named, verified→exact once, version in hash, labeled ESTIMATED rank; version-downgrade ordering deferred to G1): real-fee verification still owner/external | DESIGN-COVERAGE 22 |
 | D2 | Fee/slippage samples and regime coverage have no producer, so Qualification shows them UNAVAILABLE. | CLOSED 2026-10-06 (qualification_producers, DELTA-PASS: real forward data only, unknown stays None/UNAVAILABLE, unknown incidents block) | DESIGN-COVERAGE 25 |
-| D3 | Sharpe is gross, annualized from daily realized returns, only for windows ≥30 days with bar times. | LIMITED | FEATURE-AUDIT |
-| D4 | Replay is 4.9× faster than before (target 5× missed; remaining cost is the per-decision integrity check and frame building). | LIMITED | FEATURE-AUDIT |
+| D3 | Sharpe is gross, annualized from daily realized returns, only for windows ≥30 days with bar times. | PARTLY CLOSED 2026-10-07: `sharpe_net` exists (ESTIMATED, only with a verified fee schedule, not point-in-time). Gross Sharpe unchanged; none is shown while no schedule is verified | FEATURE-AUDIT |
+| D4 | Replay is 4.9× faster than before (target 5× missed; remaining cost is the per-decision integrity check and frame building). | IMPROVED 2026-10-07: the trailing-window ADX family (C06/C09 features) now takes one pass for the first 51 rows instead of 51 calls, bit-identical (288 frames compared), 16-20x faster on that step. The old 5x yardstick is a 2026-10 measurement on other hardware and was not re-run end to end | FEATURE-AUDIT |
 | D5 | No gap checks in C01/C05/C06/C09 across data holes. | FIXED 2026-10-06 in code (C06/C09 widened to full 51-bar indicator window, specs 1.2.0; C01/C05 full-window from slice): entries spanning holes skipped with named reasons; review pending | FEATURE-AUDIT |
 | D6 | Compare panel has reproducibility checks only (no metrics table or equity chart). | CLOSED 2026-10-06 (compare_evidence canonical + frontend panel, DELTA-PASS; typecheck + vitest green, build via CI) | DESIGN-COVERAGE 23 |
 
@@ -71,7 +71,7 @@ Classes: **NOT BUILT** (no implementation) · **INCORRECT/LIMITED** (exists but 
 |---|---|---|---|
 | G1 | Numeric evaluator policy terms ("materially negative", "stable plateau") must be versioned before a promotion run; until then the evaluator emits BLOCKED_POLICY. | DECISION | spec 11 |
 | G2 | No qualified forward champion exists; SHADOW-03 gate cannot pass without ≥90 days AND ≥100 closed forward trades. | EXTERNAL (time) | R-07 |
-| G3 | Tournament/qualification evidence is hand-recorded or seeded; no feed has produced real cohort evidence. Per-candidate incident history has no producer. | NOT BUILT | FEATURE-AUDIT |
+| G3 | Tournament/qualification evidence is hand-recorded or seeded; no feed has produced real cohort evidence. Per-candidate incident history has no producer. | PRODUCER BUILT (`candidate_incident_history` in `qualification_producers.py`); real cohort evidence still needs a running feed and time (EXTERNAL) | FEATURE-AUDIT |
 
 ## H. Shadow, tournament, Portfolio Shadow
 
@@ -80,7 +80,7 @@ Classes: **NOT BUILT** (no implementation) · **INCORRECT/LIMITED** (exists but 
 | H1 | Shadow `run` is bounded (cycles/seconds/requests), Research-only and polled. There is no supervised long-running service, no systemd unit that works (`lab-shadow.service` runs `cli.shadow` with no subcommand, which requires one **[code: `subparsers required=True`]**), and no restart-supervision evidence. | PARTIALLY CLOSED 2026-10-04: `lab-shadow.service` verified to run `cli.shadow … run` bounded (`--max-seconds 86400`) with Restart=always supervision pattern (GAP-2.1-HANDOFF); long-running service + restart evidence remain EXTERNAL (host) | FEATURE-AUDIT, deploy/ |
 | H2 | ADR-011 (several agents per pair, position attribution, fill arbitration, exit authority) is an unaccepted DRAFT; ADR-010 enforces exclusive pair ownership (`PAIR_ALREADY_OWNED`). | ACCEPTED 2026-10-05 (Option B first step); implementation program (multi-pair runtime + ADR-013 cash) NOT BUILT yet | ADR-011-DRAFT |
 | H3 | Portfolio Shadow evaluation of the exact Production candidate set and allocation policy has not been run on real data. | NOT BUILT | BOT-TRADE-PROGRAM |
-| H4 | Rank on the Experiments arena is gross PnL (fees unknown). | LIMITED | DESIGN-COVERAGE 26 |
+| H4 | Rank on the Experiments arena is gross PnL (fees unknown). | CLOSED IN CODE 2026-10-07: rank uses net (ESTIMATED, labelled) when the schedule is verified and is UNAVAILABLE otherwise; no schedule is verified yet, so no trial ranks. Architecture test keeps it out of promotion/G1 | DESIGN-COVERAGE 26 |
 
 ## I. Runtime parity
 
