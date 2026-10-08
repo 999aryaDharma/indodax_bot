@@ -37,7 +37,6 @@ from indodax_lab.web.factor_reader import read_feature_sets  # noqa: E402
 from indodax_lab.web.fee_rates import resolve_fee_rates  # noqa: E402
 from indodax_lab.evaluation.promotion_requests import PromotionService  # noqa: E402
 from indodax_lab.models.registry import ModelRegistry  # noqa: E402
-from indodax_lab.paper.agents import AgentFactory  # noqa: E402
 from indodax_lab.paper.portfolio_shadow import PortfolioShadowService  # noqa: E402
 from indodax_lab.paper.tournament_service import TournamentService  # noqa: E402
 from indodax_lab.pipelines.registry import PipelineService  # noqa: E402
@@ -141,16 +140,14 @@ def create_local_research_app(
 
             resolve_strategy = strategy_resolver(strategy_service)
 
-            def _candidate_factory(plan: Any, pair: str) -> Any:
-                from indodax_lab.runtime.candidate import CandidateRuntime
-
-                pipe_manifest = pipeline_service.store.get_published(plan.plan.pipeline_ref)
-                return CandidateRuntime.load_plan(
-                    plan,
-                    pipeline=pipe_manifest,
-                    strategy_resolver=resolve_strategy,
-                    models=model_registry,
-                )
+            def _runtime_dependencies(plan: Any) -> dict[str, Any]:
+                # Dependencies only: the service adds the replay's causal regime/MTF/listing
+                # context, which a whole candidate factory would drop (C07/C08/C10/S06 abstain).
+                return {
+                    "pipeline": pipeline_service.store.get_published(plan.plan.pipeline_ref),
+                    "strategy_resolver": resolve_strategy,
+                    "models": model_registry,
+                }
 
             experiment_service = ExperimentService(
                 run_root=root / "experiments",
@@ -158,7 +155,7 @@ def create_local_research_app(
                 clock=lambda: datetime.now(UTC),
                 dataset_resolver=lambda ref: dataset_registry.get(ref),
                 pipeline_resolver=_resolve_pipeline_or_plan,
-                candidate_factory=_candidate_factory,
+                runtime_dependencies=_runtime_dependencies,
                 policy_versions={"1.0.0"},
                 dataset_registry=dataset_registry,
             )
@@ -172,20 +169,20 @@ def create_local_research_app(
         promotion_adapter = None
 
         if enable_lifecycle:
-            def cand_resolver(ref):
-                if ref.kind == "pipeline":
-                    return pipeline_service.store.get_published(ref)
-                return b"{}"
+            from indodax_lab.paper.research_composition import (
+                artifact_bytes_resolver,
+                build_agent_factory,
+            )
 
+            # One bytes resolver for packaging and every later verify (the shadow feed uses the
+            # same one), and agents whose behavior resolves from their candidate.
             candidate_registry = CandidateRegistry(
                 root / "candidates",
-                artifact_resolver=cand_resolver,
+                artifact_resolver=artifact_bytes_resolver(pipeline_service, strategy_service),
                 clock=lambda: datetime.now(UTC),
             )
-            agent_factory = AgentFactory(
-                root / "agents",
-                candidate_resolver=lambda ref: candidate_registry.verify(ref),
-                clock=lambda: datetime.now(UTC),
+            agent_factory = build_agent_factory(
+                root, clock=lambda: datetime.now(UTC), candidates=candidate_registry
             )
             tournament_service = TournamentService(
                 root / "tournaments",
@@ -266,6 +263,8 @@ def create_local_research_app(
             pipeline_service.store.close()
         strategy_store.close()
         raise
+
+    app.state.research_root = str(root)
 
     @asynccontextmanager
     async def lifespan(_app):

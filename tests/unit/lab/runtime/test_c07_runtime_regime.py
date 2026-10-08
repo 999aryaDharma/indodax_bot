@@ -463,3 +463,46 @@ def test_candidate_runtime_c07_feature_schema_mismatch() -> None:
 
     with pytest.raises(CandidateRuntimeError, match="RUNTIME_FEATURE_SCHEMA_MISMATCH"):
         runtime.evaluate(event, state)
+
+
+def test_candidate_runtime_c07_reads_regimes_from_a_live_context_provider() -> None:
+    """Forward shadow: context grows with closed bars, so it is read per event, not frozen."""
+    strat_ref = ArtifactRef(kind="strategy_manifest", id="C07", version="1.0.0", sha256="0" * 64)
+    plan = verify_runtime_plan(_c07_runtime_plan())
+    pipe = _c07_pipeline(strat_ref)
+    bars = [
+        _bar(i, 100.0 + (i % 2) * 0.5, low=99.0 + (i % 2) * 0.5, high=101.0 + (i % 2) * 0.5)
+        for i in range(50)
+    ]
+    bars.append(_bar(50, 80.0, low=79.0, high=81.0))
+    close_time = bars[-1].close_time
+    regime = CausalRegimeObservation(
+        observation_id="reg_live",
+        pair=_PAIR,
+        regime=RegimeState.SIDEWAYS,
+        source="daily_adx_ema200",
+        policy_or_model_id="regime-daily-adx-ema200-v1",
+        as_of=close_time,
+        available_at=close_time,
+        freshness="FRESH",
+    )
+    known: list = []
+    asked: list[str] = []
+
+    def provider(pair: str) -> dict:
+        asked.append(pair)
+        return {"regimes": list(known)}
+
+    runtime = CandidateRuntime.load_plan(
+        plan, pipeline=pipe, strategy_resolver=_c07_strategy_resolver, context_provider=provider
+    )
+    state = RuntimeState(
+        runtime_plan_digest=plan.plan_digest,
+        feature_state=FeatureState(bars=tuple(bars[:-1]), digest=feature_state_digest(bars[:-1])),
+    )
+    event = _c07_event(len(bars), bars[-1])
+    assert runtime.evaluate(event, state) == ()  # nothing known yet: abstain
+    known.append(regime)
+    intents = runtime.evaluate(event, state)
+    assert len(intents) == 1 and intents[0].side == OrderSide.BUY
+    assert asked == [_PAIR, _PAIR]

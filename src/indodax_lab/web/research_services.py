@@ -16,7 +16,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from indodax_lab.contracts.identity import ArtifactRef, manifest_digest
-from indodax_lab.contracts.workbench import CandidateManifest, PipelineManifest
+from indodax_lab.contracts.workbench import AgentManifest, CandidateManifest, PipelineManifest
 from indodax_lab.evaluation.candidates import (
     CandidateRegistry,
     ExperimentEvidence,
@@ -267,6 +267,33 @@ class DurableExperimentAdapter:
         if isinstance(data.get("result"), dict):
             data["result"] = cls._without_host_path(data["result"])
         return data
+
+    def candidate_evidence(self, experiment_id: str) -> ExperimentEvidence:
+        """Packaging evidence read from this server's own experiment record.
+
+        The plan is re-resolved and must still be the one the run used, so a candidate always
+        freezes exactly the plan its result came from.
+        """
+        try:
+            record = self.service.get(experiment_id)
+        except KeyError as err:
+            raise HTTPException(
+                status_code=404, detail=f"EXPERIMENT_NOT_FOUND:{experiment_id}"
+            ) from err
+        if record.status != ExperimentStatus.SUCCESS or record.result is None:
+            raise HTTPException(
+                status_code=400, detail=f"EXPERIMENT_NOT_SUCCESSFUL:{record.status}"
+            )
+        plan = self.service._pipeline_resolver(record.manifest.pipeline_ref)
+        if plan.plan_digest != record.result.runtime_plan_digest:
+            raise HTTPException(status_code=400, detail="EXPERIMENT_PLAN_CHANGED_SINCE_RUN")
+        return ExperimentEvidence(
+            experiment_id=experiment_id,
+            status=str(record.status),
+            plan=plan,
+            result_digest=record.result.result_digest,
+            artifact_path=record.result.artifact_path,
+        )
 
     def create(self, payload: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -659,6 +686,65 @@ class DurableAgentAdapter:
             "initial_cash": str(record.initial_cash),
             "venue_name": record.venue_name,
             "is_qualified": False,  # Running / rank != qualification
+        }
+
+    def register_from_candidate(
+        self, payload: dict[str, Any], candidates: CandidateRegistry
+    ) -> dict[str, Any]:
+        """Register a forward shadow agent for a candidate admitted to shadow (Research only)."""
+        from indodax_lab.paper.live_feed import INTERVAL_SECONDS, feed_identity
+
+        try:
+            agent_id = str(payload["agent_id"]).strip()
+            candidate_id = str(payload["candidate_id"]).strip()
+            pair = str(payload["pair"]).strip().lower()
+            interval = str(payload["interval"]).strip()
+            cash = Decimal(str(payload["initial_virtual_cash"]))
+            cohort_id = str(payload["cohort_id"]).strip()
+        except (KeyError, ArithmeticError, ValueError) as err:
+            raise HTTPException(status_code=400, detail="AGENT_REQUEST_INVALID") from err
+        if not agent_id or not cohort_id or interval not in INTERVAL_SECONDS:
+            raise HTTPException(status_code=400, detail="AGENT_REQUEST_INVALID")
+        try:
+            version = payload.get("candidate_version") or candidates._latest_version(candidate_id)
+            manifest = candidates._load_manifest(candidate_id, version)
+            record = candidates.record(candidate_id, version)
+        except KeyError as err:
+            raise HTTPException(
+                status_code=404, detail=f"CANDIDATE_NOT_FOUND:{candidate_id}"
+            ) from err
+        if record.lifecycle != "SHADOW_REGISTER":
+            raise HTTPException(
+                status_code=400, detail=f"CANDIDATE_NOT_ADMITTED_TO_SHADOW:{record.lifecycle}"
+            )
+        if pair not in manifest.universe:
+            raise HTTPException(status_code=400, detail=f"PAIR_OUTSIDE_CANDIDATE_UNIVERSE:{pair}")
+        if interval != manifest.timeframe:
+            raise HTTPException(
+                status_code=400, detail=f"INTERVAL_NOT_CANDIDATE_TIMEFRAME:{manifest.timeframe}"
+            )
+        agent = AgentManifest(
+            agent_id=agent_id,
+            version="v1",
+            candidate_ref=ArtifactRef(
+                kind="candidate",
+                id=candidate_id,
+                version=version,
+                sha256=manifest_digest(manifest),
+            ),
+            cohort_id=cohort_id,
+            initial_virtual_cash=cash,
+            runtime_policy_refs=(manifest.risk_policy_ref, manifest.execution_policy_ref),
+            namespace_id=f"ns-{agent_id}",
+            canonical_feed_identity=feed_identity(pair, interval),
+        )
+        try:
+            created = self.factory.register(agent)
+        except (AgentError, ValueError) as err:
+            raise HTTPException(status_code=400, detail=str(err)) from err
+        return {
+            **self._record_to_dict(created),
+            "canonical_feed_identity": agent.canonical_feed_identity,
         }
 
     def list(

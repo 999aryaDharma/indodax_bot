@@ -145,7 +145,7 @@ def _build_ta_pipeline(
         nodes=nodes,
         edges=edges,
         component_refs=(strategy_ref,),
-        dataset_timeframe_constraints={"btc_idr": ("1h",), "eth_idr": ("1h",)},
+        dataset_timeframe_constraints={"btc_idr": ("1h",), "eth_idr": ("1h",), "sol_idr": ("1h",)},
         ensemble_parameters={},
         sizing_policy_ref=_policy_ref("sizing_policy"),
         exit_policy_ref=_policy_ref("exit_policy"),

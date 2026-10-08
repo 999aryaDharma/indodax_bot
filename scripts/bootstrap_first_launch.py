@@ -139,7 +139,13 @@ class LocalParquetTransport:
         return HttpResponse(200, {}, body)
 
 
-def bootstrap(state_root: Path, *, full: bool = False, repo_root: Path = ROOT) -> dict[str, Any]:
+def bootstrap(
+    state_root: Path,
+    *,
+    full: bool = False,
+    repo_root: Path = ROOT,
+    windows: dict[str, tuple[datetime, datetime]] | None = None,
+) -> dict[str, Any]:
     root = Path(state_root).resolve()
     root.mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {"datasets": [], "strategies": [], "pipelines": [], "skipped": []}
@@ -166,7 +172,7 @@ def bootstrap(state_root: Path, *, full: bool = False, repo_root: Path = ROOT) -
         transport=LocalParquetTransport(repo_root),
         clock=clock,
     )
-    windows = FULL_WINDOWS if full else WINDOWS
+    windows = windows or (FULL_WINDOWS if full else WINDOWS)
     for (pair, interval), source in DATA_ROOTS.items():
         start, end = windows[interval]
         request = DatasetRequest(

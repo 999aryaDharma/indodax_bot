@@ -88,6 +88,14 @@ def _argument_parser() -> argparse.ArgumentParser:
     run.add_argument("--pairs", required=True, help="comma-separated, e.g. btc_idr,eth_idr")
     run.add_argument("--interval", required=True, help="1m, 5m, 15m, 1h, 4h or 1d")
     run.add_argument("--warmup-bars", type=int, default=100)
+    run.add_argument(
+        "--context-days",
+        type=int,
+        default=240,
+        help="history fetched once per pair as causal context only (the daily regime needs 200 "
+        "contiguous daily bars for EMA200, so C07/C10 need more than 200 days); never published "
+        "as events",
+    )
     run.add_argument("--poll-seconds", type=float, default=60.0)
     run.add_argument("--max-cycles", type=int)
     run.add_argument("--max-seconds", type=float)
@@ -116,13 +124,16 @@ def main(
         return 2
     if args.research_root is not None:
         from indodax_lab.paper.research_composition import build_agent_factory
+        from indodax_lab.runtime.live_context import CausalContextHistory
 
-        factory = build_agent_factory(args.research_root)
+        args.context = CausalContextHistory()
+        factory = build_agent_factory(args.research_root, context_provider=args.context.context)
         args.root = args.research_root / "agents"
         args.composed = True
     else:
         factory = _factory_for(args.root)
         args.composed = False
+        args.context = None  # no strategy behavior here, so no context to build
 
     if args.subcommand == "list":
         stdout.write(
@@ -225,6 +236,8 @@ def _run_feed(args, factory, stdout: TextIO, fetch_factory) -> int:
             max_seconds=args.max_seconds,
             max_requests=args.max_requests,
             stop=stop,
+            context=args.context,
+            context_days=args.context_days if args.context is not None else 0,
         )
     except ValueError as exc:
         stdout.write(json.dumps({"ok": False, "error": str(exc)}) + "\n")

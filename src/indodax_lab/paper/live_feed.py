@@ -34,6 +34,10 @@ INTERVAL_SECONDS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1
 _PAIR = re.compile(r"^[a-z0-9]+_[a-z0-9]+$")
 
 FetchCandles = Callable[[str, datetime, datetime], Sequence[CandleRecord]]
+#: Bars per context-warmup request. The public history_v2 endpoint returned only the latest 649
+#: of 720 hourly rows for a 30-day window (2026-10-08), silently leaving a 3-day hole per request,
+#: so each request stays well under that cap.
+CONTEXT_CHUNK_BARS = 500
 
 
 def feed_identity(pair: str, interval: str) -> str:
@@ -115,6 +119,9 @@ class BoundedShadowFeed:
         backoff_base: float = 2.0,
         backoff_max: float = 300.0,
         stop: threading.Event | None = None,
+        context: Any = None,
+        context_days: int = 0,
+        context_chunk_bars: int = CONTEXT_CHUNK_BARS,
     ) -> None:
         if interval not in INTERVAL_SECONDS:
             raise ValueError("FEED_INTERVAL_INVALID")
@@ -126,6 +133,8 @@ class BoundedShadowFeed:
                 raise ValueError("FEED_CAP_INVALID")
         if warmup_bars < 0 or poll_seconds <= 0:
             raise ValueError("FEED_CAP_INVALID")
+        if context_days < 0 or context_chunk_bars <= 0:
+            raise ValueError("FEED_CONTEXT_INVALID")
         self._factory = factory
         self._pairs = tuple(pairs)
         self._interval = interval
@@ -145,6 +154,13 @@ class BoundedShadowFeed:
         self._failures = 0
         self._requests = 0
         self._last_request: datetime | None = None
+        # Causal context (daily regime, daily/4h EMA, first seen) for C07/C08/C10/S06: warmed once
+        # per pair from `context_days` of history that is NEVER published as events, then grown
+        # with every published bar before any agent decides on it.
+        self._context = context
+        self._context_span = timedelta(days=context_days)
+        self._context_chunk = self._step * context_chunk_bars
+        self._context_warm: set[str] = set()
 
     # -- one cycle -------------------------------------------------------------------------
 
@@ -152,12 +168,12 @@ class BoundedShadowFeed:
         seconds = int(self._step.total_seconds())
         return datetime.fromtimestamp((int(moment.timestamp()) // seconds) * seconds, tz=UTC)
 
-    def _event(self, candle: CandleRecord, sequence: int, identity: str) -> Any:
+    @staticmethod
+    def _bar(candle: CandleRecord) -> Any:
         from indodax_lab.backtest.events import MarketBar
-        from indodax_lab.runtime.candidate import CanonicalMarketEvent
 
         pair = candle.pair.pair if hasattr(candle.pair, "pair") else str(candle.pair)
-        bar = MarketBar(
+        return MarketBar(
             pair=pair,
             open_time=candle.open_time,
             close_time=candle.close_time,
@@ -168,6 +184,12 @@ class BoundedShadowFeed:
             base_volume=candle.base_volume,
             quote_volume=candle.quote_volume if candle.quote_volume is not None else Decimal("0"),
         )
+
+    def _event(self, candle: CandleRecord, sequence: int, identity: str) -> Any:
+        from indodax_lab.runtime.candidate import CanonicalMarketEvent
+
+        bar = self._bar(candle)
+        pair = bar.pair
         return CanonicalMarketEvent(
             event_id=f"evt_{pair}_{self._interval}_{int(candle.close_time.timestamp())}",
             feed_id=identity,
@@ -182,6 +204,34 @@ class BoundedShadowFeed:
     def _request_allowed(self) -> bool:
         return self._max_requests is None or self._requests < self._max_requests
 
+    def _await_spacing(self) -> None:
+        if self._last_request is not None:
+            wait = self._spacing - (self._clock() - self._last_request).total_seconds()
+            if wait > 0:
+                self._sleep(wait)
+
+    def _warm_context(self, pair: str, now: datetime, report: CycleReport) -> None:
+        end = self._floor(now)
+        start = end - self._context_span
+        while start < end:
+            if not self._request_allowed():
+                return  # not marked warm: a later cycle warms this pair again from the start
+            chunk_end = min(start + self._context_chunk, end)
+            self._await_spacing()
+            self._requests += 1
+            report.requests += 1
+            self._last_request = self._clock()
+            try:
+                candles = list(self._fetch(pair, start, chunk_end))
+            except Exception as exc:  # noqa: BLE001 - backed off like any source failure
+                report.errors.append(f"{pair}:context:{type(exc).__name__}")
+                return
+            for candle in candles:
+                if candle.is_closed and start < candle.close_time <= chunk_end:
+                    self._context.add(self._bar(candle))
+            start = chunk_end
+        self._context_warm.add(pair)
+
     def run_cycle(self) -> CycleReport:
         report = CycleReport()
         now = self._clock()
@@ -192,10 +242,17 @@ class BoundedShadowFeed:
             agents = self._factory.agents_for_feed(identity)
             if not agents or not self._request_allowed():
                 continue
-            if self._last_request is not None:
-                wait = self._spacing - (self._clock() - self._last_request).total_seconds()
-                if wait > 0:
-                    self._sleep(wait)
+            if (
+                self._context is not None
+                and self._context_span
+                and pair not in self._context_warm
+            ):
+                self._warm_context(pair, now, report)
+                if pair not in self._context_warm:
+                    continue  # never decide on a pair whose context is half built
+            if not self._request_allowed():
+                continue
+            self._await_spacing()
             cursor = cursors.get(pair)
             horizon = self._floor(now)
             start = cursor if cursor is not None else horizon - self._step * self._warmup
@@ -219,6 +276,8 @@ class BoundedShadowFeed:
             for candle in ordered:
                 sequence += 1
                 event = self._event(candle, sequence, identity)
+                if self._context is not None:
+                    self._context.add(event.observation)
                 for record in agents:
                     try:
                         self._factory.process(record.agent_id, event, record.version)

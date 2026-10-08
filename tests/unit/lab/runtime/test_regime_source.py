@@ -186,6 +186,7 @@ def test_experiment_replay_passes_causal_regimes_to_runtime(monkeypatch) -> None
     monkeypatch.setattr(svc.CandidateRuntime, "load_plan", staticmethod(fake_load_plan))
     service = svc.ExperimentService.__new__(svc.ExperimentService)
     service._candidate_factory = None
+    service._runtime_dependencies = None
     events = [SimpleNamespace(observation=bar) for bar in _hourly(3)]
     plan = SimpleNamespace(plan_digest="d" * 64, plan=SimpleNamespace(ordered_feature_names=()))
     service._candidate_for(plan, "eth_idr", events)
@@ -210,6 +211,7 @@ def test_experiment_replay_builds_listing_and_mtf_context_only_when_the_plan_ask
     monkeypatch.setattr(svc.CandidateRuntime, "load_plan", staticmethod(fake_load_plan))
     service = svc.ExperimentService.__new__(svc.ExperimentService)
     service._candidate_factory = None
+    service._runtime_dependencies = None
     events = [SimpleNamespace(observation=bar) for bar in _hourly(3)]
 
     def plan(names):
@@ -225,3 +227,57 @@ def test_experiment_replay_builds_listing_and_mtf_context_only_when_the_plan_ask
     assert set(seen[1]) == {"regimes", "listing_first_seen", "mtf_context"}
     assert seen[1]["listing_first_seen"] == {"eth_idr": T0}
     assert set(seen[1]["mtf_context"]["eth_idr"]) == {"daily", "four_hour"}
+
+
+def test_composed_runtime_dependencies_still_receive_the_replay_context(monkeypatch) -> None:
+    """A composition root that injects pipeline/strategy/models must not lose the E1 context.
+
+    The Research server used to pass a bare `candidate_factory(plan, pair)`, so C07/C08/C10/S06
+    abstained on every bar in the app while the default path worked.
+    """
+    from types import SimpleNamespace
+
+    from indodax_lab.evaluation import experiment_service as svc
+
+    seen: list[dict] = []
+
+    def fake_load_plan(plan, **deps):
+        seen.append(deps)
+        return SimpleNamespace()
+
+    monkeypatch.setattr(svc.CandidateRuntime, "load_plan", staticmethod(fake_load_plan))
+    service = svc.ExperimentService.__new__(svc.ExperimentService)
+    service._candidate_factory = None
+    service._runtime_dependencies = lambda plan: {"pipeline": "P", "models": "M"}
+    events = [SimpleNamespace(observation=bar) for bar in _hourly(3)]
+    plan = SimpleNamespace(
+        plan_digest="d" * 64, plan=SimpleNamespace(ordered_feature_names=("daily_ema_fast",))
+    )
+    service._candidate_for(plan, "eth_idr", events)
+    assert seen[0]["pipeline"] == "P" and seen[0]["models"] == "M"
+    assert {"regimes", "mtf_context"} <= set(seen[0])
+
+
+def test_c07_rows_only_scan_regimes_that_can_apply_to_the_window(monkeypatch) -> None:
+    """Replay cost: each decision used to test every regime of the whole history per row."""
+    from indodax_lab.backtest.feature_replay import build_c07_feature_rows
+    from indodax_lab.runtime.regime import CausalRegimeObservation
+    from indodax_lab.runtime.regime_source import regimes_for_intraday_bars
+
+    hourly = _hourly(205)
+    regimes = regimes_for_intraday_bars(hourly)
+    window = hourly[-52:]
+    relevant = [r for r in regimes if r.as_of >= window[0].close_time - REGIME_MAX_AGE]
+    expected = build_c07_feature_rows(window, regimes=relevant, max_regime_age=REGIME_MAX_AGE)
+
+    calls = {"n": 0}
+    original = CausalRegimeObservation.is_causally_available
+
+    def counted(self, timestamp):
+        calls["n"] += 1
+        return original(self, timestamp)
+
+    monkeypatch.setattr(CausalRegimeObservation, "is_causally_available", counted)
+    rows = build_c07_feature_rows(window, regimes=regimes, max_regime_age=REGIME_MAX_AGE)
+    assert rows.equals(expected)
+    assert calls["n"] <= len(window) * 4

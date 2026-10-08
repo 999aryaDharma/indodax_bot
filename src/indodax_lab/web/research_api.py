@@ -1166,7 +1166,19 @@ def create_research_app(
         exp_id = payload.get("experiment_id")
         rev_ref = payload.get("review_ref")
         exp_ev = payload.get("experiment_evidence")
-        if not exp_id or not rev_ref or not exp_ev:
+        if experiment_adapter is not None and hasattr(experiment_adapter, "candidate_evidence"):
+            # The server's own experiment record is the evidence; a client may not supply paths
+            # or digests, only echo them.
+            if not exp_id or not rev_ref:
+                raise HTTPException(status_code=400, detail="EXPERIMENT_AND_REVIEW_REQUIRED")
+            server_ev = experiment_adapter.candidate_evidence(exp_id)
+            if isinstance(exp_ev, dict) and any(
+                key in exp_ev and exp_ev[key] != getattr(server_ev, key)
+                for key in ("result_digest", "artifact_path", "status")
+            ):
+                raise HTTPException(status_code=400, detail="EXPERIMENT_EVIDENCE_MISMATCH")
+            exp_ev = server_ev
+        elif not exp_id or not rev_ref or not exp_ev:
             raise HTTPException(status_code=400, detail="EXPERIMENT_EVIDENCE_REQUIRED")
         cand = adapter.package(exp_id, rev_ref, exp_ev)
         return {"status": "AVAILABLE", "data": cand}
@@ -1183,6 +1195,17 @@ def create_research_app(
         return {"status": "AVAILABLE", "data": rec}
 
     # Agents dedicated endpoints
+    if agent_adapter is not None or repository.agent_adapter is not None:
+        # Only a lifecycle-enabled app may create agents; the read API keeps 405 (RW8-01-AC4).
+        @app.post("/research/agents")
+        def register_agent(payload: dict[str, Any]) -> dict[str, Any]:
+            agents = _require_agent_adapter()
+            candidates = _require_candidate_adapter()
+            return {
+                "status": "AVAILABLE",
+                "data": agents.register_from_candidate(payload, candidates.registry),
+            }
+
     @app.post("/research/agents/{agent_id}/start")
     def start_agent(agent_id: str) -> dict[str, Any]:
         adapter = _require_agent_adapter()

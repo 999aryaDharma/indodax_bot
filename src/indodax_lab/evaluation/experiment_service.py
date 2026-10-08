@@ -501,6 +501,7 @@ class ExperimentService:
         dataset_resolver: Callable[[ArtifactRef], ResolvedDataset],
         pipeline_resolver: Callable[[ArtifactRef], VerifiedRuntimePlan],
         candidate_factory: Callable[[VerifiedRuntimePlan, str], Any] | None = None,
+        runtime_dependencies: Callable[[VerifiedRuntimePlan], dict[str, Any]] | None = None,
         policy_versions: set[str] | None = None,
         experiment_registry: Any | None = None,
         event_resolver: Callable[[ExperimentManifest, str], list] | None = None,
@@ -516,6 +517,9 @@ class ExperimentService:
         self._dataset_resolver = dataset_resolver
         self._pipeline_resolver = pipeline_resolver
         self._candidate_factory = candidate_factory
+        # Pipeline / strategy resolver / models for the default runtime; unlike a whole
+        # `candidate_factory`, these keep the causal replay context below.
+        self._runtime_dependencies = runtime_dependencies
         self._policies = set(policy_versions or set())
         self._legacy = experiment_registry
         self._event_resolver = event_resolver
@@ -969,6 +973,8 @@ class ExperimentService:
             context["listing_first_seen"] = first_seen_by_pair(bars)
         if wanted & {"daily_ema_fast", "four_hour_ema_fast"}:
             context["mtf_context"] = build_mtf_context(bars)
+        if self._runtime_dependencies is not None:
+            context.update(self._runtime_dependencies(plan))
         return _PlanBoundCandidate(CandidateRuntime.load_plan(plan, **context), plan.plan_digest)
 
     def _execute_children(

@@ -261,3 +261,77 @@ def test_state_file_is_written_atomically_and_a_corrupt_one_fails_closed(tmp_pat
     (tmp_path / "s.json").write_text("{not json", encoding="utf-8")
     with pytest.raises(ValueError, match="FEED_STATE_CORRUPT"):
         FeedStateStore(tmp_path / "s.json")
+
+
+def test_context_history_is_warmed_without_publishing_and_grows_before_agents_decide(
+    tmp_path: Path,
+) -> None:
+    from indodax_lab.runtime.live_context import CausalContextHistory
+
+    history = CausalContextHistory()
+    bars = {"btc_idr": hourly("btc_idr", range(-47, 6))}
+    feed, factory, source, seen, _ = build(tmp_path, bars, context=history, context_days=2)
+    held_when_deciding: list[int] = []
+    original = factory.process
+
+    def spy(agent_id, event, version="v1"):
+        context = history.context("btc_idr")
+        held_when_deciding.append(event.observation.close_time in {
+            b.close_time for b in bars_seen(history)
+        })
+        assert context  # the decision bar's pair already has context
+        return original(agent_id, event, version)
+
+    def bars_seen(h):
+        return list(h._bars["btc_idr"].values())
+
+    factory.process = spy
+    add_agent(factory, "a-btc", "indodax:public:BTC/IDR:1h")
+    report = feed.run_cycle()
+
+    assert report.events_published == 3  # warmup history is context only, never events
+    assert len(bars_seen(history)) == 48  # two closed days up to now; events add no duplicates
+    assert held_when_deciding == [True, True, True]
+    assert source.requests[0][0] == "btc_idr" and report.requests == 2
+
+
+def test_context_warmup_requests_count_against_the_request_bound(tmp_path: Path) -> None:
+    from indodax_lab.runtime.live_context import CausalContextHistory
+
+    bars = {"btc_idr": hourly("btc_idr", range(-200, 6))}
+    feed, factory, source, seen, _ = build(
+        tmp_path, bars, context=CausalContextHistory(), context_days=8,
+        context_chunk_bars=48, max_requests=3,
+    )
+    add_agent(factory, "a-btc", "indodax:public:BTC/IDR:1h")
+    report = feed.run()
+    assert report.requests == 3 and len(source.requests) == 3
+    assert report.stopped_by == "MAX_REQUESTS"
+
+
+class CappedSource(Source):
+    """Like the public history_v2 endpoint: at most `cap` rows, the most recent ones."""
+
+    def __init__(self, bars, cap: int) -> None:
+        super().__init__(bars)
+        self.cap = cap
+
+    def __call__(self, pair, start, end):
+        return list(super().__call__(pair, start, end))[-self.cap :]
+
+
+def test_context_warmup_chunks_stay_under_the_venue_row_cap_so_history_has_no_holes(
+    tmp_path: Path,
+) -> None:
+    """history_v2 returned 649 of 720 hourly rows for a 30-day window: 3-day holes every month."""
+    from indodax_lab.runtime.live_context import CausalContextHistory
+
+    history = CausalContextHistory()
+    bars = {"btc_idr": hourly("btc_idr", range(-24 * 40, 6))}
+    feed, factory, _, _, _ = build(tmp_path, bars, context=history, context_days=40)
+    feed._fetch = CappedSource(bars, cap=649)
+    add_agent(factory, "a-btc", "indodax:public:BTC/IDR:1h")
+    feed.run_cycle()
+    held = sorted(history._bars["btc_idr"])
+    assert len(held) == 24 * 40
+    assert all(b - a == timedelta(hours=1) for a, b in zip(held, held[1:]))

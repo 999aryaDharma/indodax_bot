@@ -173,3 +173,16 @@ def test_the_shadow_cli_runs_candidate_strategies_from_a_research_root(
     assert code == 0 and report["events_published"] == 3
     assert "resolved from their candidate" in report["notice"]
     assert (root / "agents" / "feed_state.json").exists()
+
+
+def test_composed_agents_read_the_live_causal_context(seeded: Path, tmp_path: Path) -> None:
+    """Without it the owner's BTC-C07 abstains forever in forward shadow (no regime)."""
+    from indodax_lab.runtime.live_context import CausalContextHistory
+
+    root = tmp_path / "copy"
+    shutil.copytree(seeded, root)
+    history = CausalContextHistory()
+    factory = build_agent_factory(root, context_provider=history.context)
+    agent = _running_agent(factory)
+    runtime = factory._resolve_behavior(agent.agent_id).runtime
+    assert runtime._context_provider == history.context

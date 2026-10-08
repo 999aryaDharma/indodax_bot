@@ -264,6 +264,7 @@ class CandidateRuntime:
         mtf_context: Mapping[str, Mapping[str, Any]] | None = None,
         feature_registry: Any | None = None,
         model_isolation: Any | None = None,
+        context_provider: Callable[[str], Mapping[str, Any]] | None = None,
     ) -> None:
         self._plan = plan
         self._candidate = candidate
@@ -274,6 +275,10 @@ class CandidateRuntime:
         # and closed daily / 4h EMA tables per pair (C08). Absent context -> rows ineligible.
         self._listing_first_seen = dict(listing_first_seen or {})
         self._mtf_context = {pair: dict(tables) for pair, tables in (mtf_context or {}).items()}
+        # Forward shadow: the same context, rebuilt from the closed bars seen so far and read per
+        # event (keys `regimes`, `listing_first_seen`, `mtf_context` for that pair). It adds to the
+        # static context above; the feature builders still drop anything not yet available.
+        self._context_provider = context_provider
 
         # Verify candidate/package linkage before any evaluation.
         if candidate is not None:
@@ -601,16 +606,22 @@ class CandidateRuntime:
             )
 
             pair = getattr(event.observation, "pair", None)
+            live = self._live_context(pair)
             return build_strategy_feature_rows(
                 bars,
                 STRATEGY_FEATURE_COLUMNS[component],
-                listing_first_seen=self._listing_first_seen.get(pair),
-                mtf_context=self._mtf_context.get(pair),
+                listing_first_seen=live.get(
+                    "listing_first_seen", self._listing_first_seen.get(pair)
+                ),
+                mtf_context=live.get("mtf_context", self._mtf_context.get(pair)),
             )
         is_c07 = self._is_c07(expected)
 
         if is_c07:
             all_regimes = list(self._regimes)
+            all_regimes.extend(
+                self._live_context(getattr(event.observation, "pair", None)).get("regimes", ())
+            )
             if window is not None and getattr(window, "regimes", None):
                 all_regimes.extend(window.regimes)
             if hasattr(event.observation, "regime") and event.observation.regime is not None:
@@ -628,6 +639,11 @@ class CandidateRuntime:
             return rows
 
         return build_c02_feature_rows(bars)
+
+    def _live_context(self, pair: str | None) -> Mapping[str, Any]:
+        if self._context_provider is None or pair is None:
+            return {}
+        return self._context_provider(pair)
 
     def _verify_feature_identity(self, feature_frame: Any) -> None:
         expected = tuple(self._plan.plan.ordered_feature_names)

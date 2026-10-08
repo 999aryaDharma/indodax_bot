@@ -37,3 +37,15 @@ def test_bootstrap_registers_strategies_datasets_and_pipelines_once(
     second = bootstrap_module.bootstrap(tmp_path / "research")
     assert second["pipelines"] == []
     assert second["strategies"] == first["strategies"]
+
+
+def test_every_first_launch_strategy_pair_has_a_pipeline_that_accepts_its_dataset() -> None:
+    """SOL pipelines used to refuse sol_idr/1h, so the owner's SOL-C02 could never be planned."""
+    from indodax_lab.contracts.identity import ArtifactRef
+    from scripts.bootstrap_first_launch import STRATEGY_PAIRS
+    from scripts.seed_local_research import _build_ta_pipeline
+
+    ref = ArtifactRef(kind="strategy_manifest", id="SOL-C02", version="1.0.0", sha256="0" * 64)
+    constraints = _build_ta_pipeline(ref, "pipe_sol_c02").dataset_timeframe_constraints
+    for pair in STRATEGY_PAIRS:
+        assert "1h" in constraints.get(pair, ()), pair

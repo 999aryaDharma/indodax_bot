@@ -552,6 +552,25 @@ def build_c07_feature_rows(
     di_spread_arr = adx_df["di_spread"].to_numpy()
     atr_arr = atr_values.to_numpy()
 
+    if regimes:
+        # Keep only observations that can match some row of this window: available by the last
+        # close and, with an age bound, not older than it allows at the first close. The per-row
+        # match below is unchanged; this only stops a long replay rescanning its whole history.
+        window_pairs = {bar.pair for bar in bars}
+        last_close = max(bar.close_time for bar in bars)
+        oldest = (
+            min(bar.close_time for bar in bars) - max_regime_age
+            if max_regime_age is not None
+            else None
+        )
+        regimes = [
+            r
+            for r in regimes
+            if getattr(r, "pair", None) in window_pairs
+            and r.available_at <= last_close
+            and (oldest is None or r.as_of >= oldest)
+        ]
+
     rows = []
     for index, bar in enumerate(bars):
         bb_width_val = bb_width_arr[index]

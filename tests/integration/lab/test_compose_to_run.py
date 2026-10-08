@@ -276,3 +276,114 @@ def test_recovering_an_experiment_that_is_not_running_is_refused(client: TestCli
     assert refused.status_code == 400
     assert refused.json()["detail"].startswith("RECOVER_NOT_RUNNING")
     assert client.post("/research/experiments/not-real/recover").status_code == 404
+
+
+def _run_experiment(client: TestClient, pipeline_ref: dict) -> str:
+    dataset = items(client, "datasets")[0]
+    plan = client.post(
+        "/research/pipelines/plans",
+        json={"pipeline_ref": pipeline_ref, "dataset_ref": dataset["artifact_ref"], "seed": 7},
+    )
+    assert plan.status_code == 200, plan.text
+    created = client.post(
+        "/research/experiments",
+        json={
+            "manifest": {
+                "name": "to shadow",
+                "dataset_ref": dataset["artifact_ref"],
+                "pipeline_ref": pipeline_ref,
+                "policy_version": "1.0.0",
+                "seed": 7,
+                "pairs": ["btc_idr"],
+                "capital": "10000000",
+            }
+        },
+    )
+    experiment_id = created.json()["data"]["experiment_id"]
+    client.post(f"/research/experiments/{experiment_id}/validate")
+    ran = client.post(f"/research/experiments/{experiment_id}/run")
+    assert ran.json()["data"]["status"] == "SUCCESS", ran.text
+    return experiment_id
+
+
+def test_an_experiment_becomes_a_candidate_and_a_shadow_agent_over_the_api(
+    client: TestClient, tmp_path: Path
+) -> None:
+    """MVP path: the server packages from its own experiment record, never from client paths."""
+    from indodax_lab.paper.research_composition import build_agent_factory
+
+    pipeline_ref = publish(client, composed_manifest(client, "pipe_to_shadow"))
+    experiment_id = _run_experiment(client, pipeline_ref)
+
+    packaged = client.post(
+        "/research/candidates/package",
+        json={"experiment_id": experiment_id, "review_ref": "review-owner-01"},
+    )
+    assert packaged.status_code == 200, packaged.text
+    candidate = packaged.json()["data"]
+    assert candidate["completed_experiment_ref"]["id"] == experiment_id
+    moved = client.post(
+        f"/research/candidates/{candidate['candidate_id']}/transition",
+        json={"event": "SHADOW_REGISTER", "note": "forward shadow"},
+    )
+    assert moved.status_code == 200, moved.text
+
+    registered = client.post(
+        "/research/agents",
+        json={
+            "agent_id": "agent-btc-c07",
+            "candidate_id": candidate["candidate_id"],
+            "pair": "btc_idr",
+            "interval": "1h",
+            "initial_virtual_cash": "500000",
+            "cohort_id": "cohort-btc",
+        },
+    )
+    assert registered.status_code == 200, registered.text
+    agent = registered.json()["data"]
+    assert agent["canonical_feed_identity"] == "indodax:public:BTC/IDR:1h"
+    assert client.post("/research/agents/agent-btc-c07/start").status_code == 200
+
+    root = Path(client.app.state.research_root)
+    factory = build_agent_factory(root)
+    runtime = factory._resolve_behavior("agent-btc-c07").runtime
+    assert runtime._strategy.specification.strategy_id == "C07"
+
+
+def test_client_supplied_experiment_evidence_cannot_replace_the_servers(
+    client: TestClient,
+) -> None:
+    pipeline_ref = publish(client, composed_manifest(client, "pipe_forged"))
+    experiment_id = _run_experiment(client, pipeline_ref)
+    forged = client.post(
+        "/research/candidates/package",
+        json={
+            "experiment_id": experiment_id,
+            "review_ref": "review-owner-01",
+            "experiment_evidence": {"result_digest": "f" * 64, "artifact_path": "C:/x.json"},
+        },
+    )
+    assert forged.status_code == 400
+    assert "EXPERIMENT_EVIDENCE_MISMATCH" in forged.text
+
+
+def test_an_agent_needs_a_candidate_admitted_to_shadow(client: TestClient) -> None:
+    pipeline_ref = publish(client, composed_manifest(client, "pipe_not_admitted"))
+    experiment_id = _run_experiment(client, pipeline_ref)
+    candidate = client.post(
+        "/research/candidates/package",
+        json={"experiment_id": experiment_id, "review_ref": "review-owner-01"},
+    ).json()["data"]
+    refused = client.post(
+        "/research/agents",
+        json={
+            "agent_id": "agent-early",
+            "candidate_id": candidate["candidate_id"],
+            "pair": "btc_idr",
+            "interval": "1h",
+            "initial_virtual_cash": "500000",
+            "cohort_id": "cohort-btc",
+        },
+    )
+    assert refused.status_code == 400
+    assert "CANDIDATE_NOT_ADMITTED_TO_SHADOW" in refused.text

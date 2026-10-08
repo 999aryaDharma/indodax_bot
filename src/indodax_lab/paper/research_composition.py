@@ -77,6 +77,7 @@ class CandidateBehaviorResolver:
         strategies: Callable[[ArtifactRef], Any],
         models: ModelRegistry,
         model_isolation: Any = None,
+        context_provider: Callable[[str], Any] | None = None,
     ) -> None:
         self._candidates = candidates
         self._pipelines = pipelines
@@ -85,6 +86,8 @@ class CandidateBehaviorResolver:
         self._models = models
         # Long-lived agents run models in a worker process under a deadline and a memory ceiling.
         self._model_isolation = model_isolation
+        # Causal regime / MTF / first-seen context grown from the feed's closed bars (E1).
+        self._context_provider = context_provider
         self._factory: AgentFactory | None = None
 
     def bind(self, factory: AgentFactory) -> None:
@@ -105,6 +108,7 @@ class CandidateBehaviorResolver:
                 strategy_resolver=self._strategies,
                 models=self._models,
                 model_isolation=self._model_isolation,
+                context_provider=self._context_provider,
             )
         except Exception as exc:  # noqa: BLE001 - every unresolved link must fail closed, typed
             raise AgentError(
@@ -118,17 +122,14 @@ class CandidateBehaviorResolver:
         return evaluate
 
 
-def build_agent_factory(
-    research_root: Path | str,
-    *,
-    clock: Callable[[], datetime] | None = None,
-    config_dir: Path = STRATEGY_CONFIG_DIR,
-) -> AgentFactory:
-    """The agent factory of a research root, with candidate-resolved strategy behavior."""
-    root = Path(research_root)
-    strategy_service = StrategyService(StrategyStore(root / "strategies.sqlite"))
-    models = ModelRegistry(root / "models")
-    pipelines = PipelineService(root / "pipelines.sqlite", strategy_service, models)
+def artifact_bytes_resolver(
+    pipelines: PipelineService, strategy_service: StrategyService
+) -> Callable[[ArtifactRef], bytes]:
+    """The candidate lineage resolver of a research root: published bytes, never objects.
+
+    Packaging and every later `verify` must hash the same bytes, so the server and the shadow
+    feed share this one resolver.
+    """
 
     def artifact_bytes(ref: ArtifactRef) -> bytes:
         if ref.kind in ("pipeline", "pipeline_manifest"):
@@ -137,9 +138,29 @@ def build_agent_factory(
             return strategy_service.store.get(ref).model_dump_json().encode("utf-8")
         return b"{}"
 
-    candidates = CandidateRegistry(
-        root / "candidates", artifact_resolver=artifact_bytes, clock=clock
-    )
+    return artifact_bytes
+
+
+def build_agent_factory(
+    research_root: Path | str,
+    *,
+    clock: Callable[[], datetime] | None = None,
+    config_dir: Path = STRATEGY_CONFIG_DIR,
+    candidates: CandidateRegistry | None = None,
+    context_provider: Callable[[str], Any] | None = None,
+) -> AgentFactory:
+    """The agent factory of a research root, with candidate-resolved strategy behavior."""
+    root = Path(research_root)
+    strategy_service = StrategyService(StrategyStore(root / "strategies.sqlite"))
+    models = ModelRegistry(root / "models")
+    pipelines = PipelineService(root / "pipelines.sqlite", strategy_service, models)
+
+    if candidates is None:
+        candidates = CandidateRegistry(
+            root / "candidates",
+            artifact_resolver=artifact_bytes_resolver(pipelines, strategy_service),
+            clock=clock,
+        )
     resolver = CandidateBehaviorResolver(
         candidates=candidates,
         pipelines=pipelines,
@@ -147,6 +168,7 @@ def build_agent_factory(
         strategies=strategy_resolver(strategy_service, config_dir),
         models=models,
         model_isolation=policy_from_env(os.environ),
+        context_provider=context_provider,
     )
 
     def bind_candidate(ref: ArtifactRef) -> Any:
