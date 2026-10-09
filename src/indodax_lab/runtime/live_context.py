@@ -23,6 +23,24 @@ from indodax_lab.runtime.regime_source import regimes_for_intraday_bars
 DEFAULT_MAX_BARS = 24 * 400
 
 
+def replay_context(feature_names: Any, bars: list[MarketBar]) -> dict[str, Any]:
+    """The static context a replay over ``bars`` gives a runtime whose plan reads ``feature_names``.
+
+    The daily regime always (C07, C10); listing first-seen (S06) and the daily / 4h EMA tables
+    (C08) only when the plan asks for those features. Rows become available only at their bucket
+    close, so passing the whole replay's context is causal.
+    """
+    from indodax_lab.runtime.context_features import first_seen_by_pair
+
+    wanted = set(feature_names)
+    context: dict[str, Any] = {"regimes": regimes_for_intraday_bars(bars)}
+    if "log_listing_age_days" in wanted:
+        context["listing_first_seen"] = first_seen_by_pair(bars)
+    if wanted & {"daily_ema_fast", "four_hour_ema_fast"}:
+        context["mtf_context"] = build_mtf_context(bars)
+    return context
+
+
 class CausalContextHistory:
     """Closed bars seen so far, per pair, and the replay context derived from them."""
 

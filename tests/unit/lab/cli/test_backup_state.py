@@ -1,0 +1,65 @@
+"""L3/L4: scheduled, verified backup of a Production state root (read-only of the source)."""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+import sqlite3
+from pathlib import Path
+
+from indodax_lab.cli.backup_state import main
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+PHASE1 = REPO_ROOT / "deploy" / "phase1"
+
+
+def test_backup_bundle_holds_a_consistent_copy_of_every_state_file(tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    (state / "observation").mkdir(parents=True)
+    with sqlite3.connect(state / "execution_state.sqlite3") as conn:
+        conn.execute("CREATE TABLE t (v TEXT)")
+        conn.execute("INSERT INTO t VALUES ('kept')")
+    (state / "mode.json").write_text('{"mode": "READ_ONLY"}', encoding="utf-8")
+    (state / "observation" / "incidents.jsonl").write_text("{}\n", encoding="utf-8")
+    before = sorted(p.relative_to(state).as_posix() for p in state.rglob("*"))
+
+    out = io.StringIO()
+    code = main(
+        ["--source", str(state), "--out-root", str(tmp_path / "backups"), "--host", "asus"],
+        stdout=out,
+    )
+
+    assert code == 0, out.getvalue()
+    result = json.loads(out.getvalue())
+    bundle = Path(result["bundle"])
+    assert bundle.parent == tmp_path / "backups"
+    assert set(result["members"]) == {"execution_state.sqlite3", "mode.json", "observation"}
+    with sqlite3.connect(bundle / "execution_state.sqlite3") as conn:
+        assert conn.execute("SELECT v FROM t").fetchone() == ("kept",)
+    # The source is only read: nothing added, removed or left behind.
+    assert sorted(p.relative_to(state).as_posix() for p in state.rglob("*")) == before
+
+
+def test_missing_source_fails_closed_without_creating_a_bundle(tmp_path: Path) -> None:
+    out = io.StringIO()
+    code = main(
+        ["--source", str(tmp_path / "absent"), "--out-root", str(tmp_path / "b")], stdout=out
+    )
+    assert code == 2
+    assert json.loads(out.getvalue())["ok"] is False
+    assert not (tmp_path / "b").exists() or not any((tmp_path / "b").iterdir())
+
+
+def test_timer_runs_the_backup_job_of_the_phase1_compose_file() -> None:
+    service = (PHASE1 / "indodax-production-backup.service").read_text(encoding="utf-8")
+    timer = (PHASE1 / "indodax-production-backup.timer").read_text(encoding="utf-8")
+    compose = (PHASE1 / "docker-compose.yml").read_text(encoding="utf-8")
+    start = re.search(r"^ExecStart=(.+)$", service, re.MULTILINE).group(1)
+    assert "docker compose" in start and " run --rm backup" in start
+    assert re.search(r"^OnCalendar=", timer, re.MULTILINE)
+    assert "Persistent=true" in timer
+    job = compose[compose.index("  backup:") :]
+    assert "indodax_lab.cli.backup_state" in job
+    assert ":/state:ro" in job  # the job can never write Production state
+    assert 'profiles: ["jobs"]' in job  # never started by a plain `docker compose up`

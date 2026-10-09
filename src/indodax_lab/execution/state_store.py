@@ -760,8 +760,17 @@ class ExecutionStateStore:
                 event_data=json.loads(env_row["event_data_json"]),
             )
 
-    def acknowledge_event(self, envelope_id: str, expected_revision: int) -> RuntimeStepResult:
-        """Atomically record ACKNOWLEDGED and advance cursor."""
+    def acknowledge_event(
+        self,
+        envelope_id: str,
+        expected_revision: int,
+        runtime_state: Mapping[str, Any] | None = None,
+    ) -> RuntimeStepResult:
+        """Atomically record ACKNOWLEDGED and advance cursor.
+
+        ``runtime_state`` (JSON-safe) is the kernel memory that cannot be re-derived from the
+        journal alone (exit state opened by fills); it is snapshotted in the same transaction.
+        """
         with self._lock, self._connect() as conn:
             self._check_revision(conn, expected_revision)
 
@@ -812,6 +821,22 @@ class ExecutionStateStore:
                 """,
                 (next_rev, cursor, now_str, self.namespace),
             )
+            if runtime_state is not None:
+                state_json = json.dumps(runtime_state, sort_keys=True, separators=(",", ":"))
+                conn.execute(
+                    """
+                    INSERT INTO state_snapshots (
+                        revision, feed_cursor, state_json, state_sha256, created_at_utc
+                    ) VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        next_rev,
+                        cursor,
+                        state_json,
+                        hashlib.sha256(state_json.encode("utf-8")).hexdigest(),
+                        now_str,
+                    ),
+                )
             conn.commit()
 
             return RuntimeStepResult(
@@ -1095,6 +1120,19 @@ class ExecutionStateStore:
     # -----------------------------------------------------------------------
     # Restore & Integrity Verification
     # -----------------------------------------------------------------------
+
+    def latest_runtime_state(self) -> dict[str, Any] | None:
+        """The newest kernel state snapshot, hash verified; ``None`` if none was written."""
+        with self._lock, self._connect(read_only=True) as conn:
+            row = conn.execute(
+                "SELECT state_json, state_sha256 FROM state_snapshots "
+                "ORDER BY snapshot_id DESC LIMIT 1"
+            ).fetchone()
+        if row is None:
+            return None
+        if hashlib.sha256(row["state_json"].encode("utf-8")).hexdigest() != row["state_sha256"]:
+            raise CorruptStateError("CORRUPT_STATE_SNAPSHOT: state hash mismatch")
+        return json.loads(row["state_json"])
 
     def restore(self, *, read_only: bool = False) -> ExecutionSnapshot:
         """Verify journal hash chain integrity and reconstitute ExecutionSnapshot fail-closed."""

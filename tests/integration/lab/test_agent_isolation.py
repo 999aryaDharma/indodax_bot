@@ -114,6 +114,7 @@ def _factory(
         behavior_resolver=_behavior,
         venue_factory=_venue,
         max_agents=max_agents,
+        book_keeping=False,  # these tests drive fills through `apply_fill` themselves
     )
 
 
@@ -260,7 +261,7 @@ def test_rw5_01_2(tmp_path: Path) -> None:
     )
     factory.register(_manifest("agent_a"))
     factory.start("agent_a")
-    events = [_event("feed-p", 1), _event("feed-p", 2)]
+    events = [_event("feed-p", 1, price="100000000"), _event("feed-p", 2, price="100000000")]
     for event in events:
         factory.process("agent_a", event)
     before = _snapshot(factory, "agent_a")
@@ -721,7 +722,7 @@ def test_rw5_01_5_registry_bound_candidate(tmp_path: Path) -> None:
     )
     assert record.candidate_ref.sha256 == verified.candidate_digest
     factory.start("agent_real")
-    events = [_event("feed-p", 1), _event("feed-p", 2)]
+    events = [_event("feed-p", 1, price="100000000"), _event("feed-p", 2, price="100000000")]
     for event in events:
         assert factory.process("agent_real", event).status == "ACKNOWLEDGED"
     # The real evaluator's one entry intent became exactly one kernel order.

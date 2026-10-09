@@ -1,0 +1,15 @@
+# L3/L4: one verified backup bundle of the Production state root. UNVERIFIED: written without a
+# Docker engine; the host has no Python 3.11, so the job runs in the Phase 1 image. Reads the
+# state read-only (see the `backup` service in docker-compose.yml); never deletes old bundles.
+[Unit]
+Description=Indodax Production state backup (verified bundle)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/indodax/deploy/phase1
+ExecStart=/usr/bin/docker compose -f docker-compose.yml --profile jobs run --rm backup
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30min

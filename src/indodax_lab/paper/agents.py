@@ -51,6 +51,7 @@ from indodax_lab.execution.state_store import (
     RevisionMismatchError,
 )
 from indodax_lab.runtime.kernel import RuntimeKernel
+from indodax_lab.runtime.research_risk import research_risk_stage
 
 _LIFECYCLES = ("REGISTERED", "RUNNING", "PAUSED", "HALTED", "RETIRED")
 
@@ -124,8 +125,12 @@ class AgentFactory:
         venue_factory: Callable[[str], Any] | None = None,
         max_agents: int | None = None,
         clock: Callable[[], datetime] | None = None,
+        book_keeping: bool = True,
     ) -> None:
         self._root = Path(root)
+        # False: intents pass unsized and fills arrive only through `apply_fill` (a venue that
+        # reports executions later). True: sized entries, simulator fills settled, exits armed.
+        self._book_keeping = book_keeping
         self._stores = self._root / "stores"
         self._stores.mkdir(parents=True, exist_ok=True)
         self._resolve_candidate = candidate_resolver
@@ -310,8 +315,13 @@ class AgentFactory:
             store=store,
             venue=venue,
             venue_name=_venue_name(venue),
-            risk_stage=lambda intents, _state: tuple(intents),
+            risk_stage=(
+                research_risk_stage(manifest.initial_virtual_cash)
+                if self._book_keeping
+                else lambda intents, _state: tuple(intents)
+            ),
             audit_limit=5000,
+            keep_positions=self._book_keeping,
         )
         self._rehydrate_kernel(kernel, store, agent_id)
         self._kernels[key] = kernel
@@ -325,14 +335,13 @@ class AgentFactory:
         The store persists every acknowledged event's canonical bytes
         (events_inbox.event_data_json); bars are deserialized back into
         MarketBar observations in sequence order, the bounded feature
-        window is restored, exit state is re-derived by deterministic
-        replay, and cursor/risk revision are restored. Nothing is
+        window is restored, exit state is reloaded from the last acknowledged
+        state snapshot (fills open it), and cursor/risk revision are restored. Nothing is
         invented: a bar that fails validation fails closed with
         AGENT_WINDOW_REHYDRATE_FAILED.
         """
         from indodax_lab.backtest.events import MarketBar
         from indodax_lab.runtime.candidate import MarketCursor
-        from indodax_lab.runtime.exits import ExitState, advance_exit_state
 
         conn = sqlite3.connect(str(store.db_path), timeout=30.0)
         try:
@@ -356,10 +365,8 @@ class AgentFactory:
                 raise AgentError(f"AGENT_WINDOW_REHYDRATE_FAILED:{agent_id}:{exc}") from exc
         window = max(1, getattr(kernel, "_feature_window", 50))
         kernel._bars = list(bars[-window:])  # noqa: SLF001
-        exits = ExitState()
-        for bar in bars:
-            exits = advance_exit_state(exits, bar)
-        kernel._exits = exits  # noqa: SLF001
+        # Exit state is opened by fills, so it comes from the store's last acknowledged snapshot.
+        kernel.restore_exits()
         kernel._risk_revision = len(rows)  # noqa: SLF001
         try:
             feed_cursor = store.restore().feed_cursor

@@ -405,6 +405,12 @@ class PortfolioShadowService:
                 revision=revision,
             )
 
+    def portfolio_state(self, run_id: str) -> PortfolioState:
+        """Read-only copy of the run's shared book: cash, positions, reservations, marks."""
+        with self._lock:
+            _manifest, snap, _revision, _digest = self._load(run_id)
+        return PortfolioState.model_validate(snap["portfolio"])
+
     def list_runs(self) -> list[PortfolioRun]:
         with self._lock:
             rows = self._conn.execute(

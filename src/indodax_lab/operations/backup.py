@@ -209,7 +209,10 @@ def backup_sqlite_db(source_db_path: Path | str, target_backup_path: Path | str)
     backup_conn = None
     try:
         try:
-            source_conn = sqlite3.connect(str(src), timeout=10.0)
+            # Read-only handle: a backup can never write the source (it may sit on a ro mount).
+            source_conn = sqlite3.connect(
+                f"{src.resolve().as_uri()}?mode=ro", uri=True, timeout=10.0
+            )
             backup_conn = sqlite3.connect(str(temp_target), timeout=10.0)
             source_conn.execute("BEGIN")
             expected_objects = _database_inventory(source_conn)

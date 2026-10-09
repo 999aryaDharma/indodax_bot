@@ -48,6 +48,7 @@ from indodax_lab.orchestration.jobs import (
 from indodax_lab.orchestration.queue import SqliteJobQueue
 from indodax_lab.runtime.candidate import CandidateRuntime
 from indodax_lab.runtime.kernel import RuntimeKernel
+from indodax_lab.runtime.research_risk import research_risk_stage
 
 JOB_TYPE = "rw3_backtest"
 WORKER_ID = "rw3-runner"
@@ -508,6 +509,7 @@ class ExperimentService:
         dataset_registry: Any | None = None,
         byte_verifier: Callable[[VerifiedRuntimePlan], None] | None = None,
         artifact_lookup: Any | None = None,
+        risk_stage_factory: Callable[[Decimal], Any] = research_risk_stage,
     ) -> None:
         self._root = Path(run_root)
         self._root.mkdir(parents=True, exist_ok=True)
@@ -520,6 +522,8 @@ class ExperimentService:
         # Pipeline / strategy resolver / models for the default runtime; unlike a whole
         # `candidate_factory`, these keep the causal replay context below.
         self._runtime_dependencies = runtime_dependencies
+        # One risk stage per child namespace, bound to that child's starting cash.
+        self._risk_stage_factory = risk_stage_factory
         self._policies = set(policy_versions or set())
         self._legacy = experiment_registry
         self._event_resolver = event_resolver
@@ -959,20 +963,12 @@ class ExperimentService:
         if self._candidate_factory is not None:
             return self._candidate_factory(plan, pair)
         from indodax_lab.backtest.events import MarketBar
-        from indodax_lab.runtime.context_features import build_mtf_context, first_seen_by_pair
-        from indodax_lab.runtime.regime_source import regimes_for_intraday_bars
+        from indodax_lab.runtime.live_context import replay_context
 
-        # E1: causal context derived from this replay's own closed bars. The daily regime feeds
-        # regime-routed strategies (C07, C10); listing age (S06) and the daily / 4h EMA tables
-        # (C08) are built only when the plan asks for those features. Each row is available
-        # only at its bucket close; absent context leaves rows ineligible, never defaulted.
+        # E1: causal context derived from this replay's own closed bars; absent context leaves
+        # rows ineligible, never defaulted.
         bars = [e.observation for e in events if isinstance(e.observation, MarketBar)]
-        wanted = set(plan.plan.ordered_feature_names)
-        context: dict[str, Any] = {"regimes": regimes_for_intraday_bars(bars)}
-        if "log_listing_age_days" in wanted:
-            context["listing_first_seen"] = first_seen_by_pair(bars)
-        if wanted & {"daily_ema_fast", "four_hour_ema_fast"}:
-            context["mtf_context"] = build_mtf_context(bars)
+        context = replay_context(plan.plan.ordered_feature_names, bars)
         if self._runtime_dependencies is not None:
             context.update(self._runtime_dependencies(plan))
         return _PlanBoundCandidate(CandidateRuntime.load_plan(plan, **context), plan.plan_digest)
@@ -1027,7 +1023,8 @@ class ExperimentService:
                     store=store,
                     venue=SimulatorVenueAdapter(clock=self._clock),
                     venue_name="simulator",
-                    risk_stage=lambda intents, _state: tuple(intents),
+                    risk_stage=self._risk_stage_factory(share),
+                    keep_positions=True,
                 )
                 for index, event in enumerate(events):
                     kernel.process(event)

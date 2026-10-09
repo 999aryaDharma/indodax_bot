@@ -1,6 +1,6 @@
 # ADR-016 — Runtime Research multi-pair (I2) dan Shared Market Runtime (B1)
 
-Status: **DRAFT 2026-10-07**, menunggu review independen dan keputusan pemilik. Slice 1 sudah ada di kode; slice 2 dst. belum.
+Status: **DRAFT 2026-10-07**, menunggu review independen dan keputusan pemilik. Slice 1 ada di kode sejak 2026-10-07; slice 2-4 dibangun 2026-10-09 atas permintaan pemilik ("selesaikan semua yang tersisa di level code") di `evaluation/shared_cash.py` + `cli/shared_cash.py`, memakai Portfolio Shadow RW6-01 sebagai satu pool/ledger (MVP-02-HANDOFF). Belum direview dan belum tersambung ke API eksperimen konsol.
 
 ## Konteks
 

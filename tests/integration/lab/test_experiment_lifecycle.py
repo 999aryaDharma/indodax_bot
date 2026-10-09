@@ -84,6 +84,8 @@ def _service(tmp_path: Path, clock=None, candidate_factory=None):
         pipeline_resolver=lambda ref: _test_plan(),
         candidate_factory=candidate_factory,
         policy_versions={"risk-v1"},
+        # Report mechanics on toy prices: intents pass unsized (sizing is tested elsewhere).
+        risk_stage_factory=lambda _cash: lambda intents, _state: tuple(intents),
     )
     return service, now
 

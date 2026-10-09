@@ -53,3 +53,25 @@ services:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       - api
+
+  # Scheduled by indodax-production-backup.timer; never started by a plain `docker compose up`.
+  backup:
+    build:
+      context: ../..
+      dockerfile: deploy/phase1/Dockerfile
+    profiles: ["jobs"]
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    network_mode: none
+    mem_limit: 256m
+    command: ["python", "-m", "indodax_lab.cli.backup_state", "--source", "/state",
+              "--out-root", "/backups", "--host", "asus"]
+    volumes:
+      - ${INDODAX_STATE_DIR:-/var/lib/indodax/production}:/state:ro
+      - ${INDODAX_BACKUP_DIR:-/var/backups/indodax/production}:/backups

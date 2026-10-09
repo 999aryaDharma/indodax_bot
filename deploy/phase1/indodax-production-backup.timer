@@ -1,0 +1,11 @@
+# Daily Production state backup; a missed run (host off) is caught up at next boot.
+[Unit]
+Description=Daily Indodax Production state backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 UTC
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

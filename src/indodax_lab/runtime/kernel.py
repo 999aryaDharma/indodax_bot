@@ -18,8 +18,12 @@ Guarantees (CONTRACTS.md):
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
+from indodax_lab.backtest.costs import OrderSide
+from indodax_lab.backtest.orders import Fill
 from indodax_lab.execution.oms import OmsOrder, OmsOrderState, OmsStateMachine
 from indodax_lab.execution.venue import (
     UncertainVenueSubmissionError,
@@ -29,10 +33,15 @@ from indodax_lab.runtime.candidate import (
     CanonicalMarketEvent,
     FeatureState,
     MarketCursor,
+    PortfolioSnapshot,
+    PositionSnapshot,
     RuntimeState,
     feature_state_digest,
 )
-from indodax_lab.runtime.exits import ExitState, advance_exit_state
+from indodax_lab.runtime.exits import ExitState, advance_exit_state, open_position
+
+#: ATR window that arms the trailing/breakeven exit of a filled entry.
+ATR_PERIOD = 14
 
 RiskStage = Callable[[tuple[Any, ...], RuntimeState], tuple[Any, ...]]
 """Portfolio/risk admission: approved intents pass, the rest are dropped."""
@@ -67,6 +76,7 @@ class RuntimeKernel:
         risk_stage: RiskStage | None = None,
         feature_window: int = 50,
         audit_limit: int | None = None,
+        keep_positions: bool = False,
     ) -> None:
         self._candidate = candidate_runtime
         self._store = store
@@ -74,6 +84,9 @@ class RuntimeKernel:
         self._venue = venue
         self._venue_name = venue_name
         self._risk_stage = risk_stage or deny_all_stage
+        # Research book keeping: fills reach the store ledger, the risk stage sees the book, and
+        # exit state is opened/closed by fills (snapshotted with each acknowledgement).
+        self._keep_positions = keep_positions
         # A candidate with models needs a longer causal window than the default (ADR-015).
         required = getattr(candidate_runtime, "required_window", None)
         self._feature_window = max(1, feature_window, required if isinstance(required, int) else 0)
@@ -157,7 +170,23 @@ class RuntimeKernel:
                 )
         else:
             intents = tuple(self._candidate.evaluate(event, state))
-        approved = tuple(self._risk_stage(intents, state))
+        next_state = self._next_state(event, state)
+        if self._keep_positions:
+            book = PortfolioSnapshot(
+                cash=snapshot.cash,
+                positions=tuple(
+                    PositionSnapshot(pair=pair, qty=Decimal(str(row["base_qty"])))
+                    for pair, row in sorted(snapshot.positions.items())
+                ),
+                revision=snapshot.revision,
+            )
+            if snapshot.halted:  # an UNKNOWN outcome latched: no new exposure, exits only
+                intents = tuple(i for i in intents if i.side != OrderSide.BUY)
+            approved = tuple(
+                self._risk_stage(intents, next_state.model_copy(update={"portfolio": book}))
+            )
+        else:
+            approved = tuple(self._risk_stage(intents, state))
         # One event may approve several intents: give each a stable per-event
         # ordinal so restarts derive identical but distinct order identities.
         # Single-intent events keep the legacy unsuffixed IDs.
@@ -167,18 +196,19 @@ class RuntimeKernel:
             for idx, intent in enumerate(approved)
         ]
 
-        stamp = event.event_time.isoformat()
+        # Market time: a replayed dataset's event_time is when the candle was collected.
+        stamp = self._market_time(event).isoformat()
         self.window.setdefault("start", stamp)
         self.window["end"] = stamp
         for order in orders:
             self.order_times[order.client_order_id] = stamp
 
-        next_state = self._next_state(event, state)
         decided = self._store.commit_decision(
             envelope.envelope_id, envelope.revision, next_state, orders, {}
         )
         revision = decided.revision
-        for order in orders:
+        exits = next_state.exit_state or ExitState()
+        for intent, order in zip(approved, orders, strict=True):
             self._mirror_oms_new(order, event)
             outbox_id = f"outbox_{order.internal_order_id}"
             attempt = self._store.claim_submission(outbox_id, revision)
@@ -187,10 +217,18 @@ class RuntimeKernel:
             recorded = self._store.record_submission(attempt.attempt_id, outcome)
             revision = recorded.revision
             self._mirror_oms_outcome(order, outcome)
+            if self._keep_positions:
+                revision, exits = self._settle(
+                    intent, order, outcome, event, revision, exits, next_state
+                )
 
-        result = self._store.acknowledge_event(envelope.envelope_id, revision)
+        result = self._store.acknowledge_event(
+            envelope.envelope_id,
+            revision,
+            *([{"exit_state": exits.model_dump(mode="json")}] if self._keep_positions else []),
+        )
         self._bars = list(next_state.feature_state.bars) if next_state.feature_state else []
-        self._exits = next_state.exit_state or ExitState()
+        self._exits = exits
         if result.cursor:
             self._cursor = MarketCursor(
                 feed_id=event.feed_id,
@@ -199,6 +237,74 @@ class RuntimeKernel:
             )
         self._risk_revision += 1
         return result
+
+    # -- book keeping (keep_positions) ---------------------------------------
+
+    @staticmethod
+    def _market_time(event: CanonicalMarketEvent) -> datetime:
+        return getattr(event.observation, "close_time", None) or event.event_time
+
+    def restore_exits(self) -> None:
+        """Reload exit state from the store's last acknowledged snapshot (restart)."""
+        saved = self._store.latest_runtime_state() if self._store is not None else None
+        if saved is None or "exit_state" not in saved:
+            return
+        positions = []
+        for item in saved["exit_state"]["positions"]:
+            moment = item.get("last_bar_close_time")  # typed `object`: pydantic will not parse it
+            positions.append(
+                {**item, "last_bar_close_time": datetime.fromisoformat(moment) if moment else None}
+            )
+        self._exits = ExitState.model_validate({"positions": positions})
+
+    def _settle(
+        self,
+        intent: Any,
+        order: OmsOrder,
+        outcome: dict[str, Any],
+        event: CanonicalMarketEvent,
+        revision: int,
+        exits: ExitState,
+        next_state: RuntimeState,
+    ) -> tuple[int, ExitState]:
+        """Post an executed quantity to the ledger, then open or shrink the pair's exit state."""
+        executed = Decimal(str(outcome.get("executed_qty", "0")))
+        if outcome.get("status") != "SUBMITTED" or executed <= 0:
+            return revision, exits
+        fill = Fill(
+            fill_id=f"fill_{outcome['venue_order_id']}",
+            order_id=order.internal_order_id,
+            event_id=event.event_id,
+            pair=order.pair,
+            side=order.side,
+            qty=executed,
+            price=Decimal(str(outcome["price"])),
+            timestamp=self._market_time(event),
+        )
+        revision = self._store.apply_fill(fill, revision).revision
+        held = Decimal(
+            str(self._store.restore().positions.get(order.pair, {}).get("base_qty", "0"))
+        )
+        if order.side == OrderSide.BUY:
+            window = next_state.feature_state.bars if next_state.feature_state else ()
+            atr = entry_atr(window)
+            if intent.stop_loss is None or atr is None:
+                return revision, exits  # no exit policy can be armed: stays visible as held
+            return revision, open_position(
+                exits,
+                pair=order.pair,
+                strategy_id=intent.strategy_id,
+                entry_price=fill.price,
+                entry_atr=atr,
+                stop_loss=intent.stop_loss,
+                take_profit=intent.take_profit,
+                qty=held,
+            )
+        others = tuple(p for p in exits.positions if p.pair != order.pair)
+        current = exits.for_pair(order.pair)
+        if held > 0 and current is not None:
+            others += (current.model_copy(update={"qty": held}),)
+        return revision, ExitState(positions=others)
 
     # -- state ---------------------------------------------------------------
 
@@ -341,10 +447,31 @@ class RuntimeKernel:
         }
 
 
+def entry_atr(window: Any) -> Decimal | None:
+    """ATR(14) at the decision bar from a closed-bar window: the RP-02 trailing exit's input."""
+    import pandas as pd
+
+    from indodax_lab.features.technical import atr
+
+    bars = list(window)[-(ATR_PERIOD * 3) :]
+    if len(bars) < ATR_PERIOD + 1:
+        return None
+    value = atr(
+        pd.Series([float(b.high) for b in bars]),
+        pd.Series([float(b.low) for b in bars]),
+        pd.Series([float(b.close) for b in bars]),
+        ATR_PERIOD,
+    ).iloc[-1]
+    if pd.isna(value) or value <= 0:
+        return None
+    return Decimal(str(value))
+
+
 __all__ = [
     "KernelBlockedError",
     "KernelNotWiredError",
     "RiskStage",
     "RuntimeKernel",
     "deny_all_stage",
+    "entry_atr",
 ]

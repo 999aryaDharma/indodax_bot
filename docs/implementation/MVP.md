@@ -31,7 +31,24 @@ python scripts/dev_stack.py --state-root .local-app/mvp-research --no-seed  # li
 Untuk berjalan terus di host: unit `lab-shadow.service` (bounded 86400 dtk, Restart=always) dengan
 `--research-root` yang sama. Bukti forward hanya terkumpul dari sini, seiring waktu.
 
-## 3. Bukti (2026-10-09, Windows, Python 3.12)
+## 3a. Koreksi 2026-10-09 (MVP-02): angka order di bawah bukan backtest
+
+Kernel eksperimen/shadow saat MVP-01 tidak melakukan sizing, tidak mencatat fill ke kas/posisi dan
+tidak pernah membuka exit, sehingga semua order adalah BUY (I3, `MVP-02-HANDOFF.md`). Setelah
+perbaikan, backtest yang sama (1h, 2024-01-01 → 2026-01-01, IDR 500.000 per kandidat, sizing Risk
+Policy v1.2, exit stop/trailing dari fill, fill pada close keputusan):
+
+| Kandidat | Trade bolak-balik | Win rate | P&L kotor | P&L bersih (biaya ESTIMASI) | Max DD |
+|---|---|---|---|---|---|
+| BTC-C07 | 6 | 33% | −2.301 (−0,46%) | −7.025 (−1,4%) | 0,6% |
+| ETH-C02 | 323 | 29% | −76.671 (−15,3%) | −321.620 (−64%) | 19,6% |
+| SOL-C02 | 265 | 31% | −89.762 (−18,0%) | −282.115 (−56%) | 19,5% |
+
+Tidak ada kandidat yang punya edge di jendela ini; ETH/SOL berhenti di rem drawdown 20%. Biaya
+memakai jadwal 2026 yang belum terverifikasi (D1). Hasil Portfolio Shadow bersama (H3) dan run
+shared-cash C04/C11/C12 belum ada: run ulangnya dihentikan host karena memori (MVP-02 §6).
+
+## 3. Bukti MVP-01 (2026-10-09, Windows, Python 3.12) — order count tidak valid, lihat §3a
 
 **M1–M4** (`scripts/mvp_flow.py`, data `lab-data-*`, jendela 1h 2024-01-01 → 2026-01-01, ~15 menit):
 

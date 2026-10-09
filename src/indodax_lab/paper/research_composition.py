@@ -90,25 +90,39 @@ class CandidateBehaviorResolver:
         self._context_provider = context_provider
         self._factory: AgentFactory | None = None
 
+    @property
+    def candidates(self) -> CandidateRegistry:
+        return self._candidates
+
+    def plan_of(self, candidate_ref: ArtifactRef) -> VerifiedRuntimePlan:
+        """The verified runtime plan a candidate pins (its feature names select the context)."""
+        return self._plans(self._candidates.verify(candidate_ref).candidate.runtime_plan_ref)
+
     def bind(self, factory: AgentFactory) -> None:
         self._factory = factory
+
+    def runtime_for(self, candidate_ref: ArtifactRef, **context: Any) -> CandidateRuntime:
+        """The verified candidate's runtime; ``context`` is a provider or a replay's context."""
+        verified = self._candidates.verify(candidate_ref)
+        plan = self._plans(verified.candidate.runtime_plan_ref)
+        pipeline = self._pipelines.store.get_published(verified.candidate.pipeline_ref)
+        return CandidateRuntime.load(
+            verified,
+            plan=plan,
+            pipeline=pipeline,
+            strategy_resolver=self._strategies,
+            models=self._models,
+            model_isolation=self._model_isolation,
+            **context,
+        )
 
     def __call__(self, agent_id: str) -> Callable[[Any, Any], tuple]:
         if self._factory is None:
             raise AgentError(f"AGENT_BEHAVIOR_UNRESOLVED:{agent_id}:FACTORY_NOT_BOUND")
         try:
             record = self._factory.get(agent_id)
-            verified = self._candidates.verify(record.candidate_ref)
-            plan = self._plans(verified.candidate.runtime_plan_ref)
-            pipeline = self._pipelines.store.get_published(verified.candidate.pipeline_ref)
-            runtime = CandidateRuntime.load(
-                verified,
-                plan=plan,
-                pipeline=pipeline,
-                strategy_resolver=self._strategies,
-                models=self._models,
-                model_isolation=self._model_isolation,
-                context_provider=self._context_provider,
+            runtime = self.runtime_for(
+                record.candidate_ref, context_provider=self._context_provider
             )
         except Exception as exc:  # noqa: BLE001 - every unresolved link must fail closed, typed
             raise AgentError(
@@ -141,15 +155,15 @@ def artifact_bytes_resolver(
     return artifact_bytes
 
 
-def build_agent_factory(
+def research_resolver(
     research_root: Path | str,
     *,
     clock: Callable[[], datetime] | None = None,
     config_dir: Path = STRATEGY_CONFIG_DIR,
     candidates: CandidateRegistry | None = None,
     context_provider: Callable[[str], Any] | None = None,
-) -> AgentFactory:
-    """The agent factory of a research root, with candidate-resolved strategy behavior."""
+) -> CandidateBehaviorResolver:
+    """Candidate → runtime resolution of a research root (agents, Portfolio Shadow replays)."""
     root = Path(research_root)
     strategy_service = StrategyService(StrategyStore(root / "strategies.sqlite"))
     models = ModelRegistry(root / "models")
@@ -161,7 +175,7 @@ def build_agent_factory(
             artifact_resolver=artifact_bytes_resolver(pipelines, strategy_service),
             clock=clock,
         )
-    resolver = CandidateBehaviorResolver(
+    return CandidateBehaviorResolver(
         candidates=candidates,
         pipelines=pipelines,
         plan_resolver=PlanDirectory(root / "runtime_plans"),
@@ -170,6 +184,26 @@ def build_agent_factory(
         model_isolation=policy_from_env(os.environ),
         context_provider=context_provider,
     )
+
+
+def build_agent_factory(
+    research_root: Path | str,
+    *,
+    clock: Callable[[], datetime] | None = None,
+    config_dir: Path = STRATEGY_CONFIG_DIR,
+    candidates: CandidateRegistry | None = None,
+    context_provider: Callable[[str], Any] | None = None,
+) -> AgentFactory:
+    """The agent factory of a research root, with candidate-resolved strategy behavior."""
+    root = Path(research_root)
+    resolver = research_resolver(
+        root,
+        clock=clock,
+        config_dir=config_dir,
+        candidates=candidates,
+        context_provider=context_provider,
+    )
+    candidates = resolver.candidates
 
     def bind_candidate(ref: ArtifactRef) -> Any:
         verified = candidates.verify(ref)

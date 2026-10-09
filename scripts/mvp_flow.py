@@ -9,7 +9,10 @@ Runs, idempotently and through the same Research API the console uses:
    record (review ref says it is not independently reviewed), admit it to shadow;
 3. register and start one forward shadow agent per candidate (virtual IDR 500,000 each, the
    Risk Policy pool size) and one tournament cohort per pair;
-4. write `<root>/mvp_report.json`: dataset, plan, result and candidate digests, order counts.
+4. replay the three candidates together through one shared-capital Portfolio Shadow (H3:
+   IDR 500,000 pool, Production allocation policy v1.2) over the same history;
+5. write `<root>/mvp_report.json`: dataset, plan, result and candidate digests, BUY/SELL counts,
+   gross performance of each experiment and the Portfolio Shadow reconciliation.
 
 No tournament or forward evidence is written: that only comes from the live feed and time
 (G3: >= 90 days AND >= 100 closed trades). Nothing touches Production state, credentials or the
@@ -26,6 +29,7 @@ import argparse
 import json
 import sys
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -172,6 +176,71 @@ def _cohort(client: TestClient, pair: str, agent_id: str) -> str:
     return cohort_id
 
 
+def _order_sides(root: Path, experiment_id: str) -> dict[str, int]:
+    """BUY / SELL counts from the experiment's own evidence file (the kernel's orders)."""
+    counts = {"buy": 0, "sell": 0}
+    for path in sorted((root / "experiments" / experiment_id).glob("attempt_*/*.evidence.json")):
+        orders = json.loads(path.read_text(encoding="utf-8"))["orders"]
+        counts = {"buy": 0, "sell": 0}  # the newest attempt wins
+        for order in orders.values():
+            counts[str(order["side"]).lower()] += 1
+    return counts
+
+
+def _portfolio_history(root: Path, report: dict[str, Any]) -> dict[str, Any]:
+    """H3: the exact candidate set on one IDR 500,000 pool, replayed over the experiments' data."""
+    from indodax_lab.contracts.identity import ArtifactRef
+    from indodax_lab.data.dataset_candles import read_dataset_events
+    from indodax_lab.data.dataset_registry import DatasetRegistry
+    from indodax_lab.paper.portfolio_history import (
+        ExitArmedEvaluator,
+        owner_policy,
+        replay_portfolio,
+    )
+    from indodax_lab.paper.portfolio_shadow import PortfolioShadowManifest, PortfolioShadowService
+    from indodax_lab.paper.research_composition import research_resolver
+    from indodax_lab.runtime.live_context import replay_context
+
+    resolver = research_resolver(root)
+    datasets = DatasetRegistry(root / "datasets")
+    owners, refs, evaluators, events = {}, [], {}, []
+    for item in report["candidates"]:
+        ref = ArtifactRef(
+            kind="candidate",
+            id=item["candidate_id"],
+            version=item["candidate_version"],
+            sha256=item["candidate_digest"],
+        )
+        dataset_ref = next(r for r in datasets.list_datasets() if r.id == item["dataset_id"])
+        pair_events = list(read_dataset_events(datasets, dataset_ref, item["pair"]))
+        bars = [e.observation for e in pair_events]
+        context = replay_context(resolver.plan_of(ref).plan.ordered_feature_names, bars)
+        runtime = resolver.runtime_for(ref, **context)
+        owners[item["pair"]] = item["name"]
+        refs.append(ref.model_copy(update={"id": item["name"]}))
+        evaluators[item["name"]] = ExitArmedEvaluator(
+            runtime, pair=item["pair"], owner_id=item["name"]
+        )
+        events.extend(pair_events)
+    service = PortfolioShadowService(
+        root=root / "portfolio_shadow", candidate_evaluators=evaluators
+    )
+    run = service.create(
+        PortfolioShadowManifest(
+            manifest_id="mvp-portfolio-history",
+            candidate_refs=tuple(refs),
+            initial_shared_cash=Decimal(VIRTUAL_CASH),
+            allocation_policy=owner_policy(owners),
+            namespace_id="ns-mvp-portfolio-history",
+            # Hourly bars: a mark is current for one bar interval, never longer.
+            max_mark_age_seconds=3600,
+        )
+    )
+    summary = replay_portfolio(service, run.run_id, events)
+    reconciliation = service.reconcile(run.run_id).model_dump(mode="json")
+    return {"run_id": run.run_id, **summary, "reconciliation": reconciliation}
+
+
 def run_mvp_flow(state_root: Path, *, repo_root: Path = ROOT) -> dict[str, Any]:
     root = Path(state_root).resolve()
     boot = bootstrap(root, repo_root=repo_root, windows=MVP_WINDOWS)
@@ -219,13 +288,20 @@ def run_mvp_flow(state_root: Path, *, repo_root: Path = ROOT) -> dict[str, Any]:
                     "experiment_id": experiment["experiment_id"],
                     "result_digest": experiment["result"]["result_digest"],
                     "orders": sum(len(c.get("order_ids", ())) for c in children or ()),
+                    "order_sides": _order_sides(root, experiment["experiment_id"]),
+                    "performance": _ok(
+                        client.get(f"/research/backtests/{experiment['experiment_id']}"),
+                        "performance",
+                    ).get("performance"),
                     "candidate_id": candidate["candidate_id"],
+                    "candidate_version": candidate["version"],
                     "candidate_digest": candidate["candidate_digest"],
                     "agent_id": agent_id,
                     "agent_status": agent["status"],
                     "cohort_id": cohort_id,
                 }
             )
+    report["portfolio_shadow"] = _portfolio_history(root, report)
     (root / "mvp_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report
 

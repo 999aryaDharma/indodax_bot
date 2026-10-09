@@ -20,9 +20,13 @@ from indodax_lab.strategies.store import RUNNABLE_COMPONENTS
 # Why a catalogued strategy cannot run in the bar-replay Research runtime today. Each names the
 # missing input; none of them is guessed or defaulted.
 BLOCKERS = {
-    "C04": "ranks several pairs against each other and needs listing dates: the runtime replays one pair",
-    "C11": "allocates across pairs from cross-pair volatility: the runtime replays one pair",
-    "C12": "ranks relative strength across pairs: the runtime replays one pair",
+    # Cross-pair: not in single-pair pipelines; runnable as shared-cash runs (ADR-016 slices 2-4).
+    "C04": "ranks several pairs against each other: run it as a shared-cash run "
+    "(python -m indodax_lab.cli.shared_cash), not in a single-pair pipeline",
+    "C11": "allocates across pairs from cross-pair volatility: run it as a shared-cash run; its "
+    "entries carry no stop, so the Production allocation policy refuses them",
+    "C12": "ranks relative strength across pairs: run it as a shared-cash run "
+    "(python -m indodax_lab.cli.shared_cash), not in a single-pair pipeline",
     "S01": "needs order-book depth and spread, which candles do not carry",
     "S04": "needs a level-5 order book and 10 s trade imbalance, which candles do not carry",
     "S05": "needs the bid/ask spread, which candles do not carry",

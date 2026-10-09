@@ -58,6 +58,11 @@ jobs:
           ruff check src/indodax_lab/paper/live_feed.py src/indodax_lab/paper/research_composition.py
           ruff check src/indodax_lab/cli/shadow.py
           ruff check src/indodax_lab/runtime/live_context.py tests/unit/lab/runtime/test_live_context.py
+          ruff check src/indodax_lab/runtime/research_risk.py src/indodax_lab/runtime/kernel.py
+          ruff check src/indodax_lab/paper/portfolio_history.py src/indodax_lab/evaluation/shared_cash.py
+          ruff check src/indodax_lab/cli/shared_cash.py src/indodax_lab/cli/backup_state.py
+          ruff check tests/unit/lab/runtime/test_position_keeping.py tests/unit/lab/evaluation/test_shared_cash.py
+          ruff check tests/integration/lab/test_portfolio_history.py
           # A5: subsystems that reached zero lint debt (2026-10-07) stay strict.
           ruff check src/indodax_lab/contracts src/indodax_lab/data src/indodax_lab/market
           ruff check src/indodax_lab/mcp src/indodax_lab/observability src/indodax_lab/pipelines

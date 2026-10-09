@@ -87,16 +87,17 @@ def _collect_test_dataset(tmp_path: Path, count: int = 60):
     volumes = []
     for i in range(count):
         # Dip at end to trigger C02/C07
+        # IDR-scale prices: the strategy's 0.1 unit must clear the IDR 10,000 minimum notional.
         if i == count - 1:
-            c_val = 80.0
-            h_val = 81.0
-            l_val = 79.0
-            o_val = 80.5
+            c_val = 800000.0
+            h_val = 810000.0
+            l_val = 790000.0
+            o_val = 805000.0
         else:
-            base = 100.0 + (i % 2) * 0.5
+            base = 1000000.0 + (i % 2) * 5000.0
             c_val = base
-            h_val = base + 1.0
-            l_val = base - 1.0
+            h_val = base + 10000.0
+            l_val = base - 10000.0
             o_val = base
         opens.append(str(o_val))
         highs.append(str(h_val))

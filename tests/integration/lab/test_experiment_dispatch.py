@@ -150,6 +150,7 @@ def test_manifest_event_resolver_binds_each_dataset(tmp_path):
         pipeline_resolver=lambda ref: _test_plan(),
         candidate_factory=candidate,
         policy_versions={"risk-v1"}, event_resolver=events,
+        risk_stage_factory=lambda _cash: lambda intents, _state: tuple(intents),
     )
     service.event_source = lambda pair: pytest.fail("legacy source overrides manifest resolver")
     first = _validated(service)
