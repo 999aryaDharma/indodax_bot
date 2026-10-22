@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import os
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -366,6 +367,23 @@ def seed_demo_venue_health(recorder: Any) -> None:
     recorder.record("get_trade_fills", False, 410.0, "TimeoutError")
 
 
+def on_lifecycle(app: Any, start: Any, stop: Any) -> None:
+    """Run start/stop with the app, chained after earlier hooks (Starlette 1.x dropped
+    add_event_handler)."""
+    previous = app.router.lifespan_context
+
+    @asynccontextmanager
+    async def lifespan(owner: Any):
+        async with previous(owner) as state:
+            start()
+            try:
+                yield state
+            finally:
+                stop()
+
+    app.router.lifespan_context = lifespan
+
+
 def start_sampler_on_startup(app: Any, interval_seconds: float = 10.0) -> None:
     """Observe while the local app runs; stops with the app."""
     holder: dict[str, Any] = {}
@@ -374,5 +392,4 @@ def start_sampler_on_startup(app: Any, interval_seconds: float = 10.0) -> None:
         _thread, stop = start_observation_thread(app, interval_seconds)
         holder["stop"] = stop
 
-    app.add_event_handler("startup", start)
-    app.add_event_handler("shutdown", lambda: holder["stop"].set() if "stop" in holder else None)
+    on_lifecycle(app, start, lambda: holder["stop"].set() if "stop" in holder else None)

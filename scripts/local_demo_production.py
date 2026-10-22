@@ -60,6 +60,7 @@ from scripts.local_observation import (  # noqa: E402
     seed_demo_reconciliation,
     seed_demo_release,
     seed_demo_venue_health,
+    on_lifecycle,
     start_sampler_on_startup,
 )
 
@@ -445,8 +446,7 @@ def create_demo_app(
     if runner is not None:
         runner.bridge.approval_gate = make_approval_gate(app)
         runner.bridge.sandbox = True
-        app.add_event_handler("startup", lambda: runner.start())
-        app.add_event_handler("shutdown", lambda: runner.stop())
+        on_lifecycle(app, runner.start, runner.stop)
 
     @app.middleware("http")
     async def mark_demo(request: Request, call_next):

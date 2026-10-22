@@ -60,6 +60,7 @@ from scripts.local_demo_production import (  # noqa: E402
 from scripts.local_observation import (  # noqa: E402
     SANDBOX_POLICY,
     observation_root,
+    on_lifecycle,
     start_sampler_on_startup,
 )
 
@@ -191,8 +192,7 @@ def _attach_telegram(app, store: ManualApprovalStore, telegram):
         return None
     runner.bridge.approval_gate = make_approval_gate(app)
     runner.bridge.sandbox = True  # sandbox proposals are never sent without the banner
-    app.add_event_handler("startup", lambda: runner.start())
-    app.add_event_handler("shutdown", lambda: runner.stop())
+    on_lifecycle(app, runner.start, runner.stop)
     return runner
 
 

@@ -2,6 +2,7 @@
 
 The hashes below were recorded from the implementation before it was optimized (numpy arrays instead
 of per-row `.iloc`); any change in values, types or order changes the CSV text and fails here.
+LF line endings so the hashes are the same on Windows and Linux.
 """
 
 from __future__ import annotations
@@ -35,11 +36,11 @@ def _series(n: int, seed: int = 11) -> list[MarketBar]:
 
 
 def _digest(frame) -> str:
-    return hashlib.sha256(frame.to_csv(index=False).encode()).hexdigest()[:16]
+    return hashlib.sha256(frame.to_csv(index=False, lineterminator="\n").encode()).hexdigest()[:16]
 
 
-C02 = {1: "9dbb3ddc2d597c4d", 5: "3e359f7d810598c7", 30: "ea6aa34ca28831f7", 50: "51749b87a8b5d9dc", 200: "55d78bcb205addc7"}
-C07 = {1: "5944721de740f158", 5: "680ab57f0138e020", 30: "b62aaae11e5958ad", 50: "d7a1db8dcf6f1a0f", 200: "f6b8679ed981a09c"}
+C02 = {1: "f7ae587d2804b36f", 5: "56741ee9c664d284", 30: "8a37d088dd08e2c1", 50: "dbdf818c278530d8", 200: "2131be630771a659"}
+C07 = {1: "6f9729891c00d523", 5: "aaa1e0b58bcf2e33", 30: "8b7b582db7ee9f62", 50: "f6051d4b73e7dfb5", 200: "99259afb47b43aa1"}
 
 
 @pytest.mark.parametrize("window", sorted(C02))
