@@ -554,6 +554,7 @@ def test_a_console_approval_is_what_sends_the_order(staged_release: Path, tmp_pa
     root = tmp_path / "prod"
     shutil.copytree(staged_release, root / "release")
     clock = Clock()
+    clock.now = datetime.now(UTC)  # the console judges proposal expiry by the wall clock
     exchange = Exchange(clock)
     app, trader, _runner = compose(
         _env(root), trading_client=exchange, read_client=exchange, gateway=Gateway(exchange),
