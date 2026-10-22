@@ -2,7 +2,7 @@
 # It never trains. Each line is optional: a model whose library is missing is listed as REGISTERED but
 # not RUNNABLE, with the reason, instead of being loaded some other way.
 numpy>=1.26
-pandas>=2.1
+pandas>=2.1,<3
 pydantic>=2
 PyYAML>=6
 psutil>=5.9   # memory ceiling of the model sandbox (falls back to /proc on Linux)

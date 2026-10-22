@@ -140,7 +140,7 @@ def make_client(
     adoption_store: Any = None,
     execution_store: Any = None,
 ) -> TestClient:
-    state_root = tmp_path or Path("D:/var/lib/indodax")
+    state_root = tmp_path or Path(Path.cwd().anchor) / "var" / "lib" / "indodax"
     app = create_app(
         production_namespace="production_main",
         production_state_root=state_root,

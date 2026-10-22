@@ -13,6 +13,7 @@ set -euo pipefail
 RELEASE_TAG="${1:-v0.1.0-rc1}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+export PYTHONPATH="${ROOT_DIR}/src${PYTHONPATH:+:${PYTHONPATH}}"
 
 echo "================================================================"
 echo " Packaging Paper Research Release Candidate: ${RELEASE_TAG}"
