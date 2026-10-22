@@ -56,6 +56,15 @@ def test_every_third_party_import_of_the_read_only_api_is_declared() -> None:
     probe = (
         "import json, sys\n"
         "import indodax_lab.runtimes.production.control_plane\n"
+        "import indodax_lab.runtimes.production.trader\n"
+        "import indodax_lab.runtimes.production.live\n"
+        "import indodax_lab.runtimes.production.release_agents\n"
+        "import indodax_lab.market.depth\n"
+        "import indodax_lab.market.gateway\n"
+        "import indodax_lab.paper.live_feed\n"
+        "import indodax_lab.cli.backfill_candles\n"
+        "import indodax_lab.data.indodax_candles\n"
+        "import indodax_lab.execution.indodax_trading\n"
         "print(json.dumps(sorted({m.split('.')[0] for m in sys.modules} - set(sys.stdlib_module_names))))"
     )
     result = subprocess.run(

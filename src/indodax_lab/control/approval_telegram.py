@@ -378,6 +378,7 @@ def telegram_from_env(
     *,
     sandbox: bool = False,
     signing_secret: bytes | str | None = None,
+    state_path: Path | None = None,
 ) -> ApprovalTelegramRunner | None:
     """Build the runner only when a token AND an allow-list are both configured.
 
@@ -398,6 +399,7 @@ def telegram_from_env(
         bot_token=token,
         signing_secret=signing_secret,
         sandbox=sandbox,
+        state_path=state_path,
     )
     return ApprovalTelegramRunner(bridge, api)
 

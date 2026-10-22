@@ -296,12 +296,8 @@ def test_ops_03_junction_component_rejected() -> None:
                 autospec=True,
                 side_effect=lambda self: False,
             ),
-            patch.object(
-                Path,
-                "is_junction",
-                autospec=True,
-                side_effect=lambda self: self == link,
-            ),
+            # Path.is_junction only exists from Python 3.12; CI runs 3.11.
+            patch.object(Path, "is_junction", new=lambda self: self == link, create=True),
         ):
             assert _is_symlink_or_junction(link) is True
             policy = RetentionPolicy(retention_days=1, dry_run=True)

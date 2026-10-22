@@ -23,8 +23,12 @@ services:
       PRODUCTION_NAMESPACE: production
       PRODUCTION_STATE_ROOT: /state
       PRODUCTION_API_PORT: "8120"
+      # Reconciliation, equity history, incidents and the audit log are written here, never into
+      # the Production state root (control_plane refuses an observation root inside it).
+      OBSERVATION_STATE_ROOT: /observation
     volumes:
       - ${INDODAX_STATE_DIR:-/var/lib/indodax/production}:/state:ro
+      - ${INDODAX_OBSERVATION_DIR:-/var/lib/indodax/observation}:/observation
     # nginx shares this network namespace, so the API stays bound to loopback; the only host port
     # is nginx's, on 127.0.0.1, for Tailscale Serve.
     ports:

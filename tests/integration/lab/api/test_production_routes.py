@@ -11,6 +11,9 @@ from indodax_lab.api.capabilities import Capability
 from indodax_lab.control.mode import ExecutionMode
 from indodax_lab.execution.indodax_readonly import VenueAccountSnapshot, VenueBalance
 
+# Absolute on every OS (a drive-letter path is relative on Linux, where CI runs).
+STATE_ROOT = (Path(Path.cwd().anchor) / "var" / "lib" / "indodax").as_posix()
+
 
 class FakeReadOnlyIndodaxClient:
     authority = "production.indodax.account"
@@ -45,7 +48,7 @@ class FakeModeStore:
 def client(principal=None, **kwargs):
     app = create_app(
         production_namespace="production_main",
-        production_state_root="D:/var/lib/indodax",
+        production_state_root=STATE_ROOT,
         venue_account_source=FakeReadOnlyIndodaxClient(),
         **kwargs,
     )
@@ -56,7 +59,7 @@ def client(principal=None, **kwargs):
 
 class FakePagedExecutionStore:
     namespace = "production_main"
-    db_path = Path("D:/var/lib/indodax/production.sqlite3")
+    db_path = Path(STATE_ROOT + "/production.sqlite3")
 
     def restore(self):
         return SimpleNamespace(
@@ -106,7 +109,7 @@ def test_api_02_1_anonymous_and_research_are_denied_before_provider_resolution()
     ):
         app = create_app(
             production_namespace="production_main",
-            production_state_root="D:/var/lib/indodax",
+            production_state_root=STATE_ROOT,
             venue_account_source=FakeReadOnlyIndodaxClient(),
             principal_resolver=lambda _request, current=principal: current,
         )
@@ -125,7 +128,7 @@ def test_api_02_2_missing_production_provider_returns_safe_unavailable():
     )
     app = create_app(
         production_namespace="production_main",
-        production_state_root="D:/var/lib/indodax",
+        production_state_root=STATE_ROOT,
         venue_account_source=None,
     )
     app.state.principal_resolver = lambda request: operator
@@ -137,7 +140,7 @@ def test_api_02_2_missing_production_provider_returns_safe_unavailable():
 
 
 def test_api_02_3_research_namespace_or_missing_root_fails_closed():
-    for namespace, root in (("research", "D:/var/lib/indodax"), ("production_main", None)):
+    for namespace, root in (("research", STATE_ROOT), ("production_main", None)):
         try:
             create_app(
                 production_namespace=namespace,
@@ -167,7 +170,7 @@ def test_api_02_5_overview_and_mode_routes_preserve_their_resource_status():
     )
     app = create_app(
         production_namespace="production_main",
-        production_state_root="D:/var/lib/indodax",
+        production_state_root=STATE_ROOT,
         venue_account_source=FakeReadOnlyIndodaxClient(),
         mode_store=FakeModeStore(),
     )
@@ -193,7 +196,7 @@ def test_api_02_6_orders_page_reaches_records_past_the_first_500_and_keeps_total
     )
     app = create_app(
         production_namespace="production_main",
-        production_state_root="D:/var/lib/indodax",
+        production_state_root=STATE_ROOT,
         venue_account_source=FakeReadOnlyIndodaxClient(),
         execution_store=FakePagedExecutionStore(),
         principal_resolver=lambda _request: operator,

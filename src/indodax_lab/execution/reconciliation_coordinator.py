@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence, Set
+from collections.abc import Callable, Sequence, Set
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -58,7 +58,7 @@ class DurableReconciliationCoordinator:
         *,
         ledger: ResearchLedger,
         tracked_pairs: Sequence[str],
-        expected_open_order_ids: Set[str],
+        expected_open_order_ids: Set[str] | Callable[[], Set[str]],
         evaluation_time: datetime,
         history_limit: int = 1000,
         auto_ingest_fills: bool = False,
@@ -82,6 +82,9 @@ class DurableReconciliationCoordinator:
                     )
                     self.fill_ingester.ingest_fills(pair_fills)
 
+        # Orders the ingestion just filled are no longer open: resolve the expectation after it.
+        if callable(expected_open_order_ids):
+            expected_open_order_ids = expected_open_order_ids()
         report = self.service.run(
             ledger=ledger,
             tracked_pairs=tracked_pairs,

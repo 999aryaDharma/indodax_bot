@@ -1,0 +1,39 @@
+# Fundamental and on-chain factor definitions (CR-20261022 §5). Definitions only: no value exists
+# until the owner ingests a file (`python -m indodax_lab.cli.ingest_factors`). Sources and
+# licences below are UNVERIFIED gates, not facts; promote one to VERIFIED only with evidence.
+registry_id: external_factors
+version: 1.0.0
+factors:
+  - factor_id: btc_hashrate
+    family: on_chain
+    unit: EH/s
+    description: Daily mean Bitcoin network hashrate.
+    source: "owner-provided export (candidate: a public blockchain explorer)"
+    licence: UNKNOWN (owner gate)
+    source_status: UNVERIFIED
+    assets: [btc]
+    frequency: 1d
+    publication_lag_seconds: 86400
+    max_staleness_seconds: 259200
+  - factor_id: active_addresses
+    family: on_chain
+    unit: addresses/day
+    description: Daily distinct active addresses of the chain.
+    source: owner-provided export
+    licence: UNKNOWN (owner gate)
+    source_status: UNVERIFIED
+    assets: [btc, eth]
+    frequency: 1d
+    publication_lag_seconds: 86400
+    max_staleness_seconds: 259200
+  - factor_id: circulating_supply
+    family: fundamental
+    unit: coins
+    description: Circulating supply as published by the issuer or an aggregator.
+    source: owner-provided export
+    licence: UNKNOWN (owner gate)
+    source_status: UNVERIFIED
+    assets: [btc, eth, sol]
+    frequency: 1d
+    publication_lag_seconds: 86400
+    max_staleness_seconds: 604800

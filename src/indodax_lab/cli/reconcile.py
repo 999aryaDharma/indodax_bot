@@ -260,7 +260,15 @@ def main(argv: Sequence[str] | None = None, *, stdout: TextIO = sys.stdout) -> i
         cycle_result = coordinator.run(
             ledger=ledger,
             tracked_pairs=pairs,
-            expected_open_order_ids=expected_open_ids,
+            expected_open_order_ids=(
+                (lambda: {
+                    o.venue_order_id
+                    for o in oms_store.load_nonterminal_orders()
+                    if o.venue_order_id is not None
+                })
+                if oms_store is not None
+                else expected_open_ids
+            ),
             evaluation_time=eval_time,
             history_limit=args.history_limit,
             auto_ingest_fills=args.auto_ingest,

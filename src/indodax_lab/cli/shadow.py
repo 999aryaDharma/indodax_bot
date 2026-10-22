@@ -103,6 +103,12 @@ def _argument_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--wire-root", type=Path, help="where exact public response bytes are kept (default: root)"
     )
+    run.add_argument(
+        "--journal",
+        type=Path,
+        help="read closed bars from a shared market journal (cli.market_runtime) instead of "
+        "polling the venue",
+    )
     return parser
 
 
@@ -216,6 +222,11 @@ def _run_feed(args, factory, stdout: TextIO, fetch_factory) -> int:
         pass  # not the main thread (tests); the stop event still works
     wire_root = args.wire_root or (args.root / "wire")
     make_fetch = fetch_factory or public_candle_fetcher
+    if args.journal is not None:
+        from indodax_lab.market.bar_journal import BarJournal
+
+        journal = BarJournal(args.journal)
+        make_fetch = lambda _root, interval: journal.fetcher(interval)  # noqa: E731
     built: list = []
 
     def fetch(pair, start, end):

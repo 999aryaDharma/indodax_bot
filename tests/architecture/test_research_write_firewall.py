@@ -25,6 +25,9 @@ RESEARCH_ENTRIES = [
     "execution.shadow_venue",
     "execution.state_store",
     "execution.oms",
+    "mcp.stdio_server",
+    "market.bar_journal",
+    "cli.market_runtime",
 ]
 
 # Modules that confer real-venue write authority. None of these may appear in

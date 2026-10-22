@@ -1,0 +1,61 @@
+# Live trading with manual approval (CR-20261022). Replaces the read-only console: run either
+# docker-compose.yml (read-only) or this file, never both (they publish the same loopback port).
+# UNVERIFIED: written without a local Docker engine; see docs/runbooks/LIVE-TRADING-RUNBOOK.md.
+# Every BUY waits for the owner's approval (Telegram or console); exits run automatically.
+name: indodax-trading
+services:
+  trader:
+    build:
+      context: ../..
+      dockerfile: deploy/phase1/Dockerfile
+    command: ["python", "-m", "indodax_lab.runtimes.production.trader", "run"]
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    cpus: 1.0
+    stop_grace_period: 30s
+    # Root-owned, chmod 600, outside the repo: INDODAX_TRADE_API_KEY / INDODAX_TRADE_SECRET_KEY
+    # (trade permission only, never withdraw), INDODAX_VIEW_API_KEY / INDODAX_VIEW_SECRET_KEY,
+    # PRODUCTION_OPERATOR_ALLOWLIST, INDODAX_APPROVAL_BOT_TOKEN / INDODAX_APPROVAL_CHAT_IDS.
+    env_file: /etc/indodax/production-trader.env
+    environment:
+      PRODUCTION_NAMESPACE: production
+      PRODUCTION_STATE_ROOT: /state
+      PRODUCTION_API_PORT: "8120"
+      PRODUCTION_TRADING_MODE: MANUAL_APPROVAL
+    volumes:
+      # The trader is the single writer of this root (release/ is staged into it by the owner).
+      - ${INDODAX_STATE_DIR:-/var/lib/indodax/production}:/state
+    ports:
+      - "127.0.0.1:8449:8449"
+
+  web:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    network_mode: "service:trader"
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    volumes:
+      - ../../frontend/dist:/usr/share/nginx/html:ro
+      - ./nginx-trading.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - trader

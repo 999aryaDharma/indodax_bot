@@ -471,6 +471,54 @@ def resume(
             },
         )
 
+    # The live trader (CR-20261022) owns valuation and reconciliation: it runs every gate and
+    # moves the mode; only then are entries unpaused, atomically with the receipt.
+    authority = getattr(request.app.state, "resume_authority", None)
+    if callable(authority):
+        intent_id = _audit_intent(request, policy, "resume", body, payload_hash)
+        failed = tuple(authority(actor=f"dashboard:{policy.actor_class.value}"))
+        if failed:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "RESUME_GATES_FAILED",
+                    "request_id": body.request_id,
+                    "failed_gates": list(failed),
+                },
+            )
+        receipt = CommandReceipt(
+            request_id=body.request_id,
+            command_type="resume",
+            status="APPLIED",
+            actor=policy.actor_class.value,
+            reason=body.reason,
+            expected_revision=body.expected_revision,
+            effective_revision=body.expected_revision + 1,
+            created_at_utc=datetime.now(UTC),
+            data={"entries_paused": False, "mode": ExecutionMode.MANUAL_APPROVAL.value},
+            audit_event_id=intent_id,
+        )
+        new_rev = _commit_applied_or_stale(
+            store,
+            request_id=body.request_id,
+            payload_hash=payload_hash,
+            receipt=receipt,
+            expected_revision=body.expected_revision,
+            meta_updates={"entries_paused": "0"},
+        )
+        _record_audit(
+            request,
+            policy,
+            command_type="resume",
+            status="APPLIED",
+            reason=body.reason,
+            expected_revision=body.expected_revision,
+            effective_revision=new_rev,
+            payload_hash=payload_hash,
+            details={"entries_paused": False, "intent_audit_event_id": intent_id},
+        )
+        return receipt
+
     failed_gates: list[str] = []
     mode_store = getattr(request.app.state, "mode_store", None)
     try:

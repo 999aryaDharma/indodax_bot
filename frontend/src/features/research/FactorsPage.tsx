@@ -12,7 +12,10 @@ type Feature = {
   lag_bars: number;
   availability: string;
   missing_policy: string;
+  /** External (fundamental/on-chain) factors only: what the point-in-time store holds. */
+  coverage?: { status: "AVAILABLE"; rows: number } | { status: "UNAVAILABLE"; reason: string };
 };
+const EXTERNAL = new Set(["fundamental", "on_chain"]);
 type FeatureSet = { feature_set_id: string; version: string; decision_interval: string; source_id: string; features: Feature[] };
 type FactorsView =
   | { status: "UNAVAILABLE"; reason: string }
@@ -60,6 +63,15 @@ export function FactorsPage() {
   const current = sets.find((entry) => `${entry.feature_set_id}@${entry.version}` === setId) ?? sets[0];
   const families = ["ALL", ...Array.from(new Set((current?.features ?? []).map((feature) => feature.family)))];
   const rows = (current?.features ?? []).filter((feature) => family === "ALL" || feature.family === family);
+  const all = sets.flatMap((entry) => entry.features);
+  const familyCount = (name: string) => {
+    const defined = all.filter((feature) => feature.family === name);
+    const withData = defined.filter((feature) => feature.coverage?.status === "AVAILABLE").length;
+    return defined.length === 0
+      ? { value: "UNAVAILABLE", note: "no registry" }
+      : { value: defined.length, note: `${withData} with data` };
+  };
+  const external = (current?.features ?? []).some((feature) => EXTERNAL.has(feature.family));
 
   return (
     <Shell title="Factors" subtitle="Registered feature definitions. Every factor states when it becomes known; none is filled backwards." onRefresh={reload} error={error}>
@@ -74,9 +86,9 @@ export function FactorsPage() {
             label="Factor registry summary"
             items={[
               { label: "Feature sets", value: sets.length },
-              { label: "Technical factors", value: sets.reduce((total, entry) => total + entry.features.length, 0) },
-              { label: "Fundamental", value: "UNAVAILABLE", note: "no registry" },
-              { label: "On-chain", value: "UNAVAILABLE", note: "no registry" },
+              { label: "Technical factors", value: all.filter((feature) => !EXTERNAL.has(feature.family)).length },
+              { label: "Fundamental", ...familyCount("fundamental") },
+              { label: "On-chain", ...familyCount("on_chain") },
             ]}
           />
           {sets.length === 0 ? (
@@ -85,7 +97,7 @@ export function FactorsPage() {
             </Panel>
           ) : (
             <Panel
-              title="Technical factors"
+              title={external ? "External factors" : "Technical factors"}
               meta={current ? `${current.feature_set_id} v${current.version} · ${current.decision_interval} · ${short(current.source_id.replace("sha256:", ""), 6)}` : undefined}
               actions={
                 <>
@@ -106,6 +118,15 @@ export function FactorsPage() {
                   { label: "Lag", align: "num", cell: (feature) => `${feature.lag_bars} bar` },
                   { label: "Lookback", align: "num", cell: (feature) => `${feature.lookback_bars} bars` },
                   { label: "Missing", align: "muted", cell: (feature) => words(feature.missing_policy) },
+                  ...(external
+                    ? [{
+                        label: "Data",
+                        cell: (feature: Feature) =>
+                          feature.coverage?.status === "AVAILABLE"
+                            ? <StatusBadge tone="good">{`${feature.coverage.rows} rows`}</StatusBadge>
+                            : <StatusBadge tone="warn">UNAVAILABLE</StatusBadge>,
+                      }]
+                    : []),
                 ]}
               />
             </Panel>

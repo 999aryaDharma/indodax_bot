@@ -63,9 +63,20 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
 
 def tailscale_principal_resolver(
     allowed_logins: Collection[str],
+    *,
+    control: bool = False,
 ) -> Callable[[Request], Principal | None]:
-    """Trust Serve identity headers only from a loopback reverse-proxy connection."""
+    """Trust Serve identity headers only from a loopback reverse-proxy connection.
+
+    ``control`` grants guarded commands to the allow-listed operators; only the live trader's
+    composition (CR-20261022) passes it, the read-only console never does.
+    """
     allowed = frozenset(login.strip().casefold() for login in allowed_logins if login.strip())
+    capabilities = frozenset(
+        {Capability.PRODUCTION_READ, Capability.PRODUCTION_CONTROL}
+        if control
+        else {Capability.PRODUCTION_READ}
+    )
 
     def resolve(request: Request) -> Principal | None:
         client_host = request.client.host if request.client is not None else ""
@@ -84,7 +95,7 @@ def tailscale_principal_resolver(
         return Principal(
             subject=normalized,
             actor_class=ActorClass.OPERATOR,
-            capabilities=frozenset({Capability.PRODUCTION_READ}),
+            capabilities=capabilities,
         )
 
     return resolve

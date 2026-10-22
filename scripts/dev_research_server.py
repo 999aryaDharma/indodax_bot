@@ -240,7 +240,10 @@ def create_local_research_app(
             shadow_adapter=shadow_adapter,
             promotion_adapter=promotion_adapter,
             plan_compiler=plan_compiler,
-            factor_reader=lambda: read_feature_sets(_ROOT_DIR / "configs" / "features"),
+            factor_reader=lambda: read_feature_sets(
+                _ROOT_DIR / "configs" / "features", _ROOT_DIR / "configs" / "factors",
+                root / "factors",
+            ),
             catalog_reader=lambda: {
                 "strategies": read_strategy_catalog(
                     _ROOT_DIR / "configs" / "strategies",

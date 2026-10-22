@@ -24,7 +24,10 @@ UNREGISTERED_FAMILIES = (
 )
 
 
-def read_feature_sets(directory: Path) -> dict[str, Any]:
+def read_feature_sets(
+    directory: Path, factor_registry: Path | None = None, factor_store: Path | None = None
+) -> dict[str, Any]:
+    """Technical feature sets plus, when given, the external (fundamental/on-chain) registry."""
     directory = Path(directory)
     if not directory.is_dir():
         return {"status": "UNAVAILABLE", "reason": "FEATURE_REGISTRY_DIRECTORY_MISSING"}
@@ -59,9 +62,21 @@ def read_feature_sets(directory: Path) -> dict[str, Any]:
                 ],
             }
         )
+    registered: list[str] = []
+    if factor_registry is not None:
+        from indodax_lab.features.external_factors import read_external_factor_sets
+
+        external = read_external_factor_sets(
+            factor_registry, factor_store or Path(factor_registry) / "_no_store"
+        )
+        sets.extend(external["feature_sets"])
+        rejected.extend(external["rejected"])
+        registered = external["registered_families"]
     return {
         "status": "AVAILABLE",
         "feature_sets": sets,
         "rejected": rejected,
-        "unregistered_families": list(UNREGISTERED_FAMILIES),
+        "unregistered_families": [
+            item for item in UNREGISTERED_FAMILIES if item["family"] not in registered
+        ],
     }

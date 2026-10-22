@@ -1,0 +1,70 @@
+# Runbook: live trading dengan approval manual (CR-20261022)
+
+Status: **BELUM TERVERIFIKASI terhadap venue nyata dan Docker.** Semua jalur sudah dites terhadap exchange simulasi (`tests/integration/lab/test_production_live_trader.py`), bukan terhadap Indodax. Order nyata pertama adalah uji pertama; lakukan di ukuran minimum.
+
+## Apa yang terjadi saat trader berjalan
+
+- Setiap bar 1 jam ditutup, setiap agen di bundle rilis mengevaluasi kandidatnya (runtime yang sama dengan backtest dan shadow).
+- **Entry (BUY)** menjadi proposal: pair, harga entry (close bar), stop loss, take profit, risiko rupiah jika SL kena, R:R. Pesan masuk ke Telegram bot approval dan halaman Approvals. **Tidak ada order sampai kamu menekan Setuju.** Proposal kedaluwarsa 10 menit.
+- Setelah disetujui: gate likuiditas (book ≤ 10 detik, spread, depth), drift harga ≤ 0,3%, cek risiko ulang, lalu order limit dikirim. Entry yang belum terisi 15 menit dibatalkan.
+- Saat entry terisi, exit dipasang dari fill nyata (stop, trailing, breakeven, take profit). **Exit berjalan otomatis tanpa approval**, sebagai SELL di harga bid terbaik, di-reprice tiap 60 detik sampai terisi. Telegram memberi kabar tiap entry terisi, exit dikirim, posisi tertutup.
+- Batas: pool Rp500.000 (atau saldo IDR jika lebih kecil), risiko ≤ Rp4.000 per trade, ≤ 25% per pair, ≤ 2 posisi, rem harian 3%, drawdown 20% (latch).
+- Setiap restart: mode `RECOVERY`, entry ditahan. Exit untuk posisi terbuka tetap jalan. Entry baru hanya setelah kamu menekan **Resume** di console (gate: jurnal mode, risk state, kill switch mati, rekonsiliasi segar dan sehat).
+- **Kill switch** menghentikan semua order termasuk exit. Gunakan hanya jika memang ingin semuanya berhenti.
+
+## Akun bersama (baseline)
+
+Bot hanya mengelola "sub-akun" senilai pool. Saat start pertama dicatat baseline = saldo akun − pool bot. Jika kamu trading manual, deposit atau withdraw di akun yang sama, rekonsiliasi menjadi merah dan **entry baru ditahan** (exit tetap jalan). Setelah selesai, hentikan trader lalu jalankan:
+
+```bash
+docker compose -f docker-compose.trading.yml run --rm trader \
+  python -m indodax_lab.runtimes.production.trader rebaseline --reason "trade manual 2026-10-22"
+```
+
+Rebaseline ditolak bila masih ada order bot yang terbuka; setiap baseline tercatat di `baseline.journal.jsonl`.
+
+## Persiapan (sekali)
+
+1. **Key Indodax** (Pengaturan → API): satu key **view** (baca) dan satu key **trade** (izin trade saja, **jangan** withdraw). Batasi IP ke ASUS jika memungkinkan.
+2. **Bot Telegram baru** khusus approval via @BotFather (jangan token bot lama). Catat token dan chat ID kamu.
+3. **Bundle rilis** di Lenovo/dev dari root riset:
+   ```bash
+   python -m indodax_lab.cli.export_release --research-root .local-app/mvp-research \
+     --out staged --release-id rel-2026-10-22 \
+     --agent btc-c07:btc_idr:<candidate_id_btc> \
+     --agent eth-c02:eth_idr:<candidate_id_eth> \
+     --agent sol-c02:sol_idr:<candidate_id_sol>
+   ```
+   Salin `staged/release/` ke `/var/lib/indodax/production/release/` di ASUS (pemilik direktori uid 10001). Trader memverifikasi ulang setiap artefak saat start.
+4. **Env file** `/etc/indodax/production-trader.env` (root, `chmod 600`):
+   ```
+   INDODAX_TRADE_API_KEY=...
+   INDODAX_TRADE_SECRET_KEY=...
+   INDODAX_VIEW_API_KEY=...
+   INDODAX_VIEW_SECRET_KEY=...
+   PRODUCTION_OPERATOR_ALLOWLIST=kamu@example.com
+   INDODAX_APPROVAL_BOT_TOKEN=...
+   INDODAX_APPROVAL_CHAT_IDS=123456789
+   ```
+5. **Console**: `frontend/dist` dibuild di luar ASUS (Node host terlalu tua) lalu disalin ke repo di ASUS.
+
+## Menjalankan
+
+```bash
+cd /opt/indodax/deploy/phase1
+docker compose -f docker-compose.yml down          # console read-only memakai port yang sama
+docker compose -f docker-compose.trading.yml up -d --build
+docker compose -f docker-compose.trading.yml logs -f trader
+```
+
+Expose `127.0.0.1:8449` lewat **Tailscale Serve** (bukan Funnel: identitas header hanya dipercaya dari loopback; Funnel butuh verifikasi K8 dulu). Buka console → cek Rekonsiliasi hijau → tekan **Resume**.
+
+## Order pertama (uji venue)
+
+Yang belum terbukti: parameter `trade` Indodax untuk BUY limit dengan jumlah koin, presisi harga/qty per pair, minimum order, dan mata uang fee di fill (bot menolak fee non-IDR dan rekonsiliasi akan merah). Saat proposal pertama datang, setujui satu saja, lalu cek: order muncul di Indodax, Orders di console, fill tercatat, rekonsiliasi tetap hijau, Telegram "Entry terisi". Jika ada yang merah: tekan Pause (bukan kill switch, supaya exit tetap jalan) dan kirim log trader.
+
+## Berhenti
+
+- Tahan entry saja: **Pause** di console (exit tetap jalan).
+- Hentikan semua order: **Kill switch** (posisi terbuka tidak dilindungi stop sampai di-reset).
+- Hentikan proses: `docker compose -f docker-compose.trading.yml down` (posisi terbuka tidak dilindungi selama mati; exit dievaluasi lagi di bar pertama setelah start).

@@ -47,3 +47,37 @@ def test_the_image_runs_unprivileged_and_starts_the_read_only_entry_point() -> N
     assert "USER 10001" in dockerfile
     assert "indodax_lab.runtimes.production.control_plane" in dockerfile
     assert "requirements-production-api.txt" in dockerfile
+
+
+def _trading() -> dict:
+    return yaml.safe_load((PHASE1 / "docker-compose.trading.yml").read_text(encoding="utf-8"))
+
+
+def test_trading_stack_is_locked_down_and_owns_its_state() -> None:
+    services = _trading()["services"]
+    for name, service in services.items():
+        assert service.get("read_only") is True, name
+        assert "ALL" in service.get("cap_drop", []), name
+        assert "no-new-privileges:true" in service.get("security_opt", []), name
+        assert service.get("mem_limit"), name
+    trader = services["trader"]
+    assert trader["command"][-3:] == ["-m", "indodax_lab.runtimes.production.trader", "run"][-3:]
+    assert trader["environment"]["PRODUCTION_TRADING_MODE"] == "MANUAL_APPROVAL"
+    assert any(str(v).endswith(":/state") for v in trader["volumes"])  # the single writer
+    assert str(trader["env_file"]) == "/etc/indodax/production-trader.env"
+    ports = [p for s in services.values() for p in s.get("ports", [])]
+    assert ports and all(str(p).startswith("127.0.0.1:") for p in ports)
+
+
+def test_phase1_console_observes_into_its_own_writable_root() -> None:
+    api = _compose()["services"]["api"]
+    assert api["environment"]["OBSERVATION_STATE_ROOT"] == "/observation"
+    assert any(str(v).endswith(":/observation") for v in api["volumes"])
+
+
+def test_trading_nginx_posts_only_to_guarded_commands() -> None:
+    conf = (PHASE1 / "nginx-trading.conf").read_text(encoding="utf-8")
+    commands = conf.split("location /api/v1/production/commands/", 1)[1].split("}", 2)
+    assert "limit_except POST { deny all; }" in commands[0] + "}"
+    assert "limit_except GET HEAD { deny all; }" in conf
+    assert "RESEARCH_NOT_DEPLOYED" in conf

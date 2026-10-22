@@ -308,3 +308,34 @@ def test_durable_reconciliation_coordinator_auto_ingests_and_advances(tmp_path: 
     assert result.report.healthy
     assert result.cursor_advanced
     assert "f_auto" in ledger.to_dict()["processed_fill_ids"]
+
+
+def test_coordinator_resolves_open_order_expectation_after_ingesting_fills(tmp_path: Path) -> None:
+    """Regression: an order the ingestion just filled must not be expected open at the venue."""
+    cursor_store = ReconciliationCursorStore(tmp_path / "cursor.sqlite3")
+    cursor_store.initialize(
+        scope_id="s", start_ms=int((NOW - timedelta(minutes=5)).timestamp() * 1000), at=NOW
+    )
+    ledger = ResearchLedger(initial_cash=Decimal("150000000"), init_timestamp=NOW)
+    calls: list[int] = []
+    seen: dict[str, object] = {}
+
+    class Service(FakeService):
+        def run(self, *, expected_open_order_ids, **kwargs):  # type: ignore[override]
+            seen["expected"] = expected_open_order_ids
+            return super().run(**kwargs)
+
+    class Ingester:
+        def ingest_fills(self, fills):  # noqa: ANN001
+            calls.append(len(fills))
+
+    coordinator = DurableReconciliationCoordinator(
+        service=Service(FakeClient([], {"idr": Decimal("150000000")})),
+        cursor_store=cursor_store, scope_id="s", fill_ingester=Ingester(),
+    )
+    coordinator.run(
+        ledger=ledger, tracked_pairs=("btc_idr",),
+        expected_open_order_ids=lambda: {"after-ingest"} if calls else {"before-ingest"},
+        evaluation_time=NOW, auto_ingest_fills=True,
+    )
+    assert seen["expected"] == {"after-ingest"}
