@@ -86,6 +86,14 @@ No mandatory dependent sprint.
 
 CI tests/lints subsets; service templates and deployment workflow are not governed release proof.
 
+2026-10-06 (GAP-REGISTER J5, DELTA-PASS): the secret-scan/CVE/SBOM CI jobs and the complete
+immutable bundle (digest sidecar, dry-run UNQUALIFIED) already exist in `.github/workflows/ci.yml`
+and `deploy/release-lab.sh`; the remaining PM-06 surface is the ReleaseEvidence record
+(source SHA, digests, exits, gate states), offline service entrypoint checks, fail-closed backup
+restore drills, and the release evidence document. `.github/workflows/deploy.yml` now carries the
+PM-10 stack selection (readonly|trading with separate trading arming). Branch protection stays
+owner-external (GAP A4).
+
 Audit baseline: `fc0b4eb4bd57ae9fd5d9edac4237645fba72aed4`. Inspect exact dependency handoffs before claim; REVIEW is not DONE.
 
 ## In Scope
