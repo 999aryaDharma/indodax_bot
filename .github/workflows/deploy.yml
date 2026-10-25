@@ -1,9 +1,16 @@
-# Deploy to ASUS (owner decision A3, 2026-10-05; CR-20261005).
-# Replaces the legacy GCP/ibs.service flow. Deploys the Phase-1 READ-ONLY
-# console only — never trading units, never the legacy bot, never credentials.
-# Fail-closed: every host input comes from secrets; a missing secret aborts
-# before anything touches ASUS. First real run must be workflow_dispatch
-# dry-review + GitHub environment reviewers configured by the owner.
+# Deploy to ASUS (owner decision A3, 2026-10-05; CR-20261005; PM-10 §5 CR-20261022).
+# Replaces the legacy GCP/ibs.service flow. Deploys the Phase-1 READ-ONLY console
+# (docker-compose.yml) or the MANUAL_APPROVAL trading stack (docker-compose.trading.yml)
+# — never the legacy bot, never credentials. Fail-closed:
+#   * every host input comes from secrets; a missing secret aborts before anything touches ASUS;
+#   * vars.ASUS_DEPLOY_STACK selects readonly|trading (default readonly);
+#   * deploying the trading stack additionally requires vars.ASUS_TRADING_DEPLOY_ARMED=true —
+#     set it only after the LIVE-TRADING-RUNBOOK preconditions are met (state dir, trade env file,
+#     release bundle staged, operator allowlist). Every BUY still waits for owner approval.
+# Frontend is built on the runner and rsynced; the compose stacks mount frontend/dist from the
+# same checkout (K7). Health = app shell 200 AND anonymous Production GET equals 403.
+# First real run must be workflow_dispatch dry-review + GitHub environment reviewers configured
+# by the owner.
 
 name: Deploy to ASUS
 
@@ -18,13 +25,33 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy read-only console to ASUS
+    name: Deploy console/trading stack to ASUS
     runs-on: ubuntu-latest
     environment: asus-production
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Build frontend
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - run: test -f frontend/dist/index.html || { echo "frontend/dist/index.html missing"; exit 1; }
+      - run: rm -rf frontend/node_modules
+      - run: tar -czf frontend-dist.tar.gz -C frontend dist
+      - name: Attach frontend build proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist/
+          retention-days: 7
 
       - name: Arming check
         run: |
@@ -36,6 +63,24 @@ jobs:
             https://github.com/*|git@github.com:* ) ;;
             *) echo "Refusing: ASUS_REPO_URL is not a github.com URL."; exit 1;;
           esac
+          # Stack selection (PM-10 §5): readonly console or MANUAL_APPROVAL trading stack.
+          STACK="${{ vars.ASUS_DEPLOY_STACK }}"
+          STACK="${STACK:-readonly}"
+          case "$STACK" in
+            readonly)
+              COMPOSE_FILE="docker-compose.yml";;
+            trading)
+              COMPOSE_FILE="docker-compose.trading.yml"
+              test "${{ vars.ASUS_TRADING_DEPLOY_ARMED }}" = "true" || {
+                echo "Refusing: ASUSTACK=trading requires ASUS_TRADING_DEPLOY_ARMED=true.";
+                echo "Arm it only after docs/runbooks/LIVE-TRADING-RUNBOOK.md preconditions hold.";
+                exit 1; }
+              echo "TRADING stack selected (MANUAL_APPROVAL, CR-20261022).";;
+            *)
+              echo "Refusing: vars.ASUS_DEPLOY_STACK must be 'readonly' or 'trading'; got '$STACK'.";
+              exit 1;;
+          esac
+          echo "COMPOSE_FILE=$COMPOSE_FILE" >> "$GITHUB_ENV"
 
       - name: Connect to tailnet
         uses: tailscale/github-action@v3
@@ -66,13 +111,12 @@ jobs:
               ${{ secrets.ASUS_DEPLOY_USER }}@${{ secrets.ASUS_TAILSCALE_HOST }} \
               "echo SSH OK; hostname"
 
-      - name: Deploy Phase-1 read-only console
+      - name: Checkout release on ASUS
         run: |
           ssh -i ~/.ssh/deploy_key \
               -o StrictHostKeyChecking=yes \
               ${{ secrets.ASUS_DEPLOY_USER }}@${{ secrets.ASUS_TAILSCALE_HOST }} << 'EOF'
             set -e
-            # Fresh host (project not yet on ASUS): clone once, then track main.
             if [ ! -d "${{ secrets.ASUS_DEPLOY_PATH }}/.git" ]; then
               git clone --branch main "${{ secrets.ASUS_REPO_URL }}" "${{ secrets.ASUS_DEPLOY_PATH }}"
             fi
@@ -83,31 +127,59 @@ jobs:
             git checkout main
             git pull --ff-only origin main
             echo "Deployed SHA: $(git rev-parse HEAD)"
-            # Read-only console only. Trading units and the legacy ibs.service
-            # are never started by this workflow. --wait gates on containers
-            # actually running (not just created).
-            docker compose -f deploy/phase1/docker-compose.yml up -d --build --wait --wait-timeout 120
-            docker compose -f deploy/phase1/docker-compose.yml ps
             EOF
 
-      # Health = containers running AND the loopback listener answering.
-      # NOTE: this proves serving, not console completeness — `/` needs
-      # frontend/dist (built separately; K7) and API reads need operator
-      # identity, so any HTTP status from nginx counts; only a dead
-      # connection (000) fails. API-level health is owner post-deploy check.
+      - name: Transfer frontend bundle
+        run: |
+          set -e
+          ssh -i ~/.ssh/deploy_key \
+              -o StrictHostKeyChecking=yes \
+              ${{ secrets.ASUS_DEPLOY_USER }}@${{ secrets.ASUS_TAILSCALE_HOST }} \
+              "mkdir -p '${{ secrets.ASUS_DEPLOY_PATH }}/frontend/dist'"
+          tar -xzf frontend-dist.tar.gz -C /tmp && rm -rf /tmp/fd && mv /tmp/dist /tmp/fd
+          rsync -az --delete \
+              -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes" \
+              /tmp/fd/ \
+              "${{ secrets.ASUS_DEPLOY_USER }}@${{ secrets.ASUS_TAILSCALE_HOST }}:${{ secrets.ASUS_DEPLOY_PATH }}/frontend/dist/"
+
+      - name: Deploy stack (compose up)
+        run: |
+          ssh -i ~/.ssh/deploy_key \
+              -o StrictHostKeyChecking=yes \
+              ${{ secrets.ASUS_DEPLOY_USER }}@${{ secrets.ASUS_TAILSCALE_HOST }} << 'EOF'
+            set -e
+            cd "${{ secrets.ASUS_DEPLOY_PATH }}"
+            f="deploy/phase1/${{ env.COMPOSE_FILE }}"
+            test -f "$f" || { echo "compose file missing: $f"; exit 1; }
+            # --wait gates on containers actually running (not just created). Neither stack ever
+            # starts the legacy ibs.service; the trading stack starts gated MANUAL_APPROVAL only.
+            docker compose -f "$f" up -d --build --wait --wait-timeout 120
+            docker compose -f "$f" ps
+            EOF
+
+      # Health = app shell answers 200 AND an anonymous Production GET answers 403
+      # (PRODUCTION_READ_FORBIDDEN). This proves serving AND auth enforcement in one probe.
+      # API-level business health remains an owner post-deploy check with operator identity.
       - name: Health check
         run: |
           ssh -i ~/.ssh/deploy_key \
               -o StrictHostKeyChecking=yes \
               ${{ secrets.ASUS_DEPLOY_USER }}@${{ secrets.ASUS_TAILSCALE_HOST }} \
               'set -e
-               docker compose -f "${{ secrets.ASUS_DEPLOY_PATH }}/deploy/phase1/docker-compose.yml" ps
+               docker compose -f "${{ secrets.ASUS_DEPLOY_PATH }}/deploy/phase1/${{ env.COMPOSE_FILE }}" ps
                PORT="${{ secrets.ASUS_CONSOLE_PORT }}"; PORT="${PORT:-8449}"
-               CODE="$(curl -s -o /dev/null -m 10 -w "%{http_code}" "http://127.0.0.1:${PORT}/")"
-               echo "listener http_code=${CODE}"
-               test "${CODE}" != "000"'
+               B="http://127.0.0.1:${PORT}"
+               SHELL_CODE="$(curl -s -o /dev/null -m 10 -w "%{http_code}" "${B}/")"
+               echo "shell http_code=${SHELL_CODE} (expect 200; needs dist if this stack serves /)"
+               test "${SHELL_CODE}" = "200" || { echo "FAIL: shell not 200"; exit 1; }
+               API_CODE="$(curl -s -o /dev/null -m 10 -w "%{http_code}" "${B}/api/v1/production/risk-limits")"
+               echo "api anon http_code=${API_CODE} (expect 403 = PRODUCTION_READ_FORBIDDEN)"
+               test "${API_CODE}" = "403" || { echo "FAIL: anonymous Production GET must be 403, got ${API_CODE}"; exit 1; }
+               echo "health OK"'
 
       - name: Rollback hint
         if: failure()
         run: |
-          echo "To roll back on ASUS: git checkout <PREV_SHA from log above>, then re-run the compose up step."
+          echo "To roll back on ASUS: git checkout <PREV_SHA from log above>, re-transfer the"
+          echo "previous dist bundle if needed, then re-run compose up with the previous stack."
+          test "${{ env.COMPOSE_FILE }}" != "docker-compose.trading.yml" || echo "Trading stack: also stop trader before rebasing order authority; see LIVE-TRADING-RUNBOOK.md."
