@@ -2,7 +2,7 @@
 
 ## Metadata
 
-Status: READY
+Status: DONE
 Owner: /root/app12_durable_experiment | Reviewer: /root/app12_independent_review | Branch: feat/app-12-durable-experiment
 Domain: local-application | Tier: CORE | Priority: P0 | Type: integration
 
