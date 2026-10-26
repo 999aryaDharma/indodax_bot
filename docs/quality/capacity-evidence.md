@@ -61,3 +61,22 @@ Probe: stdlib-only `mount_probe.py` run on asus-server (python 3.10), one JSON l
 - `/srv/storage` -> own mount (ext4, ubuntu--vg-projects, st_dev 64769, total 315926315008B, free 298633129984B). Separate volume, same spindle sda. Candidate home for large Research artifacts (279G free).
 - `/boot` -> /dev/sda2 (ext4, total 2040373248B, free 1643663360B). Irrelevant to guards, recorded for completeness.
 - Guard implication (for coordinator/design review, not a code change here): per-volume reserve multiplication in `resources.py` (AC5) treats the three LVs as independent devices, but all share sda - a spindle-level reserve is the correct contention unit. `resolve_path_mount().shared_with` still returns [] in code; the measured groups above are the M6 inventory it must consume.
+
+## ASUS 26-day passive co-tenant baseline 2026-09-29 -> 2026-10-25 (context only, uncertifying)
+
+Collector v1 (`/tmp/qa03soak/collect.sh`, 1/min, `nice -n 19`) ran **37,302 samples with zero
+sampling gaps** for 26 days. Raw log: `soak.log` (2.4 MB, held on `asus-server` `/tmp/qa03soak/`).
+This is the co-tenant reality the AC4 mixed-load soak runs against; it certifies nothing by itself.
+
+| Metric | min | p05 | median | p95 | max | Guard-relevant reading |
+|---|---|---|---|---|---|---|
+| RAM available (MiB) | 701 | 1446 | 1707 | 1935 | 3091 | 0 samples below the 600 MiB DEFER threshold in 26 days |
+| load5 (4 threads) | — | — | — | 1.88 | 8.56 | 2.5% of samples > 2.0; bursts from Actions-runner builds |
+| Disk `/` free (GiB) | 7.15 | — | — | — | — | dipped near a 10 GiB abort line mid-period; 48.6 GiB at end (cleaned) |
+| Thermal zone0 (°C) | 41 | — | 63 | — | 76 | zero samples > 85 °C |
+
+Notable single moments: lowest RAM 2026-10-19T14:41Z (701 MiB); load1 spike 15.9 at
+2026-10-23T04:45Z (co-tenant, pre-soak). Implications for AC4 prereg: the 600 MiB DEFER line has
+never fired organically; a 4-agent fixture workload (≈0.6 s CPU/min each) fits the observed
+p05 RAM envelope (1.45 GiB); disk floor dipped below 8 GiB once, so the 10 GiB ABORT guard is
+justified, not paranoid.

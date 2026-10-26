@@ -14152,12 +14152,12 @@
       "acceptance_test_mapping": [
         {
           "criterion": "APP-13-AC0",
-          "behavior": "Candidate package, get, list, and lifecycle transitions interact with durable CandidateRegistry; unconfigured service returns 503.",
+          "behavior": "Candidate package, get, list, and lifecycle transitions interact with durable `CandidateRegistry`; unconfigured service returns 503.",
           "test_case": "test_durable_research_lifecycle_api.py::test_candidate_lifecycle"
         },
         {
           "criterion": "APP-13-AC1",
-          "behavior": "Forward-shadow agents interact with durable AgentFactory (start, pause, recover, retire) over per-namespace stores; unconfigured service returns 503.",
+          "behavior": "Forward-shadow agents interact with durable `AgentFactory` (start, pause, recover, retire) over per-namespace stores; unconfigured service returns 503.",
           "test_case": "test_durable_research_lifecycle_api.py::test_agent_lifecycle"
         },
         {
@@ -14172,7 +14172,7 @@
         },
         {
           "criterion": "APP-13-AC4",
-          "behavior": "Promotion requests produce candidate-bound ExportArtifact packages with deterministic SHA-256 checksums, with strict zero-deployment-authority disclaimers and no live mode mutations.",
+          "behavior": "Promotion requests produce candidate-bound `ExportArtifact` packages with deterministic SHA-256 checksums, with strict zero-deployment-authority disclaimers and no live mode mutations.",
           "test_case": "test_durable_research_lifecycle_api.py::test_promotion_request_and_export"
         },
         {
