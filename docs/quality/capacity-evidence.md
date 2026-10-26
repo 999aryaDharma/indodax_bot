@@ -13,7 +13,7 @@ measured artifact from the target host (24h mixed-load soak, mount inventory).
 | Host Profile | Max Workers | Memory Allocation | Storage Root | Role | Measured Baseline |
 |---|---|---|---|---|---|
 | **LenovoThinkPad** | 2 workers | 4,096 MB | `/var/data/indodax_lab` | Background ML trainer & shadow trader | **UNVERIFIED (pending measured artifact)** |
-| **AsusZenBook** | 4 workers | 8,192 MB | `/var/data/indodax_lab` | Research batch evaluator & pipeline | **UNVERIFIED (pending measured artifact)** |
+| **AsusZenBook** | 4 workers | 8,192 MB | `/var/data/indodax_lab` | Research batch evaluator & pipeline | **PARTIALLY MEASURED (soak 2026-10-25/26): 24 h mixed-load PASS at ≤2 concurrent agents with zero sustained guard violations ([qa03-soak-2026-10-25.md](qa03-soak-2026-10-25.md) — 4-process step untested, deviation D2); 4-worker profile itself remains UNMEASURED pending the makeup 2×2 step or owner acceptance** |
 
 ## Invariants and Verified Failure Behaviors
 
