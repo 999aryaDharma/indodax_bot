@@ -130,7 +130,11 @@ class RuntimeKernel:
         envelope = self._store.prepare_event(event, snapshot.revision)
         if envelope.status == "ACKNOWLEDGED":
             # Duplicate same-bytes delivery after acknowledgement: replay,
-            # no re-evaluation, no new effect.
+            # no re-evaluation, no new effect. Report the durable store cursor,
+            # not the in-memory one: a fresh process restores in-memory state
+            # lazily (and some event-id shapes do not rehydrate it at all), so
+            # _cursor_id() can be None here and would clobber the durable
+            # agents-row cursor with NULL (QA-03-AC2 restart regression).
             from indodax_lab.execution.state_store import RuntimeStepResult
 
             return RuntimeStepResult(
@@ -138,7 +142,7 @@ class RuntimeKernel:
                 envelope_id=envelope.envelope_id,
                 namespace=self._store.namespace,
                 status="ACKNOWLEDGED",
-                cursor=self._cursor_id(),
+                cursor=snapshot.feed_cursor,
                 revision=envelope.revision,
             )
         if envelope.status == "DECIDED":

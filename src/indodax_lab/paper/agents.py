@@ -640,7 +640,10 @@ class AgentFactory:
                 raise AgentError(incident) from exc
             with self._db:
                 self._db.execute(
-                    "UPDATE agents SET cursor = ? WHERE agent_id = ? AND version = ?",
+                    # COALESCE: a no-advance result (duplicate ACK) may legitimately
+                    # carry no cursor; it must never NULL out the durable cursor.
+                    "UPDATE agents SET cursor = COALESCE(?, cursor) "
+                    "WHERE agent_id = ? AND version = ?",
                     (result.cursor, agent_id, version),
                 )
             return result
