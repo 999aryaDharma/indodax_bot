@@ -11,6 +11,7 @@ journal next to the current one.
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -67,7 +68,10 @@ class BaselineStore:
         with self.journal.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, sort_keys=True) + "\n")
         temp = self.path.with_suffix(".tmp")
-        temp.write_text(json.dumps(record, sort_keys=True, indent=2), encoding="utf-8")
+        with temp.open("w", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, sort_keys=True, indent=2))
+            handle.flush()
+            os.fsync(handle.fileno())
         temp.replace(self.path)
 
 

@@ -57,6 +57,7 @@ class Exchange(DeterministicFakeVenue):
         self.fills: list[VenueFill] = []
         self.price = {PAIR: PRICE, "eth_idr": Decimal("50000000")}
         self.submitted: list = []
+        self.hold: dict[str, Decimal] = {}  # coins locked by the owner's own open orders
 
     def submit_order(self, order):  # noqa: ANN001
         venue_order = super().submit_order(order)
@@ -80,7 +81,11 @@ class Exchange(DeterministicFakeVenue):
     def get_account_snapshot(self) -> VenueAccountSnapshot:
         return VenueAccountSnapshot(
             server_time=self.clock(),
-            balances={c: VenueBalance(c, v, Decimal("0")) for c, v in self.balances.items()},
+            balances={
+                c: VenueBalance(c, v - self.hold.get(c, Decimal("0")),
+                                self.hold.get(c, Decimal("0")))
+                for c, v in self.balances.items()
+            },
         )
 
     def get_open_orders(self, pair: str) -> tuple:
@@ -370,6 +375,74 @@ def test_the_kill_switch_stops_even_exits(world) -> None:
     trader.process("btc-c07", _bar(START.replace(minute=0, second=0) + timedelta(hours=1),
                                    PRICE, low=PRICE * Decimal("0.98")))
     assert len(world.exchange.submitted) == 1  # only the entry
+
+
+def _stop_bar(trader: LiveTrader, world) -> None:
+    world.clock.advance(hours=1)
+    trader.process("btc-c07", _bar(START.replace(minute=0, second=0) + timedelta(hours=1),
+                                   PRICE, low=PRICE * Decimal("0.98")))
+
+
+def _sells(world) -> list:
+    return [o for o in world.exchange.submitted if o.side == OrderSide.SELL]
+
+
+def test_an_automatic_kill_switch_still_lets_the_stop_out(world) -> None:
+    trader = _filled_position(world)
+    trader.risk_engine.trigger_kill_switch("ORDER_SUBMIT_UNKNOWN")
+    _stop_bar(trader, world)
+    assert len(_sells(world)) == 1
+
+
+def test_a_failed_read_while_exiting_does_not_disable_the_stop(world) -> None:
+    trader = _filled_position(world)
+    real, calls = trader.gateway.get_market_snapshot, {"n": 0}
+
+    def flaky(pair, as_of_utc=None, **kw):  # noqa: ANN001
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise TimeoutError("ticker timeout")
+        return real(pair, as_of_utc, **kw)
+
+    trader.gateway.get_market_snapshot = flaky
+    _stop_bar(trader, world)
+    assert _sells(world) == []  # the read failed after the exit order was persisted
+    world.clock.advance(seconds=20)
+    trader.sync()
+    assert len(_sells(world)) == 1
+    states = {o.internal_order_id: o.state for o in trader.oms.load_all_orders()}
+    assert OmsOrderState.NEW not in states.values()
+    assert OmsOrderState.REJECTED in states.values()  # the undispatched one, never at the venue
+
+
+def test_an_entry_never_dispatched_is_released_after_its_proposal_expires(world) -> None:
+    trader = _ready(world)
+    [proposal] = _signal(world, trader)
+
+    def refuse(*_args, **_kwargs):  # noqa: ANN002, ANN003
+        raise PermissionError("GATE_REFUSED")
+
+    trader.gate.authorize = refuse
+    trader.approvals.approve(proposal.proposal_id, operator_id="owner", at=world.clock())
+    trader.sync()
+    [order] = trader.oms.load_all_orders()
+    assert order.state == OmsOrderState.NEW and world.exchange.submitted == []
+    world.clock.advance(seconds=601)
+    trader.sync()
+    [order] = trader.oms.load_all_orders()
+    assert order.state == OmsOrderState.REJECTED
+    assert trader._reservations() == {}
+    assert trader._entry_block_reason(PAIR, world.clock()) is None
+
+
+def test_the_owners_coins_on_hold_do_not_shrink_the_bots_exit(world) -> None:
+    world.exchange.balances["btc"] = Decimal("0.5")  # the owner's own coins, in the baseline
+    trader = _filled_position(world)
+    bot_qty = trader.ledger.positions[PAIR].base_qty
+    world.exchange.hold["btc"] = Decimal("0.5")  # owner places a sell order with their coins
+    _stop_bar(trader, world)
+    [sell] = _sells(world)
+    assert sell.original_qty == bot_qty
 
 
 def test_exits_still_run_while_entries_are_paused_and_reconciliation_is_red(world) -> None:

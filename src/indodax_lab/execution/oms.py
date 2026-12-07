@@ -43,7 +43,8 @@ TERMINAL_STATES = {
 }
 
 _ALLOWED_TRANSITIONS: dict[OmsOrderState, set[OmsOrderState]] = {
-    OmsOrderState.NEW: {OmsOrderState.SUBMITTING},
+    # NEW -> REJECTED: never dispatched (SUBMITTING is durable before any network call).
+    OmsOrderState.NEW: {OmsOrderState.SUBMITTING, OmsOrderState.REJECTED},
     OmsOrderState.SUBMITTING: {
         OmsOrderState.ACKNOWLEDGED,
         OmsOrderState.PARTIALLY_FILLED,

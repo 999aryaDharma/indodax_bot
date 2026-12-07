@@ -10,7 +10,8 @@ Status: **BELUM TERVERIFIKASI terhadap venue nyata dan Docker.** Semua jalur sud
 - Saat entry terisi, exit dipasang dari fill nyata (stop, trailing, breakeven, take profit). **Exit berjalan otomatis tanpa approval**, sebagai SELL di harga bid terbaik, di-reprice tiap 60 detik sampai terisi. Telegram memberi kabar tiap entry terisi, exit dikirim, posisi tertutup.
 - Batas: pool Rp500.000 (atau saldo IDR jika lebih kecil), risiko ≤ Rp4.000 per trade, ≤ 25% per pair, ≤ 2 posisi, rem harian 3%, drawdown 20% (latch).
 - Setiap restart: mode `RECOVERY`, entry ditahan. Exit untuk posisi terbuka tetap jalan. Entry baru hanya setelah kamu menekan **Resume** di console (gate: jurnal mode, risk state, kill switch mati, rekonsiliasi segar dan sehat).
-- **Kill switch** menghentikan semua order termasuk exit. Gunakan hanya jika memang ingin semuanya berhenti.
+- **Kill switch** dari kamu (console/CLI) menghentikan semua order termasuk exit. Kill switch yang dipicu sistem sendiri (order `UNKNOWN`, rem rugi harian) hanya menahan entry; exit posisi yang sudah ada tetap jalan (keputusan owner 2026-12-07, Risk Policy §16).
+- Selama masih ada order berstatus `UNKNOWN` di pair mana pun, **semua** exit menunggu sampai order itu terselesaikan dari data venue (dicek tiap sinkron 15 detik).
 
 ## Akun bersama (baseline)
 
@@ -57,7 +58,13 @@ docker compose -f docker-compose.trading.yml up -d --build
 docker compose -f docker-compose.trading.yml logs -f trader
 ```
 
-Expose `127.0.0.1:8449` lewat **Tailscale Serve** (bukan Funnel: identitas header hanya dipercaya dari loopback; Funnel butuh verifikasi K8 dulu). Buka console → cek Rekonsiliasi hijau → tekan **Resume**.
+Console trading **tidak punya port TCP**: nginx mendengarkan socket `/run/indodax-console/console.sock` yang hanya bisa dibuka root (port loopback bisa dipakai proses lain di ASUS untuk memalsukan header identitas). Expose lewat **Tailscale Serve** ke socket itu, bukan Funnel:
+
+```bash
+sudo tailscale serve --bg --https=8449 unix:/run/indodax-console/console.sock
+```
+
+BELUM TERVERIFIKASI: pastikan versi Tailscale di ASUS mendukung target `unix:` (`tailscale serve --help`); jika tidak, **jangan** jalankan stack trading. Buka console → cek Rekonsiliasi hijau → tekan **Resume**.
 
 ## Order pertama (uji venue)
 
@@ -66,5 +73,5 @@ Yang belum terbukti: parameter `trade` Indodax untuk BUY limit dengan jumlah koi
 ## Berhenti
 
 - Tahan entry saja: **Pause** di console (exit tetap jalan).
-- Hentikan semua order: **Kill switch** (posisi terbuka tidak dilindungi stop sampai di-reset).
+- Hentikan semua order: **Kill switch** dari console (posisi terbuka tidak dilindungi stop sampai di-reset).
 - Hentikan proses: `docker compose -f docker-compose.trading.yml down` (posisi terbuka tidak dilindungi selama mati; exit dievaluasi lagi di bar pertama setelah start).

@@ -85,6 +85,7 @@ class RiskEngine:
         else:
             raise TypeError("RESEARCH_TAIL_POLICY_INVALID")
         self._manual_kill_switch: bool = False
+        self._kill_reason: str | None = None
         self._order_timestamps: list[datetime] = []
         self._used_nonces: set[str] = set()
         if self.throttle_history_path is not None and self.throttle_history_path.exists():
@@ -164,9 +165,22 @@ class RiskEngine:
             return True
         return False
 
+    def kill_switch_reason(self) -> str | None:
+        """Recorded trigger reason; None when inactive, "" when it cannot be read."""
+        if not self.is_kill_switch_active:
+            return None
+        if self.kill_switch_path is not None and self.kill_switch_path.exists():
+            try:
+                parts = self.kill_switch_path.read_text(encoding="utf-8").split(":", 2)
+            except OSError:
+                return ""
+            return parts[1] if len(parts) == 3 and parts[0] == "HALTED" else ""
+        return self._kill_reason or ""
+
     def trigger_kill_switch(self, reason: str = "MANUAL_TRIGGER") -> None:
         """Trip the emergency kill switch, rejecting all subsequent orders."""
         self._manual_kill_switch = True
+        self._kill_reason = reason
         logger.critical("RiskEngine: Kill switch triggered: %s", reason)
         if self.kill_switch_path is not None:
             self.kill_switch_path.parent.mkdir(parents=True, exist_ok=True)

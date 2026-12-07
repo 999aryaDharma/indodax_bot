@@ -88,3 +88,38 @@ Release verification (`release_agents.py`: digest-named artifacts re-verified af
 pipeline bound to candidate) and the deploy stack guard (`ASUS_DEPLOY_ARMED` +
 `ASUS_TRADING_DEPLOY_ARMED`) showed no finding. One batched fix of C1/I1/I3 (+ owner decision on
 I2) then delta-only re-review, per AGENTS.md.
+
+## Fix cycle — batched fix of the first review (2026-12-07)
+
+Actor: claude-code (Opus 5.5), the same session that wrote the review above, on the owner's
+explicit instruction ("kerjakan semua yang masih menjadi masalah"). Because reviewer and fixer are
+the same session here, **the delta re-review must be done by a different reviewer**; status stays
+REVIEW.
+
+- C1/I1 (root, shared): `OmsStateMachine` allows `NEW -> REJECTED` (a `NEW` order never reached
+  the venue: `SUBMITTING` is persisted before any network call). `LiveTrader.sync()` now runs
+  `_release_undispatched()` before exits/entries: every `NEW` order is rejected `NOT_DISPATCHED`
+  unless it belongs to an approved, unexecuted, unexpired proposal (those are still retried).
+  Tests: `test_a_failed_read_while_exiting_does_not_disable_the_stop`,
+  `test_an_entry_never_dispatched_is_released_after_its_proposal_expires` (RED → GREEN).
+- I2 (owner decision 2026-12-07, Risk Policy §16): `RiskEngine.kill_switch_reason()` reads the
+  recorded reason; `_exits_allowed()` keeps exits running for `AUTOMATIC_HALT_REASONS`; owner /
+  unknown / unreadable reasons and mode `HALTED` still stop exits. Tests:
+  `test_an_automatic_kill_switch_still_lets_the_stop_out` (new),
+  `test_the_kill_switch_stops_even_exits` (unchanged, still GREEN).
+- I3: trading stack publishes no TCP port; nginx listens on `unix:/run/console/console.sock`
+  (bind-mounted from `/run/indodax-console`, socket created 0755 by the root master, so only
+  root/tailscaled can connect); stale socket removed at start; the deploy health check for the
+  trading stack probes inside the stack; the runbook gives the `tailscale serve … unix:` command,
+  marked UNVERIFIED on the ASUS Tailscale version (do not run the trading stack if unsupported).
+  Test: `test_trading_console_is_reachable_only_through_a_root_only_socket`.
+- M1: `ExitBook.save` / `BaselineStore.save` fsync before replace. M2: exits sell the bot-scoped
+  `total` (no bot order rests on the pair at that point); test
+  `test_the_owners_coins_on_hold_do_not_shrink_the_bots_exit`. M3: recorded in the runbook.
+
+Evidence (Windows, Python 3.12, `C:/Users/User/miniconda3/envs/ML/python.exe`): live trader 29
+passed; deploy artifacts 9 passed; gate `tests/unit/lab/{execution,control,risk,runtime}`
+`tests/integration tests/architecture tests/security` 1273 passed, 7 skipped (pre-existing
+Windows symlink / Linux `/proc` skips; confirm on CI 3.11 Linux); strict ruff clean on touched
+files; `ruff --select=E9,F63,F7,F82` repo-wide clean. Not verified: Docker build/run of the socket
+layout and Tailscale Serve `unix:` support (no Docker here; ASUS stays read-only for this).

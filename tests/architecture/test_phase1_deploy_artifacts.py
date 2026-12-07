@@ -65,8 +65,16 @@ def test_trading_stack_is_locked_down_and_owns_its_state() -> None:
     assert trader["environment"]["PRODUCTION_TRADING_MODE"] == "MANUAL_APPROVAL"
     assert any(str(v).endswith(":/state") for v in trader["volumes"])  # the single writer
     assert str(trader["env_file"]) == "/etc/indodax/production-trader.env"
-    ports = [p for s in services.values() for p in s.get("ports", [])]
-    assert ports and all(str(p).startswith("127.0.0.1:") for p in ports)
+
+
+def test_trading_console_is_reachable_only_through_a_root_only_socket() -> None:
+    # A loopback TCP port lets any host process forge Tailscale-User-Login and get control.
+    services = _trading()["services"]
+    assert all(not s.get("ports") for s in services.values())
+    assert any(str(v).endswith(":/run/console") for v in services["web"]["volumes"])
+    conf = (PHASE1 / "nginx-trading.conf").read_text(encoding="utf-8")
+    assert "listen unix:/run/console/console.sock;" in conf
+    assert not re.search(r"listen\s+\d", conf)
 
 
 def test_phase1_console_observes_into_its_own_writable_root() -> None:

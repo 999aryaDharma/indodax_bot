@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import threading
 import uuid
 from collections.abc import Callable, Mapping, Sequence
@@ -94,6 +95,16 @@ EXIT_REPRICE_SECONDS = 60
 MAX_RECONCILIATION_AGE_SECONDS = 120
 SCOPE_ID = "production-live"
 OPEN_STATES = (OmsOrderState.ACKNOWLEDGED, OmsOrderState.PARTIALLY_FILLED)
+#: Kill-switch reasons the system trips by itself: they stop entries but never the stops of
+#: positions already held (owner decision 2026-12-07). An owner kill or an unreadable reason
+#: still stops exits too.
+AUTOMATIC_HALT_REASONS = frozenset({
+    "ORDER_SUBMIT_UNKNOWN",
+    "UNRESOLVED_UNKNOWN_ORDERS_IN_OMS",
+    "DAILY_LOSS_LIMIT_EXCEEDED",
+    "AUTONOMOUS_NOTIONAL_LIMIT_BREACH",
+    "UNAUTHORIZED_AUTONOMOUS_PAIR",
+})
 
 
 class ExitBook(BaseModel):
@@ -125,7 +136,10 @@ class ExitBook(BaseModel):
 
     def save(self, path: Path) -> None:
         temp = path.with_suffix(".tmp")
-        temp.write_text(self.model_dump_json(indent=2), encoding="utf-8")
+        with temp.open("w", encoding="utf-8") as handle:
+            handle.write(self.model_dump_json(indent=2))
+            handle.flush()
+            os.fsync(handle.fileno())
         temp.replace(path)
 
 
@@ -542,6 +556,7 @@ class LiveTrader:
             self._reconcile(now)
             self._resolve_unknown(now)
             self._close_finished_orders(now)
+            self._release_undispatched(now)
             self._track_exits()
             self._expire_entries(now)
             self._drive_exits(now)
@@ -590,6 +605,28 @@ class LiveTrader:
                     reason="VENUE_CANCELLED",
                 )
                 self.oms.apply_transition(order, closed, event_id=f"closed_{uuid.uuid4().hex}")
+
+    def _release_undispatched(self, now: datetime) -> None:
+        """A NEW order never reached the venue (SUBMITTING is written before the network call).
+
+        One left behind by a failed snapshot/permit would otherwise block its pair forever:
+        an exit is rebuilt by the next ``_drive_exits``; an entry is kept only while its approved
+        proposal can still execute.
+        """
+        retrying = {
+            p.order.internal_order_id for p in self.approvals.get_all()
+            if p.status == ProposalStatus.APPROVED and p.proposal_id not in self.book.executed
+            and now <= p.expires_at
+        }
+        for order in self.oms.load_nonterminal_orders():
+            if order.state != OmsOrderState.NEW or order.internal_order_id in retrying:
+                continue
+            released = OmsStateMachine.transition(
+                order, OmsOrderState.REJECTED, at=max(now, order.updated_at),
+                reason="NOT_DISPATCHED",
+            )
+            self.oms.apply_transition(order, released, event_id=f"undispatched_{uuid.uuid4().hex}")
+            logger.warning("released undispatched order %s", order.internal_order_id)
 
     def _track_exits(self) -> None:
         """Arm exit state from the bot's filled entries; follow the held quantity; disarm at 0."""
@@ -659,9 +696,11 @@ class LiveTrader:
                 self._cancel(order, now)
 
     def _exits_allowed(self) -> bool:
+        if self.mode_store.get_effective_mode() == ExecutionMode.HALTED:
+            return False
         return (
             not self.risk_engine.is_kill_switch_active
-            and self.mode_store.get_effective_mode() != ExecutionMode.HALTED
+            or self.risk_engine.kill_switch_reason() in AUTOMATIC_HALT_REASONS
         )
 
     def _drive_exits(self, now: datetime) -> None:
@@ -684,7 +723,9 @@ class LiveTrader:
                 self.book.pending.pop(pair, None)
                 continue
             try:
-                free = self.client.get_account_snapshot().balances[pair.split("_")[0]].available
+                # No bot order rests on this pair here, so the bot's whole slice is free to sell;
+                # `available` would also subtract coins the owner locked in their own orders.
+                free = self.client.get_account_snapshot().balances[pair.split("_")[0]].total
                 bid = self.depth(pair).bids[0].price
             except Exception as exc:  # noqa: BLE001 - no balance or book: try next sync
                 logger.warning("exit %s waits: %s", pair, exc)

@@ -124,3 +124,12 @@ Code implementation (Task 3.5) follows; until then the previous
 amendments in the same file (J6-1 trailing-risk floor, J6-5 900 s TTL plus
 0.3% submit price tolerance, J6-7 depth definition, J6-9/J6-10 Telegram
 delivery and restore-drill evidence before phase 1).
+
+## 16. Kill switch and held positions (owner decision 2026-12-07)
+
+DECIDED (owner, PM-10 review finding I2): a kill switch the system trips by itself
+(`ORDER_SUBMIT_UNKNOWN`, `UNRESOLVED_UNKNOWN_ORDERS_IN_OMS`, `DAILY_LOSS_LIMIT_EXCEEDED`,
+autonomous-limit breaches) blocks new entries only; exits of positions already held keep
+running once no order is `UNKNOWN`. A kill switch the owner triggers (console/CLI,
+`MANUAL_TRIGGER`), any other reason, an unreadable sentinel, or mode `HALTED` stops exits too.
+Code: `AUTOMATIC_HALT_REASONS` in `runtimes/production/live.py`. Neither path flattens.
