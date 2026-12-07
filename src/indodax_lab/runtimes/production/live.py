@@ -882,7 +882,7 @@ class LiveTrader:
 
     def reconciliation_view(self) -> ReconciliationView:
         report, now = self.report, self.clock()
-        source = "production.live_trader.reconciliation"
+        source = "production.reconciliation"  # the console read service accepts only this source
         if report is None:
             return ReconciliationView(evidence=ResourceEvidence(
                 status="UNAVAILABLE", source=source, reason="NO_RUN_YET"))
@@ -890,6 +890,7 @@ class LiveTrader:
         return ReconciliationView(
             evidence=ResourceEvidence(
                 status="UNAVAILABLE" if stale else "AVAILABLE", source=source, as_of=now,
+                source_revision=report.evaluated_at.isoformat(),
                 source_updated_at=report.evaluated_at, freshness="STALE" if stale else "FRESH",
                 reason=("RECONCILIATION_STALE" if stale else
                         ",".join(issue.code for issue in report.issues) or None),

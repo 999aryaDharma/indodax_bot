@@ -546,6 +546,12 @@ def test_trader_process_serves_controls_and_resumes_through_the_trader(
     client = _client(app)
     owner = {"Tailscale-User-Login": "owner@example.com"}
 
+    # Found on the first ASUS deploy: the console must show the trader's report, not UNAVAILABLE.
+    app.state.resolve_production_service().clock = clock  # one clock, as in production
+    recon = client.get("/api/v1/production/reconciliation", headers=owner).json()
+    assert recon["data"]["evidence"]["status"] == "AVAILABLE", recon
+    assert recon["data"]["healthy"] is True
+
     state = client.get("/api/v1/production/command-state", headers=owner).json()["data"]
     assert state["entries_paused"] is True and state["can_control"] is True
     agents = client.get("/api/v1/production/agents", headers=owner).json()["data"]["data"]
