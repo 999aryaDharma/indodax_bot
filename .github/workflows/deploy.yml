@@ -170,7 +170,7 @@ jobs:
                docker compose -f "$F" ps
                if [ "${{ env.COMPOSE_FILE }}" = "docker-compose.trading.yml" ]; then
                  # Trading console has no TCP port (root-only socket): probe inside the stack.
-                 docker compose -f "$F" exec -T web test -S /run/console/console.sock \
+                 docker compose -f "$F" exec -T web test -S /console/console.sock \
                    || { echo "FAIL: console socket missing"; exit 1; }
                  docker compose -f "$F" exec -T web test -f /usr/share/nginx/html/index.html \
                    || { echo "FAIL: app shell missing"; exit 1; }

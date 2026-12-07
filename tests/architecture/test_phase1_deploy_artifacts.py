@@ -69,11 +69,15 @@ def test_trading_stack_is_locked_down_and_owns_its_state() -> None:
 
 def test_trading_console_is_reachable_only_through_a_root_only_socket() -> None:
     # A loopback TCP port lets any host process forge Tailscale-User-Login and get control.
-    services = _trading()["services"]
+    # nginx chmods unix sockets 0666, so the directory is the boundary: a named volume lives
+    # under /var/lib/docker (0710 root), which no non-root host user can traverse.
+    compose = _trading()
+    services = compose["services"]
     assert all(not s.get("ports") for s in services.values())
-    assert any(str(v).endswith(":/run/console") for v in services["web"]["volumes"])
+    assert "console-socket:/console" in services["web"]["volumes"]
+    assert compose["volumes"]["console-socket"]["name"] == "indodax-trading-console"
     conf = (PHASE1 / "nginx-trading.conf").read_text(encoding="utf-8")
-    assert "listen unix:/run/console/console.sock;" in conf
+    assert "listen unix:/console/console.sock;" in conf
     assert not re.search(r"listen\s+\d", conf)
 
 

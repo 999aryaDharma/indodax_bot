@@ -58,13 +58,13 @@ docker compose -f docker-compose.trading.yml up -d --build
 docker compose -f docker-compose.trading.yml logs -f trader
 ```
 
-Console trading **tidak punya port TCP**: nginx mendengarkan socket `/run/indodax-console/console.sock` yang hanya bisa dibuka root (port loopback bisa dipakai proses lain di ASUS untuk memalsukan header identitas). Expose lewat **Tailscale Serve** ke socket itu, bukan Funnel:
+Console trading **tidak punya port TCP**: nginx mendengarkan socket di volume Docker `indodax-trading-console`, yang berada di bawah `/var/lib/docker` (mode 0710 root), jadi hanya root/tailscaled yang bisa membukanya (port loopback bisa dipakai proses lain di ASUS untuk memalsukan header identitas). Jangan ganti volume ini dengan bind ke folder host: nginx selalu membuat socket 0666. Expose lewat **Tailscale Serve** ke socket itu, bukan Funnel:
 
 ```bash
-sudo tailscale serve --bg --https=8449 unix:/run/indodax-console/console.sock
+sudo tailscale serve --bg --https=8449 unix:/var/lib/docker/volumes/indodax-trading-console/_data/console.sock
 ```
 
-BELUM TERVERIFIKASI: pastikan versi Tailscale di ASUS mendukung target `unix:` (`tailscale serve --help`); jika tidak, **jangan** jalankan stack trading. Buka console → cek Rekonsiliasi hijau → tekan **Resume**.
+Tailscale 1.104.6 di ASUS mendukung target `unix:` (dicek lewat `tailscale serve --help`, 2026-12-07). Setelah start, cek dari user non-root: `curl --unix-socket /var/lib/docker/volumes/indodax-trading-console/_data/console.sock http://x/` harus gagal (permission denied). Buka console → cek Rekonsiliasi hijau → tekan **Resume**.
 
 ## Order pertama (uji venue)
 

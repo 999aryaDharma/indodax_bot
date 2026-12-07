@@ -123,3 +123,22 @@ passed; deploy artifacts 9 passed; gate `tests/unit/lab/{execution,control,risk,
 Windows symlink / Linux `/proc` skips; confirm on CI 3.11 Linux); strict ruff clean on touched
 files; `ruff --select=E9,F63,F7,F82` repo-wide clean. Not verified: Docker build/run of the socket
 layout and Tailscale Serve `unix:` support (no Docker here; ASUS stays read-only for this).
+
+## Delta re-review 1 (2026-12-07) and I3 follow-up
+
+Independent subagent delta re-review of `ebee997`: **DELTA-BLOCKING**. C1, I1, I2, M1, M2 FIXED,
+M3 documented. I3 NOT FIXED: nginx `chmod`s every unix listen socket 0666
+(`ngx_open_listening_sockets`) and Docker creates a missing host bind dir 0755, so any host user
+could still connect with a forged header; the "0755 / root-only" claim above was false. Minor: a
+`/run/console` bind under the `/var/run` tmpfs may be hidden (unstable mount order); the `oms.py`
+comment overstated the SUBMITTING invariant.
+
+Follow-up (same fixer session): the socket moved to a named volume `indodax-trading-console`
+mounted at `/console` (not under any tmpfs). Its host path is under `/var/lib/docker`, which is
+`0710 root:root` on ASUS (read-only check 2026-12-07: a non-root `stat` of
+`/var/lib/docker/volumes` is denied), so the directory is the access boundary regardless of the
+socket's 0666. Tailscale on ASUS is 1.104.6 and `tailscale serve --help` documents `unix:`
+targets. The runbook adds a non-root negative check. The `oms.py` comment is scoped to
+`OrderRouter`. Deploy artifact test updated (named volume, `name:`, `/console` listen, no ports);
+48 passed (deploy artifacts + OMS + live trader). Still not verified: a real Docker run (socket
+creation inside the volume, health check output). Needs a delta re-review of this follow-up.

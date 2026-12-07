@@ -43,7 +43,7 @@ TERMINAL_STATES = {
 }
 
 _ALLOWED_TRANSITIONS: dict[OmsOrderState, set[OmsOrderState]] = {
-    # NEW -> REJECTED: never dispatched (SUBMITTING is durable before any network call).
+    # NEW -> REJECTED: never dispatched (OrderRouter persists SUBMITTING before any venue call).
     OmsOrderState.NEW: {OmsOrderState.SUBMITTING, OmsOrderState.REJECTED},
     OmsOrderState.SUBMITTING: {
         OmsOrderState.ACKNOWLEDGED,
