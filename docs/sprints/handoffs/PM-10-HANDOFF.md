@@ -37,3 +37,54 @@ Status: **REVIEW** (implementation owner: agent session 2026-10-22; independent 
 - Models are not shipped in the bundle (candidates with ML/DL nodes fail closed `RELEASE_RUNTIME_UNRESOLVED`).
 - Shared Market Runtime is REST polling into a journal: no WebSocket owner, no shared feature/prediction cache, no deployed unit; the trader keeps its own feed. Factor sources/licences are UNVERIFIED and nothing is ingested. Email and Telegram never ran against a real server/bot.
 - Exits are decided at bar close (hourly); an intrabar crash is exited at the next close.
+
+## Independent review — first comprehensive pass (2026-12-07)
+
+Reviewer: claude-code (Opus 5.5), not the implementation owner. Scope: `ccb1ce8` money path as it
+stands on `dev` `d187c64` (`runtimes/production/{live,trader,baseline,release_agents}.py`,
+`api/auth.py`, `deploy/phase1/{docker-compose.trading.yml,nginx-trading.conf}`,
+`.github/workflows/deploy.yml` stack guard), plus the `TradingPipeline`/`OrderRouter` paths they
+call. §5 side items (factors, MCP stdio, email, bar journal) were read only for imports/boundaries.
+Fresh run: PM-10 suites 45 passed (Windows, Python 3.12). **Verdict: BLOCKING.**
+
+- **Critical C1 — one failed read permanently disables the stop.** `LiveTrader._drive_exits`
+  persists the exit order (`oms.create_order`, `live.py` ~704) *before* `_snapshot()` and
+  `gate.authorize()`. If either raises (e.g. one ticker timeout in `_book()`), the order stays
+  `NEW`; `NEW` is non-terminal and its only transition is `SUBMITTING` (`oms.py:46`). Every later
+  sync sees it in `mine`, does not cancel it (not in `OPEN_STATES`) and `continue`s, so no exit is
+  ever sent again; `_track_exits` also never disarms the pair and `rebaseline` is refused forever.
+  Reproduced with the PM-10 harness: flaky `get_market_snapshot` once → after 5 healthy syncs no
+  SELL, OMS holds `('exit-btc_idr-…', 'NEW')`. Root-cause fix direction: build snapshot + permit
+  before persisting, or give `NEW` a terminal "not sent" transition and sweep `NEW` orphans in
+  `sync()`; add the probe as a regression test.
+- **Important I1 — same root in the entry path.** `TradingPipeline.execute_approved_proposal`
+  creates the OMS order then calls `authority_gate.authorize` (`pipeline.py` ~875-887). A refusal
+  leaves a `NEW` BUY; after the proposal expires `_execute_approved` records
+  `EXPIRED_BEFORE_EXECUTION` but the order stays: `_reservations()` holds its cash and
+  `_entry_block_reason` returns `PAIR_OCCUPIED` for that pair forever. Not probed; same fix as C1.
+- **Important I2 — an automatic kill switch also removes every stop.** `_exits_allowed()` is false
+  while the kill switch is active (`live.py` ~661), which is tested as intended for an owner kill
+  (`test_the_kill_switch_stops_even_exits`). But the pipeline trips the same switch automatically
+  on `ORDER_SUBMIT_UNKNOWN`, so one uncertain entry write leaves held positions without a stop
+  until the owner resets it, while the owner may be unreachable 8-12 h. Needs an owner decision
+  (owner kill vs automatic halt) recorded in the Risk Policy before G6.
+- **Important I3 — forgeable operator identity on the host.** nginx forwards the client's own
+  `Tailscale-User-Login` header to the trader (`nginx-trading.conf`), the console is published on
+  host `127.0.0.1:8449`, and the trader trusts the header from loopback with
+  `PRODUCTION_CONTROL` (`auth.py`, `control=True`). Any process on ASUS (Actions runners run as a
+  host user) can approve BUY proposals or resume with a forged header; the approval HMAC is
+  optional. Needs isolation (Serve to a socket/namespace no other host process reaches, or
+  identity verified via Tailscale whois) or a mandatory signing secret, before the trading stack.
+- Minor M1: `ExitBook.save` and `BaselineStore.save` replace without fsync (`live.py` ~126,
+  `baseline.py` ~69); a power loss after rename can leave an empty file (fails closed at load,
+  but exit authority is lost).
+- Minor M2: `BotScopedClient` subtracts a total-based baseline from `available`; the owner's own
+  coins on hold shrink the bot's free balance and can turn a real exit into a "dust" notice
+  (`baseline.py` ~93, `live.py` ~687).
+- Minor M3: any `UNKNOWN` order on any pair blocks exits on all pairs (`live.py` ~671);
+  conservative and per policy, record it in the runbook.
+
+Release verification (`release_agents.py`: digest-named artifacts re-verified after parse,
+pipeline bound to candidate) and the deploy stack guard (`ASUS_DEPLOY_ARMED` +
+`ASUS_TRADING_DEPLOY_ARMED`) showed no finding. One batched fix of C1/I1/I3 (+ owner decision on
+I2) then delta-only re-review, per AGENTS.md.
