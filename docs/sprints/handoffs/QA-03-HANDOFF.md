@@ -128,3 +128,8 @@ Full lab suite verification: 219 passed across strategies, features, labels, eva
 
 - Actor: opencode/muse-spark-1.3-contributor-free (Muse Spark 1.3 Free) | stdlib-only probe run on asus-server over SSH for 7 candidate guard paths. `/`+`/tmp`+`/var/tmp`+`/home/kesawa` share mount `/` (st_dev 64768); `/var/lib/docker` and `/srv/storage` are separate volumes; all LVM volumes sit on single spindle sda. Full table in `docs/quality/capacity-evidence.md` (commit `5d51f3f`), recorded UNVERIFIED pending coordinator sign-off.
 - Actor: opencode/muse-spark-1.3-contributor-free (Muse Spark 1.3 Free) | Design note for coordinator: per-volume reserve multiplication in `orchestration/resources.py` treats the 3 LVs as independent, but they share one spindle; `resolve_path_mount().shared_with` still hardcoded `[]`. No code changed here.
+
+## Evidence - AC4 S3b makeup recorded (2026-12-07, branch `dev`)
+
+- Actor: claude-code (Opus 5.5) | S3b (2×2, 4 h, prereg `8855d75`, driver `9378ed3`) ran 2026-10-26 15:01→19:01Z on the pre-upgrade 3.7 GiB host: 4 agents × 240 events, 0 DEFER/ABORT, RAM min 1527 MiB, no sustained guard. Recorded post-hoc from read-only host artifacts in `docs/quality/qa03-soak-2026-10-25.md` (§S3b makeup result, deviations S3b-D1/D2). AC4 = COMPLETE WITH DEVIATIONS D1/D3/D4.
+- Actor: claude-code (Opus 5.5) | Host changed: ASUS now 11 GiB RAM (read-only check 2026-12-07). All AC4 samples are from the old host; a fresh passive baseline is needed before re-using capacity numbers. Still open: AC6 12 h unattended qualification (runbook §AC6), AC5 coordinator sign-off / ADR-017, independent review. Status stays REVIEW.
