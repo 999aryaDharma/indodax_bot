@@ -52,6 +52,11 @@ System, Approvals and Telegram are not deployed (the Research toggle will show e
 6. **Expose through Tailscale Serve** on a free HTTPS port (check `tailscale serve status` first; 443 and
    8443-8448 are taken): `sudo tailscale serve --bg --https=8449 "unix:$S"` (Tailscale 1.104.6 on ASUS
    documents `unix:` targets). Confirm only allow-listed logins get through.
+   **Gate:** the ASUS node is user-owned, not tagged (checked 2026-12-07), so a process on ASUS calling its
+   own Serve URL may be given the node owner's real `Tailscale-User-Login`. As a **non-root** user on ASUS,
+   `curl -s -o /dev/null -w '%{http_code}' https://<asus>.<tailnet>.ts.net:8449/api/v1/production/portfolio`
+   must print `403` (or fail to connect). If it prints `200`, stop: tag the node (e.g. `tag:server`) in the
+   Tailscale admin console, or keep the node owner's login off `PRODUCTION_OPERATOR_ALLOWLIST`.
 7. **Observe 24-48 h**: memory, swap growth, load, and that neighbouring services are unaffected.
 
 ## Rollback
