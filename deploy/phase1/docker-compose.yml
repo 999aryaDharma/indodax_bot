@@ -29,10 +29,9 @@ services:
     volumes:
       - ${INDODAX_STATE_DIR:-/var/lib/indodax/production}:/state:ro
       - ${INDODAX_OBSERVATION_DIR:-/var/lib/indodax/observation}:/observation
-    # nginx shares this network namespace, so the API stays bound to loopback; the only host port
-    # is nginx's, on 127.0.0.1, for Tailscale Serve.
-    ports:
-      - "127.0.0.1:8449:8449"
+    # nginx shares this network namespace, so the API stays bound to loopback. No published port:
+    # a host TCP port lets any local process forge Tailscale-User-Login and read the account. The
+    # console is a unix socket in a named volume (see `volumes`) that Tailscale Serve reads.
 
   web:
     image: nginx:1.27-alpine
@@ -52,9 +51,12 @@ services:
     security_opt:
       - no-new-privileges:true
     mem_limit: 64m
+    # A socket left by a crash would make bind() fail, so remove it before nginx binds.
+    command: ["sh", "-c", "rm -f /console/console.sock && exec nginx -g 'daemon off;'"]
     volumes:
       - ../../frontend/dist:/usr/share/nginx/html:ro
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - console-socket:/console
     depends_on:
       - api
 
@@ -79,3 +81,10 @@ services:
     volumes:
       - ${INDODAX_STATE_DIR:-/var/lib/indodax/production}:/state:ro
       - ${INDODAX_BACKUP_DIR:-/var/backups/indodax/production}:/backups
+
+volumes:
+  # nginx always chmods a unix listen socket 0666, so the directory is the access boundary. A named
+  # volume lives in /var/lib/docker/volumes/<name>/_data and /var/lib/docker is 0710 root:root
+  # (checked on ASUS 2026-12-07): only root (tailscaled) reaches the socket. Never a host bind.
+  console-socket:
+    name: indodax-readonly-console

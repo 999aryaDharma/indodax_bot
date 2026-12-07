@@ -22,9 +22,17 @@ def test_every_service_is_locked_down_and_memory_bounded() -> None:
         assert service.get("mem_limit"), name
 
 
-def test_the_only_published_port_is_loopback() -> None:
-    ports = [p for s in _compose()["services"].values() for p in s.get("ports", [])]
-    assert ports and all(str(p).startswith("127.0.0.1:") for p in ports)
+def test_read_only_console_is_reachable_only_through_a_root_only_socket() -> None:
+    # Same boundary as the trading stack: a loopback port lets any host process forge
+    # Tailscale-User-Login and read the account; nginx chmods sockets 0666, so the named volume
+    # under the 0710 Docker data root is the boundary.
+    compose = _compose()
+    assert all(not s.get("ports") for s in compose["services"].values())
+    assert "console-socket:/console" in compose["services"]["web"]["volumes"]
+    assert compose["volumes"]["console-socket"]["name"] == "indodax-readonly-console"
+    conf = (PHASE1 / "nginx.conf").read_text(encoding="utf-8")
+    assert "listen unix:/console/console.sock;" in conf
+    assert not re.search(r"listen\s+\d", conf)
 
 
 def test_state_is_mounted_read_only_and_secrets_live_outside_the_repo() -> None:

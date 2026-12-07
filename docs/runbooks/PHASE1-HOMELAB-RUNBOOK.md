@@ -20,9 +20,9 @@ System, Approvals and Telegram are not deployed (the Research toggle will show e
    3.10, Node 12, no trading process found.
 2. Create an Indodax **view-only** key for this API. Never the trading key.
 3. Name the allowed Tailscale logins.
-4. Understand that `.github/workflows/deploy.yml` auto-deploys the **legacy bot** to a GCP VM on every
-   push to `main`. This runbook never pushes; do not merge `dev` to `main` without deciding what that
-   workflow should do.
+4. Understand that on `dev`, `.github/workflows/deploy.yml` deploys this Phase-1 stack to ASUS on every push
+   to `main`, refused unless the repo variable `ASUS_DEPLOY_ARMED=true` (the copy still on `main` is the old
+   legacy-bot workflow). This runbook never pushes; merging `dev` to `main` is the owner's decision.
 
 ## Steps (each is a gate; stop at the first failure)
 
@@ -40,13 +40,18 @@ System, Approvals and Telegram are not deployed (the Research toggle will show e
    Do not put `INDODAX_API_KEY` / `INDODAX_SECRET_KEY` there; the process refuses to start if they are set.
 3. **State directory** (may be empty): `sudo install -d /var/lib/indodax/production`. The API only reads it.
 4. **Start**: `cd deploy/phase1 && docker compose build && docker compose up -d`.
-5. **Verify on the host** (before any network exposure):
-   - `curl -s -H 'Tailscale-User-Login: you@example.com' 127.0.0.1:8449/api/v1/production/portfolio` returns real balances.
-   - the same without the header returns 401/403; `curl -X POST ...` to any `/api/v1/production/...` returns 405/403.
-   - `curl 127.0.0.1:8449/api/v1/production/venue-health` shows requests and `permission_scope: UNAVAILABLE`.
+5. **Verify on the host** (before any network exposure). The console has **no TCP port**: nginx listens on a
+   unix socket in the named volume `indodax-readonly-console`, under the Docker data root (`0710 root`), so
+   only root can reach it (a loopback port would let any host process forge `Tailscale-User-Login` and read
+   the account; nginx always makes the socket 0666, so never replace the volume with a host bind).
+   `S=$(sudo docker volume inspect -f '{{.Mountpoint}}' indodax-readonly-console)/console.sock`, then:
+   - `sudo curl -s --unix-socket "$S" -H 'Tailscale-User-Login: you@example.com' http://x/api/v1/production/portfolio` returns real balances.
+   - the same without the header returns 401/403; `sudo curl -s --unix-socket "$S" -X POST http://x/api/v1/production/...` returns 405/403.
+   - `curl --unix-socket "$S" http://x/` **as a non-root user** fails (permission denied).
    - `docker stats --no-stream` stays under the limits (api 512 MB, web 64 MB). Measured locally: ~216 MB RSS.
 6. **Expose through Tailscale Serve** on a free HTTPS port (check `tailscale serve status` first; 443 and
-   8443-8448 are taken): proxy to `127.0.0.1:8449`. Confirm only allow-listed logins get through.
+   8443-8448 are taken): `sudo tailscale serve --bg --https=8449 "unix:$S"` (Tailscale 1.104.6 on ASUS
+   documents `unix:` targets). Confirm only allow-listed logins get through.
 7. **Observe 24-48 h**: memory, swap growth, load, and that neighbouring services are unaffected.
 
 ## Rollback

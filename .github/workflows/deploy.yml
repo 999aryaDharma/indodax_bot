@@ -157,9 +157,9 @@ jobs:
             docker compose -f "$f" ps
             EOF
 
-      # Health = app shell answers 200 AND an anonymous Production GET answers 403
-      # (PRODUCTION_READ_FORBIDDEN). This proves serving AND auth enforcement in one probe.
-      # API-level business health remains an owner post-deploy check with operator identity.
+      # Health = console socket + app shell present AND an anonymous Production GET answers 403
+      # (PRODUCTION_READ_FORBIDDEN). Both stacks have no TCP port (root-only socket in a named
+      # volume), so the probe runs inside the stack. Business health stays an owner check.
       - name: Health check
         run: |
           ssh -i ~/.ssh/deploy_key \
@@ -168,26 +168,14 @@ jobs:
               'set -e
                F="${{ secrets.ASUS_DEPLOY_PATH }}/deploy/phase1/${{ env.COMPOSE_FILE }}"
                docker compose -f "$F" ps
-               if [ "${{ env.COMPOSE_FILE }}" = "docker-compose.trading.yml" ]; then
-                 # Trading console has no TCP port (root-only socket): probe inside the stack.
-                 docker compose -f "$F" exec -T web test -S /console/console.sock \
-                   || { echo "FAIL: console socket missing"; exit 1; }
-                 docker compose -f "$F" exec -T web test -f /usr/share/nginx/html/index.html \
-                   || { echo "FAIL: app shell missing"; exit 1; }
-                 OUT="$(docker compose -f "$F" exec -T web wget -q -O /dev/null \
-                   http://127.0.0.1:8120/api/v1/production/risk-limits 2>&1 || true)"
-                 echo "api anon: ${OUT} (expect 403 = PRODUCTION_READ_FORBIDDEN)"
-                 echo "${OUT}" | grep -q " 403 " || { echo "FAIL: anonymous Production GET must be 403"; exit 1; }
-                 echo "health OK"; exit 0
-               fi
-               PORT="${{ secrets.ASUS_CONSOLE_PORT }}"; PORT="${PORT:-8449}"
-               B="http://127.0.0.1:${PORT}"
-               SHELL_CODE="$(curl -s -o /dev/null -m 10 -w "%{http_code}" "${B}/")"
-               echo "shell http_code=${SHELL_CODE} (expect 200; needs dist if this stack serves /)"
-               test "${SHELL_CODE}" = "200" || { echo "FAIL: shell not 200"; exit 1; }
-               API_CODE="$(curl -s -o /dev/null -m 10 -w "%{http_code}" "${B}/api/v1/production/risk-limits")"
-               echo "api anon http_code=${API_CODE} (expect 403 = PRODUCTION_READ_FORBIDDEN)"
-               test "${API_CODE}" = "403" || { echo "FAIL: anonymous Production GET must be 403, got ${API_CODE}"; exit 1; }
+               docker compose -f "$F" exec -T web test -S /console/console.sock \
+                 || { echo "FAIL: console socket missing"; exit 1; }
+               docker compose -f "$F" exec -T web test -f /usr/share/nginx/html/index.html \
+                 || { echo "FAIL: app shell missing"; exit 1; }
+               OUT="$(docker compose -f "$F" exec -T web wget -q -O /dev/null \
+                 http://127.0.0.1:8120/api/v1/production/risk-limits 2>&1 || true)"
+               echo "api anon: ${OUT} (expect 403 = PRODUCTION_READ_FORBIDDEN)"
+               echo "${OUT}" | grep -q " 403 " || { echo "FAIL: anonymous Production GET must be 403"; exit 1; }
                echo "health OK"'
 
       - name: Rollback hint
