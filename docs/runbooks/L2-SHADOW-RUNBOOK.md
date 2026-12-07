@@ -1,8 +1,10 @@
 # Runbook: L2 homelab shadow on ASUS
 
-Status: **UNVERIFIED on Docker.** The compose file is statically tested
-(`tests/architecture/test_phase1_deploy_artifacts.py`); the research root and the restore were
-rehearsed on the dev machine only. Treat the first run on ASUS as a test.
+Status: **DEPLOYED on ASUS 2026-12-07 ~11:58Z** (owner decision, repo `faceddc`). Research root =
+restore version `547404fe…` under `/srv/storage/trading-bot/research-versions/versions/` (same hash
+as the dev rehearsal), bundle `staging/lenovo-20261207T115509Z`. First cycle: 303 events, feed
+cursors at the 12:00Z bar, RSS ~236 MB of 384, no restart/OOM. Agents' own `cursor` column is
+written at checkpoint, so `list` may show `None` mid-run; `agents/feed_state.json` shows progress.
 
 L2 = the owner's candidates (BTC-C07, ETH-C02, SOL-C02) run as forward shadow agents on live
 **public** 1h closed bars, each with a virtual IDR 500,000 wallet. No key, no Production state, no
