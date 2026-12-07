@@ -28,17 +28,13 @@ System, Approvals and Telegram are not deployed (the Research toggle will show e
 
 1. **Build the UI on the dev machine** (the host's Node is too old): `cd frontend && npm ci && npm run build`.
    Record `git rev-parse HEAD`. Copy `frontend/dist/` to `<repo>/frontend/dist` on the host.
-2. **Secret file** (root-owned, outside the repo and any backup that leaves the host):
-   ```
-   sudo install -d -m 700 /etc/indodax
-   sudo sh -c 'umask 177; cat > /etc/indodax/production-api.env' <<'EOF'
-   PRODUCTION_OPERATOR_ALLOWLIST=you@example.com
-   INDODAX_VIEW_API_KEY=...
-   INDODAX_VIEW_SECRET_KEY=...
-   EOF
-   ```
-   Do not put `INDODAX_API_KEY` / `INDODAX_SECRET_KEY` there; the process refuses to start if they are set.
-3. **State directory** (may be empty): `sudo install -d /var/lib/indodax/production`. The API only reads it.
+2. **Secret file and state directories**: the owner runs `sudo sh deploy/phase1/host-setup.sh <login>` once.
+   It asks for the view-only key without echo and writes `/etc/indodax/production-api.env` as `root:docker 0640`
+   (`docker compose` reads `env_file` as the calling user; the docker group is root-equivalent anyway), outside
+   the repo and any backup that leaves the host. Never a trading key: the process refuses to start if
+   `INDODAX_API_KEY` / `INDODAX_SECRET_KEY` are set, and renaming a trading key to the VIEW names defeats that.
+3. **State directories**: created by the same script (`/var/lib/indodax/production` read-only for the API,
+   `/var/lib/indodax/observation` writable by uid 10001).
 4. **Start**: `cd deploy/phase1 && docker compose build && docker compose up -d`.
 5. **Verify on the host** (before any network exposure). The console has **no TCP port**: nginx listens on a
    unix socket in the named volume `indodax-readonly-console`, under the Docker data root (`0710 root`), so

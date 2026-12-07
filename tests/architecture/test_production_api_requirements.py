@@ -62,6 +62,10 @@ def test_every_third_party_import_of_the_read_only_api_is_declared() -> None:
         "import indodax_lab.market.depth\n"
         "import indodax_lab.market.gateway\n"
         "import indodax_lab.paper.live_feed\n"
+        # L2 shadow runs from the same image (deploy/phase1/docker-compose.shadow.yml).
+        "import indodax_lab.cli.shadow\n"
+        "import indodax_lab.paper.research_composition\n"
+        "import indodax_lab.operations.restore\n"
         "import indodax_lab.cli.backfill_candles\n"
         "import indodax_lab.data.indodax_candles\n"
         "import indodax_lab.execution.indodax_trading\n"

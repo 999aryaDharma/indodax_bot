@@ -1,0 +1,28 @@
+# L2 homelab shadow (Research only). UNVERIFIED on Docker: see docs/runbooks/L2-SHADOW-RUNBOOK.md.
+# Public closed bars drive the owner's candidate agents with virtual IDR wallets. No credentials,
+# no Production state, no orders. Separate project, state and memory cap from the console stacks.
+name: indodax-shadow
+services:
+  shadow:
+    build:
+      context: ../..
+      dockerfile: deploy/phase1/Dockerfile
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Research sheds before Production: hard cap, smaller than the console API.
+    mem_limit: 384m
+    cpus: 0.5
+    # A run must be bounded; restart re-runs it daily (SIGTERM stops at a poll boundary).
+    command: ["python", "-m", "indodax_lab.cli.shadow", "--research-root", "/research", "run",
+              "--pairs", "btc_idr,eth_idr,sol_idr", "--interval", "1h", "--max-seconds", "86400"]
+    stop_grace_period: 30s
+    volumes:
+      # The published restore version (L2 runbook step 2); no default, so a typo cannot start empty.
+      - ${INDODAX_RESEARCH_DIR:?set INDODAX_RESEARCH_DIR to the restored research root}:/research

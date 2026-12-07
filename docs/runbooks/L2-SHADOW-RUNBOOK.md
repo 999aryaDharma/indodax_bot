@@ -1,0 +1,72 @@
+# Runbook: L2 homelab shadow on ASUS
+
+Status: **UNVERIFIED on Docker.** The compose file is statically tested
+(`tests/architecture/test_phase1_deploy_artifacts.py`); the research root and the restore were
+rehearsed on the dev machine only. Treat the first run on ASUS as a test.
+
+L2 = the owner's candidates (BTC-C07, ETH-C02, SOL-C02) run as forward shadow agents on live
+**public** 1h closed bars, each with a virtual IDR 500,000 wallet. No key, no Production state, no
+order. This is the only source of G3 forward evidence (>= 90 days AND >= 100 closed trades per
+unchanged candidate): the clock starts when this runs, not before. The candidates have **no edge**
+in the 2024-2025 backtest (MVP-02 §2); L2 measures them, it does not endorse them.
+
+## Preconditions
+
+- QA-03 AC6 finished and recorded (never start a workload during a qualification window).
+- Owner permission for this host action (given 2026-12-07: "gas, berarti deploy l1 l2").
+- `/srv/storage` has space; the shadow stack is capped at 384 MB and 0.5 CPU.
+
+## 1. Dev machine: build and rehearse the research root
+
+```bash
+python scripts/mvp_flow.py --state-root .local-app/mvp-research
+python -m indodax_lab.cli.backup_state --source .local-app/mvp-research --out-root staged-l2 --host lenovo
+```
+
+Rehearse what ASUS will do: restore the bundle into an empty temp root, then
+`python -m indodax_lab.cli.shadow --research-root <published root> list` shows three RUNNING
+agents and `... run --pairs btc_idr,eth_idr,sol_idr --interval 1h --max-cycles 1` ends `ok: true`.
+
+## 2. Transfer and restore on ASUS
+
+Copy the one bundle directory (`staged-l2/<bundle>/`) to `/srv/storage/trading-bot/staging/`.
+The restore verifies every checksum and publishes one immutable version:
+
+```bash
+sudo install -d -o 10001 -g 10001 /srv/storage/trading-bot/research-versions
+cd <repo>/deploy/phase1
+export INDODAX_RESEARCH_DIR=/srv/storage/trading-bot/research-versions   # only for this step
+docker compose -f docker-compose.shadow.yml build
+docker compose -f docker-compose.shadow.yml run --rm --no-deps \
+  -v /srv/storage/trading-bot/staging/<bundle>:/bundle:ro \
+  -v /srv/storage/trading-bot/research-versions:/out \
+  shadow python -c "from indodax_lab.operations.restore import restore_snapshot_bundle as r; print(r('/bundle', '/out').target_root)"
+```
+
+It prints `/out/versions/<hash>`. That directory is the research root:
+`export INDODAX_RESEARCH_DIR=/srv/storage/trading-bot/research-versions/versions/<hash>`.
+
+## 3. Start and verify
+
+```bash
+docker compose -f docker-compose.shadow.yml up -d
+docker compose -f docker-compose.shadow.yml logs -f shadow     # first poll within a minute
+docker compose -f docker-compose.shadow.yml run --rm --no-deps shadow \
+  python -m indodax_lab.cli.shadow --research-root /research list   # cursors advance hourly
+docker stats --no-stream                                        # stays under 384 MB
+```
+
+Put `INDODAX_RESEARCH_DIR` in `deploy/phase1/.env` on the host so a restart uses the same root.
+The run is bounded (24 h) and `restart: unless-stopped` starts the next day's run. Stop with
+`docker compose -f docker-compose.shadow.yml down` (SIGTERM, flushes at a poll boundary).
+
+## Rollback
+
+`down` the stack. The research root is the only thing written; the staged bundle stays as the
+source. Nothing in Production state, keys or the console stacks is touched.
+
+## Not covered
+
+No tournament ranking or Qualification page on ASUS (the console is the Production stack; Research
+pages are not deployed). The evidence is read later from the research root (`cli.shadow list`,
+or a copy pulled back to the dev machine).

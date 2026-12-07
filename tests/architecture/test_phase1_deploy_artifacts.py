@@ -102,3 +102,16 @@ def test_trading_nginx_posts_only_to_guarded_commands() -> None:
     assert "limit_except POST { deny all; }" in commands[0] + "}"
     assert "limit_except GET HEAD { deny all; }" in conf
     assert "RESEARCH_NOT_DEPLOYED" in conf
+
+
+def test_l2_shadow_is_research_only_bounded_and_holds_no_credentials() -> None:
+    compose = yaml.safe_load((PHASE1 / "docker-compose.shadow.yml").read_text(encoding="utf-8"))
+    (service,) = compose["services"].values()
+    assert service["read_only"] is True and "ALL" in service["cap_drop"] and service["mem_limit"]
+    assert "no-new-privileges:true" in service["security_opt"]
+    assert not any(service.get(k) for k in ("ports", "env_file", "environment"))
+    assert [str(v).split(":")[-1] for v in service["volumes"]] == ["/research"]
+    assert "production" not in str(service["volumes"]).lower()
+    command = service["command"]
+    assert command[2:5] == ["indodax_lab.cli.shadow", "--research-root", "/research"]
+    assert "--max-seconds" in command
