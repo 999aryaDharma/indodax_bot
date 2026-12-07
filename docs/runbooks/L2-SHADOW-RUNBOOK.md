@@ -5,6 +5,12 @@ restore version `547404fe…` under `/srv/storage/trading-bot/research-versions/
 as the dev rehearsal), bundle `staging/lenovo-20261207T115509Z`. First cycle: 303 events, feed
 cursors at the 12:00Z bar, RSS ~236 MB of 384, no restart/OOM. Agents' own `cursor` column is
 written at checkpoint, so `list` may show `None` mid-run; `agents/feed_state.json` shows progress.
+**Correction ~14:40Z:** that first run was invalid. The image had no `configs/`, so every agent
+failed `STRATEGY_CONFIG_NOT_FOUND` on every event and the feed swallowed it (0 events in every agent
+store). Fixed in `deploy/phase1/Dockerfile` (+ the feed now logs agent faults). The empty stores and
+feed cursor were reset and L2 restarted: 100 warmup events per agent, ETH 6 / SOL 2 virtual orders.
+Forward evidence counts from this restart. Check health with
+`docker exec indodax-shadow-shadow-1 python -c ...` counting `events_inbox` per store, not `list`.
 
 L2 = the owner's candidates (BTC-C07, ETH-C02, SOL-C02) run as forward shadow agents on live
 **public** 1h closed bars, each with a virtual IDR 500,000 wallet. No key, no Production state, no
