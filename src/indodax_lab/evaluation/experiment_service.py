@@ -30,7 +30,7 @@ from collections.abc import Callable, Sequence
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -1204,10 +1204,15 @@ class ExperimentService:
             raise ValueError(f"NOT_TERMINAL:{record.status.value}")
         if record.result is None:
             raise ValueError("RESULT_UNAVAILABLE:no_artifact_recorded")
-        content = Path(record.result.artifact_path).read_bytes()
+        # The recorded path is absolute on the host that ran it; a restored or moved root keeps
+        # the artifact under its own run root. The checksum below still binds the bytes.
+        name = PureWindowsPath(record.result.artifact_path).name  # parses both separators
+        local = self._root / record.experiment_id / "results" / name
+        path = local if local.is_file() else Path(record.result.artifact_path)
+        content = path.read_bytes()
         if hashlib.sha256(content).hexdigest() != record.result.artifact_sha256:
             raise ValueError("RESULT_ARTIFACT_CHECKSUM_MISMATCH")
-        return record.result
+        return record.result.model_copy(update={"artifact_path": str(path)})
 
     # -- cancel ----------------------------------------------------------
 

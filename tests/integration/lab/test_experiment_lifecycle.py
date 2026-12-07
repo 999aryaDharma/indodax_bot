@@ -521,3 +521,22 @@ def test_recover_stale_leaves_live_lease_alone(tmp_path: Path) -> None:
 
     assert service.recover_stale() == []
     assert service.get(exp.experiment_id).status == "RUNNING"
+
+
+def test_results_stay_readable_after_the_root_moves_to_another_host(tmp_path: Path) -> None:
+    """A restored research root (Windows dev box -> ASUS) keeps results under its own run root."""
+    import shutil
+
+    service, _ = _service(tmp_path / "dev")
+    exp = service.create(_manifest())
+    service.validate(exp.experiment_id)
+    service.event_source = lambda pair: _events(pair, ["100"] * 30)
+    service.run_backtest(exp.experiment_id)
+    shutil.copytree(tmp_path / "dev", tmp_path / "host")
+    # The recorded absolute path no longer exists (only the result files: sqlite stays open).
+    shutil.rmtree(tmp_path / "dev" / "runs" / exp.experiment_id / "results")
+    moved, _ = _service(tmp_path / "host")
+    result = moved.result(exp.experiment_id)
+    expected = tmp_path / "host" / "runs" / exp.experiment_id / "results"
+    assert Path(result.artifact_path).parent == expected
+    assert moved.trade_report(exp.experiment_id).experiment_id == exp.experiment_id
