@@ -8,6 +8,8 @@ RUN pip install --no-cache-dir -r requirements-production-api.txt
 COPY src ./src
 # Strategy/feature/cost configs resolve from configs/ under WORKDIR (L2 shadow agents need them).
 COPY configs ./configs
+# L2 console backend (research_console.py) reuses the Research app wiring of the dev server.
+COPY scripts/dev_research_server.py scripts/research_console.py scripts/dev_system_server.py ./scripts/
 
 ENV PYTHONPATH=/app/src \
     PYTHONDONTWRITEBYTECODE=1 \

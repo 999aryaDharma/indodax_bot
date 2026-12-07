@@ -177,6 +177,7 @@ class AgentView(ReadModel):
     owned_qty: Decimal | None = None
     pending_approvals: int = 0
     last_signal_at: datetime | None = None
+    last_bar_at: datetime | None = None  # the agent's newest processed closed bar
 
 
 class AgentsView(ReadModel):
@@ -240,6 +241,8 @@ class VenueHealthView(ReadModel):
     by_method: tuple[VenueMethodStat, ...] = ()
     permission_scope: str = "UNAVAILABLE"
     permission_scope_reason: str | None = None
+    # True only in the live trader process: a separate trade-key client places/cancels orders.
+    trade_client_in_use: bool = False
 
 
 class CommandStateView(ReadModel):

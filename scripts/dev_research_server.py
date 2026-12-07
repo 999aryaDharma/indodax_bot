@@ -83,6 +83,7 @@ def create_local_research_app(
     state_root: Path | None = None,
     enable_experiments: bool = False,
     enable_lifecycle: bool = False,
+    recover_experiments: bool = True,
 ) -> FastAPI:
     if state_root is None:
         state_root = Path(tempfile.gettempdir()) / "indodax-local-app" / "research"
@@ -160,7 +161,8 @@ def create_local_research_app(
                 dataset_registry=dataset_registry,
             )
             experiment_adapter = DurableExperimentAdapter(service=experiment_service)
-            experiment_adapter.recover_all_in_background()
+            if recover_experiments:  # a read-only console must not resume orphaned runs
+                experiment_adapter.recover_all_in_background()
 
         candidate_adapter = None
         agent_adapter = None

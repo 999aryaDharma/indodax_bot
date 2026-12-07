@@ -53,6 +53,15 @@ describe("Indodax venue health", () => {
     expect(container.textContent).toContain("does not expose");
   });
 
+  it("says the trader uses a trade key instead of claiming there is no trade path", async () => {
+    const trading = fixture();
+    trading.data = { ...trading.data, trade_client_in_use: true };
+    await render(trading);
+    expect(container.textContent).toContain("IN USE BY TRADER");
+    expect(container.textContent).not.toContain("no trade code path");
+    expect(container.textContent).not.toContain("BLOCKED IN CODE");
+  });
+
   it("shows the backend reason when no recorder is configured", async () => {
     const unavailable = fixture();
     unavailable.status = "UNAVAILABLE";

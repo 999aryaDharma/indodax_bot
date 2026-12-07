@@ -353,6 +353,7 @@ def read_venue_health(request: Request, _policy: Policy) -> dict[str, Any]:
     view = VenueHealthView(
         evidence=evidence,
         permission_scope_reason=PERMISSION_SCOPE_REASON,
+        trade_client_in_use=getattr(request.app.state, "trade_client_in_use", False) is True,
         **summary,
     )
     envelope = _local_envelope(request, view, source=source, revision=revision)

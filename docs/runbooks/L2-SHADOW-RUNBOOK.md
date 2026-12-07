@@ -73,8 +73,11 @@ The run is bounded (24 h) and `restart: unless-stopped` starts the next day's ru
 `down` the stack. The research root is the only thing written; the staged bundle stays as the
 source. Nothing in Production state, keys or the console stacks is touched.
 
-## Not covered
+## Seeing it in the console
 
-No tournament ranking or Qualification page on ASUS (the console is the Production stack; Research
-pages are not deployed). The evidence is read later from the research root (`cli.shadow list`,
-or a copy pulled back to the dev machine).
+The trading stack (`docker-compose.trading.yml`) runs `research-console`: the Research Workbench
+API over the same root (`INDODAX_RESEARCH_DIR`), GET/HEAD only, no credentials, no Production
+state, no resumption of orphaned experiments. nginx forwards `/api/v1/research/` to it only after
+the trader's identity check passes (`auth_request`), so the Research pages (Agents, Candidates,
+Experiments, Tournament, Portfolio Shadow) show the L2 evidence. If it is down, only those pages
+fail. The shadow feed stays the only writer of the agent stores.

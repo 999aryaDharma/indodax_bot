@@ -36,6 +36,54 @@ services:
     # No published port: a host TCP port lets any local process forge Tailscale-User-Login and
     # get production.control. The console is a unix socket in a named volume (see `volumes`).
 
+  # L2 visibility: Research + System read APIs over the L2 research root. No credentials, no
+  # Production state, GET/HEAD only (enforced in the app and in nginx). Reachable only from this
+  # project's private network (nginx); if it is down only the Research pages fail, never trading.
+  research-console:
+    build:
+      context: ../..
+      dockerfile: deploy/phase1/Dockerfile
+    command: ["python", "scripts/research_console.py", "--research-root", "/research"]
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 0.5
+    volumes:
+      # Same restore version as the shadow stack (deploy/phase1/.env). The shadow feed is the only
+      # writer of the agent stores; this process only reads them.
+      - ${INDODAX_RESEARCH_DIR:-./research-root-unset}:/research
+
+  # System pages: clock, market data, backups, logs. Sees only the verified backup bundles (:ro),
+  # for their age and size; no credentials, no live state.
+  system-console:
+    build:
+      context: ../..
+      dockerfile: deploy/phase1/Dockerfile
+    command: ["python", "scripts/dev_system_server.py", "--host", "0.0.0.0", "--port", "8122"]
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 192m
+    cpus: 0.25
+    environment:
+      BACKUP_DIR: /backups
+      SYSTEM_STATE_DIR: /backups
+    volumes:
+      - ${INDODAX_BACKUP_DIR:-/var/backups/indodax/production}:/backups:ro
+
   web:
     image: nginx:1.27-alpine
     restart: unless-stopped

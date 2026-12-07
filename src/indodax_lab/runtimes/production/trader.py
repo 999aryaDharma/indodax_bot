@@ -107,7 +107,7 @@ def compose(
     from indodax_lab.control.approval import ManualApprovalStore
     from indodax_lab.control.approval_telegram import attach_incident_escalation, telegram_from_env
     from indodax_lab.control.email_notify import EmailNotifier
-    from indodax_lab.control.mode import DurableModeStore
+    from indodax_lab.control.mode import DurableModeStore, ExecutionMode
     from indodax_lab.execution.indodax_readonly import IndodaxReadOnlyClient
     from indodax_lab.execution.indodax_trading import IndodaxTradingClient
     from indodax_lab.market.depth import public_depth_fetcher
@@ -152,7 +152,8 @@ def compose(
     signing = (env.get("INDODAX_APPROVAL_SIGNING_SECRET") or "").strip() or None
     approvals = ManualApprovalStore(persistence_path=root / "approvals.json",
                                     signing_secret=signing)
-    mode_store = DurableModeStore(root / "mode.json")
+    # First start journals DISABLED -> RECOVERY, so the console shows RECOVERY, not UNAVAILABLE.
+    mode_store = DurableModeStore(root / "mode.json", initial_mode=ExecutionMode.RECOVERY)
     risk_engine = RiskEngine(
         kill_switch_path=root / "kill_switch.sentinel",
         throttle_history_path=root / "risk_throttle.json",
@@ -217,6 +218,7 @@ def compose(
     )
     holder["app"] = app
     app.state.resume_authority = trader.resume
+    app.state.trade_client_in_use = True  # the Indodax page must not claim "no trade path"
     app.state.command_store.set_entries_paused(True)  # every start: entries held until Resume
     if runner is not None:
         runner.bridge.approval_gate = make_approval_gate(app)

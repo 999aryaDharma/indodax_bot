@@ -17,6 +17,7 @@ from indodax_lab.web.system_readers import build_system_readers  # noqa: E402
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=int(os.environ.get("SYSTEM_API_PORT", "8102")))
+    parser.add_argument("--host", default="127.0.0.1")  # 0.0.0.0 only on a private network
     args = parser.parse_args()
     readers, _log_handler = build_system_readers()
-    uvicorn.run(create_system_app(readers), host="127.0.0.1", port=args.port, proxy_headers=False)
+    uvicorn.run(create_system_app(readers), host=args.host, port=args.port, proxy_headers=False)

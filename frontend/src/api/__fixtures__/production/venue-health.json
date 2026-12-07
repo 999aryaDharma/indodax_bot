@@ -1,46 +1,47 @@
 {
-  "as_of": "2026-10-02T07:19:56.263565Z",
+  "as_of": "2026-12-07T15:33:41.649660Z",
   "data": {
     "by_method": [
       {
         "count": 2,
         "errors": 0,
-        "last_at": "2026-10-02T07:19:56.089583Z",
+        "last_at": "2026-12-07T15:33:41.491028Z",
         "method": "get_account_snapshot"
       },
       {
         "count": 1,
         "errors": 1,
-        "last_at": "2026-10-02T07:19:56.089583Z",
+        "last_at": "2026-12-07T15:33:41.491028Z",
         "method": "get_trade_fills"
       }
     ],
     "error_rate": "0.3333333333333333333333333333",
     "errors_total": 1,
     "evidence": {
-      "as_of": "2026-10-02T07:19:56.263565Z",
+      "as_of": "2026-12-07T15:33:41.649660Z",
       "freshness": "FRESH",
       "reason": null,
       "source": "production.venue_health",
       "source_revision": "3:1",
-      "source_updated_at": "2026-10-02T07:19:56.089583Z",
+      "source_updated_at": "2026-12-07T15:33:41.491028Z",
       "status": "AVAILABLE"
     },
-    "last_error_at": "2026-10-02T07:19:56.089583Z",
+    "last_error_at": "2026-12-07T15:33:41.491028Z",
     "last_error_kind": "TimeoutError",
-    "last_success_at": "2026-10-02T07:19:56.089583Z",
+    "last_success_at": "2026-12-07T15:33:41.491028Z",
     "latency_p50_ms": 120.0,
     "latency_p95_ms": 400.0,
     "permission_scope": "UNAVAILABLE",
     "permission_scope_reason": "Indodax does not expose an API key's permission scope through its API; verify it in the Indodax account settings.",
     "requests_total": 3,
+    "trade_client_in_use": false,
     "window_seconds": 900
   },
   "provenance": {
     "revision": "3:1",
     "source": "production.venue_health"
   },
-  "request_id": "c39e2abe-84fa-4115-932b-d17d15e60eaa",
+  "request_id": "b5ce84ab-f0d4-4791-b47e-b9949bf4784a",
   "source_revision": "3:1",
   "status": "AVAILABLE"
 }

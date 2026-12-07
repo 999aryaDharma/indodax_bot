@@ -356,7 +356,8 @@ function isAgent(value: unknown): value is AgentView {
     isNullableDecimal(value.owned_qty) &&
     Number.isSafeInteger(value.pending_approvals) &&
     (value.pending_approvals as number) >= 0 &&
-    (value.last_signal_at === null || isTimestamp(value.last_signal_at))
+    (value.last_signal_at === null || isTimestamp(value.last_signal_at)) &&
+    (value.last_bar_at == null || isTimestamp(value.last_bar_at))
   );
 }
 
@@ -439,7 +440,8 @@ function isVenueHealth(value: unknown): value is VenueHealthView {
         isTimestamp(row.last_at),
     ) &&
     nonEmptyString(value.permission_scope) &&
-    isNullableString(value.permission_scope_reason)
+    isNullableString(value.permission_scope_reason) &&
+    (value.trade_client_in_use === undefined || typeof value.trade_client_in_use === "boolean")
   );
 }
 

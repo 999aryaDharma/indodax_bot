@@ -7,6 +7,7 @@ router and pipeline run unchanged.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -551,6 +552,20 @@ def test_trader_process_serves_controls_and_resumes_through_the_trader(
     recon = client.get("/api/v1/production/reconciliation", headers=owner).json()
     assert recon["data"]["evidence"]["status"] == "AVAILABLE", recon
     assert recon["data"]["healthy"] is True
+    # The rest of the console QA findings (2026-12-07): every page tells the trader's truth.
+    get = lambda path: client.get(f"/api/v1/production/{path}", headers=owner).json()["data"]  # noqa: E731
+    detail = get("reconciliation/detail")
+    assert detail["result"] == "MATCH", detail
+    mode = get("mode")
+    assert mode["evidence"]["status"] == "AVAILABLE" and mode["effective_mode"] == "RECOVERY", mode
+    release = get("release/detail")
+    assert release["evidence"]["status"] == "AVAILABLE", release
+    assert release["release_id"] == json.loads((root / "release" / "agents.json").read_text())[
+        "release_id"]
+    assert all(c["status"] != "FAIL" for c in release["checks"]) and release["checks"]
+    assert get("venue-health")["trade_client_in_use"] is True
+    [slots] = [i for i in get("risk-limits")["items"] if i["key"] == "open_positions"]
+    assert slots["basis"] == "BOT_LEDGER" and Decimal(slots["used"]) == 0, slots
 
     state = client.get("/api/v1/production/command-state", headers=owner).json()["data"]
     assert state["entries_paused"] is True and state["can_control"] is True

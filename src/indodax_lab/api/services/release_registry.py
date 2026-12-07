@@ -132,6 +132,10 @@ def build_release_detail(root: Path, now: datetime | None = None) -> dict[str, A
     """Plain dict mirroring `ReleaseDetailView`."""
     moment = now or datetime.now(UTC)
     bundle, reason = load_bundle(root)
+    if bundle is None and reason == "NO_RELEASE_BUNDLE":
+        agents = _agents_release_detail(root, moment)
+        if agents is not None:
+            return agents
     if bundle is None:
         return {"status": "UNAVAILABLE", "reason": reason, "as_of": moment}
     meta = _meta(root)
@@ -159,6 +163,52 @@ def build_release_detail(root: Path, now: datetime | None = None) -> dict[str, A
         "checks": checks,
         "verified": verified,
         "lineage": _lineage(root),
+    }
+
+
+def _agents_release_detail(root: Path, moment: datetime) -> dict[str, Any] | None:
+    """The live trader's multi-agent release (`release/agents.json`, CR-20261022).
+
+    The trader re-verifies every artifact's canonical digest when it loads; here a strategy YAML
+    is checked against its file hash and a JSON manifest only for presence (its digest is over the
+    canonical manifest, not the file bytes), so those stay NOT_VERIFIED, never PASS.
+    """
+    base = Path(root) / RELEASE_DIR
+    raw = _read(base / "agents.json")
+    if raw is None:
+        return None
+    try:
+        body = json.loads(raw)
+        release_id = str(body["release_id"])
+        agents = list(body.get("agents", [])) + list(body.get("cross_pair", []))
+    except (ValueError, KeyError, TypeError):
+        return {"status": "UNAVAILABLE", "reason": "RELEASE_AGENTS_INVALID", "as_of": moment}
+    checks: list[dict[str, str]] = []
+    for agent in agents:
+        label = f"{agent.get('agent_id')} ({agent.get('pair') or ','.join(agent.get('pairs', []))})"
+        for digest in agent.get("strategy_specs", []):
+            data = _read(base / "artifacts" / f"{digest}.yaml")
+            passed = None if data is None else compute_sha256(data) == digest
+            checks.append(_check(f"{agent.get('agent_id')}:{digest[:12]}", f"{label} strategy spec",
+                                 passed, "file sha256" if data is not None else "missing"))
+        for key in ("candidate", "plan", "pipeline"):
+            digest = agent.get(key)
+            present = digest is not None and (base / "artifacts" / f"{digest}.json").is_file()
+            checks.append(_check(
+                f"{agent.get('agent_id')}:{key}", f"{label} {key}",
+                False if not present else None,
+                "missing" if not present else "present; canonical digest verified by the trader",
+            ))
+    statuses = {c["status"] for c in checks}
+    return {
+        "status": "AVAILABLE",
+        "reason": None,
+        "as_of": moment,
+        "release_id": release_id,
+        "strategy": ", ".join(str(a.get("agent_id")) for a in agents),
+        "bundle_digest": compute_sha256(raw),
+        "checks": checks,
+        "verified": False if "FAIL" in statuses else None,
     }
 
 

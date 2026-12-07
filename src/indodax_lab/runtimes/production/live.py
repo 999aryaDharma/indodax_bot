@@ -870,7 +870,7 @@ class LiveTrader:
             rows.append(AgentView(
                 strategy_id=agent_id, pair=",".join(pairs), status=label[:120],
                 kind=kind, owned_qty=owned, pending_approvals=pending,
-                last_signal_at=status.last_signal_at,
+                last_signal_at=status.last_signal_at, last_bar_at=status.last_bar_at,
             ))
         return AgentsView(
             evidence=ResourceEvidence(

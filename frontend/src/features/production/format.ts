@@ -41,3 +41,8 @@ export function formatCountdown(expiresAt: string, now: Date): string {
   const seconds = total % 60;
   return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m ${String(seconds).padStart(2, "0")}s`;
 }
+
+/** Hide currencies the account holds none of: Indodax lists every listed coin at zero. */
+export function nonZeroBalances<T extends { available?: string | null; hold?: string | null; total?: string | null }>(rows: readonly T[]): T[] {
+  return rows.filter((row) => [row.available, row.hold, row.total].some((v) => v != null && Number(v) !== 0));
+}

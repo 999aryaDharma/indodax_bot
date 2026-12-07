@@ -174,6 +174,17 @@ describe("Agents page", () => {
     expect(group.textContent).toContain("2 agents");
   });
 
+  it("shows the newest processed bar so a quiet agent is not mistaken for a dead one", async () => {
+    const view = fx("agents");
+    const bar = new Date(NOW.getTime() - 5 * 60_000).toISOString();
+    view.data.data = [{ strategy_id: "a", pair: "btc_idr", status: "ACTIVE", kind: "TA", owned_qty: null, pending_approvals: 0, last_signal_at: null, last_bar_at: bar }];
+    serve({ "/api/v1/production/agents": view });
+    await render(<AgentsPage now={NOW} onNavigate={() => {}} />);
+    expect(text()).toContain("Last bar 5m ago");
+    expect(text()).toContain("Last entry signal NONE SINCE START");
+    expect(text()).not.toContain("ago ago");
+  });
+
   it("explains an unavailable registry instead of showing an empty fleet", async () => {
     const view = fx("agents");
     view.status = "UNAVAILABLE";

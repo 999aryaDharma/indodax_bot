@@ -6,6 +6,7 @@ import { useApi } from "../../api/useApi";
 import { Button } from "../../components/Button";
 import { EquityChart } from "../../components/charts";
 import { GridTable, MetricStrip, Panel, Segmented } from "../../components/primitives";
+import { nonZeroBalances } from "./format";
 
 const RANGES = ["1h", "6h", "24h", "7d", "30d", "90d"] as const;
 type Range = (typeof RANGES)[number];
@@ -117,7 +118,7 @@ export function PortfolioMonitor({ now }: { now: Date }) {
             </Panel>
             <Panel title="Balance detail" meta={`${quote} + crypto`}>
               <GridTable
-                rows={book.balances}
+                rows={nonZeroBalances(book.balances)}
                 rowKey={(row) => row.currency}
                 empty="No balances returned."
                 columns={[

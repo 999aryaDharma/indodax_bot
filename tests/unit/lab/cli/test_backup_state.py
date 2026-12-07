@@ -59,6 +59,10 @@ def test_timer_runs_the_backup_job_of_the_phase1_compose_file() -> None:
     assert "docker compose" in start and " run --rm backup" in start
     assert re.search(r"^OnCalendar=", timer, re.MULTILINE)
     assert "Persistent=true" in timer
+    # Where the repo is actually deployed on ASUS (git archive copy, not /opt).
+    assert "WorkingDirectory=/srv/storage/trading-bot/repo/deploy/phase1" in service
+    installer = (PHASE1 / "install-backup-timer.sh").read_text(encoding="utf-8")
+    assert "systemctl enable --now indodax-production-backup.timer" in installer
     job = compose[compose.index("  backup:") :]
     assert "indodax_lab.cli.backup_state" in job
     assert ":/state:ro" in job  # the job can never write Production state

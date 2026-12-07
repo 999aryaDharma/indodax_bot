@@ -36,4 +36,5 @@ umask 022
 install -d -o 10001 -g 10001 /var/lib/indodax/production
 install -d -o 10001 -g 10001 /var/lib/indodax/observation           # API writes observations
 install -d -o 10001 -g 10001 /srv/storage/trading-bot/research-versions   # L2 research root
+install -d -o 10001 -g 10001 -m 0750 /var/backups/indodax/production       # verified bundles
 echo "OK: $ENV ($(stat -c '%U:%G %a' "$ENV")), state dirs ready"

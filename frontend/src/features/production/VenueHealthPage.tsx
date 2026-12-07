@@ -33,6 +33,7 @@ export function VenueHealthPage({ now }: { now: Date }) {
   const reconciliation = useApi((signal) => getProductionReconciliation(signal), []);
   const reloadAll = () => [venue, overview, reconciliation].forEach((state) => state.reload());
   const view = venue.data?.data;
+  const trading = view?.trade_client_in_use === true;
   const observed = view && view.evidence.status !== "UNAVAILABLE";
   const privateWord = health(overview.data?.data.venue_health);
   const publicWord = health(overview.data?.data.market_health);
@@ -79,7 +80,7 @@ export function VenueHealthPage({ now }: { now: Date }) {
             ]}
           />
           <div className="risk-mid venue-split">
-            <Panel title="Permission scope" meta="API key capabilities · read-only enforced">
+            <Panel title="Permission scope" meta={trading ? "API key capabilities · trader holds a separate trade key" : "API key capabilities · read-only enforced"}>
               <ul className="check-list">
                 <li>
                   <span>
@@ -91,9 +92,9 @@ export function VenueHealthPage({ now }: { now: Date }) {
                 <li>
                   <span>
                     <strong><MinusCircle size={14} aria-hidden="true" /> TRADE</strong>
-                    <small>This console's client has no trade code path</small>
+                    <small>{trading ? "The trader places and cancels limit orders with its own trade key, only after your approval; those calls are not counted below" : "This console's client has no trade code path"}</small>
                   </span>
-                  <StatusBadge tone="neutral">NOT USED</StatusBadge>
+                  <StatusBadge tone={trading ? "warn" : "neutral"}>{trading ? "IN USE BY TRADER" : "NOT USED"}</StatusBadge>
                 </li>
                 <li>
                   <span>
@@ -123,7 +124,7 @@ export function VenueHealthPage({ now }: { now: Date }) {
             <GridTable
               rows={[
                 ...Object.entries(ENDPOINTS).map(([method, endpoint]) => ({ key: method, ...endpoint, stat: byMethod.get(method), blocked: null as string | null })),
-                ...BLOCKED.map((row) => ({ key: row.path, path: row.path, http: row.http, stat: undefined, blocked: row.note })),
+                ...BLOCKED.map((row) => ({ key: row.path, path: row.path, http: row.http, stat: undefined, blocked: trading && row.note === "BLOCKED IN CODE" ? "TRADER ONLY · NOT COUNTED HERE" : row.note })),
               ]}
               rowKey={(row) => row.key}
               empty="No endpoints."

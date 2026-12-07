@@ -210,6 +210,7 @@ export type AgentView = {
   owned_qty: string | null;
   pending_approvals: number;
   last_signal_at: string | null;
+  last_bar_at?: string | null;
 };
 export type AgentsView = { evidence: ResourceEvidence; data: AgentView[] };
 
@@ -268,6 +269,7 @@ export type VenueHealthView = {
   by_method: VenueMethodStat[];
   permission_scope: string;
   permission_scope_reason: string | null;
+  trade_client_in_use?: boolean;
 };
 
 export type CommandStatus = "ACCEPTED" | "APPLIED" | "REJECTED" | "BLOCKED";

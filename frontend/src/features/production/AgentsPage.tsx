@@ -73,7 +73,10 @@ export function AgentsPage({ now, onNavigate }: { now: Date; onNavigate: (path: 
                         <span className={`badge-chip ${agent.status === "ACTIVE" ? "badge-active" : "badge-draft"}`}>{agent.status}</span>
                         <span className="agent-meta">Holding {agent.owned_qty === null ? UNAVAILABLE : formatPlain(agent.owned_qty)}</span>
                         <span className="agent-meta">
-                          Last signal {agent.last_signal_at === null ? UNAVAILABLE : `${formatAge(agent.last_signal_at, now)} ago`}
+                          Last bar {agent.last_bar_at ? formatAge(agent.last_bar_at, now) : "NONE PROCESSED YET"}
+                        </span>
+                        <span className="agent-meta">
+                          Last entry signal {agent.last_signal_at === null ? (agent.last_bar_at ? "NONE SINCE START" : UNAVAILABLE) : formatAge(agent.last_signal_at, now)}
                         </span>
                         {agent.pending_approvals > 0 && (
                           <Button variant="secondary" size="sm" onClick={() => onNavigate("/production/approvals")}>

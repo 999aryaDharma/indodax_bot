@@ -56,6 +56,19 @@ def _envelope(request: Request, data: Any, source: str) -> dict[str, Any]:
 @router.get("/reconciliation/detail")
 def read_reconciliation_detail(request: Request, _policy: Policy) -> dict[str, Any]:
     reconciler = getattr(request.app.state, "reconciler", None)
+    service = request.app.state.resolve_production_service()
+    owner = getattr(service, "reconciliation_reader", None)
+    if reconciler is None and owner is not None:
+        # The live trader owns reconciliation: show its report rather than "not configured".
+        view = owner()
+        healthy = view.healthy if view.evidence.status == "AVAILABLE" else None
+        data = ReconDetailView(
+            evidence=view.evidence,
+            result=None if healthy is None else ("MATCH" if healthy else "MISMATCH"),
+            last_run_at=view.evidence.source_updated_at,
+            action_taken=None if healthy is not False else "ENTRIES_HALTED_BY_TRADER",
+        )
+        return _envelope(request, data, view.evidence.source)
     if reconciler is None:
         data = ReconDetailView(
             evidence=ResourceEvidence(

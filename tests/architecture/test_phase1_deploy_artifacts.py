@@ -103,7 +103,31 @@ def test_trading_nginx_posts_only_to_guarded_commands() -> None:
     commands = conf.split("location /api/v1/production/commands/", 1)[1].split("}", 2)
     assert "limit_except POST { deny all; }" in commands[0] + "}"
     assert "limit_except GET HEAD { deny all; }" in conf
-    assert "RESEARCH_NOT_DEPLOYED" in conf
+
+
+def test_trading_console_serves_l2_evidence_read_only_behind_the_production_identity_gate() -> None:
+    conf = (PHASE1 / "nginx-trading.conf").read_text(encoding="utf-8")
+    for prefix in ("/api/v1/research/", "/api/v1/system/"):
+        block = conf.split(f"location {prefix} {{", 1)[1].split("}", 2)
+        body = block[0] + "}" + block[1]
+        assert "limit_except GET HEAD { deny all; }" in body
+        assert "auth_request /_console_identity;" in body
+    assert "proxy_pass http://127.0.0.1:8120/api/v1/production/mode;" in conf
+    service = _trading()["services"]["research-console"]
+    assert service["read_only"] is True and "ALL" in service["cap_drop"] and service["mem_limit"]
+    assert not any(service.get(k) for k in ("ports", "env_file", "environment"))
+    assert [str(v).split(":")[-1] for v in service["volumes"]] == ["/research"]
+    assert "production" not in str(service["volumes"]).lower()
+    assert "scripts/research_console.py" in service["command"]
+    dockerfile = (PHASE1 / "Dockerfile").read_text(encoding="utf-8")
+    assert "scripts/research_console.py" in dockerfile
+    assert "scripts/dev_research_server.py" in dockerfile
+    system = _trading()["services"]["system-console"]
+    assert system["read_only"] is True and "ALL" in system["cap_drop"] and system["mem_limit"]
+    assert not any(system.get(k) for k in ("ports", "env_file"))
+    assert set(system["environment"]) == {"BACKUP_DIR", "SYSTEM_STATE_DIR"}
+    assert [str(v).rsplit("}", 1)[-1] for v in system["volumes"]] == [":/backups:ro"]
+    assert "http://system-console:8122" in conf and "http://research-console:8121" in conf
 
 
 def test_l2_shadow_is_research_only_bounded_and_holds_no_credentials() -> None:

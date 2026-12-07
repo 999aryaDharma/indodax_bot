@@ -52,7 +52,7 @@ Rebaseline ditolak bila masih ada order bot yang terbuka; setiap baseline tercat
 ## Menjalankan
 
 ```bash
-cd /opt/indodax/deploy/phase1
+cd /srv/storage/trading-bot/repo/deploy/phase1
 docker compose -f docker-compose.yml down          # satu stack saja; Serve 8449 harus diarahkan ulang (lihat bawah)
 docker compose -f docker-compose.trading.yml up -d --build
 docker compose -f docker-compose.trading.yml logs -f trader

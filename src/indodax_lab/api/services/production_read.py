@@ -475,6 +475,10 @@ class ProductionReadService:
         except (OSError, RuntimeError, ValueError):
             return False
 
+    def positions_view(self) -> PositionsView:
+        """The bot's own positions from the execution store (UNAVAILABLE without one)."""
+        return self._execution_views(datetime.now(UTC), orders_offset=0, orders_limit=0)[0]
+
     def portfolio_view(self) -> PortfolioView:
         """Current venue portfolio view for composed read services."""
         return self._venue_portfolio(self.clock().astimezone(UTC))

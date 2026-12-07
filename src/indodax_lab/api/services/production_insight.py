@@ -293,6 +293,13 @@ class ProductionInsightService:
             values = [a.value for a in valuation.assets if a.value is not None]
             largest = (max(values) / equity) if values else ZERO
             count = Decimal(len(values))
+        count_basis = "ACCOUNT_WIDE"
+        # The position limit is the bot's: with a ledger, the owner's own coins are not slots.
+        reader = getattr(self._read, "positions_view", None)
+        positions = reader() if callable(reader) else None
+        if positions is not None and positions.evidence.status != "UNAVAILABLE":
+            count = Decimal(sum(1 for p in positions.data if Decimal(str(p.base_qty)) > 0))
+            count_basis = "BOT_LEDGER"
         return (
             self._item(
                 "daily_loss",
@@ -330,5 +337,6 @@ class ProductionInsightService:
                 count,
                 Decimal(policy.max_open_positions),
                 unit="COUNT",
+                basis=count_basis,
             ),
         )

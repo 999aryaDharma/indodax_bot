@@ -18,6 +18,7 @@ import { useApi } from "../../api/useApi";
 import { formatAge, formatWitaTimestamp } from "../../app/time";
 import { EquityChart, LimitBar, Sparkline } from "../../components/charts";
 import { GridTable, OrderStateBadge, Segmented, StatusBadge } from "../../components/primitives";
+import { nonZeroBalances } from "./format";
 
 /** Recent service incidents as the console observed them (7 days); never a reconstruction of earlier history. */
 function HealthTimeline({ now }: { now: Date }) {
@@ -492,7 +493,7 @@ export function DashboardContent({
                 { label: "Available", align: "num", cell: (row) => row.available },
                 { label: "On hold", align: "num", cell: (row) => row.hold },
               ]}
-              rows={balances.balances}
+              rows={nonZeroBalances(balances.balances)}
               rowKey={(row) => row.currency}
               empty="No balance rows returned."
             />

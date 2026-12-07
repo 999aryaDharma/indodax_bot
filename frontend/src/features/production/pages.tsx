@@ -21,6 +21,7 @@ import { formatAge, formatWitaTimestamp } from "../../app/time";
 import { GuardedCommandPanel, type OperatorRole } from "./commands";
 import type { ControlState } from "./controlState";
 import { OrderDetailDrawer } from "./OrderDetailDrawer";
+import { nonZeroBalances } from "./format";
 
 export type ReadState =
   | "loading"
@@ -548,7 +549,7 @@ export function PortfolioPage({
                   { label: "On hold", value: (row) => row.hold, numeric: true },
                   { label: "Total", value: (row) => row.total, numeric: true },
                 ]}
-                rows={view.balances}
+                rows={nonZeroBalances(view.balances)}
                 rowKey={(row) => row.currency}
                 emptyLabel="No balance rows were returned."
               />
