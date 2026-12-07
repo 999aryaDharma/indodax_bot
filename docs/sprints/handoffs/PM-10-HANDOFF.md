@@ -142,3 +142,22 @@ targets. The runbook adds a non-root negative check. The `oms.py` comment is sco
 `OrderRouter`. Deploy artifact test updated (named volume, `name:`, `/console` listen, no ports);
 48 passed (deploy artifacts + OMS + live trader). Still not verified: a real Docker run (socket
 creation inside the volume, health check output). Needs a delta re-review of this follow-up.
+
+## Delta re-review 2 (2026-12-07): DELTA-PASS
+
+Independent subagent re-review of `931b88a`: **I3 FIXED** (named-volume socket behind the
+`0710 root:root` data root; no published port; trader API only on the container's loopback; the
+identity header is trusted only from the nginx socket peer). No Critical/Important. 48 passed.
+Minor backlog (not fixed, per AGENTS.md):
+- M-a: runbook hardcodes `/var/lib/docker`; derive it with
+  `docker volume inspect -f '{{.Mountpoint}}' indodax-trading-console` and check the data root
+  mode there; the non-root negative check cannot tell "denied" from "wrong path".
+- M-b: the deploy artifact test should also assert the volume has no `driver`/`driver_opts`
+  (a bind-backed volume would reopen the 0666 exposure).
+- M-c: runbook line "console read-only memakai port yang sama" is stale (trading has no port).
+Unverified without Docker/ASUS: socket creation under `read_only`/`cap_drop: ALL`, the real data
+root and its mode, Tailscale stripping client `Tailscale-User-*` headers, health-check output.
+
+Review outcome: findings C1, I1, I2, I3 closed; PM-10 code is review-passed for the reviewed
+scope. Not admitted to `sprint-manifest.json` (coordinator path). This is not authorization to
+deploy the trading stack: L4 and G0-G7 still apply.
