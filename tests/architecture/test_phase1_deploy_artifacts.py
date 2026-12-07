@@ -56,6 +56,8 @@ def test_the_image_runs_unprivileged_and_starts_the_read_only_entry_point() -> N
     assert "USER 10001" in dockerfile
     assert "indodax_lab.runtimes.production.control_plane" in dockerfile
     assert "requirements-production-api.txt" in dockerfile
+    # Found on the first ASUS deploy: without configs/ every L2 agent failed STRATEGY_CONFIG_NOT_FOUND.
+    assert "COPY configs ./configs" in dockerfile
 
 
 def _trading() -> dict:

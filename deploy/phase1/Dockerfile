@@ -6,6 +6,8 @@ WORKDIR /app
 COPY requirements.txt requirements-production-api.txt ./
 RUN pip install --no-cache-dir -r requirements-production-api.txt
 COPY src ./src
+# Strategy/feature/cost configs resolve from configs/ under WORKDIR (L2 shadow agents need them).
+COPY configs ./configs
 
 ENV PYTHONPATH=/app/src \
     PYTHONDONTWRITEBYTECODE=1 \

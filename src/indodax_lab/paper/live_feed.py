@@ -16,6 +16,7 @@ Safety properties:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import tempfile
@@ -29,6 +30,8 @@ from pathlib import Path
 from typing import Any
 
 from indodax_lab.contracts.market import CandleRecord
+
+logger = logging.getLogger(__name__)
 
 INTERVAL_SECONDS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}
 _PAIR = re.compile(r"^[a-z0-9]+_[a-z0-9]+$")
@@ -283,6 +286,7 @@ class BoundedShadowFeed:
                         self._factory.process(record.agent_id, event, record.version)
                     except Exception as exc:  # noqa: BLE001 - one agent's fault stops only itself
                         report.agent_faults.append(f"{record.agent_id}:{type(exc).__name__}")
+                        logger.warning("agent %s fault: %s", record.agent_id, exc)
                 cursors[pair] = candle.close_time
                 self._state.save(sequence=sequence, cursors=cursors)
                 report.events_published += 1
