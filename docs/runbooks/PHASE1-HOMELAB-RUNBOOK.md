@@ -61,8 +61,9 @@ System, Approvals and Telegram are not deployed (the Research toggle will show e
 
 ## Rollback
 
-`docker compose down` in `deploy/phase1`, remove the Tailscale Serve entry, delete
-`/etc/indodax/production-api.env`. Nothing else on the host was modified, and no Production state was written.
+`docker compose down` in `deploy/phase1`, `sudo docker volume rm indodax-readonly-console` (it holds only the
+socket), remove the Tailscale Serve entry, delete `/etc/indodax/production-api.env`. Nothing else on the host was
+modified, and no Production state was written.
 
 ## Not in Phase 1
 

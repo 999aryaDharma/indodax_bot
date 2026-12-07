@@ -53,7 +53,7 @@ Rebaseline ditolak bila masih ada order bot yang terbuka; setiap baseline tercat
 
 ```bash
 cd /opt/indodax/deploy/phase1
-docker compose -f docker-compose.yml down          # console read-only memakai port yang sama
+docker compose -f docker-compose.yml down          # satu stack saja; Serve 8449 harus diarahkan ulang (lihat bawah)
 docker compose -f docker-compose.trading.yml up -d --build
 docker compose -f docker-compose.trading.yml logs -f trader
 ```
@@ -64,7 +64,7 @@ Console trading **tidak punya port TCP**: nginx mendengarkan socket di volume Do
 sudo tailscale serve --bg --https=8449 unix:/var/lib/docker/volumes/indodax-trading-console/_data/console.sock
 ```
 
-Tailscale 1.104.6 di ASUS mendukung target `unix:` (dicek lewat `tailscale serve --help`, 2026-12-07). Setelah start, cek dari user non-root: `curl --unix-socket /var/lib/docker/volumes/indodax-trading-console/_data/console.sock http://x/` harus gagal (permission denied).
+Jika sebelumnya Serve 8449 mengarah ke socket console read-only (`indodax-readonly-console`), jalankan perintah di atas lagi supaya mengarah ke socket trading; cek dengan `tailscale serve status`. Tailscale 1.104.6 di ASUS mendukung target `unix:` (dicek lewat `tailscale serve --help`, 2026-12-07). Setelah start, cek dari user non-root: `curl --unix-socket /var/lib/docker/volumes/indodax-trading-console/_data/console.sock http://x/` harus gagal (permission denied).
 
 **Gerbang wajib:** node ASUS di Tailscale milik user, bukan tagged (dicek 2026-12-07), jadi program di ASUS yang memanggil URL Serve milik ASUS sendiri bisa saja mendapat `Tailscale-User-Login` asli pemilik node. Dari user **non-root** di ASUS, `curl -s -o /dev/null -w '%{http_code}' https://<asus>.<tailnet>.ts.net:8449/api/v1/production/portfolio` harus `403` (atau gagal connect). Jika `200`: berhenti, beri tag pada node (mis. `tag:server`) di admin console Tailscale, atau keluarkan login pemilik node dari `PRODUCTION_OPERATOR_ALLOWLIST`. Buka console → cek Rekonsiliasi hijau → tekan **Resume**.
 

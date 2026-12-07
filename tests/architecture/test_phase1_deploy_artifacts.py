@@ -29,7 +29,8 @@ def test_read_only_console_is_reachable_only_through_a_root_only_socket() -> Non
     compose = _compose()
     assert all(not s.get("ports") for s in compose["services"].values())
     assert "console-socket:/console" in compose["services"]["web"]["volumes"]
-    assert compose["volumes"]["console-socket"]["name"] == "indodax-readonly-console"
+    # Exactly a named local volume: a driver/driver_opts bind would put the 0666 socket on the host.
+    assert compose["volumes"]["console-socket"] == {"name": "indodax-readonly-console"}
     conf = (PHASE1 / "nginx.conf").read_text(encoding="utf-8")
     assert "listen unix:/console/console.sock;" in conf
     assert not re.search(r"listen\s+\d", conf)
@@ -83,7 +84,7 @@ def test_trading_console_is_reachable_only_through_a_root_only_socket() -> None:
     services = compose["services"]
     assert all(not s.get("ports") for s in services.values())
     assert "console-socket:/console" in services["web"]["volumes"]
-    assert compose["volumes"]["console-socket"]["name"] == "indodax-trading-console"
+    assert compose["volumes"]["console-socket"] == {"name": "indodax-trading-console"}
     conf = (PHASE1 / "nginx-trading.conf").read_text(encoding="utf-8")
     assert "listen unix:/console/console.sock;" in conf
     assert not re.search(r"listen\s+\d", conf)

@@ -8,7 +8,7 @@
 #     set it only after the LIVE-TRADING-RUNBOOK preconditions are met (state dir, trade env file,
 #     release bundle staged, operator allowlist). Every BUY still waits for owner approval.
 # Frontend is built on the runner and rsynced; the compose stacks mount frontend/dist from the
-# same checkout (K7). Health = app shell 200 AND anonymous Production GET equals 403.
+# same checkout (K7). Health = console socket + app shell present AND anonymous Production GET equals 403.
 # First real run must be workflow_dispatch dry-review + GitHub environment reviewers configured
 # by the owner.
 
@@ -172,8 +172,13 @@ jobs:
                  || { echo "FAIL: console socket missing"; exit 1; }
                docker compose -f "$F" exec -T web test -f /usr/share/nginx/html/index.html \
                  || { echo "FAIL: app shell missing"; exit 1; }
-               OUT="$(docker compose -f "$F" exec -T web wget -q -O /dev/null \
-                 http://127.0.0.1:8120/api/v1/production/risk-limits 2>&1 || true)"
+               # The API may still be starting after --wait (no healthcheck): retry up to ~60 s.
+               for i in $(seq 12); do
+                 OUT="$(docker compose -f "$F" exec -T web wget -q -O /dev/null \
+                   http://127.0.0.1:8120/api/v1/production/risk-limits 2>&1 || true)"
+                 echo "${OUT}" | grep -q " 403 " && break
+                 sleep 5
+               done
                echo "api anon: ${OUT} (expect 403 = PRODUCTION_READ_FORBIDDEN)"
                echo "${OUT}" | grep -q " 403 " || { echo "FAIL: anonymous Production GET must be 403"; exit 1; }
                echo "health OK"'

@@ -61,7 +61,7 @@ What Phase 1 will honestly show once step 1 is done: Portfolio (real, read-only)
 
 Phase 1 — **read-only console on the homelab**, no commands:
 
-- One container `indodax-api` (`python:3.11-slim`, non-root, read-only root FS, `mem_limit` 512 MB initially, `restart: unless-stopped`) running the Production API **without** `enable_commands`, bound to `127.0.0.1:8120`, with `tailscale_principal_resolver` (read capability only; already implemented in `api/auth.py`).
+- One container `indodax-api` (`python:3.11-slim`, non-root, read-only root FS, `mem_limit` 512 MB initially, `restart: unless-stopped`) running the Production API **without** `enable_commands`, bound to `127.0.0.1:8120` inside the stack's own network namespace (no host port: the only entry is nginx's unix socket in a root-only Docker volume, see `PHASE1-HOMELAB-RUNBOOK.md`), with `tailscale_principal_resolver` (read capability only; already implemented in `api/auth.py`).
 - Static UI: `frontend/dist` served by the existing nginx or a tiny `nginx:alpine` container (≈ 10 MB), same origin as the API through Tailscale Serve so the browser needs no CORS and no public exposure.
 - Entry point: `python -m indodax_lab.runtimes.production.control_plane` with `PRODUCTION_NAMESPACE=production`, `PRODUCTION_STATE_ROOT`, `PRODUCTION_OPERATOR_ALLOWLIST`, `INDODAX_VIEW_API_KEY`, `INDODAX_VIEW_SECRET_KEY`, `PRODUCTION_API_PORT` (loopback only; refuses trading keys in the environment and an empty allow-list).
 - Credentials: a **view-only** Indodax key as a Docker secret or a root-owned `chmod 600` env file outside the repo and outside any backup that leaves the host. Never the trading key; never in Git or logs.
@@ -74,9 +74,9 @@ Phase 2 — only after Phase 0, B1–B8 and a measured load test: durable comman
 1. Owner confirms where the live trading system runs and that this host is the intended Production target.
 2. Land and review the pending working-tree changes (adoption/command routes, restored APP-12/13, local stack, fixtures); CI green on Python 3.11 Linux.
 3. Build `frontend/dist` and the API image on the dev machine; record the SHA and image digest.
-4. On the host: create the secret (view-only key), run the container with the limits above on 8120, no ports published beyond loopback.
-5. Verify from the host: `curl 127.0.0.1:8120/api/v1/production/overview` returns `UNAVAILABLE` sections honestly before credentials, then real read-only data after.
-6. Add Tailscale Serve on a free port; verify only allow-listed tailnet logins reach it.
+4. On the host: create the secret (view-only key) and start `deploy/phase1/docker-compose.yml`. **Never publish a host port**, not even on loopback: any process on the host could then forge `Tailscale-User-Login` and read the account.
+5. Verify from the host as root through the console socket, then expose it with Tailscale Serve and pass the non-root 403 gate: exact commands in `PHASE1-HOMELAB-RUNBOOK.md` steps 5-6.
+6. Verify only allow-listed tailnet logins reach it.
 7. Observe 24–48 h: memory (`docker stats`), swap growth, load, and that neighbours (bimbel, nextcloud) are unaffected.
 8. Rollback: stop/remove the container and the Serve entry; nothing else on the host was modified.
 
