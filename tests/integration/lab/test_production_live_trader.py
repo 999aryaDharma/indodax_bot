@@ -555,7 +555,8 @@ def test_trader_process_serves_controls_and_resumes_through_the_trader(
     # The rest of the console QA findings (2026-12-07): every page tells the trader's truth.
     get = lambda path: client.get(f"/api/v1/production/{path}", headers=owner).json()["data"]  # noqa: E731
     detail = get("reconciliation/detail")
-    assert detail["result"] == "MATCH", detail
+    assert detail["result"] == "MATCH" and detail["last_run_at"], detail
+    assert [c["result"] for c in detail["checks"]] == ["MATCH"]
     mode = get("mode")
     assert mode["evidence"]["status"] == "AVAILABLE" and mode["effective_mode"] == "RECOVERY", mode
     release = get("release/detail")

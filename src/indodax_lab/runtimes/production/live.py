@@ -863,7 +863,9 @@ class LiveTrader:
             )
             owned = None
             held_pairs = [p for p in pairs if self.book.owners.get(p) == agent_id]
-            if len(held_pairs) == 1 and self.ledger is not None:
+            if not held_pairs and self.ledger is not None:
+                owned = Decimal(0)  # owns no pair: holds nothing (not "unavailable")
+            elif len(held_pairs) == 1 and self.ledger is not None:
                 position = self.ledger.positions.get(held_pairs[0])
                 owned = position.base_qty if position is not None else None
             label = status.status if status.reason is None else f"{status.status}:{status.reason}"

@@ -130,7 +130,7 @@ export function ReconciliationMonitor({ now }: { now: Date }) {
           </p>
         </Notice>
       )}
-      {detail && detail.revision != null && <Summary detail={detail} now={now} />}
+      {detail && (detail.revision != null || detail.last_run_at != null) && <Summary detail={detail} now={now} />}
 
       {detail && detail.checks.length > 0 && (
         <Panel title="Internal vs Venue" meta={`${detail.checks.length} checks · ${mismatched.length} deltas`}>

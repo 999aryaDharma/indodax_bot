@@ -14,6 +14,7 @@ from indodax_lab.api.contracts.production import (
     AuditLogView,
     IncidentsView,
     ReadinessView,
+    ReconCheckView,
     ReconDetailView,
     ReleaseDetailView,
     ResourceEvidence,
@@ -62,11 +63,17 @@ def read_reconciliation_detail(request: Request, _policy: Policy) -> dict[str, A
         # The live trader owns reconciliation: show its report rather than "not configured".
         view = owner()
         healthy = view.healthy if view.evidence.status == "AVAILABLE" else None
+        result = None if healthy is None else ("MATCH" if healthy else "MISMATCH")
         data = ReconDetailView(
             evidence=view.evidence,
-            result=None if healthy is None else ("MATCH" if healthy else "MISMATCH"),
+            result=result,
             last_run_at=view.evidence.source_updated_at,
             action_taken=None if healthy is not False else "ENTRIES_HALTED_BY_TRADER",
+            checks=() if result is None else (ReconCheckView(
+                key="trader_report",
+                label="Cash, quantities, open orders and fills (trader report)",
+                result=result,
+            ),),
         )
         return _envelope(request, data, view.evidence.source)
     if reconciler is None:
