@@ -277,6 +277,7 @@ class OnnxLoader:
             raise OnnxUnavailableError("ONNXRUNTIME_UNAVAILABLE")
         import onnxruntime as ort
 
+        ort.disable_telemetry_events()  # a trading host sends nothing to the library's vendor
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         options.inter_op_num_threads = 1
