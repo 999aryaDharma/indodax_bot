@@ -846,3 +846,21 @@ def test_the_trader_feeds_incidents_equity_and_audit_while_it_serves(monkeypatch
     module.run({})
 
     assert started[0][2].is_set()  # stopped with the server
+
+
+def test_the_trader_restarts_a_market_feed_that_raised() -> None:
+    """A feed exception left the live agents without bars (and so without exits) for good."""
+    import threading
+
+    from indodax_lab.runtimes.production.trader import keep_running
+
+    stop, calls = threading.Event(), []
+
+    def feed() -> None:
+        calls.append(1)
+        if len(calls) == 1:
+            raise AttributeError("first bar")
+        stop.set()  # the second run ends normally, as on SIGTERM
+
+    keep_running(feed, stop, retry_seconds=0)
+    assert len(calls) == 2

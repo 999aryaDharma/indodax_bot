@@ -23,7 +23,7 @@ import os
 import sys
 import tempfile
 import threading
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -226,6 +226,20 @@ def compose(
     return app, trader, runner
 
 
+def keep_running(work: Callable[[], object], stop: threading.Event, retry_seconds: float) -> None:
+    """Run `work` until `stop`; an exception is logged and `work` starts again after a pause.
+
+    The market feed ran once in its thread: one exception (2026-12-08 14:24Z) left the live agents
+    without bars, and so without exits, until someone read the log.
+    """
+    while not stop.is_set():
+        try:
+            work()
+        except Exception:  # noqa: BLE001 - logged; the feed resumes from its saved cursors
+            logger.exception("market feed failed; restarting in %.0f s", retry_seconds)
+        stop.wait(retry_seconds)
+
+
 def run(env: Mapping[str, str]) -> int:
     import uvicorn
 
@@ -260,7 +274,8 @@ def run(env: Mapping[str, str]) -> int:
                 logger.exception("sync failed")
             stop.wait(SYNC_SECONDS)
 
-    threads = [threading.Thread(target=feed.run, name="feed", daemon=True),
+    threads = [threading.Thread(target=keep_running, args=(feed.run, stop, 60.0), name="feed",
+                                daemon=True),
                threading.Thread(target=sync_loop, name="sync", daemon=True)]
 
     observers: list[threading.Event] = []
