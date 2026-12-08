@@ -1,0 +1,15 @@
+# Weekly verified backup bundle of the L2 research root (shadow agent stores, candidates, models).
+# Runs in the Phase 1 image (see the `research-backup` service in docker-compose.yml); never
+# deletes old bundles.
+[Unit]
+Description=Indodax L2 research root backup (verified bundle)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/storage/trading-bot/repo/deploy/phase1
+ExecStart=/usr/bin/docker compose -f docker-compose.yml --profile jobs run --rm research-backup
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=60min

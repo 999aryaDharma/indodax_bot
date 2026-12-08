@@ -1,0 +1,11 @@
+# Weekly, at :20 so no hourly bar is being processed; a missed run is caught up at next boot.
+# About 0.8 GB a bundle and none deleted: ~40 GB a year on /srv/storage.
+[Unit]
+Description=Weekly Indodax L2 research root backup
+
+[Timer]
+OnCalendar=Sun *-*-* 03:20:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

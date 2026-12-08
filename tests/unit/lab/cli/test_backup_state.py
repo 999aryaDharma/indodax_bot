@@ -8,6 +8,8 @@ import re
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from indodax_lab.cli.backup_state import main
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -67,19 +69,25 @@ def test_missing_source_fails_closed_without_creating_a_bundle(tmp_path: Path) -
     assert not (tmp_path / "b").exists() or not any((tmp_path / "b").iterdir())
 
 
-def test_timer_runs_the_backup_job_of_the_phase1_compose_file() -> None:
-    service = (PHASE1 / "indodax-production-backup.service").read_text(encoding="utf-8")
-    timer = (PHASE1 / "indodax-production-backup.timer").read_text(encoding="utf-8")
+@pytest.mark.parametrize(
+    ("unit", "service_name"), [("production", "backup"), ("research", "research-backup")]
+)
+def test_timer_runs_the_backup_job_of_the_phase1_compose_file(unit: str, service_name: str) -> None:
+    """Production state daily; the L2 research root (the G3 forward evidence) weekly."""
+    service = (PHASE1 / f"indodax-{unit}-backup.service").read_text(encoding="utf-8")
+    timer = (PHASE1 / f"indodax-{unit}-backup.timer").read_text(encoding="utf-8")
     compose = (PHASE1 / "docker-compose.yml").read_text(encoding="utf-8")
     start = re.search(r"^ExecStart=(.+)$", service, re.MULTILINE).group(1)
-    assert "docker compose" in start and " run --rm backup" in start
+    assert "docker compose" in start and start.endswith(f" run --rm {service_name}")
     assert re.search(r"^OnCalendar=", timer, re.MULTILINE)
     assert "Persistent=true" in timer
     # Where the repo is actually deployed on ASUS (git archive copy, not /opt).
     assert "WorkingDirectory=/srv/storage/trading-bot/repo/deploy/phase1" in service
     installer = (PHASE1 / "install-backup-timer.sh").read_text(encoding="utf-8")
-    assert "systemctl enable --now indodax-production-backup.timer" in installer
-    job = compose[compose.index("  backup:") :]
+    assert "for job in production research" in installer
+    assert f"indodax-{unit}-backup.timer" in installer
+    job = compose[compose.index(f"  {service_name}:") :]
+    job = job.split("\n\n", 1)[0]  # this service's block only
     assert "indodax_lab.cli.backup_state" in job
     # A cleanly closed WAL database has no -shm, and SQLite cannot open it on a :ro mount
     # (seen on ASUS 2026-12-08): the mount is rw, the read-only guarantee is the URI mode.

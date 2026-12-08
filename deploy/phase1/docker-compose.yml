@@ -84,6 +84,30 @@ services:
       - ${INDODAX_STATE_DIR:-/var/lib/indodax/production}:/state
       - ${INDODAX_BACKUP_DIR:-/var/backups/indodax/production}:/backups
 
+  # Weekly verified bundle of the L2 research root (agent stores = the only G3 forward evidence).
+  # Online: SQLite's backup API gives each store a consistent copy while the shadow feed writes.
+  research-backup:
+    build:
+      context: ../..
+      dockerfile: deploy/phase1/Dockerfile
+    profiles: ["jobs"]
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    network_mode: none
+    mem_limit: 256m
+    command: ["python", "-m", "indodax_lab.cli.backup_state", "--source", "/state",
+              "--out-root", "/backups", "--host", "asus"]
+    volumes:
+      # Not :ro for the same WAL reason as `backup`; sources are still opened `mode=ro`.
+      - ${INDODAX_RESEARCH_DIR:?unset_see_deploy_phase1_env}:/state
+      - ${INDODAX_RESEARCH_BACKUP_DIR:-/srv/storage/trading-bot/backups/research}:/backups
+
 volumes:
   # nginx always chmods a unix listen socket 0666, so the directory is the access boundary. A named
   # volume lives in /var/lib/docker/volumes/<name>/_data and /var/lib/docker is 0710 root:root
