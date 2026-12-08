@@ -34,7 +34,15 @@ trades from the agent's own store (`paper/agent_evidence.py`, read-only). Bars t
 the agent's first event are warmup: the virtual trades on them are not counted. Since
 2026-12-08 ~12:30Z every simulated fill pays the schedule's taker fee (`configs/costs`, buy
 0.2111% / sell 0.4211%; `run` refuses to start if the schedule cannot be read). Fills still take
-the exact close or stop price: no slippage is modelled, so returns stay optimistic. Portfolio Shadow is one run by design: the exact
+the exact close or stop price: no slippage is modelled, so returns stay optimistic.
+
+`docker logs indodax-shadow-shadow-1` shows one line per cycle that published bars or failed
+(quiet polls are not logged); `errors` there names the failing pair and step. Each event's
+model-gate decisions are kept in the agent store's snapshot (`state_snapshots`, key `gate`).
+A weekly verified bundle of this root goes to `/srv/storage/trading-bot/backups/research`
+once the owner has run `install-backup-timer.sh`.
+
+Portfolio Shadow is one run by design: the exact
 Production set (BTC-C07, ETH-C02, SOL-C02) on one shared pool, replayed over history.
 
 To add agents later, use the same backup → Lenovo → restore path. The feed warms up a late
