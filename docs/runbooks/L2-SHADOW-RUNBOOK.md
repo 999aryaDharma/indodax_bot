@@ -12,6 +12,25 @@ feed cursor were reset and L2 restarted: 100 warmup events per agent, ETH 6 / SO
 Forward evidence counts from this restart. Check health with
 `docker exec indodax-shadow-shadow-1 python -c ...` counting `events_inbox` per store, not `list`.
 
+**2026-12-08: model-gated agents added.** Research root is now restore version `6b252d68…`
+(ASUS root backed up, restored on Lenovo, then `install_models.py` + `mvp_flow.py --models-only`,
+then backed up and restored on ASUS). 17 agents:
+- the 3 TA candidates;
+- 14 model-gated ones: C02/C07 per pair × M01/M02/M06 (SOL: M02 only); cohort `cohort-ml-<pair>`.
+
+Every gated backtest is net-negative after fees. 2024 in that window was the models' calibration
+year, so the backtest is optimistic. Shadow cap is 2g (one sandboxed model worker per gated
+agent) and warmup is 400 bars (the gate needs 400 contiguous bars).
+
+Fixed on the way:
+- `agent-mvp-eth-c02` v1 halted on a duplicate simulator fill id after a restart. It is
+  retired, and v2 runs the same candidate.
+- The gated v1 agents had only a 100-bar warmup, so they could not decide. They are retired, and
+  v2 replaced them.
+
+To add agents later, use the same backup → Lenovo → restore path. The feed warms up a late
+agent by itself.
+
 L2 = the owner's candidates (BTC-C07, ETH-C02, SOL-C02) run as forward shadow agents on live
 **public** 1h closed bars, each with a virtual IDR 500,000 wallet. No key, no Production state, no
 order. This is the only source of G3 forward evidence (>= 90 days AND >= 100 closed trades per
