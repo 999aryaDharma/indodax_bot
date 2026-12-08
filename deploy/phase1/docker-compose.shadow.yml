@@ -16,8 +16,9 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    # Research sheds before Production: hard cap, smaller than the console API.
-    mem_limit: 384m
+    # Research sheds before Production: a hard cap of its own, so an OOM kills only this stack.
+    # 17 agents, 14 of them model-gated with one sandboxed model worker each (ADR-015).
+    mem_limit: 1536m
     cpus: 0.5
     # A run must be bounded; restart re-runs it daily (SIGTERM stops at a poll boundary).
     command: ["python", "-m", "indodax_lab.cli.shadow", "--research-root", "/research", "run",

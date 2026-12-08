@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -88,8 +89,9 @@ def _experiment(
     client: TestClient, name: str, dataset: dict, pipeline_ref: dict, pair: str
 ) -> dict:
     for item in _items(client, "experiments"):
-        if item["manifest"]["name"] == name and item["status"] == "SUCCESS":
-            return item  # idempotent: an identical earlier run is reused, never re-run over
+        if item["manifest"]["name"] == name and item["status"] in ("SUCCESS", "RUNNING"):
+            # idempotent: an earlier run is reused (an orphaned one is resumed by the server)
+            return _settled(client, name, item)
     created = _ok(
         client.post(
             "/research/experiments",
@@ -111,10 +113,26 @@ def _experiment(
     validated = _ok(client.post(f"/research/experiments/{experiment_id}/validate"), "validate")
     if not validated["validation"]["valid"]:
         raise RuntimeError(f"EXPERIMENT_INVALID:{name}:{validated['validation']}")
-    ran = _ok(client.post(f"/research/experiments/{experiment_id}/run"), f"run {name}")
+    ran = _settled(
+        client, name, _ok(client.post(f"/research/experiments/{experiment_id}/run"), f"run {name}")
+    )
     if ran["status"] != "SUCCESS":
         raise RuntimeError(f"EXPERIMENT_FAILED:{name}:{ran.get('error_message')}")
     return ran
+
+
+def _settled(client: TestClient, name: str, item: dict, timeout_s: float = 3600) -> dict:
+    """Wait out a run the server's own recovery worker claimed (a synchronous run then returns
+    RUNNING); its result is the same immutable record."""
+    deadline = time.monotonic() + timeout_s
+    while item["status"] == "RUNNING":
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"EXPERIMENT_STILL_RUNNING:{name}:{item['experiment_id']}")
+        time.sleep(10)
+        item = _ok(client.get(f"/research/experiments/{item['experiment_id']}"), f"poll {name}")
+    if item["status"] != "SUCCESS":
+        raise RuntimeError(f"EXPERIMENT_FAILED:{name}:{item.get('error_message')}")
+    return item
 
 
 def _candidate(client: TestClient, experiment_id: str) -> dict[str, Any]:
@@ -334,9 +352,17 @@ def run_model_agents(state_root: Path) -> list[dict[str, Any]]:
             _, short, component, model = pipeline_id.split("_")
             pair = f"{short}_idr"
             dataset = _dataset_for(client, pair)
+            pipeline_ref = _pipeline_ref(client, pipeline_id)
+            _ok(  # the experiment resolves this compiled plan (runtime_plans/<pipeline_id>.json)
+                client.post(
+                    "/research/pipelines/plans",
+                    json={"pipeline_ref": pipeline_ref, "dataset_ref": dataset["artifact_ref"],
+                          "seed": SEED},
+                ),
+                f"plan {pipeline_id}",
+            )
             experiment = _experiment(
-                client, f"mvp-{pair}-{component}-{model}", dataset,
-                _pipeline_ref(client, pipeline_id), pair,
+                client, f"mvp-{pair}-{component}-{model}", dataset, pipeline_ref, pair
             )
             candidate = _candidate(client, experiment["experiment_id"])
             agent_id = f"agent-mvp-{short}-{component}-{model}"
