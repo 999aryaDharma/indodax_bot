@@ -294,6 +294,28 @@ def test_the_newest_context_chunk_ends_now_so_a_restart_never_repeats_its_reques
     assert all(end.minute == 0 for end in context_ends[:-1])
 
 
+def test_a_consumer_without_agent_stores_still_gets_every_bar(tmp_path: Path) -> None:
+    """The Production trader feeds through this class and has no get_store: the crash-mid-bar
+    check killed its feed thread on the first bar (ASUS 2026-12-08 14:24Z)."""
+    seen: list[str] = []
+
+    class Trader:
+        def agents_for_feed(self, identity):
+            return [SimpleNamespace(agent_id="btc-c07", version="v1")]
+
+        def process(self, agent_id, event, version):
+            seen.append(event.event_id)
+
+    bars = {"btc_idr": hourly("btc_idr", range(1, 6))}
+    feed = BoundedShadowFeed(
+        Trader(), pairs=("btc_idr",), interval="1h", fetch_candles=Source(bars),
+        state=FeedStateStore(tmp_path / "feed_state.json"), clock=Clock(T0 + timedelta(hours=5)),
+        warmup_bars=3, max_cycles=1,
+    )
+    feed.run()
+    assert len(seen) == 3
+
+
 def test_without_running_agents_it_makes_no_requests(tmp_path: Path) -> None:
     bars = {"btc_idr": hourly("btc_idr", range(1, 6))}
     feed, factory, source, _, _ = build(tmp_path, bars, max_cycles=1)
