@@ -62,8 +62,11 @@ Pakai saat ragu; reset-nya perlu langkah terpisah.
   promosi; masuk Production lewat release yang kamu tinjau.
 
 Catatan angka: fill shadow membayar fee taker (beli 0,2111%, jual 0,4211%) sejak 2026-12-08
-12:07 UTC; trade sebelum itu gross. Slippage belum dimodelkan, jadi hasil shadow masih sedikit
-optimis.
+12:07 UTC; trade sebelum itu gross. Sejak redeploy shadow 2026-12-08 malam, fill **live** juga
+membayar slippage yang *terukur*: harganya rata-rata order book publik Indodax saat itu (beli
+menyapu ask, jual menyapu bid), sama seperti order trader sungguhan. Kalau order book tidak bisa
+dibaca, fill ditolak (seperti gate likuiditas di Main). Fill WARMUP tetap di harga bar dan tidak
+dihitung. Tidak ada angka slippage yang dikarang.
 
 ## 4. Alur dari ide ke uang asli
 
@@ -76,13 +79,24 @@ Saat ini **belum ada kandidat yang punya edge**: semua backtest berbasis model n
 setelah fee, dan base C02 negatif. Shadow ada untuk *mengukur*, bukan karena strateginya sudah
 terbukti.
 
-## 5. Menambah agent shadow baru
+## 5. Beberapa agent di satu pair (Main)
+
+Satu pair boleh dipantau beberapa agent (mis. BTC-C07 TA dan BTC-C07+M06 TA+ML). Aturannya:
+- tetap **satu posisi per pair**. Agent yang entry-nya terisi lebih dulu *memegang* pair itu;
+  agent lain di pair yang sama ditolak dengan alasan `PAIR_OCCUPIED` (terlihat di Live Agents);
+- hanya pemegang yang menjalankan exit (stop loss / take profit / trailing) untuk posisi itu;
+- setelah posisi tutup, pair bebas lagi untuk agent mana pun.
+
+Agent TA+ML/TA+DL membawa modelnya di dalam release (diverifikasi hash setiap start) dan
+menjalankannya di sandbox (250 ms, 512 MB). Menambah agent ke Main = release baru yang kamu tinjau.
+
+## 6. Menambah agent shadow baru
 
 Belum bisa dari konsol di ASUS (root Research di ASUS hanya ditulis feed shadow). Jalurnya:
 backup root ASUS → restore di Lenovo → daftarkan kandidat/agent → backup → restore di ASUS
 (`docs/runbooks/L2-SHADOW-RUNBOOK.md`). Feed otomatis memberi warmup untuk agent baru.
 
-## 6. Kalau ada masalah
+## 7. Kalau ada masalah
 
 | Gejala | Lihat |
 |---|---|
@@ -96,3 +110,11 @@ Perintah host (dijalankan di ASUS, folder `/srv/storage/trading-bot/repo/deploy/
 - restart trader: `docker compose -f docker-compose.trading.yml up -d --no-deps trader`
 - restart shadow: `docker compose -f docker-compose.shadow.yml up -d shadow`
 - pasang backup harian/mingguan (sekali, sudo): `sudo sh install-backup-timer.sh`
+
+Salinan backup di laptop (off-host), dijalankan di laptop dari folder repo:
+`python scripts/pull_offhost_backups.py --dest D:/indodax-offhost`. Bundle baru disalin sekali dan
+diverifikasi checksum-nya; tidak ada yang dihapus di mana pun. Jadwal harian (sekali, PowerShell):
+
+```powershell
+schtasks /Create /SC DAILY /ST 09:00 /TN indodax-offhost /TR "C:\Users\User\miniconda3\envs\ML\python.exe D:\bot-trading\scripts\pull_offhost_backups.py --dest D:\indodax-offhost"
+```

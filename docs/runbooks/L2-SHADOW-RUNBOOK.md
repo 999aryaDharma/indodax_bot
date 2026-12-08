@@ -33,8 +33,16 @@ The shadow tournament (Research → Tournament, Shadow arena; 6 cohorts `cohort-
 trades from the agent's own store (`paper/agent_evidence.py`, read-only). Bars that closed before
 the agent's first event are warmup: the virtual trades on them are not counted. Since
 2026-12-08 ~12:30Z every simulated fill pays the schedule's taker fee (`configs/costs`, buy
-0.2111% / sell 0.4211%; `run` refuses to start if the schedule cannot be read). Fills still take
-the exact close or stop price: no slippage is modelled, so returns stay optimistic.
+0.2111% / sell 0.4211%; `run` refuses to start if the schedule cannot be read). Since the
+2026-12-08 evening redeploy a live fill (order decided within 2 h) takes the taker VWAP of the
+public Indodax book at that moment (`SimulatorVenueAdapter(book=...)`), so slippage is measured,
+not assumed; an unreadable book refuses the fill. Warmup replays keep the bar price.
+
+**TA+DL (2026-12-08):** D03 ResNet-LSTM ONNX gates for BTC and ETH (sealed-2025 AUC 0.56 / 0.51)
+were trained on Lenovo (`train_deep_model` in `scripts/train_first_models.py`), packaged, installed
+in a restored copy of this root, and `mvp_flow.py --models-only` added only the new C02/C07 × D03
+agents (cohort `cohort-dl-<pair>`); existing agents are skipped. The image now carries
+`onnxruntime`. SOL has no D03: the training script has no SOL data root.
 
 `docker logs indodax-shadow-shadow-1` shows one line per cycle that published bars or failed
 (quiet polls are not logged); `errors` there names the failing pair and step. Each event's
