@@ -1,5 +1,7 @@
 # Trading Bot Research Lab — documentation entry point
 
+**Owner: cara memakai sistem yang berjalan → [Panduan pemakaian](PANDUAN-PEMAKAIAN.md).**
+
 ## Frozen architecture precedence — 2026-09-21
 
 The canonical target is [Frozen Systems](production/FROZEN-SYSTEMS.md): live Production Main plus the separate Research Workbench. Production Main on ASUS reads and operates against the real Indodax account; Research execution, shadow agents and tournaments also run on ASUS but remain isolated from Production state and authority. Lenovo handles ML/DL training and tuning. These owner-confirmed boundaries supersede conflicting older scope/host/UI statements below. Control-plane read API/UI work does not grant new trading authority or alter the running system.

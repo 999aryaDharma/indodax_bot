@@ -26,7 +26,7 @@ function Unavailable({ reason }: { reason: string | undefined }) {
   );
 }
 
-function CohortBoard({ cohort, onOpenCohort }: { cohort: ShadowCohort; onOpenCohort: (id: string) => void }) {
+function CohortBoard({ cohort, onOpenCohort, onOpenAgent }: { cohort: ShadowCohort; onOpenCohort: (id: string) => void; onOpenAgent?: (id: string) => void }) {
   return (
     <div className="arena-cohort" data-cohort={cohort.cohort_id}>
       <header>
@@ -57,7 +57,7 @@ function CohortBoard({ cohort, onOpenCohort }: { cohort: ShadowCohort; onOpenCoh
                   return (
                     <Table.Row key={row.agent_id} data-agent={row.agent_id}>
                       <Table.Head>{row.rank}</Table.Head>
-                      <Table.Cell>{row.agent_id}</Table.Cell>
+                      <Table.Cell>{onOpenAgent ? <Button variant="ghost" size="sm" className="link-button" onClick={() => onOpenAgent(row.agent_id)}>{row.agent_id}</Button> : row.agent_id}</Table.Cell>
                       <Table.Cell className="numeric">{net.text}{net.reason && <small className="muted"> · {net.reason}</small>}</Table.Cell>
                       <Table.Cell className="numeric">{drawdown.text}{drawdown.reason && <small className="muted"> · {drawdown.reason}</small>}</Table.Cell>
                       <Table.Cell className="numeric">{row.closed_trades_count}</Table.Cell>
@@ -117,7 +117,7 @@ function ExperimentBoardView({ board }: { board: ExperimentBoard }) {
 }
 
 /** Per-pair tournament boards. Rank is evidence for review, never a promotion decision. */
-export function TournamentArena({ onOpenCohort, onOpenRegistry }: { onOpenCohort: (id: string) => void; onOpenRegistry: () => void }) {
+export function TournamentArena({ onOpenCohort, onOpenRegistry, onOpenAgent }: { onOpenCohort: (id: string) => void; onOpenRegistry: () => void; onOpenAgent?: (id: string) => void }) {
   const [tab, setTab] = useState<ArenaTab>("shadow");
   const [data, setData] = useState<ArenasData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -175,7 +175,7 @@ export function TournamentArena({ onOpenCohort, onOpenRegistry }: { onOpenCohort
           {shadow.pairs.map((group) => (
             <section className="arena-pair" key={group.pair} data-pair={group.pair} aria-label={`${group.pair.toUpperCase()} cohorts`}>
               <header><h2>{group.pair.toUpperCase()}</h2><span className="muted">{group.cohorts.length} {group.cohorts.length === 1 ? "cohort" : "cohorts"}</span></header>
-              {group.cohorts.map((cohort) => <CohortBoard key={cohort.cohort_id} cohort={cohort} onOpenCohort={onOpenCohort} />)}
+              {group.cohorts.map((cohort) => <CohortBoard key={cohort.cohort_id} cohort={cohort} onOpenCohort={onOpenCohort} onOpenAgent={onOpenAgent} />)}
             </section>
           ))}
           {shadow.unpaired.length > 0 && (

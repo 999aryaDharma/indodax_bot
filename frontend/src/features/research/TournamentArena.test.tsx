@@ -139,6 +139,14 @@ describe("Tournament arenas", () => {
     expect(onOpenRegistry).toHaveBeenCalled();
   });
 
+  it("opens an agent's detail from its leaderboard row", async () => {
+    serve(arenas());
+    const onOpenAgent = vi.fn();
+    await render({ onOpenAgent });
+    await act(async () => [...container.querySelectorAll("button")].find(b => b.textContent === "a1")!.click());
+    expect(onOpenAgent).toHaveBeenCalledWith("a1");
+  });
+
   it("reports a failed read with a retry", async () => {
     serve({}, 503);
     await render();

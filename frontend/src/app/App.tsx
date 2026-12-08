@@ -382,7 +382,7 @@ export function App() {
           ? active.label === "Workbench"
             ? new URLSearchParams(search).get("editor") === "manifest" ? <WorkbenchPage /> : <ComposerPage onNavigate={navigate} />
             : active.label === "Tournament" && new URLSearchParams(search).get("view") !== "registry" && new URLSearchParams(search).get("selected") === null
-              ? <TournamentArena onOpenCohort={(id) => navigate(`/research/tournament?selected=${encodeURIComponent(id)}`)} onOpenRegistry={() => navigate("/research/tournament?view=registry")} />
+              ? <TournamentArena onOpenCohort={(id) => navigate(`/research/tournament?selected=${encodeURIComponent(id)}`)} onOpenRegistry={() => navigate("/research/tournament?view=registry")} onOpenAgent={(id) => navigate(`/research/agents?selected=${encodeURIComponent(id)}`)} />
               : active.path === "/research/strategies" ? <StrategiesPage />
               : active.path === "/research/models" ? <ModelsPage />
               : active.path === "/research/factors" ? <FactorsPage />
