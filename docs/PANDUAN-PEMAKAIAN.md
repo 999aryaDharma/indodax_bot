@@ -8,7 +8,7 @@ Ditulis 2026-12-08 untuk sistem yang sedang berjalan di ASUS. Dokumen ini menjel
 | | Production Main | Research Workbench |
 |---|---|---|
 | Uang | **Asli** (akun Indodax, pool IDR 500.000) | Virtual (IDR 500.000 per agent) |
-| Siapa yang trading | 3 agent: BTC-C07, ETH-C02, SOL-C02 | 17 agent shadow (3 TA + 14 TA+model) |
+| Siapa yang trading | 6 agent: BTC-C07, ETH-C02, SOL-C02 (TA) + BTC-C07+M06, ETH-C07+M06, SOL-C07+M02 (TA+ML) | 21 agent shadow (3 TA + 14 TA+ML + 4 TA+DL) |
 | Order | Hanya setelah **kamu setujui** (mode MANUAL_APPROVAL) | Disimulasikan, tidak pernah ke venue |
 | Tujuan | Menjalankan kandidat yang sudah kamu pilih | Mengukur strategi/model sebelum dipercaya |
 
@@ -92,9 +92,17 @@ menjalankannya di sandbox (250 ms, 512 MB). Menambah agent ke Main = release bar
 
 ## 6. Menambah agent shadow baru
 
-Belum bisa dari konsol di ASUS (root Research di ASUS hanya ditulis feed shadow). Jalurnya:
-backup root ASUS → restore di Lenovo → daftarkan kandidat/agent → backup → restore di ASUS
-(`docs/runbooks/L2-SHADOW-RUNBOOK.md`). Feed otomatis memberi warmup untuk agent baru.
+Bisa langsung dari konsol (Research), sejak 2026-12-08:
+1. **Workbench / Pipelines**: susun pipeline (strategi, opsional model gate).
+2. **Experiments**: buat experiment, *Validate*, lalu *Run*. Backtest berjalan di ASUS dengan
+   setengah CPU (trader tetap didahulukan), jadi butuh beberapa puluh menit.
+3. **Candidates**: bekukan hasilnya, lalu *Admit to shadow*.
+4. Tombol **Run as shadow agent** muncul pada candidate yang sudah di-admit. Agent tercatat
+   `QUEUED`, lalu feed shadow (satu-satunya penulis agent) menerapkannya dalam ±1 menit dan
+   memberi warmup 400 bar sendiri. Start/pause/retire agent juga lewat antrean yang sama.
+   Permintaan yang gagal disimpan beserta alasannya di `agents/requests/failed/` pada root Research.
+
+Melatih model ML/DL tetap di Lenovo (lihat runbook L2), bukan di ASUS.
 
 ## 7. Kalau ada masalah
 
