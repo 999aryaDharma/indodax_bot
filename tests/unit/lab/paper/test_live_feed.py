@@ -277,6 +277,23 @@ def test_a_cycle_that_publishes_or_fails_is_logged(tmp_path: Path, caplog) -> No
     assert "3 bars published" in lines[0] and "btc_idr:TimeoutError" in lines[1]
 
 
+def test_the_newest_context_chunk_ends_now_so_a_restart_never_repeats_its_request(
+    tmp_path: Path,
+) -> None:
+    """It ended at the hour: a restart in the same hour asked the same range, whose open bar had
+    changed, and the immutable wire store refused it until the hour rolled over."""
+    from indodax_lab.runtime.live_context import CausalContextHistory
+
+    feed, factory, source, _, clock = build(
+        tmp_path, {}, max_cycles=1, context=CausalContextHistory(), context_days=1
+    )
+    add_agent(factory, "a-btc", "indodax:public:BTC/IDR:1h")
+    feed.run()
+    context_ends = [end for _pair, _start, end in source.requests[:-1]]
+    assert context_ends[-1] == T0 + timedelta(hours=5, minutes=2)  # the clock, not 05:00
+    assert all(end.minute == 0 for end in context_ends[:-1])
+
+
 def test_without_running_agents_it_makes_no_requests(tmp_path: Path) -> None:
     bars = {"btc_idr": hourly("btc_idr", range(1, 6))}
     feed, factory, source, _, _ = build(tmp_path, bars, max_cycles=1)

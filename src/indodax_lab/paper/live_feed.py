@@ -226,8 +226,10 @@ class BoundedShadowFeed:
             self._requests += 1
             report.requests += 1
             self._last_request = self._clock()
+            # The newest chunk asks up to now, like a poll: its open bar changes every minute, so
+            # a range ending at the hour would repeat a stored request with a different body.
             try:
-                candles = list(self._fetch(pair, start, chunk_end))
+                candles = list(self._fetch(pair, start, now if chunk_end == end else chunk_end))
             except Exception as exc:  # noqa: BLE001 - backed off like any source failure
                 report.errors.append(f"{pair}:context:{type(exc).__name__}")
                 return

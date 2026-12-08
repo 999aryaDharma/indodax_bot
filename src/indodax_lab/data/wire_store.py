@@ -21,6 +21,7 @@ from .publication import (
 _SAFE_RESPONSE_HEADERS = frozenset(
     {"content-type", "date", "etag", "last-modified", "retry-after", "x-request-id"}
 )
+_VOLATILE_RESPONSE_HEADERS = frozenset({"date", "x-request-id"})
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,20 @@ class WireArtifact:
     body_path: Path
     metadata_path: Path
     received_at: datetime
+
+
+def _comparable(metadata: Mapping[str, object]) -> dict[str, object]:
+    """Metadata that must match for a repeat to reuse the stored response: every field but the
+    ones each response carries anew (receipt time, Date, request id). The body is compared too."""
+    headers = metadata.get("response_headers")
+    return {
+        **{key: value for key, value in metadata.items() if key != "received_at"},
+        "response_headers": {
+            key: value
+            for key, value in (headers.items() if isinstance(headers, Mapping) else ())
+            if key not in _VOLATILE_RESPONSE_HEADERS
+        },
+    }
 
 
 class WireStore:
@@ -161,10 +176,8 @@ class WireStore:
             raise ImmutableContentConflictError("wire metadata cannot be validated") from error
         if not isinstance(existing_metadata, dict):
             raise ImmutableContentConflictError("wire metadata must be an object")
-        comparable_existing = {
-            key: value for key, value in existing_metadata.items() if key != "received_at"
-        }
-        comparable_new = {key: value for key, value in metadata.items() if key != "received_at"}
+        comparable_existing = _comparable(existing_metadata)
+        comparable_new = _comparable(metadata)
         if existing_body != body or comparable_existing != comparable_new:
             raise ImmutableContentConflictError(
                 f"immutable wire request already contains different content: {body_path.parent}"

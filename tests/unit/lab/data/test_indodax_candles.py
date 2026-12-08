@@ -247,6 +247,22 @@ def test_wire_store_persists_raw_response_and_safe_audit_metadata_immutably(tmp_
     assert artifact.body_path.read_bytes() == body
 
 
+def test_a_repeated_request_with_the_same_body_is_reused_whatever_its_date_header(tmp_path):
+    """Every response has a new Date: comparing it made each repeat a conflict (L2 blind ~1 h)."""
+    store = WireStore(tmp_path)
+    body = b'[{"Time":1704067200,"Close":"101"}]'
+    first = store.write_response(
+        request=_wire_request(), status_code=200, body=body, received_at=INGESTED_AT,
+        headers={"Content-Type": "application/json", "Date": "Mon, 08 Dec 2026 13:02:19 GMT"},
+    )
+    again = store.write_response(
+        request=_wire_request(), status_code=200, body=body,
+        received_at=datetime(2025, 1, 1, tzinfo=UTC),
+        headers={"Content-Type": "application/json", "Date": "Mon, 08 Dec 2026 13:08:44 GMT"},
+    )
+    assert again.metadata_sha256 == first.metadata_sha256  # the first audit record is kept
+
+
 def test_wire_metadata_publish_failure_rolls_back_new_body(tmp_path, monkeypatch):
     """Reporting metadata failure while leaving a raw-body final creates a partial wire record."""
     publish = wire_store._publish_immutable
