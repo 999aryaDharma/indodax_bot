@@ -215,8 +215,13 @@ class ApprovalTelegramBridge:
                         reply_markup=approval_keyboard(proposal.proposal_id),
                         parse_mode="HTML",
                     )
-                except Exception:
-                    continue  # retried on the next pass; nothing was marked as sent
+                except Exception as exc:  # noqa: BLE001 - retried next pass, nothing marked sent
+                    logger.warning(
+                        "approval telegram send failed: %s: %s",
+                        type(exc).__name__,
+                        self._redact(str(exc)),
+                    )
+                    continue
                 self._notified.add(key)
                 self._save_notified()
                 message_id = (
@@ -326,14 +331,15 @@ class ApprovalTelegramRunner:
         self.api = api
         self.poll_timeout = poll_timeout
         self._offset: int | None = None
+        self.failures = 0  # consecutive failed polls: the loop backs off instead of 1/s
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
     def run_once(self) -> None:
         try:
             self.bridge.notify_pending()
-        except Exception:  # noqa: BLE001 - one bad pass must not stop the loop
-            pass
+        except Exception as exc:  # noqa: BLE001 - one bad pass must not stop the loop
+            logger.warning("approval telegram notify pass failed: %s", type(exc).__name__)
         if self.bridge.incident_escalator is not None:
             try:
                 self.bridge.incident_escalator.run_once()
@@ -342,8 +348,16 @@ class ApprovalTelegramRunner:
         try:
             updates = self.api.get_updates(self._offset, timeout=self.poll_timeout)
         except Exception as exc:  # noqa: BLE001
-            logger.warning("approval telegram poll failed: %s", type(exc).__name__)
+            self.failures += 1
+            # The request URL carries the token: the message is redacted before it is logged.
+            logger.warning(
+                "approval telegram poll failed (%d in a row): %s: %s",
+                self.failures,
+                type(exc).__name__,
+                self.bridge._redact(str(exc)),  # noqa: SLF001
+            )
             return
+        self.failures = 0
         for update in updates:
             update_id = update.get("update_id")
             if isinstance(update_id, int):
@@ -361,10 +375,14 @@ class ApprovalTelegramRunner:
         def loop() -> None:
             while not self._stop.is_set():
                 self.run_once()
-                self._stop.wait(interval)
+                self._stop.wait(self.next_wait(interval))
 
         self._thread = threading.Thread(target=loop, name="approval-telegram", daemon=True)
         self._thread.start()
+
+    def next_wait(self, interval: float) -> float:
+        """The pause before the next pass: doubles per failed poll, at most 5 minutes."""
+        return min(300.0, interval * 2 ** min(self.failures, 16)) if self.failures else interval
 
     def stop(self) -> None:
         self._stop.set()

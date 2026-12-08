@@ -117,6 +117,30 @@ def test_a_failing_poll_does_not_stop_the_runner() -> None:
     assert store.get(proposal.proposal_id).status == ProposalStatus.APPROVED
 
 
+def test_an_outage_backs_the_poll_off_and_logs_without_the_token(caplog) -> None:
+    """During an outage the loop polled once a second and logged only the exception type."""
+    store, _proposal = _store_with_proposal()
+    api = FakeApi(fail_updates=3)
+    api.get_updates_error = "https://api.telegram.org/bottok/getUpdates timed out"
+    runner = _runner(store, api)
+
+    def failing(offset, timeout=20):
+        if api.fail_updates:
+            api.fail_updates -= 1
+            raise RuntimeError(api.get_updates_error)
+        return []
+
+    api.get_updates = failing
+    waits = []
+    for _ in range(3):
+        runner.run_once()
+        waits.append(runner.next_wait(1.0))
+    assert waits == [2.0, 4.0, 8.0]
+    assert "timed out" in caplog.text and "tok" not in caplog.text
+    runner.run_once()  # Telegram is back
+    assert runner.next_wait(1.0) == 1.0
+
+
 def test_background_thread_starts_and_stops_cleanly() -> None:
     store, proposal = _store_with_proposal()
     api = FakeApi(updates=[_callback(proposal.proposal_id)])
