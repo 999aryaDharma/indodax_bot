@@ -5,6 +5,12 @@ Status: **ACCEPTED 2026-10-05 (owner: "Terima").** Approved path: Option B
 with later evidence. ADR-010 exclusive ownership stays in force until the
 multi-pair runtime program lands (with independent review).
 
+**Implemented (verified 2026-12-08):** the live trader (`runtimes/production/live.py`) gives a
+pair to the agent whose entry fills (`book.owners`), refuses other agents `PAIR_OCCUPIED`
+while a proposal, order or position holds it, runs only the owner's exit rules, and frees
+the pair on close. Release specs need unique agent ids, not unique pairs. Evidence:
+`test_two_agents_share_a_pair_first_filled_owns_it_and_only_the_owner_exits`.
+
 ## Context
 
 The owner wants Production Main to run many agents, some on the same pair, each with a different stack (TA, TA+ML, TA+DL, TA+ML+DL), all looking for entries 24/7. ADR-010 rejected overlapping ownership because it needs sub-position and fill arbitration, and because per-agent wallets would create competing financial authorities.

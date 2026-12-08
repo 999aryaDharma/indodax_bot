@@ -864,3 +864,55 @@ def test_the_trader_restarts_a_market_feed_that_raised() -> None:
 
     keep_running(feed, stop, retry_seconds=0)
     assert len(calls) == 2
+
+
+def test_two_agents_share_a_pair_first_filled_owns_it_and_only_the_owner_exits(world) -> None:
+    """ADR-011 (owner, 2026-12-08): several agents may watch one pair (TA, TA+ML, ...). One
+    position per pair stays (Policy v1): the agent whose entry fills owns the pair, the others
+    are refused PAIR_OCCUPIED, only the owner's exit rules sell, and the pair frees on close."""
+    ml = Runtime()
+    trader = world.build([_agent("btc-c07", world.runtime), _agent("btc-c07-m01", ml)])
+    for agent_id in ("btc-c07", "btc-c07-m01"):
+        _warm(trader, agent_id)
+    trader.sync()
+    assert trader.resume(actor="owner") == ()
+    hour = START.replace(minute=0, second=0)
+    stop = PRICE * Decimal("0.99")
+
+    world.runtime.buy = (stop, None)
+    trader.process("btc-c07", _bar(hour, PRICE))
+    ml.buy = (stop, None)
+    trader.process("btc-c07-m01", _bar(hour, PRICE))  # a live proposal already claims the pair
+    [proposal] = [p for p in trader.approvals.get_all() if p.status == ProposalStatus.PENDING]
+    assert trader.status["btc-c07-m01"].reason == "PAIR_OCCUPIED"
+
+    trader.approvals.approve(proposal.proposal_id, operator_id="owner", at=world.clock())
+    trader.sync()
+    [sent] = world.exchange.submitted
+    world.clock.advance(seconds=20)
+    world.exchange.fill(sent.order_id, sent.original_qty, PRICE, fee=Decimal("300"))
+    trader.sync()
+    assert trader.book.owners[PAIR] == "btc-c07"
+    rows = {row.strategy_id: row for row in trader.agents_view().data}
+    assert rows["btc-c07"].owned_qty > 0 and rows["btc-c07-m01"].owned_qty == 0
+
+    world.clock.advance(hours=1)
+    stop_bar = _bar(hour + timedelta(hours=1), PRICE, low=PRICE * Decimal("0.98"))
+    trader.process("btc-c07-m01", stop_bar)  # not the owner: its exit rules hold nothing
+    assert len(world.exchange.submitted) == 1
+    trader.process("btc-c07", stop_bar)
+    [_entry, exit_order] = world.exchange.submitted
+    assert exit_order.side == OrderSide.SELL
+    world.clock.advance(seconds=20)
+    world.exchange.fill(exit_order.order_id, exit_order.original_qty, stop, fee=Decimal("300"))
+    trader.sync()
+    assert PAIR not in trader.book.owners  # closed: the pair is free for any of its agents
+
+    world.clock.advance(hours=1)
+    trader.sync()  # a fresh reconciliation, as the sync loop gives every 30 s
+    ml.buy = (stop, None)
+    trader.process("btc-c07-m01", _bar(hour + timedelta(hours=2), PRICE))
+    pending = [p for p in trader.approvals.get_all() if p.status == ProposalStatus.PENDING]
+    assert [trader.book.planned_agent[p.order.internal_order_id] for p in pending] == [
+        "btc-c07-m01"
+    ]
