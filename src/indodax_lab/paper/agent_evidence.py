@@ -89,3 +89,67 @@ def forward_evidence(store_path: Path, initial_cash: Decimal | str) -> dict[str,
         "incident_refs": (),
         "recovery_evidence_refs": (),
     }
+
+
+def agent_activity(store_path: Path, *, limit: int = 50) -> dict[str, Any] | None:
+    """What an agent did, for its detail page: newest virtual fills, held quantity, gate calls.
+
+    Read-only. Prices and fees are derived from the ledger postings (cash and fee accounts), so
+    they show exactly what the agent's wallet paid. A fill before the agent's first event is
+    warmup replay, marked so (it never counts as forward evidence).
+    """
+    if not store_path.exists():
+        return None
+    try:
+        with closing(sqlite3.connect(f"file:{store_path.as_posix()}?mode=ro", uri=True)) as db:
+            first = db.execute(
+                "SELECT created_at_utc FROM events_inbox ORDER BY sequence_num LIMIT 1"
+            ).fetchone()
+            txs = db.execute(
+                "SELECT timestamp_utc, pair, base_qty_delta, postings_json "
+                "FROM ledger_transactions ORDER BY sequence_num"
+            ).fetchall()
+            snapshots = db.execute(
+                "SELECT state_json FROM state_snapshots WHERE state_json LIKE '%\"gate\"%' "
+                "ORDER BY rowid DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+    except sqlite3.Error as exc:
+        return {"status": "UNAVAILABLE", "reason": f"AGENT_STORE_UNREADABLE:{type(exc).__name__}"}
+    started = _ts(first[0]) if first else None
+    fills, held = [], Decimal(0)
+    for at, pair, qty_text, postings in txs:
+        qty = Decimal(qty_text)
+        amounts: dict[str, Decimal] = {}
+        for posting in json.loads(postings):
+            amounts[posting["account"]] = amounts.get(posting["account"], Decimal(0)) + Decimal(
+                posting["amount"]
+            )
+        cash, fee = amounts.get("cash", Decimal(0)), amounts.get("fee", Decimal(0))
+        notional = -cash - fee if qty > 0 else cash + fee  # buy pays notional + fee
+        held += qty
+        moment = _ts(at)
+        fills.append(
+            {
+                "at": moment.isoformat(),
+                "pair": pair,
+                "side": "BUY" if qty > 0 else "SELL",
+                "qty": str(abs(qty)),
+                "price": str(notional / abs(qty)) if qty else None,
+                "fee": str(fee),
+                # The ledger posts pnl as -gross_pnl; shown with its natural sign, SELL only.
+                "gross_pnl": str(-amounts["pnl"]) if "pnl" in amounts else None,
+                "phase": "WARMUP" if started is None or moment < started else "FORWARD",
+            }
+        )
+    gates = []
+    for (state,) in snapshots:
+        gates.extend(json.loads(state).get("gate") or ())
+    return {
+        "status": "AVAILABLE",
+        "first_event_at": started.isoformat() if started else None,
+        "held_qty": str(held),
+        "fills_total": len(fills),
+        "fills": fills[-limit:][::-1],  # newest first
+        "gate_decisions": gates[:limit],
+    }

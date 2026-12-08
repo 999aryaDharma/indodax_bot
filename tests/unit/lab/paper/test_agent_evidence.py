@@ -6,7 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from indodax_lab.execution.state_store import ExecutionStateStore
-from indodax_lab.paper.agent_evidence import forward_evidence
+from indodax_lab.paper.agent_evidence import agent_activity, forward_evidence
 
 
 def _store(path: Path, bars: list[tuple[str, str]], fills: list[tuple[str, str, str, str]]):
@@ -57,3 +57,40 @@ def test_an_agent_that_has_seen_no_bar_has_no_evidence(tmp_path: Path) -> None:
     _store(path, [], [])
     assert forward_evidence(path, Decimal("1000")) is None
     assert forward_evidence(tmp_path / "missing.db", Decimal("1000")) is None
+
+
+def test_the_detail_page_sees_each_fill_with_its_price_fee_pnl_and_phase(tmp_path: Path) -> None:
+    """The Agents page showed only the wallet's identity: no trade, price, fee or position."""
+    path = tmp_path / "ns.db"
+    _store(path, [("09", "100"), ("10", "110")], [])
+    with sqlite3.connect(path) as db:
+        for n, (hour, qty, postings) in enumerate([
+            ("08", "1", [("cash", "-1010"), ("asset", "1000"), ("fee", "10")]),  # warmup
+            ("10", "-1", [("cash", "1090"), ("asset", "-1000"), ("fee", "10"), ("pnl", "-100")]),
+            ("10", "2", [("cash", "-2205"), ("asset", "2200"), ("fee", "5")]),
+        ]):
+            db.execute(
+                "INSERT INTO ledger_transactions (transaction_id, timestamp_utc, pair,"
+                " base_qty_delta, postings_json, prev_hash, entry_hash)"
+                " VALUES (?, ?, 'btc_idr', ?, ?, 'p', 'e')",
+                (f"tx{n}", f"2026-12-08T{hour}:00:00+00:00", qty,
+                 json.dumps([{"account": a, "amount": v} for a, v in postings])),
+            )
+        gate = {"gate": [{"reason": "VETOED", "probability": 0.2}]}
+        db.execute(
+            "INSERT INTO state_snapshots (revision, feed_cursor, state_json,"
+            " state_sha256, last_transaction_id, created_at_utc) VALUES"
+            " (1, 'c', ?, 'h', 'tx2', '2026-12-08T10:00:01+00:00')",
+            (json.dumps(gate),),
+        )
+
+    activity = agent_activity(path)
+
+    assert activity["held_qty"] == "2" and activity["fills_total"] == 3
+    newest, sold, bought = activity["fills"]  # newest first
+    assert (bought["side"], Decimal(bought["price"]), bought["phase"]) == ("BUY", 1000, "WARMUP")
+    assert (sold["side"], Decimal(sold["price"]), sold["fee"]) == ("SELL", 1100, "10")
+    assert Decimal(sold["gross_pnl"]) == 100 and sold["phase"] == "FORWARD"
+    assert Decimal(newest["price"]) == 1100 and newest["gross_pnl"] is None
+    assert activity["gate_decisions"] == [{"reason": "VETOED", "probability": 0.2}]
+    assert agent_activity(tmp_path / "missing.db") is None

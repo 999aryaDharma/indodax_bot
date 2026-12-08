@@ -688,6 +688,27 @@ class DurableAgentAdapter:
             "is_qualified": False,  # Running / rank != qualification
         }
 
+    def _results(self, record: AgentRecord) -> dict[str, Any]:
+        """Forward performance and activity from the agent's own store (detail view only: the
+        list stays cheap). An unreadable store is reported, never shown as zero."""
+        from indodax_lab.paper.agent_evidence import agent_activity, forward_evidence
+
+        store = self.factory._store_path(record.namespace)  # noqa: SLF001 - read-only open
+        try:
+            performance = forward_evidence(store, record.initial_cash)
+            activity = agent_activity(store)
+        except Exception as exc:  # noqa: BLE001 - the record itself is still worth showing
+            reason = f"AGENT_RESULTS_UNREADABLE:{type(exc).__name__}"
+            return {"performance": {"status": "UNAVAILABLE", "reason": reason}, "activity": None}
+        if performance is not None:
+            performance = {
+                key: str(value) if isinstance(value, Decimal) else value
+                for key, value in performance.items()
+                if key in {"forward_days", "closed_trades_count", "net_return", "max_drawdown",
+                           "win_rate", "marks_available", "missing_marks_reason"}
+            }
+        return {"performance": performance, "activity": activity}
+
     def register_from_candidate(
         self, payload: dict[str, Any], candidates: CandidateRegistry
     ) -> dict[str, Any]:
@@ -767,7 +788,7 @@ class DurableAgentAdapter:
                 self.factory.current(agent_id) if version is None
                 else self.factory.get(agent_id, version)
             )
-            return self._record_to_dict(record)
+            return {**self._record_to_dict(record), **self._results(record)}
         except AgentError as err:
             if "AGENT_NOT_FOUND" in str(err):
                 return None

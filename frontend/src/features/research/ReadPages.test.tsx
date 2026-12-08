@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ResearchReadPage } from "./ReadPages";
+import { AgentsResearchPage } from "./ResearchPages";
 // Synthetic TEST ONLY: ResearchItem, TournamentRankItem and seeded coverage contracts.
 const item = (id: string) => ({ id, name: id, status: "ACTIVE", metadata: { source: "TEST ONLY", digest: "a".repeat(64), reason: "<script>hostile</script>", private_secret: "HIDDEN" }, metrics: { equity: "10000000000000.00000000001", sharpe_ratio: null } });
 const list = (ids: string[], next_cursor: string | null = null) => ({ status: "AVAILABLE", data: { collection: "datasets", items: ids.map(item), next_cursor, total_count: 2 } });
@@ -208,6 +209,30 @@ describe("Research interactive reads", () => {
     await click("Start agent");
     expect(container.textContent).toContain("Agent start completed.");
     expect(fetcher).toHaveBeenCalledWith("/api/v1/research/agents/agent-ui-1/start", expect.objectContaining({ method: "POST" }));
+  });
+
+  it("shows an agent's forward performance, virtual fills and gate decisions", async () => {
+    const agentItem = { id: "agent-p", agent_id: "agent-p", status: "RUNNING", initial_cash: "500000" };
+    const detail = {
+      ...agentItem,
+      performance: { net_return: "0.0123", max_drawdown: "0.02", closed_trades_count: 1, win_rate: "1", forward_days: 1 },
+      activity: {
+        held_qty: "0", fills_total: 1,
+        fills: [{ at: "2026-12-08T13:00:00+00:00", pair: "btc_idr", side: "SELL", qty: "0.0001", price: "880000000", fee: "371", gross_pnl: "2191.8", phase: "FORWARD" }],
+        gate_decisions: [{ event_id: "e1", gate: "g", decision_ts: "2026-12-08T12:00:00+00:00", passed: false, probability: 0.21, threshold: 0.4, reason: "VETOED" }],
+      },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.includes("agents/agent-p")) return response({ status: "AVAILABLE", data: detail });
+      if (url.includes("agents?")) return response({ status: "AVAILABLE", data: { collection: "agents", items: [agentItem], next_cursor: null, total_count: 1 } });
+      return response({ status: "AVAILABLE", data: {} });
+    }));
+    await act(async () => root.render(<AgentsResearchPage />));
+    await vi.waitFor(() => expect(container.textContent).toContain("1.23%"));
+    expect(container.textContent).toContain("Rp 880,000,000");
+    expect(container.textContent).toContain("Rp 371");
+    expect(container.textContent).toContain("VETOED");
+    expect(container.textContent).toContain("0.210");
   });
 
   it("interacts with tournament leaderboard, qualification, shadow reconcile, and promotion export", async () => {

@@ -190,10 +190,17 @@ export function AgentsResearchPage() {
   const [selectedId, setSelectedId] = useState<string | null>(initialSelected);
   const action = useAction(agents.reload);
   const rows = agents.data?.data.items ?? [];
-  const found = rows.find((row) => researchIdentity(row) === selectedId);
-  const fetched = useDetail("agents", selectedId, found !== undefined);
-  const selected = found ?? fetched ?? rows[0];
+  const currentId = selectedId ?? (rows[0] ? researchIdentity(rows[0]) : null);
+  const found = rows.find((row) => researchIdentity(row) === currentId);
+  // Always fetched: only the detail carries the agent's performance, fills and gate calls.
+  const fetched = useDetail("agents", currentId, false);
+  const selected = fetched ?? found;
   const id = str(selected?.agent_id);
+  const performance = obj(selected?.performance);
+  const activity = obj(selected?.activity);
+  const fills = list(activity.fills).map(obj);
+  const gates = list(activity.gate_decisions).map(obj);
+  const pct = (value: unknown) => (value == null || value === "" ? "—" : `${(Number(value) * 100).toFixed(2)}%`);
 
   return (
     <Shell title="Agents" subtitle="Isolated forward-shadow agents: each owns its own virtual wallet, orders, ledger and risk state. No venue order authority." onRefresh={agents.reload} error={agents.error}>
@@ -216,7 +223,7 @@ export function AgentsResearchPage() {
             rowKey={researchIdentity}
             empty=""
             onRowClick={(row) => setSelectedId(researchIdentity(row))}
-            rowClass={(row) => (researchIdentity(row) === researchIdentity(selected) ? "is-current" : undefined)}
+            rowClass={(row) => (researchIdentity(row) === currentId ? "is-current" : undefined)}
             columns={[
               { label: "Agent", align: "mono", cell: (row) => str(row.agent_id) },
               { label: "Candidate", align: "mono", cell: (row) => str(row.candidate_id) },
@@ -255,6 +262,58 @@ export function AgentsResearchPage() {
               <p className="panel-note panel-note--pad">Restart keeps the same immutable candidate and resumes from the durable market-event cursor.</p>
             </Panel>
           </div>
+          <Panel title="Forward performance" meta="warmup replay excluded · taker fees since 2026-12-08 12:07 UTC · no slippage">
+            {Object.keys(performance).length === 0 ? (
+              <div className="panel-body"><p>{selected.performance === undefined ? "Loading…" : "No forward bar yet: nothing to measure."}</p></div>
+            ) : (
+              <Facts
+                rows={[
+                  ["Return since start", pct(performance.net_return)],
+                  ["Max drawdown", pct(performance.max_drawdown)],
+                  ["Closed forward trades", str(performance.closed_trades_count)],
+                  ["Win rate", performance.win_rate == null ? "— (no closed trade)" : pct(performance.win_rate)],
+                  ["Forward days", str(performance.forward_days)],
+                  ["Held now", `${str(activity.held_qty) || "0"} (base units)`],
+                ]}
+              />
+            )}
+          </Panel>
+          <Panel title="Virtual fills" meta={`${fills.length} newest of ${str(activity.fills_total) || 0}`}>
+            {fills.length === 0 ? (
+              <Empty title="No fill yet" text="The agent has not bought or sold. Entries appear here when its strategy (and gate) says so." />
+            ) : (
+              <GridTable
+                rows={fills}
+                rowKey={(row) => `${str(row.at)}-${str(row.side)}-${str(row.qty)}`}
+                empty=""
+                columns={[
+                  { label: "Bar (UTC)", align: "mono", cell: (row) => str(row.at).slice(0, 16).replace("T", " ") },
+                  { label: "Side", cell: (row) => statusBadge(str(row.side)) },
+                  { label: "Qty", align: "mono", cell: (row) => str(row.qty) },
+                  { label: "Price", align: "mono", cell: (row) => `Rp ${Number(str(row.price)).toLocaleString("en-US", { maximumFractionDigits: 0 })}` },
+                  { label: "Fee", align: "mono", cell: (row) => `Rp ${Number(str(row.fee)).toLocaleString("en-US")}` },
+                  { label: "Gross PnL", align: "mono", cell: (row) => (row.gross_pnl == null ? "—" : `Rp ${Number(str(row.gross_pnl)).toLocaleString("en-US", { maximumFractionDigits: 0 })}`) },
+                  { label: "Phase", cell: (row) => (row.phase === "WARMUP" ? <StatusBadge tone="warn">WARMUP (not counted)</StatusBadge> : <StatusBadge tone="good">FORWARD</StatusBadge>) },
+                ]}
+              />
+            )}
+          </Panel>
+          {gates.length > 0 && (
+            <Panel title="Model gate decisions" meta={`${gates.length} newest`}>
+              <GridTable
+                rows={gates}
+                rowKey={(row) => `${str(row.event_id)}-${str(row.gate)}`}
+                empty=""
+                columns={[
+                  { label: "Bar (UTC)", align: "mono", cell: (row) => str(row.decision_ts).slice(0, 16).replace("T", " ") },
+                  { label: "Result", cell: (row) => (row.passed ? <StatusBadge tone="good">PASSED</StatusBadge> : <StatusBadge tone="warn">VETOED</StatusBadge>) },
+                  { label: "Probability", align: "mono", cell: (row) => (row.probability == null ? "—" : Number(row.probability).toFixed(3)) },
+                  { label: "Threshold", align: "mono", cell: (row) => (row.threshold == null ? "—" : Number(row.threshold).toFixed(3)) },
+                  { label: "Reason", cell: (row) => str(row.reason) },
+                ]}
+              />
+            </Panel>
+          )}
           <Panel title="Qualification evidence" actions={selected.is_qualified ? <StatusBadge tone="good">QUALIFIED</StatusBadge> : <StatusBadge tone="warn">NOT QUALIFIED</StatusBadge>}>
             <div className="panel-body">
               <p>Qualification is decided by the backend from forward age, closed trades and clean operations. Rank and production eligibility are different things.</p>
