@@ -17,9 +17,9 @@ Guarantees (CONTRACTS.md):
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from typing import Any
 
 from indodax_lab.backtest.costs import OrderSide
@@ -77,8 +77,12 @@ class RuntimeKernel:
         feature_window: int = 50,
         audit_limit: int | None = None,
         keep_positions: bool = False,
+        fee_rates: Mapping[OrderSide, Decimal] | None = None,
     ) -> None:
         self._candidate = candidate_runtime
+        # Taker rate per side charged on each simulated fill (forward shadow). Experiments leave
+        # it None: their reports estimate fees afterwards and must not count them twice.
+        self._fee_rates = fee_rates or {}
         self._store = store
         self._oms_store = oms_store
         self._venue = venue
@@ -283,6 +287,10 @@ class RuntimeKernel:
             side=order.side,
             qty=executed,
             price=Decimal(str(outcome["price"])),
+            # IDR fees round up to the whole rupiah: never cheaper than the venue would charge.
+            fees=(
+                executed * Decimal(str(outcome["price"])) * self._fee_rates.get(order.side, 0)
+            ).to_integral_value(rounding=ROUND_CEILING),
             timestamp=self._market_time(event),
         )
         revision = self._store.apply_fill(fill, revision).revision

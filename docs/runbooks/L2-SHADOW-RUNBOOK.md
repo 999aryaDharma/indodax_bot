@@ -31,8 +31,10 @@ Fixed on the way:
 The shadow tournament (Research → Tournament, Shadow arena; 6 cohorts `cohort-mvp-<pair>` and
 `cohort-ml-<pair>`) reads each agent's RUNNING version and computes return, drawdown and closed
 trades from the agent's own store (`paper/agent_evidence.py`, read-only). Bars that closed before
-the agent's first event are warmup: the virtual trades on them are not counted. Simulated fills
-post fee 0 today, so these returns are gross. Portfolio Shadow is one run by design: the exact
+the agent's first event are warmup: the virtual trades on them are not counted. Since
+2026-12-08 ~12:30Z every simulated fill pays the schedule's taker fee (`configs/costs`, buy
+0.2111% / sell 0.4211%; `run` refuses to start if the schedule cannot be read). Fills still take
+the exact close or stop price: no slippage is modelled, so returns stay optimistic. Portfolio Shadow is one run by design: the exact
 Production set (BTC-C07, ETH-C02, SOL-C02) on one shared pool, replayed over history.
 
 To add agents later, use the same backup → Lenovo → restore path. The feed warms up a late

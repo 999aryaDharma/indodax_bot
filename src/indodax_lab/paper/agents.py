@@ -32,14 +32,16 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
+from indodax_lab.backtest.costs import OrderSide
 from indodax_lab.contracts.identity import ArtifactRef, manifest_digest
 from indodax_lab.contracts.workbench import AgentManifest
 from indodax_lab.execution.state_store import (
@@ -126,8 +128,10 @@ class AgentFactory:
         max_agents: int | None = None,
         clock: Callable[[], datetime] | None = None,
         book_keeping: bool = True,
+        fee_rates: Mapping[OrderSide, Decimal] | None = None,
     ) -> None:
         self._root = Path(root)
+        self._fee_rates = fee_rates  # charged on every simulated fill of every agent
         # False: intents pass unsized and fills arrive only through `apply_fill` (a venue that
         # reports executions later). True: sized entries, simulator fills settled, exits armed.
         self._book_keeping = book_keeping
@@ -322,6 +326,7 @@ class AgentFactory:
             ),
             audit_limit=5000,
             keep_positions=self._book_keeping,
+            fee_rates=self._fee_rates,
         )
         self._rehydrate_kernel(kernel, store, agent_id)
         self._kernels[key] = kernel

@@ -171,3 +171,23 @@ def test_order_and_fill_times_are_market_time_not_collection_time(tmp_path) -> N
     (stamp,) = kernel.order_times.values()
     assert stamp == (T0 + timedelta(hours=20)).isoformat()
     assert kernel.window["end"] == stamp
+
+
+def test_a_forward_shadow_pays_the_taker_fee_of_each_side(tmp_path) -> None:
+    """Shadow evidence charged nothing; with the venue's rates each fill pays, rounded up."""
+    store = ExecutionStateStore(tmp_path / "ns.db", namespace="ns", initial_cash=CASH)
+    kernel = RuntimeKernel(
+        candidate_runtime=_Candidate({20}),
+        store=store,
+        venue=SimulatorVenueAdapter(clock=lambda: T0),
+        venue_name="simulator",
+        risk_stage=research_risk_stage(CASH),
+        keep_positions=True,
+        fee_rates={OrderSide.BUY: Decimal("0.002111"), OrderSide.SELL: Decimal("0.004211")},
+    )
+    for seq in range(1, 21):
+        kernel.process(_event(seq, "10000"))
+    kernel.process(_event(21, "9750", low="9700"))
+    buy_fee = Decimal("264")  # 125000 x 0.2111% = 263.875, up to the rupiah
+    sell_fee = Decimal("514")  # 121875 x 0.4211% = 513.21
+    assert store.restore().cash == CASH - Decimal("125000") - buy_fee + Decimal("121875") - sell_fee

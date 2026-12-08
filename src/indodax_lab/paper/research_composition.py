@@ -12,12 +12,14 @@ Research only: no credentials, no venue, no Production state.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from indodax_lab.backtest.costs import OrderSide
 from indodax_lab.contracts.identity import ArtifactRef
 from indodax_lab.contracts.workbench import VerifiedRuntimePlan
 from indodax_lab.evaluation.candidates import CandidateRegistry
@@ -193,6 +195,7 @@ def build_agent_factory(
     config_dir: Path = STRATEGY_CONFIG_DIR,
     candidates: CandidateRegistry | None = None,
     context_provider: Callable[[str], Any] | None = None,
+    fee_rates: Mapping[OrderSide, Decimal] | None = None,
 ) -> AgentFactory:
     """The agent factory of a research root, with candidate-resolved strategy behavior."""
     root = Path(research_root)
@@ -218,6 +221,7 @@ def build_agent_factory(
         candidate_resolver=bind_candidate,
         behavior_resolver=resolver,
         clock=clock,
+        fee_rates=fee_rates,
     )
     resolver.bind(factory)
     return factory

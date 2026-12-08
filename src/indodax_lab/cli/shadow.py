@@ -20,6 +20,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import TextIO
 
+#: The venue's time-valid fee schedule (relative to the working directory, like configs/strategies).
+COST_SCHEDULE = Path("configs/costs/indodax_idr_v1.yaml")
+
 
 def _factory_for(root: Path):
     from indodax_lab.paper.agents import AgentFactory
@@ -133,7 +136,24 @@ def main(
         from indodax_lab.runtime.live_context import CausalContextHistory
 
         args.context = CausalContextHistory()
-        factory = build_agent_factory(args.research_root, context_provider=args.context.context)
+        rates = None
+        if args.subcommand == "run":
+            # Forward evidence pays the venue's taker fees; unknown fees are a gate, not zero.
+            # Resolved at start: a run lasts at most a day, the next run reads the schedule again.
+            from indodax_lab.backtest.costs import OrderSide
+            from indodax_lab.web.fee_rates import resolve_fee_rates
+
+            resolved = resolve_fee_rates(COST_SCHEDULE)
+            if "blocked" in resolved:
+                stdout.write(json.dumps({"ok": False, "error": resolved["blocked"]}) + "\n")
+                return 2
+            rates = {
+                OrderSide.BUY: Decimal(resolved["buy_rate"]),
+                OrderSide.SELL: Decimal(resolved["sell_rate"]),
+            }
+        factory = build_agent_factory(
+            args.research_root, context_provider=args.context.context, fee_rates=rates
+        )
         args.root = args.research_root / "agents"
         args.composed = True
     else:
