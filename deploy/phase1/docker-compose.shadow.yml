@@ -19,7 +19,8 @@ services:
     # Research sheds before Production: a hard cap of its own, so an OOM kills only this stack.
     # 17 agents, 14 of them model-gated with one sandboxed model worker each (ADR-015);
     # ~1.4 GiB measured at the end of the first warmup on ASUS.
-    mem_limit: 2g
+    # +4 TA+DL agents (one ONNX sandbox worker each) on 2026-12-08: 21 agents.
+    mem_limit: 3g
     cpus: 0.5
     # A run must be bounded; restart re-runs it daily (SIGTERM stops at a poll boundary).
     command: ["python", "-m", "indodax_lab.cli.shadow", "--research-root", "/research", "run",

@@ -53,7 +53,8 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: 512m
+    # Runs Workbench backtests too (a gate model in its sandbox): 1g, but only half a CPU.
+    mem_limit: 1g
     cpus: 0.5
     volumes:
       # Same restore version as the shadow stack (deploy/phase1/.env). The shadow feed is the only
