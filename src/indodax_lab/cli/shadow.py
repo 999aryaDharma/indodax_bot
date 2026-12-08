@@ -218,8 +218,12 @@ def main(
 
 
 def _run_feed(args, factory, stdout: TextIO, fetch_factory) -> int:
+    import logging
     import signal
     import threading
+
+    # The container's only log: one line per cycle that published bars or failed, plus faults.
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
     from indodax_lab.paper.live_feed import (
         BoundedShadowFeed,

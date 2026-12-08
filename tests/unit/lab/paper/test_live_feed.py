@@ -244,6 +244,39 @@ def test_a_stop_request_ends_the_run_gracefully(tmp_path: Path) -> None:
     assert feed.run().stopped_by == "STOP_REQUESTED"
 
 
+def test_sigterm_mid_cycle_stops_between_bars_and_the_next_run_resumes(tmp_path: Path) -> None:
+    """A warmup cycle ran ~1 h, far past Docker's 30 s grace; stop is now checked per bar."""
+    bars = {"btc_idr": hourly("btc_idr", range(1, 6))}
+    stop = threading.Event()
+    feed, factory, _, seen, _ = build(tmp_path, bars, stop=stop, max_cycles=1)
+    add_agent(factory, "a-btc", "indodax:public:BTC/IDR:1h")
+    factory._resolve_behavior = lambda _id: (  # noqa: SLF001 - stop arrives during bar 1
+        lambda event, _state: (seen.append(event.sequence), stop.set(), ())[-1]
+    )
+    feed.run()
+    assert seen == [1]
+    again, factory2, _, seen2, _ = build(tmp_path, bars, max_cycles=1)
+    again.run()
+    assert [s for _a, _e, s in seen2] == [2, 3]  # nothing replayed, nothing skipped
+
+
+def test_a_cycle_that_publishes_or_fails_is_logged(tmp_path: Path, caplog) -> None:
+    """docker logs of the shadow container were empty: cycle errors were dropped."""
+    import logging
+
+    bars = {"btc_idr": hourly("btc_idr", range(1, 6))}
+    feed, factory, _, _, _ = build(tmp_path, bars, max_cycles=2)
+    add_agent(factory, "a-btc", "indodax:public:BTC/IDR:1h")
+    with caplog.at_level(logging.INFO, logger="indodax_lab.paper.live_feed"):
+        feed.run()  # cycle 1 publishes, cycle 2 is a quiet poll
+        failing, _f, broken, _s, _c = build(tmp_path, bars, max_cycles=1)
+        broken.fail = TimeoutError()
+        failing.run()
+    lines = [r.getMessage() for r in caplog.records]
+    assert len(lines) == 2, lines
+    assert "3 bars published" in lines[0] and "btc_idr:TimeoutError" in lines[1]
+
+
 def test_without_running_agents_it_makes_no_requests(tmp_path: Path) -> None:
     bars = {"btc_idr": hourly("btc_idr", range(1, 6))}
     feed, factory, source, _, _ = build(tmp_path, bars, max_cycles=1)

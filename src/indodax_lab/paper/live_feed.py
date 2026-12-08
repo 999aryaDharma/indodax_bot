@@ -270,6 +270,8 @@ class BoundedShadowFeed:
         cursors = dict(self._state.cursors)
         sequence = self._state.sequence
         for pair in self._pairs:
+            if self._stop.is_set():
+                break  # SIGTERM: every published bar is saved, the next run resumes from cursors
             identity = feed_identity(pair, self._interval)
             agents = self._factory.agents_for_feed(identity)
             if not agents or not self._request_allowed():
@@ -320,6 +322,8 @@ class BoundedShadowFeed:
                         self._process(record, event, report)
                     self._state.save(sequence=sequence, cursors=cursors)
             for candle in ordered:
+                if self._stop.is_set():
+                    break  # between bars only: each bar reaches every agent or none
                 sequence += 1
                 event = self._event(candle, sequence, identity)
                 if self._context is not None:
@@ -362,6 +366,14 @@ class BoundedShadowFeed:
                 total.stopped_by = stopped
                 return total
             cycle = self.run_cycle()
+            if cycle.events_published or cycle.errors:  # quiet polls stay out of the log
+                logger.info(
+                    "feed cycle: %d bars published, %d requests, cursors %s, errors %s",
+                    cycle.events_published,
+                    cycle.requests,
+                    {pair: str(at) for pair, at in self._state.cursors.items()},
+                    cycle.errors or "none",
+                )
             total.cycles += 1
             total.requests += cycle.requests
             total.events_published += cycle.events_published
