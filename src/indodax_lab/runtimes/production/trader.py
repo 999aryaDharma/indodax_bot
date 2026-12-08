@@ -229,6 +229,7 @@ def compose(
 def run(env: Mapping[str, str]) -> int:
     import uvicorn
 
+    from indodax_lab.api.services.observation_cycle import start_observation_thread
     from indodax_lab.paper.live_feed import BoundedShadowFeed, FeedStateStore, public_candle_fetcher
 
     root = state_root_from_env(env)
@@ -262,16 +263,24 @@ def run(env: Mapping[str, str]) -> int:
     threads = [threading.Thread(target=feed.run, name="feed", daemon=True),
                threading.Thread(target=sync_loop, name="sync", daemon=True)]
 
+    observers: list[threading.Event] = []
+
     @app.on_event("startup")
     def _start() -> None:
         for thread in threads:
             thread.start()
         if runner is not None:
             runner.start()
+        # Equity history, incidents (and their Telegram escalation) and the audit trail are fed
+        # by this cycle. Each tick reads the venue account, so it runs at half the sync rate.
+        seconds = float(env.get("OBSERVATION_SAMPLE_SECONDS") or 30)
+        observers.append(start_observation_thread(app, seconds)[1])
 
     @app.on_event("shutdown")
     def _stop() -> None:
         stop.set()
+        for observer in observers:
+            observer.set()
         if runner is not None:
             runner.stop()
         for thread in threads:

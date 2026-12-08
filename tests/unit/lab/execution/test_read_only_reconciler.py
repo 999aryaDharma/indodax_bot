@@ -186,3 +186,27 @@ def test_ledger_fill_absent_from_venue_history_halts():
     assert "LEDGER_FILL_MISSING_AT_VENUE" in {
         issue.code for issue in report.issues
     }
+
+
+def _clock_report(server_time: datetime, received: datetime):
+    ledger = ResearchLedger(initial_cash=Decimal("100000"), init_timestamp=NOW)
+    account = VenueAccountSnapshot(server_time=server_time, balances=_account().balances)
+    service = PrivateReadOnlyReconciliationService(
+        FakeReadOnlyClient(account=account), clock=lambda: received
+    )
+    return service.run(
+        ledger=ledger, tracked_pairs=("btc_idr",), expected_open_order_ids=frozenset(),
+        fill_window_start_ms=int((NOW - timedelta(minutes=5)).timestamp() * 1000),
+        evaluation_time=NOW, history_limit=10,
+    )
+
+
+def test_a_venue_stamp_from_a_slow_round_trip_is_not_a_clock_ahead():
+    """The cycle's time is taken before its venue calls; the account answer can come seconds on."""
+    report = _clock_report(NOW + timedelta(seconds=3), received=NOW + timedelta(seconds=3.4))
+    assert report.status == ReconciliationStatus.HEALTHY
+
+
+def test_a_venue_stamp_ahead_of_its_own_arrival_is_still_a_clock_ahead():
+    report = _clock_report(NOW + timedelta(seconds=5), received=NOW + timedelta(seconds=3))
+    assert [i.code for i in report.issues] == ["VENUE_CLOCK_AHEAD"]

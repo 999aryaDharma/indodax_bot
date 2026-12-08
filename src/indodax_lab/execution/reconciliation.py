@@ -94,7 +94,9 @@ class ReconciliationEngine:
         expected_recent_fill_ids: Set[str] = frozenset(),
         tracked_pairs: Sequence[str] | None = None,
         evaluation_time: datetime,
+        account_received_at: datetime | None = None,
     ) -> ReconciliationReport:
+        """``account_received_at``: when the account snapshot arrived, if after evaluation_time."""
         if evaluation_time.tzinfo is None or evaluation_time.utcoffset() != timedelta(0):
             raise ValueError("UTC_TIMEZONE_AWARE_REQUIRED:evaluation_time")
 
@@ -109,13 +111,17 @@ class ReconciliationEngine:
             age = timedelta.max
         else:
             age = evaluation_time - account.server_time
-        if age < -timedelta(seconds=1):
+        # The venue stamps the snapshot when it answers, which can be seconds after the cycle's
+        # evaluation time; "ahead" is judged against when the answer arrived, not when we asked.
+        received = max(evaluation_time, account_received_at or evaluation_time)
+        if age != timedelta.max and received - account.server_time < -timedelta(seconds=1):
             issues.append(
                 ReconciliationIssue(
                     code="VENUE_CLOCK_AHEAD",
                     detail=(
-                        f"venue snapshot is {-age.total_seconds():.3f}s "
-                        "ahead of evaluation clock"
+                        f"venue snapshot is "
+                        f"{(account.server_time - received).total_seconds():.3f}s "
+                        "ahead of the local clock at receipt"
                     ),
                 )
             )

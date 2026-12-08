@@ -271,7 +271,7 @@ class LiveTrader:
             manager = PortfolioRiskManager(LIVE_RISK_POLICY, self.ledger.cash, now)
         self.risk_engine.risk_manager = manager
         self.coordinator = DurableReconciliationCoordinator(
-            service=PrivateReadOnlyReconciliationService(client=self.client),
+            service=PrivateReadOnlyReconciliationService(client=self.client, clock=self.clock),
             cursor_store=self.cursors,
             scope_id=SCOPE_ID,
             fill_ingester=VenueFillIngester(

@@ -789,3 +789,46 @@ def test_cross_pair_entries_without_a_stop_are_refused(world, tmp_path: Path) ->
     trader.process("rot-c04", _bar(now_bar, world.exchange.price["eth_idr"], pair="eth_idr"))
     assert not trader.approvals.get_all()
     assert trader.status["rot-c04"].reason == "STOP_LOSS_REQUIRED"
+
+
+def test_the_trader_feeds_incidents_equity_and_audit_while_it_serves(monkeypatch, tmp_path):
+    """The stores exist only to be fed: without the observation cycle no incident ever opens."""
+    import types
+
+    import uvicorn
+    from fastapi import FastAPI
+
+    from indodax_lab.api.services import observation_cycle
+    from indodax_lab.paper import live_feed
+    from indodax_lab.runtimes.production import trader as module
+
+    app = FastAPI()
+    fake = types.SimpleNamespace(start=lambda: None, sync=lambda: None, pairs=("btc_idr",),
+                                 context=None)
+    lock = types.SimpleNamespace(acquire=lambda: lock, release=lambda: None)
+    started: list = []
+
+    def observe(app_, seconds):
+        stop = __import__("threading").Event()
+        started.append((app_, seconds, stop))
+        return None, stop
+
+    monkeypatch.setattr(module, "compose", lambda env: (app, fake, None))
+    monkeypatch.setattr(module, "SingleWriterLock", lambda root: lock)
+    monkeypatch.setattr(observation_cycle, "start_observation_thread", observe)
+    monkeypatch.setattr(live_feed, "BoundedShadowFeed", lambda *a, **k: types.SimpleNamespace(
+        run=lambda: None))
+    monkeypatch.setattr(live_feed, "public_candle_fetcher", lambda *a, **k: None)
+
+    def serve(app_, **_kw):
+        for handler in app_.router.on_startup:
+            handler()
+        assert [(a, s) for a, s, _ in started] == [(app, 30.0)]
+        for handler in app_.router.on_shutdown:
+            handler()
+
+    monkeypatch.setattr(uvicorn, "run", serve)
+    monkeypatch.setattr(module, "state_root_from_env", lambda env: tmp_path)
+    module.run({})
+
+    assert started[0][2].is_set()  # stopped with the server

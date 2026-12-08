@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence, Set
-from datetime import datetime, timedelta
+from collections.abc import Callable, Sequence, Set
+from datetime import UTC, datetime, timedelta
 
 from indodax_lab.backtest.ledger import ResearchLedger
 from indodax_lab.execution.indodax_readonly import IndodaxReadOnlyClient
@@ -22,9 +22,11 @@ class PrivateReadOnlyReconciliationService:
         self,
         client: IndodaxReadOnlyClient,
         engine: ReconciliationEngine | None = None,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.client = client
         self.engine = engine or ReconciliationEngine()
+        self.clock = clock
 
     def run(
         self,
@@ -59,6 +61,7 @@ class PrivateReadOnlyReconciliationService:
             raise ValueError("FILL_WINDOW_EXCEEDS_INDODAX_7_DAY_LIMIT")
 
         account = self.client.get_account_snapshot()
+        received = self.clock()
         venue_orders = []
         venue_fills = []
         saturated_pairs: list[str] = []
@@ -97,6 +100,7 @@ class PrivateReadOnlyReconciliationService:
             expected_recent_fill_ids=expected_recent_fill_ids,
             tracked_pairs=tuple(tracked_pairs),
             evaluation_time=evaluation_time,
+            account_received_at=received,
         )
         if not saturated_pairs:
             return report
