@@ -164,6 +164,16 @@ def _oms_order(
     )
 
 
+def test_simulator_venue_order_ids_survive_a_process_restart() -> None:
+    """A restarted agent gets a fresh simulator; its first fill must not reuse an old fill id."""
+    from indodax_lab.execution.simulator_venue import SimulatorVenueAdapter
+
+    before = SimulatorVenueAdapter().submit_order(_oms_order("ord_a"))
+    after_restart = SimulatorVenueAdapter().submit_order(_oms_order("ord_b"))
+    assert before.order_id != after_restart.order_id
+    assert SimulatorVenueAdapter().submit_order(_oms_order("ord_a")).order_id == before.order_id
+
+
 def test_rp_04_2() -> None:
     """RP-04-AC2: wrapper/factory cannot inject a live writer into research."""
     from indodax_lab.execution.indodax_trading import IndodaxTradingVenue

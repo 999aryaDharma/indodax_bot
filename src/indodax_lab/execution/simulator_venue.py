@@ -57,7 +57,6 @@ class SimulatorVenueAdapter(TradingVenue):
     ) -> None:
         self._outcome = outcome or SimulatedOutcome()
         self._clock = clock or (lambda: datetime.now(UTC))
-        self._sequence = 0
         self._receipts: dict[str, VenueOrder] = {}
 
     def submit_order(self, order: OmsOrder) -> VenueOrder:
@@ -72,7 +71,6 @@ class SimulatorVenueAdapter(TradingVenue):
             )
         if order.limit_price is None or order.limit_price <= 0:
             raise ValueError("SIMULATED_LIMIT_PRICE_REQUIRED: positive limit_price")
-        self._sequence += 1
         price = outcome.fill_price or order.limit_price
         if outcome.kind == "PARTIAL":
             if outcome.fill_qty <= 0 or outcome.fill_qty >= order.desired_qty:
@@ -85,7 +83,8 @@ class SimulatorVenueAdapter(TradingVenue):
             executed = order.desired_qty
         now = self._clock()
         receipt = VenueOrder(
-            order_id=f"sim_{self._sequence:06d}",
+            # From the order, not the counter: a restarted agent's store already holds sim_000001.
+            order_id=f"sim_{order.client_order_id}",
             client_order_id=order.client_order_id,
             pair=order.pair,
             side=order.side,

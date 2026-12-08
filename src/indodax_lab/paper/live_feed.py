@@ -164,6 +164,7 @@ class BoundedShadowFeed:
         self._context_span = timedelta(days=context_days)
         self._context_chunk = self._step * context_chunk_bars
         self._context_warm: set[str] = set()
+        self._started: set[tuple[str, str]] = set()
 
     # -- one cycle -------------------------------------------------------------------------
 
@@ -235,6 +236,23 @@ class BoundedShadowFeed:
             start = chunk_end
         self._context_warm.add(pair)
 
+    def _process(self, record: Any, event: Any, report: CycleReport) -> None:
+        try:
+            self._factory.process(record.agent_id, event, record.version)
+        except Exception as exc:  # noqa: BLE001 - one agent's fault stops only itself
+            report.agent_faults.append(f"{record.agent_id}:{type(exc).__name__}")
+            logger.warning("agent %s fault: %s", record.agent_id, exc)
+
+    def _fresh(self, record: Any) -> bool:
+        """True while the agent's own store has processed no event (the row cursor lags)."""
+        key = (record.agent_id, record.version)
+        if key in self._started:
+            return False
+        if self._factory.get_store(record.agent_id, record.version).restore().feed_cursor is None:
+            return True
+        self._started.add(key)
+        return False
+
     def run_cycle(self) -> CycleReport:
         report = CycleReport()
         now = self._clock()
@@ -258,7 +276,12 @@ class BoundedShadowFeed:
             self._await_spacing()
             cursor = cursors.get(pair)
             horizon = self._floor(now)
+            # An agent registered after this pair's feed started gets the warmup bars on its own;
+            # the others already saw them (resending would conflict with their stored events).
+            late = [r for r in agents if cursor is not None and self._fresh(r)]
             start = cursor if cursor is not None else horizon - self._step * self._warmup
+            if late and self._warmup:
+                start = cursor - self._step * self._warmup
             self._requests += 1
             report.requests += 1
             self._last_request = self._clock()
@@ -276,17 +299,22 @@ class BoundedShadowFeed:
                 ordered = ordered[-self._warmup :]
             elif cursor is None:
                 ordered = []
+            else:
+                seen = [c for c in ordered if c.close_time <= cursor][-self._warmup :]
+                ordered = [c for c in ordered if c.close_time > cursor]
+                for candle in seen if late else ():
+                    sequence += 1
+                    event = self._event(candle, sequence, identity)
+                    for record in late:  # context already holds these bars: not added again
+                        self._process(record, event, report)
+                    self._state.save(sequence=sequence, cursors=cursors)
             for candle in ordered:
                 sequence += 1
                 event = self._event(candle, sequence, identity)
                 if self._context is not None:
                     self._context.add(event.observation)
                 for record in agents:
-                    try:
-                        self._factory.process(record.agent_id, event, record.version)
-                    except Exception as exc:  # noqa: BLE001 - one agent's fault stops only itself
-                        report.agent_faults.append(f"{record.agent_id}:{type(exc).__name__}")
-                        logger.warning("agent %s fault: %s", record.agent_id, exc)
+                    self._process(record, event, report)
                 cursors[pair] = candle.close_time
                 self._state.save(sequence=sequence, cursors=cursors)
                 report.events_published += 1

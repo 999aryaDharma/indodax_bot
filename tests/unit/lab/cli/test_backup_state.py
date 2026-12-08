@@ -41,6 +41,22 @@ def test_backup_bundle_holds_a_consistent_copy_of_every_state_file(tmp_path: Pat
     assert sorted(p.relative_to(state).as_posix() for p in state.rglob("*")) == before
 
 
+def test_a_restored_root_backs_up_into_a_bundle_that_restores_again(tmp_path: Path) -> None:
+    from indodax_lab.operations.restore import restore_snapshot_bundle
+
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "mode.json").write_text("{}", encoding="utf-8")
+    roots = []
+    for hop in ("a", "b"):
+        out = io.StringIO()
+        assert main(["--source", str(state), "--out-root", str(tmp_path / hop)], stdout=out) == 0
+        bundle = json.loads(out.getvalue())["bundle"]
+        state = Path(restore_snapshot_bundle(bundle, tmp_path / f"restored-{hop}").target_root)
+        roots.append(state)
+    assert (roots[-1] / "mode.json").read_text(encoding="utf-8") == "{}"
+
+
 def test_missing_source_fails_closed_without_creating_a_bundle(tmp_path: Path) -> None:
     out = io.StringIO()
     code = main(
@@ -65,5 +81,9 @@ def test_timer_runs_the_backup_job_of_the_phase1_compose_file() -> None:
     assert "systemctl enable --now indodax-production-backup.timer" in installer
     job = compose[compose.index("  backup:") :]
     assert "indodax_lab.cli.backup_state" in job
-    assert ":/state:ro" in job  # the job can never write Production state
+    # A cleanly closed WAL database has no -shm, and SQLite cannot open it on a :ro mount
+    # (seen on ASUS 2026-12-08): the mount is rw, the read-only guarantee is the URI mode.
+    assert re.search(r"^      - \S+:/state$", job, re.MULTILINE)
+    backup_src = Path(__file__).resolve().parents[4] / "src/indodax_lab/operations/backup.py"
+    assert "?mode=ro" in backup_src.read_text(encoding="utf-8")
     assert 'profiles: ["jobs"]' in job  # never started by a plain `docker compose up`

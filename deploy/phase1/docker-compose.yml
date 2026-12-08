@@ -79,7 +79,9 @@ services:
     command: ["python", "-m", "indodax_lab.cli.backup_state", "--source", "/state",
               "--out-root", "/backups", "--host", "asus"]
     volumes:
-      - ${INDODAX_STATE_DIR:-/var/lib/indodax/production}:/state:ro
+      # Not :ro: SQLite cannot open a cleanly closed WAL database (no -shm) on a read-only mount.
+      # The job opens every source with `mode=ro` (operations/backup.py), so it still never writes.
+      - ${INDODAX_STATE_DIR:-/var/lib/indodax/production}:/state
       - ${INDODAX_BACKUP_DIR:-/var/backups/indodax/production}:/backups
 
 volumes:

@@ -304,6 +304,9 @@ def create_backup_bundle(
     if bundle_dir.exists() and any(bundle_dir.iterdir()):
         raise ValueError(f"BUNDLE_OUTPUT_NOT_EMPTY:{bundle_dir}")
 
+    # The bundle's own manifest path: a member there would be overwritten and fail every restore.
+    if "transfer_manifest.json" in canonical_members:
+        raise ValueError("RESERVED_BUNDLE_PATH:transfer_manifest.json")
     files_to_copy: dict[str, Path] = {}
     for rel_path_str in canonical_members:
         source_path = _assert_no_symlink_path(src_root, rel_path_str)

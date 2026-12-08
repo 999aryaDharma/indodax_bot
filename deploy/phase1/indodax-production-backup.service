@@ -1,6 +1,6 @@
 # L3/L4: one verified backup bundle of the Production state root. UNVERIFIED: written without a
 # Docker engine; the host has no Python 3.11, so the job runs in the Phase 1 image. Reads the
-# state read-only (see the `backup` service in docker-compose.yml); never deletes old bundles.
+# state with read-only SQLite handles (see the `backup` service in docker-compose.yml); never deletes old bundles.
 [Unit]
 Description=Indodax Production state backup (verified bundle)
 After=docker.service

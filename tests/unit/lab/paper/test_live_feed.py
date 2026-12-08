@@ -168,6 +168,28 @@ def test_the_cursor_persists_so_a_restart_never_replays_or_skips(tmp_path: Path)
     assert seen[-1][2] == 4  # sequence continues, not restarted
 
 
+def test_an_agent_added_later_is_warmed_up_alone_and_then_joins_the_live_bars(
+    tmp_path: Path,
+) -> None:
+    bars = {"btc_idr": hourly("btc_idr", range(1, 6))}
+    feed, factory, _, seen, clock = build(tmp_path, bars)
+    add_agent(factory, "a-old", "indodax:public:BTC/IDR:1h")
+    feed.run_cycle()
+    add_agent(factory, "a-new", "indodax:public:BTC/IDR:1h")
+    seen.clear()
+
+    feed.run_cycle()  # no new bar: only the newcomer gets the last 3 closed bars
+    assert [(a, e) for a, e, _ in seen] == [
+        ("a-new", f"evt_btc_idr_1h_{int((T0 + timedelta(hours=h)).timestamp())}") for h in (3, 4, 5)
+    ]
+    seen.clear()
+    clock.now += timedelta(hours=1)
+    bars["btc_idr"].append(candle("btc_idr", T0 + timedelta(hours=6)))
+    feed.run_cycle()
+    assert sorted(a for a, _, _ in seen) == ["a-new", "a-old"]  # one new bar, both, no rewarm
+    assert all(factory.get(a).lifecycle == "RUNNING" for a in ("a-old", "a-new"))
+
+
 def test_an_in_progress_bar_is_never_published(tmp_path: Path) -> None:
     bars = {"btc_idr": hourly("btc_idr", range(1, 6))}
     feed, factory, _, seen, clock = build(tmp_path, bars)

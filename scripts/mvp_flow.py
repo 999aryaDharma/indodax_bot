@@ -136,7 +136,9 @@ def _candidate(client: TestClient, experiment_id: str) -> dict[str, Any]:
     return packaged
 
 
-def _agent(client: TestClient, agent_id: str, candidate: dict, pair: str) -> dict[str, Any]:
+def _agent(
+    client: TestClient, agent_id: str, candidate: dict, pair: str, cohort_id: str | None = None
+) -> dict[str, Any]:
     existing = {item["agent_id"]: item for item in _items(client, "agents")}
     if agent_id not in existing:
         _ok(
@@ -149,7 +151,7 @@ def _agent(client: TestClient, agent_id: str, candidate: dict, pair: str) -> dic
                     "pair": pair,
                     "interval": INTERVAL,
                     "initial_virtual_cash": VIRTUAL_CASH,
-                    "cohort_id": f"cohort-mvp-{pair}",
+                    "cohort_id": cohort_id or f"cohort-mvp-{pair}",
                 },
             ),
             f"register {agent_id}",
@@ -157,13 +159,16 @@ def _agent(client: TestClient, agent_id: str, candidate: dict, pair: str) -> dic
     return _ok(client.post(f"/research/agents/{agent_id}/start"), f"start {agent_id}")
 
 
-def _cohort(client: TestClient, pair: str, agent_id: str) -> str:
-    cohort_id = f"cohort-mvp-{pair}"
+def _cohort(
+    client: TestClient, pair: str, agent_id: str, cohort_id: str | None = None,
+    agent_ids: list[str] | None = None,
+) -> str:
+    cohort_id = cohort_id or f"cohort-mvp-{pair}"
     response = client.post(
         "/research/tournament/cohorts",
         json={
             "cohort_id": cohort_id,
-            "agent_ids": [agent_id],
+            "agent_ids": agent_ids or [agent_id],
             "pair": pair,
             "universe": [pair],
             "initial_virtual_cash": VIRTUAL_CASH,
@@ -306,12 +311,70 @@ def run_mvp_flow(state_root: Path, *, repo_root: Path = ROOT) -> dict[str, Any]:
     return report
 
 
+def run_model_agents(state_root: Path) -> list[dict[str, Any]]:
+    """Every runnable veto model of a pair gates that pair's C02/C07: experiment, candidate, agent.
+
+    Needs models already installed in the root (`scripts/install_models.py`). Model-gated agents
+    of one pair form their own cohort (`cohort-ml-<pair>`): late entrants never join a pinned one.
+    """
+    from scripts.bootstrap_first_launch import register_gated_pipelines
+
+    root = Path(state_root).resolve()
+    register_gated_pipelines(root)
+    rows: list[dict[str, Any]] = []
+    app = create_local_research_app(root, enable_experiments=True, enable_lifecycle=True)
+    with TestClient(app) as client:
+        gated = sorted(
+            item["manifest"]["pipeline_id"]
+            for item in _items(client, "pipelines")
+            if item.get("artifact_ref") and item["manifest"]["pipeline_id"].count("_") == 3
+        )
+        by_pair: dict[str, list[str]] = {}
+        for pipeline_id in gated:
+            _, short, component, model = pipeline_id.split("_")
+            pair = f"{short}_idr"
+            dataset = _dataset_for(client, pair)
+            experiment = _experiment(
+                client, f"mvp-{pair}-{component}-{model}", dataset,
+                _pipeline_ref(client, pipeline_id), pair,
+            )
+            candidate = _candidate(client, experiment["experiment_id"])
+            agent_id = f"agent-mvp-{short}-{component}-{model}"
+            agent = _agent(client, agent_id, candidate, pair, cohort_id=f"cohort-ml-{pair}")
+            by_pair.setdefault(pair, []).append(agent_id)
+            rows.append({
+                "pipeline_id": pipeline_id,
+                "experiment_id": experiment["experiment_id"],
+                "order_sides": _order_sides(root, experiment["experiment_id"]),
+                "performance": _ok(
+                    client.get(f"/research/backtests/{experiment['experiment_id']}"), "performance"
+                ).get("performance"),
+                "candidate_id": candidate["candidate_id"],
+                "agent_id": agent_id,
+                "agent_status": agent["status"],
+            })
+        for pair, agent_ids in by_pair.items():
+            _cohort(client, pair, agent_ids[0], cohort_id=f"cohort-ml-{pair}", agent_ids=agent_ids)
+    report_path = root / "mvp_report.json"
+    report = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else {}
+    report["model_gated"] = rows
+    report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return rows
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--state-root", type=Path, default=ROOT / ".local-app" / "mvp-research")
+    parser.add_argument(
+        "--models-only", action="store_true",
+        help="only add the model-gated agents (models installed first with install_models.py)",
+    )
     args = parser.parse_args(argv)
+    if args.models_only:
+        print(json.dumps(run_model_agents(args.state_root), indent=2))
+        return 0
     report = run_mvp_flow(args.state_root)
     print(json.dumps(report, indent=2))
     return 0

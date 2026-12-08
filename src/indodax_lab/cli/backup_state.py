@@ -35,6 +35,8 @@ def main(argv: Sequence[str] | None = None, *, stdout: TextIO = sys.stdout) -> i
             entry.name
             for entry in args.source.iterdir()
             if not entry.name.endswith(SIDECARS) and not entry.name.startswith(".")
+            # a restored version keeps the manifest it came from; the new bundle writes its own
+            and entry.name != "transfer_manifest.json"
         )
         if not members:
             raise ValueError("SOURCE_EMPTY")
