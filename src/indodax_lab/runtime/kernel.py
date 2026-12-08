@@ -158,13 +158,14 @@ class RuntimeKernel:
 
         state = self._runtime_state(event)
         evaluate_audited = getattr(self._candidate, "evaluate_with_audit", None)
+        gate_now: list[dict[str, Any]] = []  # this event's gate decisions, kept in its snapshot
         if evaluate_audited is not None:
             evaluated, gate_decisions = evaluate_audited(event, state)
             intents = tuple(evaluated)
             for decision in gate_decisions:
                 if self._audit_limit is not None and len(self.gate_audit) >= self._audit_limit:
                     del self.gate_audit[: len(self.gate_audit) // 2]
-                self.gate_audit.append(
+                gate_now.append(
                     {
                         "event_id": event.event_id,
                         "decision_ts": event.event_time.isoformat(),
@@ -176,6 +177,7 @@ class RuntimeKernel:
                         "models": [list(item) for item in decision.models],
                     }
                 )
+            self.gate_audit.extend(gate_now)
         else:
             intents = tuple(self._candidate.evaluate(event, state))
         next_state = self._next_state(event, state)
@@ -230,10 +232,13 @@ class RuntimeKernel:
                     intent, order, outcome, event, revision, exits, next_state
                 )
 
+        memory: dict[str, Any] = {}
+        if self._keep_positions:
+            memory["exit_state"] = exits.model_dump(mode="json")
+        if gate_now:  # durable: veto by probability vs by failure stays readable after a restart
+            memory["gate"] = gate_now
         result = self._store.acknowledge_event(
-            envelope.envelope_id,
-            revision,
-            *([{"exit_state": exits.model_dump(mode="json")}] if self._keep_positions else []),
+            envelope.envelope_id, revision, *([memory] if memory else [])
         )
         self._bars = list(next_state.feature_state.bars) if next_state.feature_state else []
         self._exits = exits

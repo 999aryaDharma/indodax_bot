@@ -794,6 +794,10 @@ def test_an_agent_with_a_gated_candidate_keeps_the_long_window_and_the_gate_audi
     kernel = factory._ensure_kernel("agent_a")  # noqa: SLF001
     assert kernel._feature_window == 400  # noqa: SLF001
     assert [row["reason"] for row in kernel.gate_audit] == ["VETOED"]
+    # Kept in the event's acknowledged snapshot: a restart or another process can still read
+    # whether the gate vetoed on probability or failed.
+    saved = factory.get_store("agent_a").latest_runtime_state()
+    assert [(row["reason"], row["probability"]) for row in saved["gate"]] == [("VETOED", 0.2)]
 
 
 def test_retiring_or_recovering_an_agent_closes_what_its_candidate_holds(tmp_path: Path) -> None:
