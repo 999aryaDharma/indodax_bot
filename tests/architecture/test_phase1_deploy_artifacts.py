@@ -147,3 +147,8 @@ def test_l2_shadow_is_research_only_bounded_and_holds_no_credentials() -> None:
     from indodax_lab.runtime.feature_providers import TABULAR_WINDOW
 
     assert int(command[command.index("--warmup-bars") + 1]) >= TABULAR_WINDOW
+
+
+def test_the_image_switches_onnxruntime_telemetry_off() -> None:
+    """onnxruntime phones home on import unless this is set (seen from ASUS, 2026-12-08)."""
+    assert "ORT_DISABLE_TELEMETRY=1" in (PHASE1 / "Dockerfile").read_text(encoding="utf-8")
