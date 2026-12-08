@@ -141,3 +141,8 @@ def test_l2_shadow_is_research_only_bounded_and_holds_no_credentials() -> None:
     command = service["command"]
     assert command[2:5] == ["indodax_lab.cli.shadow", "--research-root", "/research"]
     assert "--max-seconds" in command
+    # A model gate decides only from TABULAR_WINDOW contiguous bars: a smaller warmup leaves every
+    # model-gated agent vetoing MODEL_FEATURES_WARMUP for days (seen on ASUS 2026-12-08).
+    from indodax_lab.runtime.feature_providers import TABULAR_WINDOW
+
+    assert int(command[command.index("--warmup-bars") + 1]) >= TABULAR_WINDOW

@@ -17,12 +17,15 @@ services:
     security_opt:
       - no-new-privileges:true
     # Research sheds before Production: a hard cap of its own, so an OOM kills only this stack.
-    # 17 agents, 14 of them model-gated with one sandboxed model worker each (ADR-015).
-    mem_limit: 1536m
+    # 17 agents, 14 of them model-gated with one sandboxed model worker each (ADR-015);
+    # ~1.4 GiB measured at the end of the first warmup on ASUS.
+    mem_limit: 2g
     cpus: 0.5
     # A run must be bounded; restart re-runs it daily (SIGTERM stops at a poll boundary).
     command: ["python", "-m", "indodax_lab.cli.shadow", "--research-root", "/research", "run",
-              "--pairs", "btc_idr,eth_idr,sol_idr", "--interval", "1h", "--max-seconds", "86400"]
+              "--pairs", "btc_idr,eth_idr,sol_idr", "--interval", "1h", "--max-seconds", "86400",
+              # a model gate needs 400 contiguous bars (runtime/feature_providers.TABULAR_WINDOW)
+              "--warmup-bars", "400"]
     stop_grace_period: 30s
     volumes:
       # The published restore version (L2 runbook step 2); no default, so a typo cannot start empty.
