@@ -23,6 +23,7 @@ from indodax_lab.backtest.costs import OrderSide
 from indodax_lab.contracts.identity import ArtifactRef
 from indodax_lab.contracts.workbench import VerifiedRuntimePlan
 from indodax_lab.evaluation.candidates import CandidateRegistry
+from indodax_lab.execution.simulator_venue import SimulatorVenueAdapter
 from indodax_lab.models.registry import ModelRegistry
 from indodax_lab.paper.agents import AgentError, AgentFactory
 from indodax_lab.pipelines.registry import PipelineService
@@ -196,6 +197,7 @@ def build_agent_factory(
     candidates: CandidateRegistry | None = None,
     context_provider: Callable[[str], Any] | None = None,
     fee_rates: Mapping[OrderSide, Decimal] | None = None,
+    book: Callable[[str], Any] | None = None,
 ) -> AgentFactory:
     """The agent factory of a research root, with candidate-resolved strategy behavior."""
     root = Path(research_root)
@@ -222,6 +224,8 @@ def build_agent_factory(
         behavior_resolver=resolver,
         clock=clock,
         fee_rates=fee_rates,
+        # With a public book, live fills pay the spread and depth (measured slippage).
+        venue_factory=None if book is None else (lambda _agent: SimulatorVenueAdapter(book=book)),
     )
     resolver.bind(factory)
     return factory

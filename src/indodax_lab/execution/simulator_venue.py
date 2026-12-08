@@ -8,9 +8,9 @@ fills and never mutates cash or ledger state directly.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -38,6 +38,23 @@ class SimulatedOutcome(BaseModel):
 ClockFn = Callable[[], datetime]
 """Injected clock port; research tests supply a fake clock."""
 
+#: An order decided this recently is live: the book now is the book its real twin would meet.
+LIVE_ORDER_AGE = timedelta(hours=2)
+
+
+def taker_price(book: Any, side: OrderSide, qty: Decimal) -> Decimal:
+    """Average price of a taker order of ``qty`` walking the book; past the book, its last level."""
+    levels = book.asks if side == OrderSide.BUY else book.bids
+    left, cost = qty, Decimal("0")
+    for level in levels:
+        take = min(left, level.qty)
+        cost += take * level.price
+        left -= take
+        if left <= 0:
+            break
+    cost += left * levels[-1].price
+    return cost / qty
+
 
 class SimulatorVenueAdapter(TradingVenue):
     """Research simulator venue: injected fill model, normalized domain fills.
@@ -54,8 +71,11 @@ class SimulatorVenueAdapter(TradingVenue):
         outcome: SimulatedOutcome | None = None,
         *,
         clock: ClockFn | None = None,
+        book: Callable[[str], Any] | None = None,
     ) -> None:
         self._outcome = outcome or SimulatedOutcome()
+        # Public order book: a live fill pays the spread and depth instead of the bar price.
+        self._book = book
         self._clock = clock or (lambda: datetime.now(UTC))
         self._receipts: dict[str, VenueOrder] = {}
 
@@ -71,7 +91,7 @@ class SimulatorVenueAdapter(TradingVenue):
             )
         if order.limit_price is None or order.limit_price <= 0:
             raise ValueError("SIMULATED_LIMIT_PRICE_REQUIRED: positive limit_price")
-        price = outcome.fill_price or order.limit_price
+        price = outcome.fill_price or self._live_price(order) or order.limit_price
         if outcome.kind == "PARTIAL":
             if outcome.fill_qty <= 0 or outcome.fill_qty >= order.desired_qty:
                 raise ValueError(
@@ -98,6 +118,14 @@ class SimulatorVenueAdapter(TradingVenue):
         )
         self._receipts[receipt.order_id] = receipt
         return receipt
+
+    def _live_price(self, order: OmsOrder) -> Decimal | None:
+        if self._book is None or self._clock() - order.created_at > LIVE_ORDER_AGE:
+            return None  # a warmup replay: no book of that moment exists
+        try:
+            return taker_price(self._book(order.pair), order.side, order.desired_qty)
+        except Exception as exc:  # noqa: BLE001 - no book, no fill (as the trader's gate)
+            raise VenueRejectError(f"SIMULATED_BOOK_UNAVAILABLE:{exc}") from exc
 
     def cancel_order(
         self,

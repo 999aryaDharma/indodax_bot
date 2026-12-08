@@ -666,3 +666,37 @@ def test_rp_04_2_delegating_wrapper_refused() -> None:
 
     with pytest.raises(ResearchBoundaryError, match="LIVE_WRITER_FORBIDDEN"):
         build_research_runtime({"venue": DelegatingWrapper(live)})
+
+
+def test_a_live_shadow_fill_takes_the_order_book_not_the_bar_price() -> None:
+    """Slippage, measured: a live fill walks the public book as the trader's order would; a
+    warmup replay keeps the bar price (not counted), and an unreadable book refuses the fill."""
+    from indodax_lab.backtest.costs import OrderSide
+    from indodax_lab.execution.simulator_venue import SimulatorVenueAdapter
+    from indodax_lab.execution.venue import VenueRejectError
+    from indodax_lab.risk.liquidity_gate import BookLevel, OrderBookSnapshot
+
+    now = datetime.now(UTC)
+    book = OrderBookSnapshot(
+        pair="btc_idr",
+        asks=(BookLevel(price=Decimal("101"), qty=Decimal("0.0006")),
+              BookLevel(price=Decimal("103"), qty=Decimal("1"))),
+        bids=(BookLevel(price=Decimal("99"), qty=Decimal("1")),),
+        venue_ts=None, received_at=now,
+    )
+    venue = SimulatorVenueAdapter(book=lambda pair: book)
+    buy = venue.submit_order(_oms_order("ord_live", price="100"))
+    assert buy.price == Decimal("101.8")  # 0.0006 @ 101 + 0.0004 @ 103
+    sell = _oms_order("ord_sell", price="100").model_copy(update={"side": OrderSide.SELL})
+    assert venue.submit_order(sell).price == Decimal("99")
+
+    old = _oms_order("ord_warm", price="100")
+    old = old.model_copy(update={"created_at": now - timedelta(days=3),
+                                 "updated_at": now - timedelta(days=3)})
+    assert venue.submit_order(old).price == Decimal("100")
+
+    def broken(pair):  # noqa: ANN001, ANN202
+        raise ValueError("DEPTH_HTTP_502")
+
+    with pytest.raises(VenueRejectError, match="SIMULATED_BOOK_UNAVAILABLE"):
+        SimulatorVenueAdapter(book=broken).submit_order(_oms_order("ord_x", price="100"))

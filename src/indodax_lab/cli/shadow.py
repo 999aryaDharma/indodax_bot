@@ -136,8 +136,11 @@ def main(
         from indodax_lab.runtime.live_context import CausalContextHistory
 
         args.context = CausalContextHistory()
-        rates = None
+        rates = book = None
         if args.subcommand == "run":
+            from indodax_lab.market.depth import public_depth_fetcher
+
+            book = public_depth_fetcher()  # public, no key: live fills walk the real book
             # Forward evidence pays the venue's taker fees; unknown fees are a gate, not zero.
             # Resolved at start: a run lasts at most a day, the next run reads the schedule again.
             from indodax_lab.backtest.costs import OrderSide
@@ -152,7 +155,8 @@ def main(
                 OrderSide.SELL: Decimal(resolved["sell_rate"]),
             }
         factory = build_agent_factory(
-            args.research_root, context_provider=args.context.context, fee_rates=rates
+            args.research_root, context_provider=args.context.context, fee_rates=rates,
+            book=book,
         )
         args.root = args.research_root / "agents"
         args.composed = True
