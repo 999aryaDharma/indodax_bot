@@ -248,8 +248,11 @@ class TournamentService:
         *,
         agent_factory: AgentFactory | None = None,
         clock: Callable[[], datetime] | None = None,
+        evidence_source: Callable[[AgentRecord], dict[str, Any] | None] | None = None,
     ) -> None:
         self._root = Path(root) if root is not None else None
+        # Live forward evidence read from the agent's own store; wins over recorded evidence.
+        self._evidence_source = evidence_source
         if self._root is not None:
             self._root.mkdir(parents=True, exist_ok=True)
             self._db = sqlite3.connect(
@@ -333,10 +336,16 @@ class TournamentService:
         record: AgentRecord | None = None
         if self._agent_factory is not None:
             try:
-                record = self._agent_factory.get(agent_id)
+                # The version the feed runs now: a retired v1 is history, its v2 is the agent.
+                versions = [r for r in self._agent_factory.list_agents() if r.agent_id == agent_id]
+                running = [r for r in versions if r.lifecycle == "RUNNING"]
+                # shortcut: versions sort as text, wrong past v9; sort numerically if one exists
+                record = (running or versions)[-1] if versions else None
             except Exception:
                 record = None
         evidence = self._evidence_records.get(agent_id, {})
+        if record is not None and self._evidence_source is not None:
+            evidence = self._evidence_source(record) or evidence
         return record, evidence
 
     def create(self, cohort_manifest: CohortManifest) -> CohortRecord:

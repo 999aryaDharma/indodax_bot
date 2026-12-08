@@ -186,10 +186,15 @@ def create_local_research_app(
             agent_factory = build_agent_factory(
                 root, clock=lambda: datetime.now(UTC), candidates=candidate_registry
             )
+            from indodax_lab.paper.agent_evidence import forward_evidence
+
             tournament_service = TournamentService(
                 root / "tournaments",
                 agent_factory=agent_factory,
                 clock=lambda: datetime.now(UTC),
+                evidence_source=lambda record: forward_evidence(
+                    agent_factory._store_path(record.namespace), record.initial_cash
+                ),
             )
             evidence_file = root / "tournaments" / "evidence.json"
             if evidence_file.exists():

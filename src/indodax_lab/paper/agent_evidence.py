@@ -1,0 +1,83 @@
+"""Forward shadow evidence of one agent, read from its own store without writing to it.
+
+Forward means bars that closed after the agent processed its first event. The feed's warmup
+replays older closed bars through the agent (the model gate needs them), and any virtual trade
+on them is history replayed, not a forward decision: it is left out of return, drawdown and
+trade count. The forward return starts from the equity at the last warmup bar, marked at its
+close. Equity = cash + held quantity marked at each bar's close.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from contextlib import closing
+from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+
+def _ts(text: str) -> datetime:
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def forward_evidence(store_path: Path, initial_cash: Decimal) -> dict[str, Any] | None:
+    """Evidence in the shape TournamentService.record_agent_evidence stores, or None if empty."""
+    if not store_path.exists():
+        return None
+    try:
+        with closing(sqlite3.connect(f"file:{store_path.as_posix()}?mode=ro", uri=True)) as db:
+            inbox = db.execute(
+                "SELECT event_data_json, created_at_utc FROM events_inbox ORDER BY sequence_num"
+            ).fetchall()
+            txs = db.execute(
+                "SELECT timestamp_utc, base_qty_delta, postings_json "
+                "FROM ledger_transactions ORDER BY sequence_num"
+            ).fetchall()
+    except sqlite3.Error as exc:
+        reason = f"AGENT_STORE_UNREADABLE:{type(exc).__name__}"
+        return {"marks_available": False, "missing_marks_reason": reason}
+    if not inbox:
+        return None
+
+    started = _ts(inbox[0][1])
+    bars = []
+    for data, _ in inbox:
+        observation = json.loads(data)["observation"]
+        bars.append((_ts(observation["close_time"]), Decimal(observation["close"])))
+    fills = []
+    for at, qty, postings in txs:
+        entries = json.loads(postings)
+        cash = sum((Decimal(p["amount"]) for p in entries if p["account"] == "cash"), Decimal(0))
+        pnl = sum((Decimal(p["amount"]) for p in entries if p["account"] == "pnl"), Decimal(0))
+        fills.append((_ts(at), Decimal(qty), cash, pnl))
+
+    def equity(at: datetime, close: Decimal) -> Decimal:
+        done = [f for f in fills if f[0] <= at]
+        return initial_cash + sum((f[2] for f in done), Decimal(0)) + close * sum(
+            (f[1] for f in done), Decimal(0)
+        )
+
+    warmup = [b for b in bars if b[0] < started]
+    forward = [b for b in bars if b[0] >= started]
+    base = equity(*warmup[-1]) if warmup else initial_cash
+    peak, drawdown, last = base, Decimal(0), base
+    for at, close in forward:
+        last = equity(at, close)
+        peak = max(peak, last)
+        drawdown = max(drawdown, (peak - last) / peak)
+    closes = [f for f in fills if f[1] < 0 and f[0] >= started]
+    wins = sum(1 for f in closes if f[3] > 0)
+    return {
+        "forward_days": (forward[-1][0] - started).days if forward else 0,
+        "closed_trades_count": len(closes),
+        "net_return": last / base - 1,
+        "max_drawdown": drawdown,
+        "win_rate": Decimal(wins) / len(closes) if closes else None,
+        "marks_available": True,
+        "missing_marks_reason": None,
+        "candidate_digest": None,
+        "incident_refs": (),
+        "recovery_evidence_refs": (),
+    }

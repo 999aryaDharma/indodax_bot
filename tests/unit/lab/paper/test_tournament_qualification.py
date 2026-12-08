@@ -559,3 +559,36 @@ def test_rw5_02_promotion_qualification_bridge(tmp_path: Path) -> None:
 
     invalid_decision = service.qualify("agent_qual_fail")
     assert check_qualification_decision(invalid_decision) is False
+
+
+def test_the_leaderboard_ranks_the_running_version_on_its_live_store_evidence(
+    tmp_path: Path,
+) -> None:
+    """A retired v1 is history: the board reads the v2 the feed runs, on that store's metrics."""
+    factory = _make_factory(tmp_path / "agents")
+    v1 = _agent_manifest("agent_eth", candidate_id="cand_1", sha=SHA_A)
+    factory.register(v1)
+    factory.retire("agent_eth", "v1")
+    factory.register(v1.model_copy(update={"version": "v2", "namespace_id": "ns_agent_eth-v2"}))
+    factory.start("agent_eth", "v2")
+    seen: list[str] = []
+
+    def live(record):
+        seen.append(record.version)
+        return {"net_return": Decimal("0.03"), "max_drawdown": Decimal("0.01"),
+                "forward_days": 2, "closed_trades_count": 4}
+
+    service = TournamentService(
+        root=tmp_path / "tournament", agent_factory=factory, evidence_source=live
+    )
+    service.create(CohortManifest(
+        cohort_id="cohort_live", agent_ids=("agent_eth",), initial_virtual_cash=Decimal("1000000"),
+        feed_id="feed-indodax-btc", max_drawdown_limit=Decimal("0.20"),
+    ))
+
+    board = service.leaderboard("cohort_live")
+
+    assert [e.agent_id for e in board.entries] == ["agent_eth"]
+    assert board.entries[0].net_return.value == Decimal("0.03")
+    assert board.qualifications["agent_eth"].agent_ref.version == "v2"
+    assert set(seen) == {"v2"}

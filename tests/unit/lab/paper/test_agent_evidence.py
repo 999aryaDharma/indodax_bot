@@ -1,0 +1,57 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from decimal import Decimal
+from pathlib import Path
+
+from indodax_lab.execution.state_store import ExecutionStateStore
+from indodax_lab.paper.agent_evidence import forward_evidence
+
+
+def _store(path: Path, bars: list[tuple[str, str]], fills: list[tuple[str, str, str, str]]):
+    ExecutionStateStore(path, namespace="ns", initial_cash=Decimal("1000"))
+    with sqlite3.connect(path) as db:
+        for n, (hour, close) in enumerate(bars):
+            data = {"observation": {"close_time": f"2026-12-08T{hour}:00:00Z", "close": close}}
+            # The agent started at 09:30: every bar closed before it is the feed's warmup.
+            db.execute(
+                "INSERT INTO events_inbox VALUES (?, ?, 'h', ?, 'ACKNOWLEDGED', 0, ?, ?, ?)",
+                (f"env{n}", f"evt{n}", n, json.dumps(data), "2026-12-08T09:30:00+00:00", "x"),
+            )
+        for n, (hour, qty, cash, pnl) in enumerate(fills):
+            postings = [{"account": "cash", "amount": cash}, {"account": "pnl", "amount": pnl}]
+            db.execute(
+                "INSERT INTO ledger_transactions (transaction_id, timestamp_utc, base_qty_delta,"
+                " postings_json, prev_hash, entry_hash) VALUES (?, ?, ?, ?, 'p', 'e')",
+                (f"tx{n}", f"2026-12-08T{hour}:00:00+00:00", qty, json.dumps(postings)),
+            )
+
+
+def test_trades_on_warmup_bars_are_not_forward_evidence(tmp_path: Path) -> None:
+    path = tmp_path / "ns.db"
+    bars = [("06", "90"), ("07", "95"), ("08", "100"), ("09", "110"), ("10", "121"),
+            ("11", "99"), ("12", "130")]
+    fills = [
+        ("06", "1", "-90", "0"), ("07", "-1", "95", "5"),  # warmup round trip: not counted
+        ("08", "1", "-100", "0"),  # warmup entry, still held when the agent starts
+        ("11", "-1", "99", "-1"),  # forward exit at a loss
+    ]
+    _store(path, bars, fills)
+
+    evidence = forward_evidence(path, Decimal("1000"))
+
+    base = Decimal("1015")  # 1000 - 90 + 95 - 100 + 110 (held unit marked at the 09:00 close)
+    assert evidence["net_return"] == Decimal("1004") / base - 1
+    assert evidence["max_drawdown"] == Decimal("22") / Decimal("1026")
+    assert evidence["closed_trades_count"] == 1
+    assert evidence["win_rate"] == 0
+    assert evidence["forward_days"] == 0
+    assert evidence["marks_available"] is True
+
+
+def test_an_agent_that_has_seen_no_bar_has_no_evidence(tmp_path: Path) -> None:
+    path = tmp_path / "ns.db"
+    _store(path, [], [])
+    assert forward_evidence(path, Decimal("1000")) is None
+    assert forward_evidence(tmp_path / "missing.db", Decimal("1000")) is None
