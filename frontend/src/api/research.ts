@@ -334,6 +334,33 @@ export async function transitionCandidate(
   return { status: "AVAILABLE", data: body.data };
 }
 
+/** Run a shadow-admitted candidate as a forward agent; on the homelab the shadow feed applies it within a minute. */
+export async function registerAgent(
+  payload: { agent_id: string; candidate_id: string; candidate_version: string; pair: string; interval: string; initial_virtual_cash: string; cohort_id: string },
+  signal?: AbortSignal
+): Promise<ResearchEnvelope<ResearchItem>> {
+  let response: Response;
+  try {
+    response = await fetch("/api/v1/research/agents", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError(response.status === 404 ? "NOT_FOUND" : "REQUEST_FAILED", `Register agent failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (!record(body) || body.status !== "AVAILABLE" || !validItem(body.data)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return { status: "AVAILABLE", data: body.data };
+}
+
 export async function startAgent(id: string, signal?: AbortSignal): Promise<ResearchEnvelope<ResearchItem>> {
   let response: Response;
   try {

@@ -262,6 +262,10 @@ def _run_feed(args, factory, stdout: TextIO, fetch_factory) -> int:
             built.append(make_fetch(wire_root, args.interval))
         return built[0](pair, start, end)
 
+    if args.composed:  # console agent requests, applied here: the feed owns the agent stores
+        from indodax_lab.paper.agent_requests import REQUESTS_DIR, RequestApplyingFactory
+
+        factory = RequestApplyingFactory(factory, args.root / REQUESTS_DIR)
     try:
         feed = BoundedShadowFeed(
             factory,

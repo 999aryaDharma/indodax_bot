@@ -84,6 +84,7 @@ def create_local_research_app(
     enable_experiments: bool = False,
     enable_lifecycle: bool = False,
     recover_experiments: bool = True,
+    queue_agent_writes: bool = False,
 ) -> FastAPI:
     if state_root is None:
         state_root = Path(tempfile.gettempdir()) / "indodax-local-app" / "research"
@@ -226,7 +227,14 @@ def create_local_research_app(
             )
 
             candidate_adapter = DurableCandidateAdapter(candidate_registry)
-            agent_adapter = DurableAgentAdapter(agent_factory)
+            if queue_agent_writes:  # another process (the shadow feed) owns the agent stores
+                from indodax_lab.paper.agent_requests import REQUESTS_DIR, QueuedAgentWrites
+
+                agent_adapter = DurableAgentAdapter(
+                    QueuedAgentWrites(agent_factory, root / "agents" / REQUESTS_DIR)
+                )
+            else:
+                agent_adapter = DurableAgentAdapter(agent_factory)
             tournament_adapter = DurableTournamentAdapter(tournament_service)
             shadow_adapter = DurablePortfolioShadowAdapter(shadow_service)
             promotion_adapter = DurablePromotionAdapter(promotion_service)

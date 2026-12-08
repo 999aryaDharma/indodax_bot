@@ -11,6 +11,7 @@ import {
   researchIdentity,
   retireAgent,
   recoverExperiment,
+  registerAgent,
   runExperiment,
   startAgent,
   transitionCandidate,
@@ -173,6 +174,17 @@ export function CandidatesPage() {
           <ActionBar message={action.message}>
             <span className="muted">Allowed: inspect evidence, register an isolated shadow agent, request promotion after qualification.</span>
             <Button variant="secondary" size="sm" disabled={action.busy} onClick={() => void action.run("Admit to shadow", () => transitionCandidate(str(selected.candidate_id), "ADMIT_TO_SHADOW"))}>Admit to shadow</Button>
+            {!agentFor(selected) && str(selected.status) === "SHADOW_REGISTER" && (
+              <Button variant="secondary" size="sm" disabled={action.busy} onClick={() => void action.run("Run as shadow agent", async () => {
+                const pair = String(list(manifest.universe)[0] ?? "");
+                const agentId = `agent-${str(selected.candidate_id).replace(/^cand_/, "")}`;
+                await registerAgent({
+                  agent_id: agentId, candidate_id: str(selected.candidate_id), candidate_version: str(selected.version),
+                  pair, interval: str(manifest.timeframe), initial_virtual_cash: "500000", cohort_id: `cohort-console-${pair}`,
+                });
+                return startAgent(agentId);
+              })}>Run as shadow agent</Button>
+            )}
             <Button variant="secondary" size="sm" disabled={action.busy} onClick={() => void action.run("Graduate to tournament", () => transitionCandidate(str(selected.candidate_id), "GRADUATE_TO_TOURNAMENT"))}>Graduate to tournament</Button>
             <Button variant="secondary" size="sm" disabled={action.busy} onClick={() => void action.run("Retire candidate", () => transitionCandidate(str(selected.candidate_id), "RETIRE"))}>Retire</Button>
           </ActionBar>

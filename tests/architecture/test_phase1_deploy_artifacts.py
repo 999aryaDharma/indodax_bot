@@ -105,12 +105,13 @@ def test_trading_nginx_posts_only_to_guarded_commands() -> None:
     assert "limit_except GET HEAD { deny all; }" in conf
 
 
-def test_trading_console_serves_l2_evidence_read_only_behind_the_production_identity_gate() -> None:
+def test_trading_console_serves_research_and_system_behind_the_production_identity_gate() -> None:
+    """Research takes writes (the Workbench); System stays read-only. Both need the identity."""
     conf = (PHASE1 / "nginx-trading.conf").read_text(encoding="utf-8")
     for prefix in ("/api/v1/research/", "/api/v1/system/"):
         block = conf.split(f"location {prefix} {{", 1)[1].split("}", 2)
         body = block[0] + "}" + block[1]
-        assert "limit_except GET HEAD { deny all; }" in body
+        assert ("limit_except GET HEAD { deny all; }" in body) == (prefix == "/api/v1/system/")
         assert "auth_request /_console_identity;" in body
     assert "proxy_pass http://127.0.0.1:8120/api/v1/production/mode;" in conf
     service = _trading()["services"]["research-console"]
