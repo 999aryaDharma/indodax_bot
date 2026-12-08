@@ -627,7 +627,7 @@ export type ShadowCohort = {
   entries: ShadowEntry[]; excluded_entries: { agent_id: string; candidate_id: string; reason: string }[]; comparability_reasons?: string[];
 };
 export type ExperimentEntry = {
-  rank: number; experiment_id: string; name: string | null; capital: string; realized_pnl: string; return_pct: string;
+  rank: number; experiment_id: string; name: string | null; capital: string; realized_pnl: string; return_pct: string; net_pnl?: string | null; net_return_pct?: string | null;
   closed_trades: number; win_rate: string | null; win_rate_status: string; open_remnants: number;
 };
 export type ExperimentBoard = { pair: string; dataset_ref: { id?: string; version?: string; sha256?: string } | null; entries: ExperimentEntry[] };

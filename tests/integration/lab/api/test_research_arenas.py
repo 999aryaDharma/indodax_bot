@@ -97,11 +97,12 @@ def board(*agents: str) -> dict[str, Any]:
     }
 
 
-def client(experiments=None, tournament=None) -> TestClient:
+def client(experiments=None, tournament=None, fee_resolver=None) -> TestClient:
     app = create_research_app(
         ResearchReadRepository(),
         experiment_adapter=experiments,
         tournament_adapter=tournament,
+        fee_resolver=fee_resolver,
     )
     return TestClient(app)
 
@@ -174,6 +175,27 @@ def test_fees_are_reported_as_unknown_and_pnl_is_labelled_gross() -> None:
     assert data["fee_status"] == "FEES_UNKNOWN"
     assert "gross" in data["notice"].lower()
     assert "not" in data["notice"].lower() and "promotion" in data["notice"].lower()
+
+
+def test_with_known_taker_rates_runs_are_ranked_net_of_fees() -> None:
+    """A run that churns can lead on gross PnL and still lose after paying the venue."""
+    churn = [
+        {"pair": "btc_idr", "qty": "1", "buy_price": "100000", "sell_price": "100600",
+         "realized_pnl": "600"}
+    ] * 10  # gross 6000, fees 10 x (100 + 503) = 6030
+    steady = [
+        {"pair": "btc_idr", "qty": "1", "buy_price": "100000", "sell_price": "105000",
+         "realized_pnl": "5000"}
+    ]  # gross 5000, fees 100 + 525 = 625
+    rows = [experiment("churn", ["btc_idr"]), experiment("steady", ["btc_idr"])]
+    reports = {"churn": {**report([]), "closed_trades": churn},
+               "steady": {**report([]), "closed_trades": steady}}
+    rates = {"buy_rate": "0.001", "sell_rate": "0.005", "schedule_id": "s"}
+    data = arenas(client(FakeExperiments(rows, reports), fee_resolver=lambda: rates))["experiment"]
+    entries = data["boards"][0]["entries"]
+    assert [e["experiment_id"] for e in entries] == ["steady", "churn"]
+    assert Decimal(entries[1]["net_pnl"]) == Decimal("-30")
+    assert data["fee_status"] == "ESTIMATED_TAKER:s"
 
 
 def test_a_run_with_no_closed_trades_is_listed_with_zero_and_no_win_rate() -> None:

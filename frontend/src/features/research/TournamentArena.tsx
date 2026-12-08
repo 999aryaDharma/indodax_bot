@@ -92,8 +92,8 @@ function ExperimentBoardView({ board }: { board: ExperimentBoard }) {
         <Table className="read-table">
           <Table.Header>
             <Table.Row>
-              <Table.Head>Rank</Table.Head><Table.Head>Experiment</Table.Head><Table.Head className="numeric">Return on capital</Table.Head>
-              <Table.Head className="numeric">Gross realized PnL</Table.Head><Table.Head className="numeric">Closed trades</Table.Head>
+              <Table.Head>Rank</Table.Head><Table.Head>Experiment</Table.Head><Table.Head className="numeric">Return on capital (gross)</Table.Head>
+              <Table.Head className="numeric">Net of fees</Table.Head><Table.Head className="numeric">Gross realized PnL</Table.Head><Table.Head className="numeric">Closed trades</Table.Head>
               <Table.Head className="numeric">Win rate</Table.Head>
             </Table.Row>
           </Table.Header>
@@ -103,6 +103,7 @@ function ExperimentBoardView({ board }: { board: ExperimentBoard }) {
                 <Table.Head>{entry.rank}</Table.Head>
                 <Table.Cell>{entry.name ?? entry.experiment_id}<small className="muted"> · {entry.experiment_id}</small></Table.Cell>
                 <Table.Cell className="numeric">{formatPct(entry.return_pct)}</Table.Cell>
+                <Table.Cell className="numeric">{entry.net_return_pct == null ? UNAVAILABLE : formatPct(entry.net_return_pct)}</Table.Cell>
                 <Table.Cell className="numeric">{formatIdr(entry.realized_pnl)}</Table.Cell>
                 <Table.Cell className="numeric">{entry.closed_trades}{entry.open_remnants > 0 && <small className="muted"> · {entry.open_remnants} open</small>}</Table.Cell>
                 <Table.Cell className="numeric">{entry.win_rate === null ? UNAVAILABLE : formatPct(String(Number(entry.win_rate) * 100)).replace(/^\+/, "")}</Table.Cell>

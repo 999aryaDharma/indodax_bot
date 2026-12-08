@@ -1363,7 +1363,9 @@ def create_research_app(
             experiment_arena = {"status": "UNAVAILABLE", "reason": "EXPERIMENT_SOURCE_UNAVAILABLE"}
         else:
             experiment_arena = build_experiment_arena(
-                _finished_experiments(), experiment_adapter.trade_report
+                _finished_experiments(),
+                experiment_adapter.trade_report,
+                fee_resolver() if callable(fee_resolver) else None,
             )
         tournament = tournament_adapter or repository.tournament_adapter
         if tournament is None:
