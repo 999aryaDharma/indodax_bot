@@ -253,12 +253,14 @@ def test_a_repeated_request_with_the_same_body_is_reused_whatever_its_date_heade
     body = b'[{"Time":1704067200,"Close":"101"}]'
     first = store.write_response(
         request=_wire_request(), status_code=200, body=body, received_at=INGESTED_AT,
-        headers={"Content-Type": "application/json", "Date": "Mon, 08 Dec 2026 13:02:19 GMT"},
+        headers={"Content-Type": "application/json", "Date": "Mon, 08 Dec 2026 13:02:19 GMT",
+                 "Last-Modified": "Mon, 08 Dec 2026 13:02:19 GMT"},
     )
     again = store.write_response(
         request=_wire_request(), status_code=200, body=body,
         received_at=datetime(2025, 1, 1, tzinfo=UTC),
-        headers={"Content-Type": "application/json", "Date": "Mon, 08 Dec 2026 13:08:44 GMT"},
+        headers={"Content-Type": "application/json", "Date": "Mon, 08 Dec 2026 13:08:44 GMT",
+                 "Last-Modified": "Mon, 08 Dec 2026 13:08:44 GMT"},  # Indodax: response time
     )
     assert again.metadata_sha256 == first.metadata_sha256  # the first audit record is kept
 

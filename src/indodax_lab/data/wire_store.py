@@ -21,7 +21,8 @@ from .publication import (
 _SAFE_RESPONSE_HEADERS = frozenset(
     {"content-type", "date", "etag", "last-modified", "retry-after", "x-request-id"}
 )
-_VOLATILE_RESPONSE_HEADERS = frozenset({"date", "x-request-id"})
+# Indodax stamps Last-Modified with the response time, not the data's: it changes every call too.
+_VOLATILE_RESPONSE_HEADERS = frozenset({"date", "last-modified", "x-request-id"})
 
 
 @dataclass(frozen=True)
@@ -70,7 +71,8 @@ class WireArtifact:
 
 def _comparable(metadata: Mapping[str, object]) -> dict[str, object]:
     """Metadata that must match for a repeat to reuse the stored response: every field but the
-    ones each response carries anew (receipt time, Date, request id). The body is compared too."""
+    ones each response carries anew (receipt time, Date, Last-Modified, request id). The body is
+    compared too."""
     headers = metadata.get("response_headers")
     return {
         **{key: value for key, value in metadata.items() if key != "received_at"},
