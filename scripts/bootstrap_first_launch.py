@@ -267,7 +267,8 @@ def register_gated_pipelines(state_root: Path) -> list[str]:
                 continue
             model_node = ref.id
             nodes = [*base.nodes, PipelineNode(node_id="feats", kind="indicators_features", output_port="FeatureFrame"),
-                     PipelineNode(node_id=model_node, kind="ml", output_port="ProbabilityVector")]
+                     PipelineNode(node_id=model_node, output_port="ProbabilityVector",
+                                  kind="dl" if predictor.loader_id == "onnx_v1" else "ml")]
             strategy_node = next(n.node_id for n in base.nodes if n.kind == "ta")
             edges = [*base.edges,
                      PipelineEdge(source_node="ds_1", source_port="MarketObservation", target_node="feats", target_port="MarketObservation"),

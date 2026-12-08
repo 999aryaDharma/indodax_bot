@@ -333,7 +333,9 @@ def run_model_agents(state_root: Path) -> list[dict[str, Any]]:
     """Every runnable veto model of a pair gates that pair's C02/C07: experiment, candidate, agent.
 
     Needs models already installed in the root (`scripts/install_models.py`). Model-gated agents
-    of one pair form their own cohort (`cohort-ml-<pair>`): late entrants never join a pinned one.
+    of one pair form their own cohort (`cohort-ml-<pair>`, DL models `cohort-dl-<pair>`): late
+    entrants never join a pinned one. A pipeline whose agent exists is skipped, so a re-run after
+    installing more models adds only the new agents.
     """
     from scripts.bootstrap_first_launch import register_gated_pipelines
 
@@ -347,10 +349,15 @@ def run_model_agents(state_root: Path) -> list[dict[str, Any]]:
             for item in _items(client, "pipelines")
             if item.get("artifact_ref") and item["manifest"]["pipeline_id"].count("_") == 3
         )
-        by_pair: dict[str, list[str]] = {}
+        existing = {item["agent_id"] for item in _items(client, "agents")}
+        cohorts: dict[str, list[str]] = {}
         for pipeline_id in gated:
             _, short, component, model = pipeline_id.split("_")
             pair = f"{short}_idr"
+            agent_id = f"agent-mvp-{short}-{component}-{model}"
+            if agent_id in existing:
+                continue
+            cohort_id = f"cohort-{'dl' if model.startswith('d') else 'ml'}-{pair}"
             dataset = _dataset_for(client, pair)
             pipeline_ref = _pipeline_ref(client, pipeline_id)
             _ok(  # the experiment resolves this compiled plan (runtime_plans/<pipeline_id>.json)
@@ -365,9 +372,8 @@ def run_model_agents(state_root: Path) -> list[dict[str, Any]]:
                 client, f"mvp-{pair}-{component}-{model}", dataset, pipeline_ref, pair
             )
             candidate = _candidate(client, experiment["experiment_id"])
-            agent_id = f"agent-mvp-{short}-{component}-{model}"
-            agent = _agent(client, agent_id, candidate, pair, cohort_id=f"cohort-ml-{pair}")
-            by_pair.setdefault(pair, []).append(agent_id)
+            agent = _agent(client, agent_id, candidate, pair, cohort_id=cohort_id)
+            cohorts.setdefault(cohort_id, []).append(agent_id)
             rows.append({
                 "pipeline_id": pipeline_id,
                 "experiment_id": experiment["experiment_id"],
@@ -379,11 +385,12 @@ def run_model_agents(state_root: Path) -> list[dict[str, Any]]:
                 "agent_id": agent_id,
                 "agent_status": agent["status"],
             })
-        for pair, agent_ids in by_pair.items():
-            _cohort(client, pair, agent_ids[0], cohort_id=f"cohort-ml-{pair}", agent_ids=agent_ids)
+        for cohort_id, agent_ids in cohorts.items():
+            pair = cohort_id.split("-", 2)[2]
+            _cohort(client, pair, agent_ids[0], cohort_id=cohort_id, agent_ids=agent_ids)
     report_path = root / "mvp_report.json"
     report = json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else {}
-    report["model_gated"] = rows
+    report["model_gated"] = [*report.get("model_gated", []), *rows]
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     return rows
 
