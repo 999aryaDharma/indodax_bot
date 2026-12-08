@@ -345,7 +345,11 @@ class TournamentService:
                 record = None
         evidence = self._evidence_records.get(agent_id, {})
         if record is not None and self._evidence_source is not None:
-            evidence = self._evidence_source(record) or evidence
+            try:
+                evidence = self._evidence_source(record) or evidence
+            except Exception as exc:  # noqa: BLE001 - one unreadable store must not blank the board
+                reason = f"AGENT_EVIDENCE_UNREADABLE:{type(exc).__name__}"
+                evidence = {"marks_available": False, "missing_marks_reason": reason}
         return record, evidence
 
     def create(self, cohort_manifest: CohortManifest) -> CohortRecord:

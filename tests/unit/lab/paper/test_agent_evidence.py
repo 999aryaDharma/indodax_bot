@@ -39,7 +39,7 @@ def test_trades_on_warmup_bars_are_not_forward_evidence(tmp_path: Path) -> None:
     ]
     _store(path, bars, fills)
 
-    evidence = forward_evidence(path, Decimal("1000"))
+    evidence = forward_evidence(path, "1000")  # agent records keep money as text
 
     base = Decimal("1015")  # 1000 - 90 + 95 - 100 + 110 (held unit marked at the 09:00 close)
     assert evidence["net_return"] == Decimal("1004") / base - 1

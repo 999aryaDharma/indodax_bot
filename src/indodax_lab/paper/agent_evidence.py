@@ -22,8 +22,9 @@ def _ts(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
-def forward_evidence(store_path: Path, initial_cash: Decimal) -> dict[str, Any] | None:
+def forward_evidence(store_path: Path, initial_cash: Decimal | str) -> dict[str, Any] | None:
     """Evidence in the shape TournamentService.record_agent_evidence stores, or None if empty."""
+    initial_cash = Decimal(str(initial_cash))  # agent records keep money as text
     if not store_path.exists():
         return None
     try:
