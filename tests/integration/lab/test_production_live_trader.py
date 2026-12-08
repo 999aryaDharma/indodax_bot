@@ -916,3 +916,13 @@ def test_two_agents_share_a_pair_first_filled_owns_it_and_only_the_owner_exits(w
     assert [trader.book.planned_agent[p.order.internal_order_id] for p in pending] == [
         "btc-c07-m01"
     ]
+
+
+def test_the_feed_warms_up_as_many_bars_as_the_longest_model_window(world, tmp_path) -> None:
+    from indodax_lab.runtimes.production.trader import warmup_bars
+
+    gated = Runtime()
+    gated.required_window = 400
+    trader = world.build([_agent("btc-c07", world.runtime), _agent("btc-c07-m01", gated)])
+    assert warmup_bars(trader) == 400
+    assert warmup_bars(world.build(root=tmp_path / "ta")) == 100

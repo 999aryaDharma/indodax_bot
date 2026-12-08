@@ -134,7 +134,12 @@ def compose(
 
     context = CausalContextHistory()
     release = read_release_agents(root)
-    agents = [load_release_agent(root, spec, context_provider=context.context)
+    from indodax_lab.runtime.model_sandbox import policy_from_env
+
+    # Gate models run in a worker process under a deadline and a memory ceiling, as in shadow.
+    isolation = policy_from_env(env)
+    agents = [load_release_agent(root, spec, context_provider=context.context,
+                                 model_isolation=isolation)
               for spec in release.agents]
     cross_agents = [load_cross_pair_agent(root, spec) for spec in release.cross_pair]
 
@@ -226,6 +231,13 @@ def compose(
     return app, trader, runner
 
 
+def warmup_bars(trader: Any) -> int:
+    """Bars replayed at start: 100, or the longest model window (a gate decides on 400 bars)."""
+    windows = [getattr(a.runtime, "required_window", None) or 0
+               for a in getattr(trader, "_agents", {}).values()]
+    return max([100, *windows])
+
+
 def keep_running(work: Callable[[], object], stop: threading.Event, retry_seconds: float) -> None:
     """Run `work` until `stop`; an exception is logged and `work` starts again after a pause.
 
@@ -259,7 +271,7 @@ def run(env: Mapping[str, str]) -> int:
         fetch_candles=public_candle_fetcher(root / "wire", interval),
         # A fresh cursor each start: agents rebuild their window from history (never decided on).
         state=FeedStateStore(Path(tempfile.mkdtemp(prefix="feed_")) / "feed_state.json"),
-        warmup_bars=100,
+        warmup_bars=warmup_bars(trader),
         poll_seconds=60.0,
         stop=stop,
         context=trader.context,

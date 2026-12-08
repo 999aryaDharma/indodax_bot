@@ -65,6 +65,12 @@ def build_entry(
         for r in pipeline.component_refs
         if r.kind == "strategy_manifest"
     ]
+    models = ModelRegistry(research_root / "models")
+    gate_models = []
+    for component in pipeline.component_refs:
+        if component.kind == "model":
+            model, _ref, _loader = models.verified_manifest(component)
+            gate_models.append((model, models.read_object(model.artifact_refs[0])))
     specs = [
         (Path(config_dir) / f"{component_id_for_strategy(s.strategy_id)}_v1.yaml").read_bytes()
         for s in strategies
@@ -72,7 +78,7 @@ def build_entry(
     return ReleaseEntry(
         agent_id=agent_id, pair=pair, agent_kind=kind, candidate=verified,
         plan=resolver.plan_of(ref), pipeline=pipeline, strategies=strategies,
-        strategy_spec_yaml=specs,
+        strategy_spec_yaml=specs, models=gate_models,
     )
 
 

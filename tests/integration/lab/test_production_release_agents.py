@@ -144,3 +144,25 @@ def test_a_cross_pair_spec_of_another_strategy_is_refused(tmp_path: Path) -> Non
     [spec] = read_release_agents(tmp_path).cross_pair
     with pytest.raises(ReleaseError, match="RELEASE_STRATEGY_SPEC_MISMATCH"):
         load_cross_pair_agent(tmp_path, spec)
+
+
+
+def test_a_gate_model_travels_in_the_bundle_and_is_verified_on_load(tmp_path: Path) -> None:
+    """TA+ML agents in Main: the release carries the model the pipeline pins, hash-checked."""
+    from indodax_lab.models.registry import ArtifactHashMismatchError, ModelRegistry
+    from indodax_lab.runtimes.production.release_agents import bundle_models
+    from tests.unit.lab.runtime.test_model_gate import _model
+
+    source, ref = _model(tmp_path / "research")
+    manifest, _ref, _loader = source.verified_manifest(ref)
+    data = source.read_object(manifest.artifact_refs[0])
+
+    registry = ModelRegistry(tmp_path / "release" / "models")
+    bundle_models(registry, [(manifest, data)])
+    assert registry.load_verified(ref).model_id == manifest.model_id
+
+    with pytest.raises(ReleaseError, match="RELEASE_MODEL_BYTES_MISMATCH"):
+        bundle_models(ModelRegistry(tmp_path / "other"), [(manifest, data + b" ")])
+    registry.object_path(manifest.artifact_refs[0]).write_bytes(data + b" ")  # tampered on disk
+    with pytest.raises(ArtifactHashMismatchError):
+        registry.load_verified(ref)

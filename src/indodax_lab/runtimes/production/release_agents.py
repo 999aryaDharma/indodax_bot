@@ -5,6 +5,7 @@ Layout under ``<state_root>/release/``::
     agents.json                 ReleaseAgents: which candidate runs on which pair
     artifacts/<digest>.json     candidate / runtime plan / pipeline / strategy manifests
     artifacts/<sha256>.yaml     the strategy specification bytes the candidate was built with
+    models/                     a model registry with the gate models the pipelines pin (if any)
 
 Every artifact is named by the digest the candidate lineage already uses (``manifest_digest`` of
 the manifest, sha256 of the YAML bytes) and is re-verified after parsing, so a bundle copied
@@ -32,12 +33,14 @@ from indodax_lab.contracts.workbench import (
     VerifiedRuntimePlan,
 )
 from indodax_lab.control.approval import AgentKind
+from indodax_lab.models.registry import ModelManifest, ModelRegistry
 from indodax_lab.runtime.candidate import CandidateRuntime
 from indodax_lab.strategies.registry import StrategyRegistry, component_id_for_strategy
 
 RELEASE_DIR = "release"
 AGENTS_FILE = "agents.json"
 ARTIFACTS_DIR = "artifacts"
+MODELS_DIR = "models"
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 _PAIR = re.compile(r"[a-z0-9]+_idr")
 
@@ -156,6 +159,8 @@ class ReleaseEntry:
     pipeline: PipelineManifest
     strategies: Sequence[StrategyManifest]
     strategy_spec_yaml: Sequence[bytes]
+    #: (manifest, its one loader artifact) per gate model the pipeline pins (TA+ML/DL agents).
+    models: Sequence[tuple[ModelManifest, bytes]] = ()
 
 
 def _write_once(path: Path, data: bytes) -> None:
@@ -166,6 +171,18 @@ def _write_once(path: Path, data: bytes) -> None:
     temp = path.with_suffix(path.suffix + ".tmp")
     temp.write_bytes(data)
     temp.replace(path)
+
+
+def bundle_models(registry: ModelRegistry, models: Sequence[tuple[ModelManifest, bytes]]) -> None:
+    """Register each gate model with the one loader artifact its manifest pins."""
+    for model, data in models:
+        [artifact] = model.artifact_refs
+        stored = registry.put_bytes(
+            data, kind=artifact.kind, artifact_id=artifact.id, version=artifact.version
+        )
+        if stored != artifact:  # the bytes must be the ones the manifest pins
+            raise ReleaseError(f"RELEASE_MODEL_BYTES_MISMATCH:{model.model_id}")
+        registry.register(model)
 
 
 def write_release(
@@ -192,6 +209,8 @@ def write_release(
             digest = manifest_digest(manifest)
             _write_once(artifacts / f"{digest}.json", manifest.model_dump_json().encode("utf-8"))
             strategy_digests.append(digest)
+        if entry.models:
+            bundle_models(ModelRegistry(release / MODELS_DIR), entry.models)
         spec_digests = []
         for raw in entry.strategy_spec_yaml:
             digest = hashlib.sha256(raw).hexdigest()
@@ -253,8 +272,14 @@ def read_release_agents(state_root: Path) -> ReleaseAgents:
 def load_release_agent(
     state_root: Path, spec: ReleaseAgentSpec, **context: Any
 ) -> ReleaseAgent:
-    """Verify one agent's artifacts and build its candidate runtime (models are not shipped)."""
+    """Verify one agent's artifacts and build its candidate runtime.
+
+    Gate models load from the bundle's own registry, which re-hashes every byte; the pipeline digest
+    already pins each model's manifest sha256.
+    """
     release = Path(state_root) / RELEASE_DIR
+    if (release / MODELS_DIR).is_dir():
+        context.setdefault("models", ModelRegistry(release / MODELS_DIR))
     candidate = _verified(release, spec.candidate, VerifiedCandidate, lambda c: c.candidate_digest)
     plan = _verified(release, spec.plan, VerifiedRuntimePlan, lambda p: manifest_digest(p.plan))
     pipeline = _verified(release, spec.pipeline, PipelineManifest, manifest_digest)
