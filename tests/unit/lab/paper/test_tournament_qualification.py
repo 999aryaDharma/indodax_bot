@@ -592,3 +592,24 @@ def test_the_leaderboard_ranks_the_running_version_on_its_live_store_evidence(
     assert board.entries[0].net_return.value == Decimal("0.03")
     assert board.qualifications["agent_eth"].agent_ref.version == "v2"
     assert set(seen) == {"v2"}
+
+
+def test_the_agents_page_lists_each_agent_once_at_its_running_version(tmp_path: Path) -> None:
+    """The console refuses duplicate ids: a retired v1 and its v2 are one agent."""
+    from indodax_lab.web.research_services import DurableAgentAdapter
+
+    factory = _make_factory(tmp_path / "agents")
+    v1 = _agent_manifest("agent_eth", candidate_id="cand_1", sha=SHA_A)
+    factory.register(v1)
+    factory.retire("agent_eth", "v1")
+    factory.register(v1.model_copy(update={"version": "v2", "namespace_id": "ns_agent_eth-v2"}))
+    factory.start("agent_eth", "v2")
+    factory.register(_agent_manifest("agent_btc", candidate_id="cand_2", sha=SHA_B))
+    adapter = DurableAgentAdapter(factory)
+
+    rows, _, total = adapter.list()
+
+    assert [(r["id"], r["version"]) for r in rows] == [("agent_btc", "v1"), ("agent_eth", "v2")]
+    assert total == 2
+    assert adapter.get("agent_eth")["status"] == "RUNNING"
+    assert adapter.get("agent_eth", "v1")["status"] == "RETIRED"

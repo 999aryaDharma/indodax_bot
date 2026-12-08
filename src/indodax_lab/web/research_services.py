@@ -751,8 +751,9 @@ class DurableAgentAdapter:
         self, limit: int = 50, cursor: str | None = None
     ) -> tuple[list[dict[str, Any]], str | None, int]:
         try:
-            records = self.factory.list_agents()
-            rows = [self._record_to_dict(r) for r in sorted(records, key=lambda r: r.agent_id)]
+            # One row per agent, its current version: a retired v1 and its v2 share one id.
+            ids = sorted({r.agent_id for r in self.factory.list_agents()})
+            rows = [self._record_to_dict(self.factory.current(agent_id)) for agent_id in ids]
             remaining = [r for r in rows if cursor is None or r["id"] > cursor]
             page = remaining[:limit]
             next_cursor = page[-1]["id"] if len(remaining) > limit else None
@@ -760,9 +761,12 @@ class DurableAgentAdapter:
         except Exception as err:
             raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
 
-    def get(self, agent_id: str, version: str = "v1") -> dict[str, Any] | None:
+    def get(self, agent_id: str, version: str | None = None) -> dict[str, Any] | None:
         try:
-            record = self.factory.get(agent_id, version)
+            record = (
+                self.factory.current(agent_id) if version is None
+                else self.factory.get(agent_id, version)
+            )
             return self._record_to_dict(record)
         except AgentError as err:
             if "AGENT_NOT_FOUND" in str(err):

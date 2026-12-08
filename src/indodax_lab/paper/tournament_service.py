@@ -336,11 +336,7 @@ class TournamentService:
         record: AgentRecord | None = None
         if self._agent_factory is not None:
             try:
-                # The version the feed runs now: a retired v1 is history, its v2 is the agent.
-                versions = [r for r in self._agent_factory.list_agents() if r.agent_id == agent_id]
-                running = [r for r in versions if r.lifecycle == "RUNNING"]
-                # shortcut: versions sort as text, wrong past v9; sort numerically if one exists
-                record = (running or versions)[-1] if versions else None
+                record = self._agent_factory.current(agent_id)
             except Exception:
                 record = None
         evidence = self._evidence_records.get(agent_id, {})

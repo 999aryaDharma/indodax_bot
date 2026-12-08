@@ -35,14 +35,16 @@ def test_trades_on_warmup_bars_are_not_forward_evidence(tmp_path: Path) -> None:
     fills = [
         ("06", "1", "-90", "0"), ("07", "-1", "95", "5"),  # warmup round trip: not counted
         ("08", "1", "-100", "0"),  # warmup entry, still held when the agent starts
-        ("11", "-1", "99", "-1"),  # forward exit at a loss
+        ("10", "-1", "121", "-21"),  # its exit is forward, the trade is not: not counted
+        ("10", "1", "-121", "0"),  # forward entry
+        ("11", "-1", "99", "22"),  # forward exit at a loss (the ledger posts pnl = -gross)
     ]
     _store(path, bars, fills)
 
     evidence = forward_evidence(path, "1000")  # agent records keep money as text
 
     base = Decimal("1015")  # 1000 - 90 + 95 - 100 + 110 (held unit marked at the 09:00 close)
-    assert evidence["net_return"] == Decimal("1004") / base - 1
+    assert evidence["net_return"] == Decimal("1004") / base - 1  # 1026 at 10:00, 1004 from 11:00
     assert evidence["max_drawdown"] == Decimal("22") / Decimal("1026")
     assert evidence["closed_trades_count"] == 1
     assert evidence["win_rate"] == 0

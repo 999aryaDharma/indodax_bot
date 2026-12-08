@@ -165,6 +165,7 @@ class BoundedShadowFeed:
         self._context_chunk = self._step * context_chunk_bars
         self._context_warm: set[str] = set()
         self._started: set[tuple[str, str]] = set()
+        self._done: dict[tuple[str, str], int] = {}  # last bar (close epoch) in each agent store
 
     # -- one cycle -------------------------------------------------------------------------
 
@@ -237,8 +238,18 @@ class BoundedShadowFeed:
         self._context_warm.add(pair)
 
     def _process(self, record: Any, event: Any, report: CycleReport) -> None:
+        key = (record.agent_id, record.version)
+        if key not in self._done:
+            cursor = self._factory.get_store(*key).restore().feed_cursor
+            self._done[key] = int(cursor.rsplit("_", 1)[1]) if cursor else -1
+        bar = int(event.event_id.rsplit("_", 1)[1])  # evt_<pair>_<interval>_<close epoch>
+        if bar <= self._done[key]:
+            # Already in this agent's store: a crash mid-bar left the feed state behind, and the
+            # re-fetched copy differs in available_at, which the kernel would halt on as a conflict.
+            return
         try:
             self._factory.process(record.agent_id, event, record.version)
+            self._done[key] = bar
         except Exception as exc:  # noqa: BLE001 - one agent's fault stops only itself
             report.agent_faults.append(f"{record.agent_id}:{type(exc).__name__}")
             logger.warning("agent %s fault: %s", record.agent_id, exc)

@@ -357,3 +357,35 @@ def test_context_warmup_chunks_stay_under_the_venue_row_cap_so_history_has_no_ho
     held = sorted(history._bars["btc_idr"])
     assert len(held) == 24 * 40
     assert all(b - a == timedelta(hours=1) for a, b in zip(held, held[1:]))
+
+
+def test_a_bar_refetched_after_a_crash_mid_bar_does_not_halt_the_agents_that_had_it(
+    tmp_path: Path,
+) -> None:
+    bars = {"btc_idr": hourly("btc_idr", range(1, 6))}
+    feed, factory, _, seen, clock = build(tmp_path, bars)
+    add_agent(factory, "a-one", "indodax:public:BTC/IDR:1h")
+    add_agent(factory, "a-two", "indodax:public:BTC/IDR:1h")
+    feed.run_cycle()
+
+    # Bar 6 reached a-one, then the process died before the feed state was saved.
+    clock.now += timedelta(hours=1)
+    first = candle("btc_idr", T0 + timedelta(hours=6))
+    first = first.model_copy(update={"available_at": first.close_time + timedelta(seconds=5)})
+    factory.process("a-one", feed._event(first, 4, "indodax:public:BTC/IDR:1h"))
+    # The restarted feed fetches bar 6 again: same bar, a later receive time, other bytes.
+    again = first.model_copy(update={"available_at": first.close_time + timedelta(seconds=40)})
+    bars["btc_idr"].append(again)
+    seen.clear()
+    restarted = BoundedShadowFeed(
+        factory, pairs=("btc_idr",), interval="1h", fetch_candles=Source(bars),
+        state=FeedStateStore(tmp_path / "feed_state.json"), clock=clock, sleep=clock.sleep,
+        warmup_bars=3,
+    )
+
+    report = restarted.run_cycle()
+
+    assert report.agent_faults == []
+    assert [a for a, _, _ in seen] == ["a-two"]
+    for agent in ("a-one", "a-two"):
+        assert not factory.get_store(agent).restore().halted

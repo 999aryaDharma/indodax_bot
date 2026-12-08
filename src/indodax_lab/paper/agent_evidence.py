@@ -68,8 +68,15 @@ def forward_evidence(store_path: Path, initial_cash: Decimal | str) -> dict[str,
         last = equity(at, close)
         peak = max(peak, last)
         drawdown = max(drawdown, (peak - last) / peak)
-    closes = [f for f in fills if f[1] < 0 and f[0] >= started]
-    wins = sum(1 for f in closes if f[3] > 0)
+    # A trade counts only when its entry was forward too; a replayed entry closed later is history.
+    closes, held, opened = [], Decimal(0), None
+    for fill in fills:
+        if held == 0 and fill[1] > 0:
+            opened = fill[0]
+        held += fill[1]
+        if fill[1] < 0 and opened is not None and opened >= started:
+            closes.append(fill)
+    wins = sum(1 for f in closes if f[3] < 0)  # the ledger posts pnl as -gross_pnl: a gain is < 0
     return {
         "forward_days": (forward[-1][0] - started).days if forward else 0,
         "closed_trades_count": len(closes),

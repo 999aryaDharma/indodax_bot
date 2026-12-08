@@ -577,6 +577,15 @@ class AgentFactory:
             row = self._row(agent_id, version)
         return self._record(row)
 
+    def current(self, agent_id: str) -> AgentRecord:
+        """The version the feed runs now (else the newest): a retired v1 is history of its v2."""
+        versions = [r for r in self.list_agents() if r.agent_id == agent_id]
+        if not versions:
+            raise AgentError(f"AGENT_NOT_FOUND:{agent_id}")
+        running = [r for r in versions if r.lifecycle == "RUNNING"]
+        # shortcut: versions sort as text, wrong past v9; sort numerically if one ever exists
+        return (running or versions)[-1]
+
     def list_agents(self) -> list[AgentRecord]:
         rows = self._db.execute(
             "SELECT * FROM agents ORDER BY agent_id ASC, version ASC"
