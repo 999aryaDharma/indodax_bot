@@ -7,6 +7,7 @@ import json
 from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Literal, Protocol
 
@@ -588,16 +589,27 @@ class ProductionReadService:
             if not self.risk_engine.verify_risk_state_integrity():
                 raise ValueError("RISK_STATE_UNVERIFIED")
             kill_switch_active = bool(self.risk_engine.is_kill_switch_active)
-            state = "HALTED" if kill_switch_active else "UNKNOWN"
+            manager = getattr(self.risk_engine, "risk_manager", None)
+            halted = kill_switch_active or bool(getattr(manager, "is_halted", False))
+            drawdown = None
+            if manager is not None and getattr(manager, "peak_equity", None):
+                drawdown = max(
+                    Decimal("0"),
+                    (manager.peak_equity - manager.last_observed_equity) / manager.peak_equity,
+                )
             return RiskView(
                 evidence=self._evidence(
                     status="PARTIAL",
                     source=source,
                     as_of=as_of,
-                    reason="RISK_LIMIT_SNAPSHOT_UNAVAILABLE",
+                    reason=(
+                        "RISK_LIMIT_SNAPSHOT_UNAVAILABLE" if drawdown is None
+                        else "LIMITS_IN_RISK_LIMITS"
+                    ),
                 ),
-                status=state,
+                status="HALTED" if halted else "UNKNOWN",
                 kill_switch_active=kill_switch_active,
+                drawdown=drawdown,
             )
         except Exception:
             return RiskView(

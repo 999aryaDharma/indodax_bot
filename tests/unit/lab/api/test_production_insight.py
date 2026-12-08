@@ -156,3 +156,28 @@ def test_limits_without_observations_stay_unavailable_per_item(tmp_path: Path) -
     assert by_key["daily_loss"].status == "UNAVAILABLE"
     assert by_key["gross_exposure"].status == "BREACH" or by_key["gross_exposure"].status == "WARN"
     assert view.evidence.status == "PARTIAL"
+
+
+def test_limits_show_the_brakes_the_trader_enforces_on_its_ledger(tmp_path: Path) -> None:
+    """The account holds the owner's coins too; the daily, weekly and drawdown brakes run on the
+    bot ledger's equity in the risk manager, and the console shows those numbers."""
+    from indodax_lab.api.services.health_words import risk_state_word
+    from indodax_lab.backtest.risk import PortfolioRiskManager
+
+    policy = RiskPolicy(policy_id="p", version="1", max_daily_loss_fraction=Decimal("0.03"))
+    manager = PortfolioRiskManager(policy, Decimal("500000"), NOW - timedelta(days=2))
+    manager.observe_equity(Decimal("510000"), NOW - timedelta(hours=2))  # new peak, same day
+    manager.observe_equity(Decimal("500000"), NOW - timedelta(minutes=1))
+    svc = service(tmp_path, policy=policy)
+    svc._read.risk_engine = SimpleNamespace(risk_manager=manager)
+
+    items = {item.key: item for item in svc.risk_limits().items}
+
+    assert items["drawdown"].used == Decimal("0.019608")  # 10000 / 510000
+    assert items["drawdown"].basis == "BOT_LEDGER"
+    assert items["daily_loss"].status != "UNAVAILABLE"
+    assert items["daily_loss"].basis == "BOT_LEDGER"
+    # One limit that cannot be evaluated is not "within limits".
+    partial = SimpleNamespace(risk_limits=lambda: SimpleNamespace(items=[
+        SimpleNamespace(status="WITHIN_LIMIT"), SimpleNamespace(status="UNAVAILABLE")]))
+    assert risk_state_word(partial) == "UNKNOWN"

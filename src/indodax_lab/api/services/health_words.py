@@ -44,6 +44,6 @@ def risk_state_word(insight: Any) -> str:
         return "CRITICAL"
     if "WARN" in statuses:
         return "WARNING"
-    if "WITHIN_LIMIT" in statuses:
-        return "HEALTHY"
+    if "WITHIN_LIMIT" in statuses and "UNAVAILABLE" not in statuses:
+        return "HEALTHY"  # a limit that could not be evaluated is not within it
     return "UNKNOWN"

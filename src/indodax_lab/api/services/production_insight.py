@@ -278,10 +278,27 @@ class ProductionInsightService:
     def _items(
         self, policy: RiskPolicy, valuation: Valuation | None, metrics: EquityMetrics | None
     ) -> tuple[RiskLimitItemView, ...]:
+        # The brakes the trader enforces run on the bot ledger's equity: show those numbers when
+        # the risk manager is there, not the whole account (which holds the owner's own coins).
+        engine = getattr(self._read, "risk_engine", None)
+        manager = getattr(engine, "risk_manager", None)
+        enforced = manager is not None and hasattr(manager, "last_observed_equity")
+        current = manager.last_observed_equity if enforced else metrics.current if metrics else None
+
         def loss(open_equity: Decimal | None) -> Decimal | None:
-            if metrics is None or not open_equity:
+            if current is None or not open_equity:
                 return None
-            return max(ZERO, (open_equity - metrics.current) / open_equity)
+            return max(ZERO, (open_equity - current) / open_equity)
+
+        if enforced:
+            day_open, week_open = manager.daily_start_equity, manager.weekly_start_equity
+            drawdown = loss(manager.peak_equity)
+            loss_basis = peak_basis = "BOT_LEDGER"
+        else:
+            day_open = metrics.day_open if metrics else None
+            week_open = metrics.week_open if metrics else None
+            drawdown = metrics.drawdown if metrics else None
+            loss_basis, peak_basis = None, "OBSERVED_PEAK"
 
         equity = valuation.equity if valuation else None
         exposure_fraction = None
@@ -304,23 +321,23 @@ class ProductionInsightService:
             self._item(
                 "daily_loss",
                 "Daily loss",
-                loss(metrics.day_open if metrics else None),
+                loss(day_open),
                 policy.max_daily_loss_fraction,
-                basis=metrics.day_open_basis if metrics else None,
+                basis=loss_basis or (metrics.day_open_basis if metrics else None),
             ),
             self._item(
                 "weekly_loss",
                 "Weekly loss",
-                loss(metrics.week_open if metrics else None),
+                loss(week_open),
                 policy.max_weekly_loss_fraction,
-                basis=metrics.week_open_basis if metrics else None,
+                basis=loss_basis or (metrics.week_open_basis if metrics else None),
             ),
             self._item(
                 "drawdown",
                 "Drawdown",
-                metrics.drawdown if metrics else None,
+                drawdown,
                 policy.max_drawdown_halt_fraction,
-                basis="OBSERVED_PEAK",
+                basis=peak_basis,
             ),
             self._item(
                 "gross_exposure", "Gross exposure", exposure_fraction, policy.max_account_leverage
