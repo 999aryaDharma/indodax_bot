@@ -2,9 +2,11 @@
 # Complete runtime set for that import chain; tests/architecture/test_production_api_requirements.py
 # keeps this list honest. Version bounds match requirements-research.txt so one pip run resolves both.
 -r requirements.txt
-fastapi>=0.115,<1
+fastapi==0.115.0
 uvicorn>=0.30,<1
-pydantic>=2.8,<3
+# Exact: strategy identity hashes are taken over pydantic's JSON schema, which changes between
+# releases (2.14 broke every manifest published with 2.9). Upgrade only with a re-publish.
+pydantic==2.9.0
 numpy>=1.26
 pyarrow>=17,<25
 scipy>=1.13,<2

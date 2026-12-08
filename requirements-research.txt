@@ -1,7 +1,7 @@
 -r requirements.txt
 pyarrow>=17,<25
 duckdb>=1.1,<2
-pydantic>=2.8,<3
+pydantic==2.9.0  # exact: strategy hashes depend on its JSON schema (see production-api)
 PyYAML>=6,<7
 scikit-learn>=1.5,<2
 xgboost>=2.1,<4

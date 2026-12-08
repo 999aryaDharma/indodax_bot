@@ -90,3 +90,16 @@ def test_every_third_party_import_of_the_read_only_api_is_declared() -> None:
     optional = {"brotli", "chardet", "setuptools", "sniffio"}
     missing = sorted(needed - declared - optional)
     assert missing == [], f"add to requirements-production-api.txt: {missing}"
+
+
+def test_pydantic_is_pinned_to_one_version_where_strategies_are_published_and_verified() -> None:
+    """Strategy hashes cover pydantic's JSON schema: a host on another release rejects every
+    manifest published elsewhere (ASUS on 2.14 refused all of Lenovo's 2.9 strategies)."""
+    import re
+
+    pins = {
+        name: re.findall(r"^pydantic==(\S+)", (ROOT / name).read_text(encoding="utf-8"), re.M)
+        for name in ("requirements-production-api.txt", "requirements-research.txt")
+    }
+    assert all(len(found) == 1 for found in pins.values()), pins
+    assert len({found[0] for found in pins.values()}) == 1, pins
