@@ -267,9 +267,15 @@ class BoundedShadowFeed:
     def _fresh(self, record: Any) -> bool:
         """True while the agent's own store has processed no event (the row cursor lags)."""
         key = (record.agent_id, record.version)
-        if key in self._started:
+        get_store = getattr(self._factory, "get_store", None)
+        if key in self._started or get_store is None:  # no agent stores: nobody joins late
             return False
-        if self._factory.get_store(record.agent_id, record.version).restore().feed_cursor is None:
+        try:
+            fresh = get_store(record.agent_id, record.version).restore().feed_cursor is None
+        except Exception as exc:  # noqa: BLE001 - the feed thread must outlive one bad store
+            logger.warning("agent %s cursor unreadable: %s", record.agent_id, exc)
+            return False
+        if fresh:
             return True
         self._started.add(key)
         return False

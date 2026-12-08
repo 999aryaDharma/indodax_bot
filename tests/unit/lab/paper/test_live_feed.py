@@ -306,14 +306,19 @@ def test_a_consumer_without_agent_stores_still_gets_every_bar(tmp_path: Path) ->
         def process(self, agent_id, event, version):
             seen.append(event.event_id)
 
-    bars = {"btc_idr": hourly("btc_idr", range(1, 6))}
-    feed = BoundedShadowFeed(
-        Trader(), pairs=("btc_idr",), interval="1h", fetch_candles=Source(bars),
-        state=FeedStateStore(tmp_path / "feed_state.json"), clock=Clock(T0 + timedelta(hours=5)),
-        warmup_bars=3, max_cycles=1,
-    )
-    feed.run()
+    bars = {"btc_idr": hourly("btc_idr", range(1, 8))}
+
+    def run(hours: int) -> None:  # a restart: a new feed over the saved feed state
+        BoundedShadowFeed(
+            Trader(), pairs=("btc_idr",), interval="1h", fetch_candles=Source(bars),
+            state=FeedStateStore(tmp_path / "feed_state.json"),
+            clock=Clock(T0 + timedelta(hours=hours)), warmup_bars=3, max_cycles=1,
+        ).run()
+
+    run(5)
     assert len(seen) == 3
+    run(7)  # the feed now has a cursor: the late-agent check runs too
+    assert len(seen) == 5
 
 
 def test_without_running_agents_it_makes_no_requests(tmp_path: Path) -> None:
