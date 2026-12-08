@@ -149,6 +149,7 @@ class AgentStatus:
     reason: str | None = None
     last_bar_at: datetime | None = None
     last_signal_at: datetime | None = None
+    last_skip: str | None = None  # survives later bars: a skipped BUY stays visible
 
 
 def _round_down(value: Decimal, places: int = QTY_PRECISION) -> Decimal:
@@ -410,7 +411,8 @@ class LiveTrader:
             self._propose(agent_id, "TA", agent.strategy_id, intent, windows[raw.pair][-1],
                           windows[raw.pair])
 
-    def _entry_block_reason(self, pair: str, now: datetime) -> str | None:
+    def _global_block_reason(self) -> str | None:
+        """Why no agent may enter now, whatever the pair (None: entries allowed)."""
         mode = self.mode_store.get_effective_mode()
         if mode != ExecutionMode.MANUAL_APPROVAL:
             return f"MODE_NOT_MANUAL_APPROVAL:{mode.value}"
@@ -418,6 +420,12 @@ class LiveTrader:
             return "ENTRIES_PAUSED"
         if self.risk_engine.is_kill_switch_active:
             return "KILL_SWITCH_ACTIVE"
+        return None
+
+    def _entry_block_reason(self, pair: str, now: datetime) -> str | None:
+        blocked = self._global_block_reason()
+        if blocked is not None:
+            return blocked
         if self.report is None or not self.report.healthy:
             return "RECONCILIATION_UNHEALTHY"
         if (now - self.report.evaluated_at).total_seconds() > MAX_RECONCILIATION_AGE_SECONDS:
@@ -478,6 +486,7 @@ class LiveTrader:
                 reason = f"RISK:{sized.reason_code}"
         if reason is not None:
             status.reason = reason
+            status.last_skip = f"{bar.close_time:%Y-%m-%d %H:%M} {reason}"
             logger.info("entry skipped %s %s: %s", agent_id, pair, reason)
             return
         emitted = self.emitter.emit(
@@ -854,6 +863,9 @@ class LiveTrader:
         rows = []
         listed = [(a, (x.spec.pair,), x.spec.agent_kind) for a, x in self._agents.items()]
         listed += [(a, x.spec.pairs, "TA") for a, x in self._cross.items()]
+        blocked = self._global_block_reason()
+        if blocked is not None:
+            blocked = "ENTRIES_BLOCKED:" + blocked.removeprefix("MODE_NOT_MANUAL_APPROVAL:")
         for agent_id, pairs, kind in sorted(listed, key=lambda row: row[1]):
             status = self.status[agent_id]
             pending = sum(
@@ -869,6 +881,10 @@ class LiveTrader:
                 position = self.ledger.positions.get(held_pairs[0])
                 owned = position.base_qty if position is not None else None
             label = status.status if status.reason is None else f"{status.status}:{status.reason}"
+            if status.status == "RUNNING" and status.reason is None and blocked:
+                label = f"RUNNING:{blocked}"  # evaluating, but no entry can be proposed
+            if status.last_skip:
+                label += f" | last skip {status.last_skip}"
             rows.append(AgentView(
                 strategy_id=agent_id, pair=",".join(pairs), status=label[:120],
                 kind=kind, owned_qty=owned, pending_approvals=pending,

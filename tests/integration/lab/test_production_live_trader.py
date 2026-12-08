@@ -239,6 +239,20 @@ def test_no_entry_is_proposed_before_the_owner_resumes(world) -> None:
     assert trader.status["btc-c07"].reason.startswith("MODE_NOT_MANUAL_APPROVAL")
 
 
+def test_live_agents_say_entries_are_blocked_and_keep_the_last_skipped_signal(world) -> None:
+    """In RECOVERY the console said RUNNING, and the next bar erased the skipped BUY."""
+    trader = world.build()
+    _warm(trader)
+    trader.sync()
+    assert _signal(world, trader) == []
+    world.runtime.buy = None
+    world.clock.advance(hours=1)
+    trader.process("btc-c07", _bar(START.replace(minute=0, second=0) + timedelta(hours=1), PRICE))
+    [row] = trader.agents_view().data
+    assert row.status.startswith("RUNNING:ENTRIES_BLOCKED:RECOVERY"), row.status
+    assert "last skip" in row.status and "MODE_NOT_MANUAL_APPROVAL" in row.status, row.status
+
+
 def test_replayed_history_never_proposes(world) -> None:
     trader = _ready(world)
     world.runtime.buy = (PRICE * Decimal("0.99"), None)
