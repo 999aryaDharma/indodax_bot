@@ -11,13 +11,14 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TextIO
 
 from indodax_lab.data.checksums import sha256_bytes, sha256_file
 from indodax_lab.data.indodax_candles import (
     HISTORY_V2_ENDPOINT,
+    INTERVAL_TO_SECONDS,
     PAIR_TO_VENUE_SYMBOL,
     HttpResponse,
     HttpTransport,
@@ -95,8 +96,23 @@ class UrllibTransport:
             )
 
 
-def plan_windows(start: datetime, end: datetime) -> tuple[BackfillWindow, ...]:
-    """Split an end-exclusive UTC range at calendar-month boundaries."""
+# history_v2 answers at most 650 rows, the LATEST ones, so a longer request silently loses its
+# start (seen 2026-12-09: every 1h month window missed its first ~4 days). Ask for fewer.
+VENUE_ROW_CAP = 650
+MAX_BARS_PER_REQUEST = 500
+
+
+def request_span(interval: str) -> timedelta:
+    """The longest window one request may cover for ``interval``."""
+    if interval not in INTERVAL_TO_SECONDS:
+        raise ValueError(f"unsupported candle interval: {interval}")
+    return timedelta(seconds=MAX_BARS_PER_REQUEST * INTERVAL_TO_SECONDS[interval])
+
+
+def plan_windows(
+    start: datetime, end: datetime, *, max_span: timedelta | None = None
+) -> tuple[BackfillWindow, ...]:
+    """Split an end-exclusive UTC range at calendar-month boundaries and at ``max_span``."""
     _require_utc(start, "start")
     _require_utc(end, "end")
     if end <= start:
@@ -109,6 +125,8 @@ def plan_windows(start: datetime, end: datetime) -> tuple[BackfillWindow, ...]:
         else:
             month_boundary = datetime(cursor.year, cursor.month + 1, 1, tzinfo=UTC)
         next_cursor = min(end, month_boundary)
+        if max_span is not None:
+            next_cursor = min(next_cursor, cursor + max_span)
         windows.append(BackfillWindow(start=cursor, end=next_cursor))
         cursor = next_cursor
     return tuple(windows)
@@ -130,7 +148,7 @@ def run_backfill(
     if rate_limit_seconds < 0:
         raise ValueError("rate_limit_seconds must be non-negative")
     root = Path(data_root)
-    windows = plan_windows(start, end)
+    windows = plan_windows(start, end, max_span=request_span(interval))
     client = IndodaxCandleClient(transport=transport, wire_store=WireStore(root))
     parquet_store = ParquetStore(root)
     fetched = 0
@@ -166,6 +184,8 @@ def run_backfill(
         fetched += 1
         if not fetched_result.batch.records:
             raise BackfillStorageError("window has no accepted candle rows")
+        if len(fetched_result.batch.items) + len(fetched_result.batch.rejects) >= VENUE_ROW_CAP:
+            raise BackfillStorageError("VENUE_ROW_CAP_REACHED: the window may be truncated")
         write_result = parquet_store.write_candles(fetched_result.batch.records)
         if write_result.status is not WriteStatus.SUCCESS:
             raise BackfillStorageError(write_result.error or "bronze publication failed")
@@ -387,7 +407,7 @@ def main(
 ) -> int:
     """Run CLI; dry-run returns before resolving paths or runtime dependencies."""
     args = _argument_parser().parse_args(argv)
-    windows = plan_windows(args.start, args.end)
+    windows = plan_windows(args.start, args.end, max_span=request_span(args.interval))
     if args.dry_run:
         print(f"windows={len(windows)} requests={len(windows)}", file=stdout)
         return 0

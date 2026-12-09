@@ -18,7 +18,7 @@ from indodax_lab.data.manifest import ImmutableContentConflictError, read_manife
 
 FIXTURE = Path(__file__).parents[2] / "fixtures" / "indodax" / "history_v2_pascal.json"
 START = datetime(2024, 1, 1, tzinfo=UTC)
-END = datetime(2024, 2, 1, tzinfo=UTC)
+END = datetime(2024, 1, 15, tzinfo=UTC)  # one request: under MAX_BARS_PER_REQUEST hours
 RECEIVED_AT = datetime(2024, 2, 2, tzinfo=UTC)
 
 
@@ -68,7 +68,7 @@ def test_dry_run_reports_windows_without_clock_transport_or_filesystem(tmp_path)
     )
 
     assert exit_code == 0
-    assert output.getvalue() == "windows=2 requests=2\n"
+    assert output.getvalue() == "windows=4 requests=4\n"  # 744 h and 696 h months, 500 h each
     assert not (tmp_path / "must-not-exist").exists()
 
 
@@ -111,7 +111,7 @@ def test_fake_transport_backfill_is_wire_first_bronze_published_and_resumable(tm
         "symbol": "BTCIDR",
         "tf": "60",
         "from": 1704067200,
-        "to": 1706745600,
+        "to": 1705276800,
     }
     assert sleeps == []
 
@@ -167,9 +167,9 @@ def test_backfill_rate_limits_between_actual_requests_only(tmp_path):
         rate_limit_seconds=0.25,
     )
 
-    assert result.fetched_windows == 2
-    assert transport.calls == 2
-    assert sleeps == [0.25]
+    assert result.fetched_windows == 4
+    assert transport.calls == 4
+    assert sleeps == [0.25, 0.25, 0.25]
 
 
 def test_backfill_rejects_rows_outside_end_exclusive_window(tmp_path):
@@ -314,3 +314,42 @@ def test_checkpoint_namespace_fsync_failure_rolls_back_visible_marker(tmp_path, 
         backfill_candles._publish_checkpoint(marker, {"checkpoint": "fixture"})
 
     assert not marker.exists()
+
+
+def test_a_month_of_hours_is_asked_for_in_requests_the_venue_answers_whole():
+    """history_v2 answers only its latest 650 rows: a 744-bar request lost its first days."""
+    windows = backfill_candles.plan_windows(
+        datetime(2026, 7, 1, tzinfo=UTC),
+        datetime(2026, 8, 1, tzinfo=UTC),
+        max_span=backfill_candles.request_span("1h"),
+    )
+
+    assert [(w.start.day, w.start.hour) for w in windows] == [(1, 0), (21, 20)]
+    assert windows[-1].end == datetime(2026, 8, 1, tzinfo=UTC)
+    assert all(
+        (w.end - w.start).total_seconds() / 3600 <= backfill_candles.MAX_BARS_PER_REQUEST
+        for w in windows
+    )
+
+
+def test_a_response_at_the_venue_row_cap_fails_closed(tmp_path):
+    """A capped answer may be truncated; publishing it would leave a hole nobody sees."""
+
+    class CappedTransport:
+        def get(self, url, *, params, timeout):
+            first = int(params["from"])
+            rows = [
+                {"Time": first + 60 * i, "Open": "100", "High": "102", "Low": "99",
+                 "Close": "101", "Volume": "1"}
+                for i in range(backfill_candles.VENUE_ROW_CAP)
+            ]
+            body = json.dumps(rows).encode()
+            return HttpResponse(200, {"Content-Type": "application/json"}, body)
+
+    with pytest.raises(backfill_candles.BackfillStorageError, match="VENUE_ROW_CAP_REACHED"):
+        run_backfill(
+            data_root=tmp_path, pair="btc_idr", interval="1h", start=START, end=END,
+            transport=CappedTransport(), clock=lambda: RECEIVED_AT,
+            sleeper=lambda _seconds: None, rate_limit_seconds=0,
+        )
+    assert not list(tmp_path.rglob("part-*.parquet"))
