@@ -45,6 +45,11 @@ export function PortfolioMonitor({ now }: { now: Date }) {
       share: asset.weight ? Number(asset.weight) : null,
     })) ?? []),
   ];
+  const estimatedValue = (currency: string, total: string): number | null => {
+    if (currency === quote.toLowerCase()) return Number(total);
+    const value = val?.assets.find((a) => a.currency === currency)?.value;
+    return value ? Number(value) : null;
+  };
 
   return (
     <main className="workspace">
@@ -118,25 +123,28 @@ export function PortfolioMonitor({ now }: { now: Date }) {
             </Panel>
             <Panel title="Balance detail" meta={`${quote} + crypto`}>
               <GridTable
+                pageSize={10}
+                initialSort={{ label: `Est. value (${quote})`, desc: true }}
                 rows={nonZeroBalances(book.balances)}
                 rowKey={(row) => row.currency}
                 empty="No balances returned."
                 columns={[
-                  { label: "Asset", cell: (row) => row.currency.toUpperCase() },
-                  { label: "Amount", align: "num", cell: (row) => row.total },
-                  { label: "On hold", align: "num", cell: (row) => row.hold },
+                  { label: "Asset", cell: (row) => row.currency.toUpperCase(), sort: (row) => row.currency },
+                  { label: "Amount", align: "num", cell: (row) => row.total, sort: (row) => row.total },
+                  { label: "On hold", align: "num", cell: (row) => row.hold, sort: (row) => row.hold },
                   {
                     label: `Est. value (${quote})`,
                     align: "num",
+                    sort: (row) => estimatedValue(row.currency, row.total),
                     cell: (row) => {
-                      if (row.currency === quote.toLowerCase()) return idr(Number(row.total));
-                      const asset = val?.assets.find((a) => a.currency === row.currency);
-                      return asset?.value ? idr(Number(asset.value)) : <span title="UNAVAILABLE">—</span>;
+                      const value = estimatedValue(row.currency, row.total);
+                      return value != null ? idr(value) : <span title="UNAVAILABLE">—</span>;
                     },
                   },
                   {
                     label: "Share",
                     align: "num",
+                    sort: (row) => allocation.find((a) => a.key.toLowerCase() === row.currency)?.share ?? null,
                     cell: (row) => {
                       const share = allocation.find((a) => a.key.toLowerCase() === row.currency)?.share ?? null;
                       return pct(share);

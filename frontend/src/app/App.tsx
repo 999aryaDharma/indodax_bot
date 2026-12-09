@@ -303,6 +303,23 @@ export function App() {
                   </Sidebar.Group>
                 );
               }
+              if (entries.length === 1) {
+                // A group of one page is just that page: no disclosure to open first.
+                const [{ label, path: target }] = entries;
+                const Icon = GROUP_ICONS[name] ?? icons[label] ?? Gauge;
+                const current = active.label === label;
+                return (
+                  <Sidebar.Group key={name}>
+                    <Sidebar.Menu>
+                      <Sidebar.MenuItem>
+                        <Sidebar.MenuButton className="nav-item nav-single" icon={Icon} active={current} onClick={() => navigate(target)} title={name} aria-current={current ? "page" : undefined}>
+                          <span className="nav-label">{name}</span>
+                        </Sidebar.MenuButton>
+                      </Sidebar.MenuItem>
+                    </Sidebar.Menu>
+                  </Sidebar.Group>
+                );
+              }
               if (!collapsible) {
                 return (
                   <Sidebar.Group key={name}>
@@ -355,7 +372,7 @@ export function App() {
           </Sidebar.Content>
         </Sidebar>
       </Sidebar.Provider></nav>
-      <div className="sidebar-footer"><strong>{active.context}</strong><span>{active.label === "Workbench" ? "Isolated pipeline editing · WITA" : "Read-only monitoring · WITA"}</span><Button variant="ghost" className="collapse-control" type="button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed(!collapsed)}><SidebarSimple size={15} /><span>{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span></Button></div>
+      <div className="sidebar-footer"><strong>{active.context}</strong><span>{active.label === "Workbench" ? "Isolated pipeline editing · WITA" : "Read-only monitoring · WITA"}</span><Button variant="ghost" className="collapse-control" type="button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed(!collapsed)}><SidebarSimple size={15} /><span className="collapse-label">{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span></Button></div>
     </aside>
     <nav className="mobile-nav" aria-label={`${active.context} quick navigation`}>
       {quickRoutes.map(({ label, path: target }) => {
@@ -366,7 +383,7 @@ export function App() {
     <div className="main-column" id="main-content" tabIndex={-1}>
       <header className="global-bar"><div className="crumb"><span>{active.context === "Production Main" ? "Production Console" : active.context}</span><CaretRight size={12} /><strong>{active.label}</strong></div>
         <div className="mobile-context"><SelectField hideLabel size="sm" label="Workspace" value={active.context} onChange={next => navigate(next === "Research Workbench" ? "/research/workbench" : next === "System" ? "/system/infrastructure" : "/production/overview")} options={(active.context === "Research Workbench" ? ["Production Main", "Research Workbench"] : ["Production Main", "Research Workbench", "System"]).map(name => ({ value: name, label: name }))} /></div>
-        {active.label === "System Overview" && <Segmented label="Positions and orders pair scope" value={scope} onChange={setScope} options={[{ value: "all", label: "All pairs" }, { value: "btc_idr", label: "BTC/IDR" }, { value: "eth_idr", label: "ETH/IDR" }]} />}
+        {active.label === "System Overview" && <Segmented label="Positions and orders pair scope" value={scope} onChange={setScope} options={[{ value: "all", label: "All pairs" }, { value: "btc_idr", label: "BTC/IDR" }, { value: "eth_idr", label: "ETH/IDR" }, { value: "sol_idr", label: "SOL/IDR" }]} />}
         <div className="global-states"><Button variant="ghost" className="icon-button search-trigger" type="button" aria-label="Search (Ctrl K)" title="Search · Ctrl K" onClick={() => setPaletteOpen(true)}><MagnifyingGlass size={15} /><kbd>Ctrl K</kbd></Button><time aria-label={`WITA (UTC+8), ${formatWitaClock(now)}`} title="Asia/Makassar (UTC+8)">WITA {formatWitaClock(now)}</time>{active.context === "Production Main" ? <ContextStatus status={productionStatus} now={now} /> : <span className="environment-badge">{active.context === "Research Workbench" ? "ISOLATED" : "SYSTEM"}</span>}<Button variant="ghost" className="icon-button" type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`} title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}>{theme === "light" ? <Moon size={16} /> : <Sun size={16} />}</Button><span className="operator-avatar" title={active.label === "Workbench" ? "Research draft editing; no Production authority" : "Read-only surface"}>{active.label === "Workbench" ? "LAB" : "RO"}</span></div></header>
       {active.context === "Production Main" && !(active.label === "Reconciliation" && banner?.title === "RECONCILIATION MISMATCH") && <SafetyBanner state={banner} onNavigate={navigate} />}
       {active.path === "/search"

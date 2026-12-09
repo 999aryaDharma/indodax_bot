@@ -66,6 +66,8 @@ function ActionBar({ children, message }: { children: ReactNode; message: string
 
 const forwardOf = (item: ResearchItem | undefined, key: "forward_days" | "closed_trades") =>
   item && item[key] != null ? String(item[key]) : "—";
+const forwardNumber = (item: ResearchItem | undefined, key: "forward_days" | "closed_trades") =>
+  item && item[key] != null ? Number(item[key]) : null;
 
 // ---------------------------------------------------------------------------------------------
 // Candidates
@@ -124,12 +126,12 @@ export function CandidatesPage() {
             onRowClick={(row) => setSelectedId(researchIdentity(row))}
             rowClass={(row) => (researchIdentity(row) === researchIdentity(selected) ? "is-current" : undefined)}
             columns={[
-              { label: "Candidate", align: "mono", cell: (row) => str(row.candidate_id) },
-              { label: "Family", cell: (row) => familyOf(row) },
+              { label: "Candidate", align: "mono", cell: (row) => str(row.candidate_id), sort: (row) => str(row.candidate_id) },
+              { label: "Family", cell: (row) => familyOf(row), sort: (row) => familyOf(row) },
               { label: "Source experiment", align: "mono", cell: (row) => str(obj(obj(row.manifest).completed_experiment_ref).id) },
-              { label: "State", cell: (row) => statusBadge(str(row.status)) },
-              { label: "Forward age", align: "num", cell: (row) => forwardOf(agentFor(row), "forward_days") },
-              { label: "Closed trades", align: "num", cell: (row) => forwardOf(agentFor(row), "closed_trades") },
+              { label: "State", cell: (row) => statusBadge(str(row.status)), sort: (row) => str(row.status) },
+              { label: "Forward age", align: "num", cell: (row) => forwardOf(agentFor(row), "forward_days"), sort: (row) => forwardNumber(agentFor(row), "forward_days") },
+              { label: "Closed trades", align: "num", cell: (row) => forwardOf(agentFor(row), "closed_trades"), sort: (row) => forwardNumber(agentFor(row), "closed_trades") },
               {
                 label: "Qualification",
                 cell: (row) => {
@@ -237,11 +239,11 @@ export function AgentsResearchPage() {
             onRowClick={(row) => setSelectedId(researchIdentity(row))}
             rowClass={(row) => (researchIdentity(row) === currentId ? "is-current" : undefined)}
             columns={[
-              { label: "Agent", align: "mono", cell: (row) => str(row.agent_id) },
-              { label: "Candidate", align: "mono", cell: (row) => str(row.candidate_id) },
-              { label: "Cohort", cell: (row) => str(row.cohort_id) || "—" },
+              { label: "Agent", align: "mono", cell: (row) => str(row.agent_id), sort: (row) => str(row.agent_id) },
+              { label: "Candidate", align: "mono", cell: (row) => str(row.candidate_id), sort: (row) => str(row.candidate_id) },
+              { label: "Cohort", cell: (row) => str(row.cohort_id) || "—", sort: (row) => str(row.cohort_id) || null },
               { label: "Namespace", align: "mono", cell: (row) => str(row.namespace) },
-              { label: "State", cell: (row) => statusBadge(str(row.status)) },
+              { label: "State", cell: (row) => statusBadge(str(row.status)), sort: (row) => str(row.status) },
               { label: "Qualified", cell: (row) => (row.is_qualified ? <StatusBadge tone="good">YES</StatusBadge> : <StatusBadge tone="warn">NO</StatusBadge>) },
             ]}
           />
@@ -299,7 +301,7 @@ export function AgentsResearchPage() {
                 rowKey={(row) => `${str(row.at)}-${str(row.side)}-${str(row.qty)}`}
                 empty=""
                 columns={[
-                  { label: "Bar (UTC)", align: "mono", cell: (row) => str(row.at).slice(0, 16).replace("T", " ") },
+                  { label: "Bar (UTC)", align: "mono", cell: (row) => str(row.at).slice(0, 16).replace("T", " "), sort: (row) => str(row.at) },
                   { label: "Side", cell: (row) => statusBadge(str(row.side)) },
                   { label: "Qty", align: "mono", cell: (row) => str(row.qty) },
                   { label: "Price", align: "mono", cell: (row) => `Rp ${Number(str(row.price)).toLocaleString("en-US", { maximumFractionDigits: 0 })}` },
@@ -379,13 +381,13 @@ export function PortfolioShadowPage() {
             onRowClick={(row) => setSelectedId(researchIdentity(row))}
             rowClass={(row) => (researchIdentity(row) === researchIdentity(selected) ? "is-current" : undefined)}
             columns={[
-              { label: "Run", align: "mono", cell: (row) => str(row.run_id) },
+              { label: "Run", align: "mono", cell: (row) => str(row.run_id), sort: (row) => str(row.run_id) },
               { label: "Manifest", align: "mono", cell: (row) => str(row.manifest_id) },
               { label: "Candidates", align: "num", cell: (row) => list(row.candidate_set).length },
               { label: "Cash", align: "num", cell: (row) => money(row.cash_balance) },
               { label: "Reserved", align: "num", cell: (row) => money(row.reserved_cash) },
-              { label: "Realized P&L", align: "num", cell: (row) => money(row.realized_pnl) },
-              { label: "State", cell: (row) => statusBadge(str(row.status)) },
+              { label: "Realized P&L", align: "num", cell: (row) => money(row.realized_pnl), sort: (row) => (row.realized_pnl == null ? null : Number(row.realized_pnl)) },
+              { label: "State", cell: (row) => statusBadge(str(row.status)), sort: (row) => str(row.status) },
             ]}
           />
         )}
@@ -446,8 +448,8 @@ export function PromotionsPage() {
               { label: "Request", align: "mono", cell: (row) => str(row.request_id) },
               { label: "Candidate", align: "mono", cell: (row) => `${str(row.candidate_id)} ${str(row.candidate_version)}` },
               { label: "Requested by", cell: (row) => str(row.actor) },
-              { label: "Created (UTC)", align: "mono", cell: (row) => str(row.created_at_utc).slice(0, 16).replace("T", " ") },
-              { label: "Status", cell: (row) => statusBadge(str(row.status)) },
+              { label: "Created (UTC)", align: "mono", cell: (row) => str(row.created_at_utc).slice(0, 16).replace("T", " "), sort: (row) => str(row.created_at_utc) },
+              { label: "Status", cell: (row) => statusBadge(str(row.status)), sort: (row) => str(row.status) },
             ]}
           />
         )}
@@ -551,10 +553,10 @@ export function ExperimentsPage() {
                   </span>
                 ),
               },
-              { label: "Experiment", align: "mono", cell: (row) => str(row.experiment_id) },
-              { label: "Pipeline", align: "mono", cell: (row) => str(obj(obj(row.manifest).pipeline_ref).id) },
+              { label: "Experiment", align: "mono", cell: (row) => str(row.experiment_id), sort: (row) => str(row.experiment_id) },
+              { label: "Pipeline", align: "mono", cell: (row) => str(obj(obj(row.manifest).pipeline_ref).id), sort: (row) => str(obj(obj(row.manifest).pipeline_ref).id) },
               { label: "Dataset", align: "mono", cell: (row) => str(obj(obj(row.manifest).dataset_ref).id) },
-              { label: "State", cell: (row) => statusBadge(str(row.status)) },
+              { label: "State", cell: (row) => statusBadge(str(row.status)), sort: (row) => str(row.status) },
               { label: "Started (UTC)", align: "mono", cell: (row) => str(obj(list(row.history)[0]).at).slice(0, 16).replace("T", " ") || "—" },
               { label: "Trades", align: "num", cell: (row) => (row.result ? trades(row) : "—") },
             ]}

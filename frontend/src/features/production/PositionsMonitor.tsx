@@ -108,15 +108,16 @@ export function PositionsMonitor({ now }: { now: Date }) {
               rowKey={(row) => row.pair}
               empty="No open positions in the Production ledger."
               columns={[
-                { label: "Pair", cell: (row) => pair(row.pair) },
+                { label: "Pair", cell: (row) => pair(row.pair), sort: (row) => row.pair },
                 { label: "Side", cell: () => <StatusBadge tone="info">LONG</StatusBadge> },
-                { label: "Qty", align: "num", cell: (row) => row.qty },
-                { label: "Avg entry", align: "num", cell: (row) => idr(row.avgEntry) },
+                { label: "Qty", align: "num", cell: (row) => row.qty, sort: (row) => row.qty },
+                { label: "Avg entry", align: "num", cell: (row) => idr(row.avgEntry), sort: (row) => row.avgEntry },
                 { label: "Mark", align: "num", cell: (row) => idr(row.mark) },
-                { label: "Exposure", align: "num", cell: (row) => (row.exposure == null ? "—" : `IDR ${idr(row.exposure)}`) },
+                { label: "Exposure", align: "num", cell: (row) => (row.exposure == null ? "—" : `IDR ${idr(row.exposure)}`), sort: (row) => row.exposure },
                 {
                   label: "Unrealized P&L",
                   align: "num",
+                  sort: (row) => row.pnlFraction,
                   cell: (row) =>
                     row.pnl == null || row.pnlFraction == null ? (
                       "—"
@@ -126,7 +127,7 @@ export function PositionsMonitor({ now }: { now: Date }) {
                       </span>
                     ),
                 },
-                { label: "Of equity", align: "num", cell: (row) => (row.weight == null ? "—" : `${(row.weight * 100).toFixed(1)}%`) },
+                { label: "Of equity", align: "num", cell: (row) => (row.weight == null ? "—" : `${(row.weight * 100).toFixed(1)}%`), sort: (row) => row.weight },
                 { label: "Age", align: "muted", cell: () => <span title="UNAVAILABLE: entry time is not in the ledger snapshot">—</span> },
               ]}
             />

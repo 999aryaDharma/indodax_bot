@@ -1,6 +1,19 @@
-import type { ReactNode } from "react";
-import { Badge, Button as KumoButton, LayerCard, Select, Table, Tabs, Text } from "@cloudflare/kumo";
+import { useMemo, useState, type ReactNode } from "react";
 import {
+  flexRender,
+  getCoreRowModel,
+  getPaginationRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnDef,
+  type PaginationState,
+  type SortingState,
+} from "@tanstack/react-table";
+import { Badge, Button as KumoButton, LayerCard, Pagination, Select, Table, Tabs, Text } from "@cloudflare/kumo";
+import {
+  CaretDown,
+  CaretUp,
+  CaretUpDown,
   CheckCircle,
   Checks,
   CircleNotch,
@@ -213,9 +226,12 @@ export type GridColumn<T> = {
   label: string;
   cell: (row: T) => ReactNode;
   align?: "num" | "mono" | "muted";
+  /** The value this column sorts by; a column without one is not sortable. Null sorts last. */
+  sort?: (row: T) => string | number | null | undefined;
 };
 
-/** Compact data table (DESIGN.md §18): sticky header, numeric alignment, optional row click. */
+/** Compact data table (DESIGN.md §18) on TanStack Table: sortable headers where a column gives
+ * `sort`, `initialSort` for the first order, `pageSize` to page long lists, optional row click. */
 export function GridTable<T>({
   columns,
   rows,
@@ -223,6 +239,8 @@ export function GridTable<T>({
   empty,
   onRowClick,
   rowClass,
+  pageSize,
+  initialSort,
 }: {
   columns: GridColumn<T>[];
   rows: T[];
@@ -230,44 +248,114 @@ export function GridTable<T>({
   empty: ReactNode;
   onRowClick?: (row: T) => void;
   rowClass?: (row: T) => string | undefined;
+  pageSize?: number;
+  initialSort?: { label: string; desc?: boolean };
 }) {
-  return (
-    <div className="grid-table-scroll">
-      <Table className="grid-table">
-        <Table.Header>
-          <Table.Row>
-            {columns.map((column) => (
-              <Table.Head key={column.label} className={column.align === "num" ? "num" : undefined}>
-                {column.label}
-              </Table.Head>
-            ))}
-          </Table.Row>
-        </Table.Header>
-        <Table.Body>
-          {rows.length ? (
-            rows.map((row) => (
-              <Table.Row
-                key={rowKey(row)}
-                className={rowClass?.(row)}
-                data-clickable={onRowClick ? "true" : undefined}
-                onClick={onRowClick ? () => onRowClick(row) : undefined}
-              >
-                {columns.map((column) => (
-                  <Table.Cell key={column.label} className={column.align}>
-                    {column.cell(row)}
-                  </Table.Cell>
-                ))}
-              </Table.Row>
-            ))
-          ) : (
-            <Table.Row className="empty-row">
-              <Table.Cell colSpan={columns.length}>{empty}</Table.Cell>
-            </Table.Row>
-          )}
-        </Table.Body>
-      </Table>
-    </div>
+  // Ids are positions: labels may repeat or be empty (an action column), TanStack needs them unique.
+  const first = initialSort ? columns.findIndex((column) => column.label === initialSort.label) : -1;
+  const [sorting, setSorting] = useState<SortingState>(first >= 0 ? [{ id: `c${first}`, desc: initialSort?.desc ?? false }] : []);
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: pageSize ?? Number.MAX_SAFE_INTEGER });
+  const defs = useMemo<ColumnDef<T>[]>(
+    () => columns.map((column, index) => ({
+      id: `c${index}`,
+      header: column.label,
+      // A missing value is `undefined` so TanStack keeps it last in both directions.
+      accessorFn: (row) => column.sort?.(row) ?? undefined,
+      enableSorting: column.sort !== undefined,
+      sortUndefined: "last",
+      sortingFn: (a, b, id) => compareSortValues(a.getValue(id), b.getValue(id)),
+      cell: (info) => column.cell(info.row.original),
+      meta: column,
+    })),
+    [columns],
   );
+  const table = useReactTable({
+    data: rows,
+    columns: defs,
+    state: { sorting, pagination },
+    onSortingChange: (next) => { setSorting(next); setPagination((p) => ({ ...p, pageIndex: 0 })); },
+    onPaginationChange: setPagination,
+    getRowId: (row) => rowKey(row),
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    autoResetPageIndex: false,
+  });
+  const pages = Math.max(1, table.getPageCount());
+  if (pagination.pageIndex >= pages) table.setPageIndex(pages - 1); // a refresh that shrinks the list never strands an empty page
+  const page = Math.min(pagination.pageIndex, pages - 1) + 1;
+  const shown = table.getRowModel().rows;
+  return (
+    <>
+      <div className="grid-table-scroll">
+        <Table className="grid-table">
+          <Table.Header>
+            {table.getHeaderGroups().map((group) => (
+              <Table.Row key={group.id}>
+                {group.headers.map((header) => {
+                  const column = header.column.columnDef.meta as GridColumn<T>;
+                  const sorted = header.column.getIsSorted();
+                  return (
+                    <Table.Head
+                      key={header.id}
+                      className={column.align === "num" ? "num" : undefined}
+                      aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : header.column.getCanSort() ? "none" : undefined}
+                    >
+                      {header.column.getCanSort() ? (
+                        <button type="button" className="sort-head" onClick={header.column.getToggleSortingHandler()} title={`Sort by ${column.label}`}>
+                          {column.label}
+                          {sorted === "asc" ? <CaretUp size={11} weight="bold" aria-hidden /> : sorted === "desc" ? <CaretDown size={11} weight="bold" aria-hidden /> : <CaretUpDown size={11} aria-hidden className="sort-head__idle" />}
+                        </button>
+                      ) : column.label}
+                    </Table.Head>
+                  );
+                })}
+              </Table.Row>
+            ))}
+          </Table.Header>
+          <Table.Body>
+            {shown.length ? (
+              shown.map((row) => (
+                <Table.Row
+                  key={row.id}
+                  className={rowClass?.(row.original)}
+                  data-clickable={onRowClick ? "true" : undefined}
+                  onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                >
+                  {row.getVisibleCells().map((cell) => (
+                    <Table.Cell key={cell.id} className={(cell.column.columnDef.meta as GridColumn<T>).align}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </Table.Cell>
+                  ))}
+                </Table.Row>
+              ))
+            ) : (
+              <Table.Row className="empty-row">
+                <Table.Cell colSpan={columns.length}>{empty}</Table.Cell>
+              </Table.Row>
+            )}
+          </Table.Body>
+        </Table>
+      </div>
+      {pageSize && rows.length > pageSize && (
+        <div className="table-note grid-table-pager">
+          <span>
+            {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, rows.length)} of {rows.length}
+          </span>
+          <Pagination page={page} setPage={(next: number) => table.setPageIndex(next - 1)} perPage={pageSize} totalCount={rows.length} controls="simple" />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Numbers compare as numbers (including numeric strings such as Decimal text), the rest as text. */
+export function compareSortValues(a: unknown, b: unknown): number {
+  if (a == null || b == null) return a == null ? (b == null ? 0 : 1) : -1;
+  const x = typeof a === "number" ? a : Number(a);
+  const y = typeof b === "number" ? b : Number(b);
+  if (a !== "" && b !== "" && Number.isFinite(x) && Number.isFinite(y)) return x - y;
+  return String(a).localeCompare(String(b));
 }
 
 

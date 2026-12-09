@@ -357,7 +357,7 @@ button, input, textarea { caret-color: var(--blue); }
 .qualification-note > span { margin-left: auto; font: .75rem "Geist Mono", monospace; }
 .sidebar-collapsed { grid-template-columns: 62px minmax(0,1fr); }
 .sidebar-collapsed .brand { justify-content: center; padding-inline: 0; }
-.sidebar-collapsed .brand > span:last-child, .sidebar-collapsed .context-switch, .sidebar-collapsed .nav-item span, .sidebar-collapsed .sidebar-footer > strong, .sidebar-collapsed .sidebar-footer > span, .sidebar-collapsed .collapse-control span { display: none; }
+.sidebar-collapsed .brand > span:last-child, .sidebar-collapsed .context-switch, .sidebar-collapsed .nav-item span, .sidebar-collapsed .sidebar-footer > strong, .sidebar-collapsed .sidebar-footer > span, .sidebar-collapsed .collapse-label { display: none; }
 .sidebar-collapsed .nav-group summary { padding-inline: 0; font-size: .75rem; letter-spacing: 0; }
 .sidebar-collapsed .nav-group summary svg { display: none; }
 .sidebar-collapsed .nav-item { justify-content: center; }

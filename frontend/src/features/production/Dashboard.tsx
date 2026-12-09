@@ -167,6 +167,8 @@ function Unavailable({
   return <div className="dashboard-unavailable">{children}</div>;
 }
 
+/** Rows per page in every per-pair table of the overview (an account can hold many coins). */
+const OVERVIEW_PAGE = 8;
 const pairLabel = (pair: string) => pair.toUpperCase().replaceAll("_", "/");
 const WORKING = new Set(["NEW", "SUBMITTING", "ACKNOWLEDGED", "PARTIALLY_FILLED", "CANCEL_PENDING", "UNKNOWN"]);
 
@@ -437,11 +439,11 @@ export function DashboardContent({
           now={now}
         >
           {positions?.financial_authority === "AVAILABLE" ? (
-            <GridTable
+            <GridTable pageSize={OVERVIEW_PAGE}
               columns={[
-                { label: "Pair", cell: (row) => pairLabel(row.pair) },
-                { label: "Base quantity", align: "num", cell: (row) => row.base_qty },
-                { label: "Cost basis", align: "num", cell: (row) => row.cost_basis },
+                { label: "Pair", cell: (row) => pairLabel(row.pair), sort: (row) => row.pair },
+                { label: "Base quantity", align: "num", cell: (row) => row.base_qty, sort: (row) => row.base_qty },
+                { label: "Cost basis", align: "num", cell: (row) => row.cost_basis, sort: (row) => row.cost_basis },
                 {
                   label: "Mark",
                   align: "num",
@@ -487,11 +489,11 @@ export function DashboardContent({
             </div>
           </dl>
           {balances ? (
-            <GridTable
+            <GridTable pageSize={OVERVIEW_PAGE}
               columns={[
-                { label: "Currency", cell: (row) => row.currency.toUpperCase() },
-                { label: "Available", align: "num", cell: (row) => row.available },
-                { label: "On hold", align: "num", cell: (row) => row.hold },
+                { label: "Currency", cell: (row) => row.currency.toUpperCase(), sort: (row) => row.currency },
+                { label: "Available", align: "num", cell: (row) => row.available, sort: (row) => row.available },
+                { label: "On hold", align: "num", cell: (row) => row.hold, sort: (row) => row.hold },
               ]}
               rows={nonZeroBalances(balances.balances)}
               rowKey={(row) => row.currency}
@@ -501,11 +503,11 @@ export function DashboardContent({
             <Unavailable>Account balances unavailable.</Unavailable>
           )}
           {equityRows && (
-            <GridTable
+            <GridTable pageSize={OVERVIEW_PAGE}
               columns={[
-                { label: "Asset", cell: (row) => row.currency.toUpperCase() },
-                { label: "Internal", align: "num", cell: (row) => row.internal },
-                { label: "Venue", align: "num", cell: (row) => row.venue },
+                { label: "Asset", cell: (row) => row.currency.toUpperCase(), sort: (row) => row.currency },
+                { label: "Internal", align: "num", cell: (row) => row.internal, sort: (row) => row.internal },
+                { label: "Venue", align: "num", cell: (row) => row.venue, sort: (row) => row.venue },
                 {
                   label: "Delta",
                   align: "num",
@@ -540,14 +542,14 @@ export function DashboardContent({
         >
           {orders ? (
             <>
-              <GridTable
+              <GridTable pageSize={OVERVIEW_PAGE}
                 columns={[
-                  { label: "State", cell: (row) => <OrderStateBadge state={row.state} /> },
-                  { label: "Pair", cell: (row) => pairLabel(row.pair) },
-                  { label: "Side", cell: (row) => row.side.toUpperCase() },
-                  { label: "Price", align: "num", cell: (row) => row.limit_price ?? <span title="UNAVAILABLE">—</span> },
-                  { label: "Quantity", align: "num", cell: (row) => row.desired_qty },
-                  { label: "Filled", align: "num", cell: (row) => row.filled_qty },
+                  { label: "State", cell: (row) => <OrderStateBadge state={row.state} />, sort: (row) => row.state },
+                  { label: "Pair", cell: (row) => pairLabel(row.pair), sort: (row) => row.pair },
+                  { label: "Side", cell: (row) => row.side.toUpperCase(), sort: (row) => row.side },
+                  { label: "Price", align: "num", cell: (row) => row.limit_price ?? <span title="UNAVAILABLE">—</span>, sort: (row) => row.limit_price },
+                  { label: "Quantity", align: "num", cell: (row) => row.desired_qty, sort: (row) => row.desired_qty },
+                  { label: "Filled", align: "num", cell: (row) => row.filled_qty, sort: (row) => row.filled_qty },
                   {
                     label: "Note",
                     cell: (row) =>

@@ -319,7 +319,7 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--blue); width: 
 .kumo-sidebar { border-right: 0; }
 .main-nav .nav-item[aria-current="page"] { background: var(--surface-2); color: var(--text-primary); font-weight: 550; }
 .main-nav .nav-item { color: var(--text-secondary); }
-.main-nav .nav-group-trigger { font-weight: 550; }
+.main-nav .nav-group-trigger, .main-nav .nav-single { font-weight: 550; color: var(--text-primary); }
 .sidebar-collapsed .main-nav .nav-label, .sidebar-collapsed .main-nav .nav-group-trigger { font-size: 0; }
 .main-nav .nav-item svg { flex: none; }
 .main-nav [data-sidebar="menu-sub-button"], .main-nav .nav-item { display: flex; align-items: center; gap: 8px; }
@@ -390,3 +390,11 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--blue); width: 
   .agent-row:hover td, .agent-row--fault td, .agent-row--fault:hover td { background: none; }
   .agent-table .agent-row--fault { background: var(--critical-bg); }
 }
+
+/* Sortable table header (GridTable on TanStack): the header text is the button; the caret says the order. */
+.sort-head { display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; white-space: nowrap; }
+.sort-head:hover { color: var(--text-primary); }
+.sort-head:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 2px; }
+.sort-head__idle { opacity: .45; }
+.num .sort-head { flex-direction: row-reverse; }
+.grid-table-pager nav, .grid-table-pager > div:last-child { margin-left: auto; }

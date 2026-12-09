@@ -84,6 +84,11 @@ const metricText = (row: ResearchItem, key: string, kind: "percent" | "money" | 
   <MetricText metric={metricOf(row, key)} kind={kind} signed={/return|pnl/.test(key)} />;
 
 const href = (id: string) => `/research/backtests?selected=${encodeURIComponent(id)}`;
+/** Sort key of a metric: its number, or null (sorts last) when the run has no value for it. */
+const metricSort = (key: string) => (row: ResearchItem) => {
+  const value = metricOf(row, key)?.value;
+  return value == null || value === "" ? null : Number(value);
+};
 
 // ---------------------------------------------------------------------------------------------
 // List
@@ -103,12 +108,14 @@ export function BacktestsPage({ onNavigate }: { onNavigate: (path: string) => vo
           <div className="bt-list">
           <GridTable
             rows={rows}
+            pageSize={25}
             rowKey={researchIdentity}
             empty=""
             onRowClick={(row) => onNavigate(href(researchIdentity(row)))}
             columns={[
               {
                 label: "Strategi",
+                sort: (row) => runOf(row).title,
                 cell: (row) => {
                   const run = runOf(row);
                   return (
@@ -119,13 +126,13 @@ export function BacktestsPage({ onNavigate }: { onNavigate: (path: string) => vo
                   );
                 },
               },
-              { label: "Pair", cell: (row) => runOf(row).pairs || "—" },
+              { label: "Pair", cell: (row) => runOf(row).pairs || "—", sort: (row) => runOf(row).pairs || null },
               { label: "Periode", align: "muted", cell: (row) => period(row.window) },
-              { label: "Trade", align: "num", cell: (row) => str(obj(row.performance).closed_trades) || "—" },
-              { label: "Return gross", align: "num", cell: (row) => metricText(row, "gross_return", "percent") },
-              { label: "Return net", align: "num", cell: (row) => metricText(row, "net_return", "percent") },
-              { label: "Max drawdown", align: "num", cell: (row) => metricText(row, "max_drawdown", "percent") },
-              { label: "Win rate", align: "num", cell: (row) => metricText(row, "win_rate", "percent") },
+              { label: "Trade", align: "num", cell: (row) => str(obj(row.performance).closed_trades) || "—", sort: (row) => str(obj(row.performance).closed_trades) || null },
+              { label: "Return gross", align: "num", cell: (row) => metricText(row, "gross_return", "percent"), sort: metricSort("gross_return") },
+              { label: "Return net", align: "num", cell: (row) => metricText(row, "net_return", "percent"), sort: metricSort("net_return") },
+              { label: "Max drawdown", align: "num", cell: (row) => metricText(row, "max_drawdown", "percent"), sort: metricSort("max_drawdown") },
+              { label: "Win rate", align: "num", cell: (row) => metricText(row, "win_rate", "percent"), sort: metricSort("win_rate") },
             ]}
           />
           </div>
