@@ -17,6 +17,17 @@ from indodax_lab.backtest.costs import (
     lookup_cost,
 )
 
+_tables: dict[tuple[str, int], Any] = {}
+
+
+def _table(path: Path) -> Any:
+    """Parsing the YAML took ~0.4 s per call on ASUS; keep it until the file changes."""
+    key = (str(path), path.stat().st_mtime_ns)
+    if key not in _tables:
+        _tables.clear()
+        _tables[key] = load_cost_schedule_table(path)
+    return _tables[key]
+
 
 def resolve_fee_rates(
     path: Path, *, market: str = "spot_idr", now: datetime | None = None
@@ -24,7 +35,7 @@ def resolve_fee_rates(
     """Taker rates (the conservative role) in force now, or {"blocked": reason}."""
     moment = now or datetime.now(UTC)
     try:
-        table = load_cost_schedule_table(path)
+        table = _table(path)
         buy = lookup_cost(table, market=market, side="buy", role="taker", fee_basis_ts=moment)
         sell = lookup_cost(table, market=market, side="sell", role="taker", fee_basis_ts=moment)
     except UnverifiedCostScheduleError as exc:

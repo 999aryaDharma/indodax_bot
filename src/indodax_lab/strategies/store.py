@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+import functools
 import hashlib
 import json
 import re
@@ -226,8 +228,14 @@ _CONFIG_DIR = _SEED_FILE.parent
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
 
 
+@functools.cache
+def _parameter_schema(component_id: str) -> dict[str, Any]:
+    """The models are fixed for the process; generating the schema took ~27 ms each per listing."""
+    return _PARAMETER_MODELS[component_id].model_json_schema()
+
+
 def _parameter_schema_hash(component_id: str) -> str:
-    schema = _PARAMETER_MODELS[component_id].model_json_schema()
+    schema = _parameter_schema(component_id)
     return hashlib.sha256(canonical_bytes({"version": "v1", "schema": schema})).hexdigest()
 
 
@@ -580,7 +588,7 @@ class StrategyService:
                     family=_COMPONENTS[component_id][0],
                     metadata_version="v1",
                     parameter_schema_version="v1",
-                    parameter_schema=parameter_model.model_json_schema(),
+                    parameter_schema=copy.deepcopy(_parameter_schema(component_id)),
                     required_features=features,
                     required_feature_schema_version="v1",
                     decision_contract_version="v1",

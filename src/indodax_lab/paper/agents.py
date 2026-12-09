@@ -584,7 +584,10 @@ class AgentFactory:
 
     def current(self, agent_id: str) -> AgentRecord:
         """The version the feed runs now (else the newest): a retired v1 is history of its v2."""
-        versions = [r for r in self.list_agents() if r.agent_id == agent_id]
+        rows = self._db.execute(
+            "SELECT * FROM agents WHERE agent_id = ? ORDER BY version ASC", (agent_id,)
+        ).fetchall()
+        versions = [self._record(row) for row in rows]
         if not versions:
             raise AgentError(f"AGENT_NOT_FOUND:{agent_id}")
         running = [r for r in versions if r.lifecycle == "RUNNING"]

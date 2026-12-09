@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+import json
 import uuid
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
@@ -1336,18 +1338,32 @@ def create_research_app(
             finished_reports[key] = experiment_adapter.trade_report(item["id"])  # type: ignore[union-attr]
         return finished_reports[key]
 
+    finished_metrics: dict[tuple[str, ...], dict[str, Any]] = {}
+
     def _with_metrics(item: dict[str, Any]) -> dict[str, Any]:
         """Attach gross metrics computed from the experiment's closed trades (or why not)."""
         capital = (item.get("manifest") or {}).get("capital")
         try:
-            report = _trade_report(item)
             fees = fee_resolver() if callable(fee_resolver) else None
+            digest = (item.get("result") or {}).get("result_digest")
+            # Same trades, capital and fees give the same metrics; Sharpe over thousands of
+            # trades per run per listing was most of the Backtests page's time.
+            key = (
+                (item["id"], str(digest), json.dumps([capital, fees], sort_keys=True, default=str))
+                if item.get("status") == "SUCCESS" and digest
+                else None
+            )
+            if key is not None and key in finished_metrics:
+                return {**item, "performance": copy.deepcopy(finished_metrics[key])}
+            report = _trade_report(item)
             window = (
                 {"start": report.get("window_start"), "end": report.get("window_end")}
                 if report.get("window_start") and report.get("window_end")
                 else None
             )
             metrics = compute_gross_metrics(report["closed_trades"], capital, fees, window)
+            if key is not None:
+                finished_metrics[key] = copy.deepcopy(metrics)
         except Exception as exc:
             reason = exc.detail if isinstance(exc, HTTPException) else type(exc).__name__
             metrics = {"basis": "GROSS", "status": "UNAVAILABLE", "reason": str(reason)}

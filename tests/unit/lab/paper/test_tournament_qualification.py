@@ -613,3 +613,24 @@ def test_the_agents_page_lists_each_agent_once_at_its_running_version(tmp_path: 
     assert total == 2
     assert adapter.get("agent_eth")["status"] == "RUNNING"
     assert adapter.get("agent_eth", "v1")["status"] == "RETIRED"
+
+
+def test_viewing_a_board_decides_qualification_without_writing_it(tmp_path: Path) -> None:
+    """A commit per agent per board view cost ~2 s on ASUS; only the explicit qualify records."""
+    factory = _make_factory(tmp_path / "agents")
+    service = TournamentService(root=tmp_path / "tournament", agent_factory=factory)
+    factory.register(_agent_manifest("agent_view", candidate_id="cand_1", sha=SHA_A))
+    service.record_agent_evidence(
+        "agent_view", forward_days=95, closed_trades_count=110, net_return=Decimal("0.1"),
+        max_drawdown=Decimal("0.05"), candidate_digest=SHA_A,
+    )
+    service.create(CohortManifest(
+        cohort_id="cohort_view", agent_ids=("agent_view",), initial_virtual_cash=Decimal("1000000"),
+        feed_id="feed-indodax-btc", max_drawdown_limit=Decimal("0.20"),
+    ))
+    stored = lambda: service._db.execute("SELECT COUNT(*) FROM qualifications").fetchone()[0]  # noqa: E731
+    board = service.leaderboard("cohort_view")
+    assert board.qualifications["agent_view"].qualified is True
+    assert stored() == 0
+    service.qualify("agent_view")
+    assert stored() == 1

@@ -642,7 +642,8 @@ class TournamentService:
         # 7. Evaluate qualification separately per agent (RW5-02-AC1)
         ranked_rows: list[LeaderboardRankRow] = []
         for idx, entry in enumerate(top_10, start=1):
-            qual = self.qualify(entry["agent_id"])
+            # Viewing a board decides, never writes: a commit per agent per view cost ~2 s on ASUS.
+            qual = self._decide(entry["agent_id"])
             qualifications[entry["agent_id"]] = qual
             ranked_rows.append(
                 LeaderboardRankRow(
@@ -664,7 +665,7 @@ class TournamentService:
         # Also qualify any excluded agents to populate complete qualifications map
         for excl in excluded_entries:
             if excl.agent_id not in qualifications:
-                qualifications[excl.agent_id] = self.qualify(excl.agent_id)
+                qualifications[excl.agent_id] = self._decide(excl.agent_id)
 
         now = self._utcnow()
         return Leaderboard(
@@ -811,6 +812,24 @@ class TournamentService:
     def qualify(
         self, agent_id: str, policy_ref: ArtifactRef | str | None = None
     ) -> QualificationDecision:
+        """Decide qualification and record it (the explicit qualify action)."""
+        decision = self._decide(agent_id, policy_ref)
+        with self._lock, self._db:
+            self._db.execute(
+                """
+                INSERT INTO qualifications (agent_id, decision_json, decided_at_utc)
+                VALUES (?, ?, ?)
+                ON CONFLICT(agent_id) DO UPDATE SET
+                    decision_json = excluded.decision_json,
+                    decided_at_utc = excluded.decided_at_utc
+                """,
+                (agent_id, decision.model_dump_json(), decision.decided_at_utc.isoformat()),
+            )
+        return decision
+
+    def _decide(
+        self, agent_id: str, policy_ref: ArtifactRef | str | None = None
+    ) -> QualificationDecision:
         """Evaluate evidence-based forward qualification distinct from leaderboard rank.
 
         Invariants enforced:
@@ -903,17 +922,4 @@ class TournamentService:
             rejection_reasons=tuple(rejection_reasons),
             decided_at_utc=now,
         )
-
-        with self._lock, self._db:
-            self._db.execute(
-                """
-                INSERT INTO qualifications (agent_id, decision_json, decided_at_utc)
-                VALUES (?, ?, ?)
-                ON CONFLICT(agent_id) DO UPDATE SET
-                    decision_json = excluded.decision_json,
-                    decided_at_utc = excluded.decided_at_utc
-                """,
-                (agent_id, decision.model_dump_json(), now.isoformat()),
-            )
-
         return decision

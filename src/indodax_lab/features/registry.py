@@ -178,7 +178,7 @@ def load_feature_registry(
 ) -> LoadedFeatureRegistry:
     """Load exact YAML bytes and reject same-version semantic or byte changes."""
     raw = Path(path).read_bytes()
-    parsed = yaml.safe_load(raw)
+    parsed = yaml.load(raw, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))  # libyaml: same rules, faster
     if not isinstance(parsed, dict):
         raise ValueError("FEATURE_REGISTRY_YAML_MUST_BE_MAPPING")
     registry = FeatureRegistry.model_validate(parsed)

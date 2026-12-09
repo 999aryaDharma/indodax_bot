@@ -57,7 +57,7 @@ class ExternalFactorRegistry(BaseModel):
 
 def load_factor_registry(path: Path) -> tuple[ExternalFactorRegistry, str]:
     raw = Path(path).read_bytes()
-    parsed = yaml.safe_load(raw)
+    parsed = yaml.load(raw, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))  # libyaml: same rules, faster
     if not isinstance(parsed, dict):
         raise ValueError("FACTOR_REGISTRY_INVALID: root must be a mapping")
     source_id = "sha256:" + hashlib.sha256(raw).hexdigest()

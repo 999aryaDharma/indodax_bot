@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
+import time
 import uuid
 from base64 import urlsafe_b64encode
 from dataclasses import asdict
@@ -50,6 +51,9 @@ from indodax_lab.paper.tournament_service import (
     TournamentService,
 )
 from indodax_lab.pipelines.validation import PipelineValidationError, canonicalize
+
+# Default job lease is 60 s; a run orphaned by a restart is resumable after it lapses.
+STARTUP_RESWEEP_SECONDS = 75
 
 
 def _lookup_id(ref: ArtifactRef) -> str:
@@ -407,10 +411,14 @@ class DurableExperimentAdapter:
         """Startup sweep: runs orphaned by a previous process are resumed once their lease lapses."""
 
         def work() -> None:
-            try:
-                self.service.recover_stale()
-            except Exception:
-                logging.getLogger(__name__).exception("stale experiment recovery failed")
+            # A deploy kills a run whose lease is still live for up to 60 s, so a sweep at startup
+            # alone skipped it and it stayed RUNNING with no worker (2026-12-09): sweep again later.
+            for delay in (0, STARTUP_RESWEEP_SECONDS):
+                time.sleep(delay)
+                try:
+                    self.service.recover_stale()
+                except Exception:
+                    logging.getLogger(__name__).exception("stale experiment recovery failed")
 
         threading.Thread(target=work, name="experiment-recover-all", daemon=True).start()
 

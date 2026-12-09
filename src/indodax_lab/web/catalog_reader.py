@@ -54,7 +54,7 @@ def read_strategy_catalog(
     rows: list[dict[str, Any]] = []
     for path in sorted(Path(config_dir).glob("*_v1.yaml")):
         try:
-            spec = yaml.safe_load(path.read_text(encoding="utf-8"))
+            spec = yaml.load(path.read_text(encoding="utf-8"), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
             component = str(spec["strategy_id"])
         except Exception as exc:
             rows.append(
