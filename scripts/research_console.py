@@ -26,7 +26,9 @@ from scripts.dev_research_server import create_local_research_app  # noqa: E402
 
 def build_app(research_root: Path):
     return create_local_research_app(
-        research_root, enable_experiments=True, enable_lifecycle=True, recover_experiments=False,
+        # This process is the only one that runs Workbench backtests, so it must resume the ones a
+        # restart orphaned (a deploy left one RUNNING with no worker on 2026-12-09).
+        research_root, enable_experiments=True, enable_lifecycle=True, recover_experiments=True,
         queue_agent_writes=True,
     )
 
