@@ -23,8 +23,8 @@ it("finds a term by its name, an alias or its explanation, and narrows by catego
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
     await act(async () => { setter.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
   };
-  await type("MANUAL_APPROVAL");  // an alias of "Mode trading"
-  expect([...container.querySelectorAll(".gl-entry dt a")].map((a) => a.textContent)).toContain("Mode trading");
+  await type("MANUAL_APPROVAL");  // an alias of "Trading mode"
+  expect([...container.querySelectorAll(".gl-entry dt a")].map((a) => a.textContent)).toContain("Trading mode");
   await type("tidak ada kata seperti ini");
   expect(container.textContent).toContain("Tidak ada istilah yang cocok");
 

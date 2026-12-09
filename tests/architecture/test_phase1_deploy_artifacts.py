@@ -149,6 +149,15 @@ def test_l2_shadow_is_research_only_bounded_and_holds_no_credentials() -> None:
     assert int(command[command.index("--warmup-bars") + 1]) >= TABULAR_WINDOW
 
 
+def test_the_page_is_revalidated_so_a_browser_never_keeps_an_old_bundle() -> None:
+    """Without it a browser kept a week-old index.html pointing at the old bundle (2026-12-09)."""
+    for name in ("nginx.conf", "nginx-trading.conf"):
+        conf = (PHASE1 / name).read_text(encoding="utf-8")
+        root = conf[conf.index("location / {"):]
+        assert 'add_header Cache-Control "no-cache"' in root[: root.index("}")]
+        assert "location /assets/" in conf and "immutable" in conf
+
+
 def test_the_scout_is_research_only_credential_free_and_writes_only_the_research_root() -> None:
     compose = yaml.safe_load((PHASE1 / "docker-compose.scout.yml").read_text(encoding="utf-8"))
     (service,) = compose["services"].values()
