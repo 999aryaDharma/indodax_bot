@@ -29,6 +29,7 @@ const KINDS: [RegExp, string, string][] = [
   [/^cohort-mvp-/, "TA only", "Strategi technical analysis tanpa model"],
   [/^cohort-ml-/, "TA + ML", "Strategi technical analysis dengan filter model machine learning"],
   [/^cohort-dl-/, "TA + DL", "Strategi technical analysis dengan filter model deep learning"],
+  [/^cohort-c13-/, "Trend hold · C13", "Pegang koin selama rezim harian bull, rupiah saat tidak (riset swing 2026-12): jarang trading, menghindari crash"],
   [/^cohort-ta-/, "TA only · batch 2", "Strategi technical analysis lain (C01, C03, C05, C06, C09, S02): 2 terbaik per pair dari backtest 2024–2025"],
   [/^cohort-console-/, "Dari konsol", "Agent yang dipasang dari halaman Candidates"],
 ];
