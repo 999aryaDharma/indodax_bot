@@ -17,6 +17,7 @@ import { DashboardContent, type DashboardResources, type HistoryRange } from "..
 import { ResearchReadPage } from "../features/research/ReadPages";
 import { DatasetsPage, ModelsPage, PipelinesPage, StrategiesPage } from "../features/research/Registries";
 import { PlaygroundPage } from "../features/research/Playground";
+import { GlossaryPage } from "../features/research/GlossaryPage";
 import { AgentsResearchPage, BacktestsPage, CandidatesPage, ExperimentsPage, PortfolioShadowPage, PromotionsPage } from "../features/research/ResearchPages";
 import { WorkbenchPage } from "../features/research/Workbench";
 import { FactorsPage } from "../features/research/FactorsPage";
@@ -391,7 +392,8 @@ export function App() {
               : active.path === "/research/datasets" ? <DatasetsPage />
               : active.path === "/research/pipelines" ? <PipelinesPage />
               : active.path === "/research/candidates" ? <CandidatesPage />
-              : active.path === "/research/playground" ? <PlaygroundPage />
+              : active.path === "/research/playground" ? <PlaygroundPage onNavigate={navigate} />
+              : active.path === "/research/glossary" ? <GlossaryPage />
               : active.path === "/research/agents" ? <AgentsResearchPage />
               : active.path === "/research/portfolio-shadow" ? <PortfolioShadowPage />
               : active.path === "/research/promotions" ? <PromotionsPage />

@@ -1,0 +1,24 @@
+/* Kamus Istilah: a searchable, readable reference (Read mode inside the console). */
+.gl-tools { display: grid; gap: 12px; margin-bottom: 16px; }
+.gl-search { display: flex; align-items: center; gap: 8px; max-width: 560px; color: var(--text-muted); }
+.gl-search > :last-child { flex: 1; }
+.gl-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.gl-cats button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-secondary); font: inherit; font-size: .8125rem; cursor: pointer; }
+.gl-cats button b { font: 500 .75rem "Geist Mono", ui-monospace, monospace; color: var(--text-muted); }
+.gl-cats button:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text-primary); }
+.gl-cats button[aria-pressed="true"] { border-color: var(--indigo); background: var(--indigo-bg); color: var(--text-primary); }
+.gl-cats button[aria-pressed="true"] b { color: var(--indigo); }
+.gl-cats button:disabled { opacity: .45; cursor: default; }
+.gl-cats button:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.gl-count { margin: 0; color: var(--text-muted); font-size: .8125rem; }
+
+.gl-intro { margin: 0; padding: 12px 16px 0; color: var(--text-secondary); font-size: .875rem; max-width: 70ch; }
+.gl-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0 32px; margin: 0; padding: 4px 16px 12px; }
+.gl-entry { padding: 12px 0; border-bottom: 1px solid var(--border); scroll-margin-top: 80px; }
+.gl-entry:target { background: var(--indigo-bg); }
+.gl-entry dt { display: grid; gap: 2px; }
+.gl-entry dt a { color: var(--text-primary); font-weight: 600; font-size: .9375rem; text-decoration: none; }
+.gl-entry dt a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.gl-aka { color: var(--text-muted); font: .75rem "Geist Mono", ui-monospace, monospace; }
+.gl-entry dd { margin: 6px 0 0; color: var(--text-secondary); font-size: .875rem; line-height: 1.55; max-width: 70ch; }
+.gl-where { display: block; margin-top: 4px; color: var(--text-muted); font-size: .75rem; }

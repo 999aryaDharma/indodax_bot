@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUp, ArrowDown, Pause, Play, Prohibit, SkipForward } from "@phosphor-icons/react";
+import { ArrowUp, ArrowDown, BookOpen, Pause, Play, Prohibit, SkipForward } from "@phosphor-icons/react";
 import { getResearchCollection, getResearchDetail, researchIdentity, type ResearchItem } from "../../api/research";
 import { useMeasuredWidth } from "../../components/charts";
 import { Button } from "../../components/Button";
 import { Panel, Segmented } from "../../components/primitives";
 import { Empty, Shell, list, obj, str } from "./Registries";
+import { GLOSSARY } from "./glossary";
 import "./Playground.css";
 
 // ---------------------------------------------------------------------------------------------
@@ -193,7 +194,7 @@ const PHASE_LABEL: Record<Moment["phase"], string> = {
 // ---------------------------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------------------------
-export function PlaygroundPage() {
+export function PlaygroundPage({ onNavigate }: { onNavigate?: (path: string) => void } = {}) {
   const [tick, setTick] = useState(0);
   const { agents, error, loading } = useAgents(tick);
   const pairs = useMemo(() => [...new Set(agents.map((a) => a.pair))].sort(), [agents]);
@@ -265,7 +266,7 @@ export function PlaygroundPage() {
             <Story agent={focus} now={now} live={live} />
             <Race crew={crew} now={now} focus={focus.id} onFocus={setFocusId} />
           </div>
-          <Glossary />
+          <Glossary onNavigate={onNavigate} />
         </>
       )}
     </Shell>
@@ -553,31 +554,18 @@ function Race({ crew, now, focus, onFocus }: { crew: Agent[]; now: number; focus
 // ---------------------------------------------------------------------------------------------
 // Glossary
 // ---------------------------------------------------------------------------------------------
-const TERMS: [string, string][] = [
-  ["Agent", "Robot trading yang menjalankan satu rencana (candidate) dengan dompet virtualnya sendiri."],
-  ["Candidate", "Rencana trading yang sudah dibekukan: strategi, pengaturan, dan model (kalau ada). Diubah sedikit saja berarti candidate baru."],
-  ["Shadow / uang virtual", "Agent membaca harga pasar sungguhan, tapi pembelian dan penjualannya hanya simulasi. Tidak ada order ke Indodax."],
-  ["Strategi", "Aturan kapan membeli dan menjual, misalnya dari tren harga atau indikator teknikal (TA)."],
-  ["Model / gate", "Program machine learning yang memeriksa setiap rencana beli. Model hanya bisa membatalkan beli, tidak pernah menambah beli atau memaksa jual."],
-  ["Peluang dan batas", "Model memberi angka peluang harga naik (0–100%). Kalau di bawah batas (misalnya 40%), beli dibatalkan."],
-  ["Pemanasan (warmup)", "Saat agent baru dipasang, ia diputar ulang di data lama supaya indikatornya siap. Hasil masa ini tidak dihitung."],
-  ["Forward", "Keputusan yang diambil setelah agent berjalan, di harga yang belum ia lihat sebelumnya. Hanya ini yang dihitung sebagai bukti."],
-  ["Stop loss", "Harga batas bawah: kalau tersentuh, agent menjual untuk membatasi rugi."],
-  ["Take profit", "Harga target: kalau tercapai, agent menjual untuk mengambil untung."],
-  ["Biaya (fee)", "Potongan Indodax setiap transaksi: sekitar 0,21% saat beli dan 0,42% saat jual. Karena itu harga harus naik cukup jauh dulu agar untung."],
-  ["Selisih harga (gross)", "Untung atau rugi dari beda harga beli dan jual, sebelum dikurangi biaya."],
-  ["Trade selesai", "Satu kali beli lalu jual. Posisi yang masih dipegang belum dihitung."],
-  ["Drawdown", "Penurunan terdalam nilai dompet dari titik tertingginya. Makin kecil makin aman."],
-  ["Win rate", "Persentase trade selesai yang untung."],
-  ["Cohort", "Kelompok agent yang dibandingkan dengan adil: pair, modal, dan biaya sama."],
-];
+const PLAYGROUND_TERMS = ["Agent", "Candidate", "Shadow", "Model gate", "Probabilitas & ambang", "Pemanasan", "Forward", "Stop loss", "Fee", "Trade selesai", "Drawdown", "Cohort"];
 
-function Glossary() {
+function Glossary({ onNavigate }: { onNavigate?: (path: string) => void }) {
+  const terms = PLAYGROUND_TERMS.map((name) => GLOSSARY.find((entry) => entry.term === name)).filter((e): e is (typeof GLOSSARY)[number] => e !== undefined);
   return (
-    <Panel title="Kamus istilah">
+    <Panel
+      title="Istilah di halaman ini"
+      actions={onNavigate && <Button variant="secondary" size="sm" onClick={() => onNavigate("/research/glossary")}><BookOpen size={15} /> Kamus Istilah lengkap ({GLOSSARY.length})</Button>}
+    >
       <dl className="pg-glossary">
-        {TERMS.map(([term, meaning]) => (
-          <div key={term}><dt>{term}</dt><dd>{meaning}</dd></div>
+        {terms.map((entry) => (
+          <div key={entry.term}><dt>{entry.term}</dt><dd>{entry.text}</dd></div>
         ))}
       </dl>
     </Panel>

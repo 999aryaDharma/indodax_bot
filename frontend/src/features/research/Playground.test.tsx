@@ -45,7 +45,8 @@ it("shows each agent's lane, state, wallet race and the focused agent's story in
   expect(text).toContain("Menunggu peluang");
   expect(text).toContain("Model memberi peluang naik 42% (minimal 40%), jadi boleh beli.");
   expect(text).toContain("stop loss");
-  expect(text).toContain("Kamus istilah");
+  expect(text).toContain("Istilah di halaman ini");
+  expect(container.querySelectorAll(".pg-glossary dt")).toHaveLength(12);
   // Wallet after the buy: 500,000 - 100,211 + 0.001 × 99,000,000 = 498,789, against 500,000 at the start.
   expect(text).toContain("−0,24%");
 

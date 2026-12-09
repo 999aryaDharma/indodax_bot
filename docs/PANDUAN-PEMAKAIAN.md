@@ -44,6 +44,8 @@ Pakai saat ragu; reset-nya perlu langkah terpisah.
 
 ## 3. Membaca Research
 
+- **Kamus Istilah** (menu paling bawah di Research): semua istilah konsol, bisa dicari. Ketik kata
+  apa pun yang kamu lihat di layar, misalnya RECOVERY, drawdown, atau C07.
 - **Playground** (mulai di sini): pilih pair. Di atas ada grafik harga; di bawahnya satu jalur
   per agent, berisi kapan ia membeli (▲), menjual (▼ hijau untung / merah rugi setelah biaya),
   memegang koin (blok ungu), dan kapan model membatalkan beli (lingkaran). Tombol **Putar ulang
