@@ -13,12 +13,13 @@ import { VenueHealthPage } from "../features/production/VenueHealthPage";
 import { ApprovalsPage } from "../features/production/approvals";
 import { TournamentArena } from "../features/research/TournamentArena";
 import { ScoutPage } from "../features/research/ScoutPage";
+import { BacktestDetailPage, BacktestsPage } from "../features/research/Backtests";
 import { ProductionReadPage } from "../features/production/route";
 import { DashboardContent, type DashboardResources, type HistoryRange } from "../features/production/Dashboard";
 import { ResearchReadPage } from "../features/research/ReadPages";
 import { DatasetsPage, ModelsPage, PipelinesPage, StrategiesPage } from "../features/research/Registries";
 import { GlossaryPage } from "../features/research/GlossaryPage";
-import { AgentsResearchPage, BacktestsPage, CandidatesPage, ExperimentsPage, PortfolioShadowPage, PromotionsPage } from "../features/research/ResearchPages";
+import { AgentsResearchPage, CandidatesPage, ExperimentsPage, PortfolioShadowPage, PromotionsPage } from "../features/research/ResearchPages";
 import { WorkbenchPage } from "../features/research/Workbench";
 import { FactorsPage } from "../features/research/FactorsPage";
 import { QualificationPage } from "../features/research/QualificationPage";
@@ -398,7 +399,8 @@ export function App() {
               : active.path === "/research/portfolio-shadow" ? <PortfolioShadowPage />
               : active.path === "/research/promotions" ? <PromotionsPage />
               : active.path === "/research/experiments" ? <ExperimentsPage />
-              : active.path === "/research/backtests" ? <BacktestsPage />
+              : active.path === "/research/backtests"
+                ? new URLSearchParams(search).get("selected") ? <BacktestDetailPage id={new URLSearchParams(search).get("selected")!} onNavigate={navigate} /> : <BacktestsPage onNavigate={navigate} />
               : <ResearchReadPage collection={active.path.split("/").at(-1) as ResearchCollection} />
           : active.path === "/system/settings"
             ? new URLSearchParams(search).get("section") === "platform"

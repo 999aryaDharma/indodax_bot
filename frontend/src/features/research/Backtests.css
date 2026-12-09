@@ -1,0 +1,31 @@
+/* Backtest results: list and per-run detail (Research). Chart marks reuse AgentStage.css. */
+.bt-back { margin-bottom: 12px; }
+.bt-name { display: grid; gap: 2px; color: var(--text-primary); text-decoration: none; }
+.bt-name strong { font-weight: 600; }
+.bt-name:hover strong, .bt-name:focus-visible strong { text-decoration: underline; }
+.bt-name:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; border-radius: 4px; }
+.bt-name small, .bt-cell small { color: var(--text-muted); font-size: .75rem; }
+.bt-why { display: block; color: var(--text-muted); font-size: .75rem; line-height: 1.5; max-width: 70ch; white-space: normal; }
+.bt-cell { display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
+
+.bt-chart { padding: 8px 16px 0; min-width: 0; }
+.bt-chart svg { display: block; max-width: 100%; touch-action: pan-y; }
+.bt-long { fill: var(--indigo); opacity: .12; }
+.bt-range { fill: var(--text-muted); opacity: .14; }
+.bt-key--range { background: var(--text-muted); opacity: .3; }
+.bt-readout { margin: 4px 0 0; color: var(--text-secondary); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+
+.bt-note { margin: 0; padding: 12px 16px 16px; color: var(--text-muted); font-size: .8125rem; line-height: 1.5; max-width: 90ch; }
+.bt-more { display: flex; justify-content: center; padding: 12px 16px 16px; }
+
+/* What ran: long sentences read left-aligned beside their label, stacked on a phone. */
+.bt-facts .kv-rows--plain dd { text-align: left; }
+.bt-facts .bt-why { margin-top: 4px; }
+
+@media (max-width: 640px) {
+  .bt-facts .kv-rows > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  /* Phones keep strategy, pair, trades, net return and win rate; the rest is on the detail page. */
+  .bt-list th:nth-child(3), .bt-list td:nth-child(3),
+  .bt-list th:nth-child(5), .bt-list td:nth-child(5),
+  .bt-list th:nth-child(7), .bt-list td:nth-child(7) { display: none; }
+}

@@ -35,3 +35,25 @@ def test_a_single_backtest_has_the_same_metrics(client: TestClient) -> None:
     first = client.get("/research/backtests").json()["data"]["items"][0]
     detail = client.get(f"/research/backtests/{first['id']}").json()["data"]
     assert detail["performance"] == first["performance"]
+    assert detail["window"] == first["window"]
+
+
+def test_a_backtest_report_shows_its_price_path_and_every_closed_trade(
+    client: TestClient,
+) -> None:
+    first = client.get("/research/backtests").json()["data"]["items"][0]
+    body = client.get(f"/research/backtests/{first['id']}/report").json()
+    assert body["status"] == "AVAILABLE"
+    report = body["data"]
+    assert len(report["trades"]) == first["performance"]["closed_trades"]
+    has_fees = report["fees"]["status"] == "ESTIMATED"
+    assert has_fees or report["fees"]["reason"]
+    assert all((trade["net_pnl"] is not None) == has_fees for trade in report["trades"])
+    assert report["exit_reason"]["status"] == "UNAVAILABLE"
+    for pair in report["pairs"]:
+        prices = pair["prices"]
+        assert prices["status"] == "AVAILABLE", prices
+        assert 0 < len(prices["points"]) <= 1200
+    # Built once: a second read is the cached object, equal.
+    assert client.get(f"/research/backtests/{first['id']}/report").json() == body
+    assert client.get("/research/backtests/missing/report").status_code == 404

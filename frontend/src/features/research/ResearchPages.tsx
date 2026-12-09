@@ -23,7 +23,7 @@ import { FilterSelect, GridTable, MetricStrip, Panel, StatusBadge } from "../../
 import { ExperimentComparePanel } from "./ExperimentCompare";
 import { FirstRunGuide } from "./FirstRunGuide";
 import { PromotionRequestPanel } from "./PromotionRequest";
-import { Empty, Facts, Shell, day, initialSelected, list, obj, short, statusBadge, str, useCollection, useDetail } from "./Registries";
+import { Empty, Facts, Shell, initialSelected, list, obj, short, statusBadge, str, useCollection, useDetail } from "./Registries";
 
 /** Runs one research action and reports its outcome in text, then reloads the lists. */
 function useAction(reload: () => void) {
@@ -617,73 +617,6 @@ export function ExperimentsPage() {
           </ActionBar>
         </>
       )}
-    </Shell>
-  );
-}
-
-// ---------------------------------------------------------------------------------------------
-// Backtests
-// ---------------------------------------------------------------------------------------------
-type Metric = { value: string | null; status: string; reason: string | null };
-const metricOf = (row: ResearchItem, key: string): Metric | undefined => {
-  const value = obj(row.performance)[key];
-  return value && typeof value === "object" ? (value as Metric) : undefined;
-};
-/** A gross metric as text; when the API could not compute it the reason is the tooltip, never a guess. */
-function MetricCell({ row, name, kind }: { row: ResearchItem; name: string; kind: "percent" | "money" | "ratio" }) {
-  const metric = metricOf(row, name);
-  if (!metric || metric.value === null) {
-    const why = metric?.reason ?? (name.startsWith("net") ? metricOf(row, "fees")?.reason : null) ?? str(obj(row.performance).reason);
-    return <span title={why ?? "UNAVAILABLE"}>UNAVAILABLE</span>;
-  }
-  const n = Number(metric.value);
-  const mark = metric.status === "ESTIMATED" ? "≈ " : "";
-  const text =
-    kind === "percent"
-      ? `${n >= 0 && name.endsWith("return") ? "+" : ""}${(n * 100).toFixed(2)}%`
-      : kind === "ratio"
-        ? n.toFixed(2)
-        : `${n >= 0 ? "+" : "−"}${Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
-  return <span title={metric.reason ?? undefined}>{mark}{text}</span>;
-}
-
-export function BacktestsPage() {
-  const experiments = useCollection("backtests");
-  const rows = experiments.data?.data.items ?? [];
-
-  return (
-    <Shell title="Backtest Results" subtitle="Finished experiments and their result artifacts. Metrics are gross, computed from closed trades." onRefresh={experiments.reload} error={experiments.error}>
-      <Panel title="Finished runs" meta={`${rows.length} shown`}>
-        {rows.length === 0 ? (
-          <Empty title="No finished backtests" text="A backtest is a finished experiment with a published result artifact." />
-        ) : (
-          <GridTable
-            rows={rows}
-            rowKey={researchIdentity}
-            empty=""
-            columns={[
-              { label: "Experiment", align: "mono", cell: (row) => str(row.experiment_id) },
-              { label: "Pipeline", align: "mono", cell: (row) => str(obj(obj(row.manifest).pipeline_ref).id) },
-              { label: "Dataset", align: "mono", cell: (row) => str(obj(obj(row.manifest).dataset_ref).id) },
-              { label: "Started (UTC)", align: "mono", cell: (row) => day(obj(list(row.history)[0]).at) },
-              { label: "Orders", align: "num", cell: (row) => list(obj(row.result).children).reduce<number>((n, child) => n + list(obj(child).order_ids).length, 0) },
-              { label: "Closed trades", align: "num", cell: (row) => str(obj(row.performance).closed_trades) },
-              { label: "Gross P&L", align: "num", cell: (row) => <MetricCell row={row} name="gross_pnl" kind="money" /> },
-              { label: "Gross return", align: "num", cell: (row) => <MetricCell row={row} name="gross_return" kind="percent" /> },
-              { label: "Net return", align: "num", cell: (row) => <MetricCell row={row} name="net_return" kind="percent" /> },
-              { label: "Max drawdown", align: "num", cell: (row) => <MetricCell row={row} name="max_drawdown" kind="percent" /> },
-              { label: "Win rate", align: "num", cell: (row) => <MetricCell row={row} name="win_rate" kind="percent" /> },
-              { label: "Profit factor", align: "num", cell: (row) => <MetricCell row={row} name="profit_factor" kind="ratio" /> },
-              { label: "Sharpe (gross)", align: "num", cell: (row) => <MetricCell row={row} name="sharpe" kind="ratio" /> },
-              { label: "Result", align: "mono", cell: (row) => short(obj(row.result).result_digest, 4) },
-              { label: "Status", cell: (row) => statusBadge(str(row.status)) },
-            ]}
-          />
-        )}
-        <p className="panel-note panel-note--pad">
-          Gross figures are exact. Net return appears only when the fee schedule in force is evidence-verified, and then it is marked ≈ because one fee schedule is applied to every fill; until then it is UNAVAILABLE and the tooltip names the blocker. Sharpe is gross: the annualized ratio of daily realized returns over the experiment window, UNAVAILABLE for a window under 30 days, for runs recorded before bar times were kept, or with no variance. Nothing is estimated here; drawdown is measured on the realized-equity curve of closed trades.
-        </p>
-      </Panel>
     </Shell>
   );
 }

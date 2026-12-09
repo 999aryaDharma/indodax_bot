@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from indodax_lab.contracts.identity import ArtifactRef, manifest_digest
 from indodax_lab.contracts.workbench import PipelineEdge, PipelineManifest, PipelineNode
+from indodax_lab.evaluation.backtest_detail import build_backtest_detail
 from indodax_lab.evaluation.trade_metrics import (
     compute_gross_metrics,
     realized_equity_curve,
@@ -1354,7 +1355,7 @@ def create_research_app(
                 else None
             )
             if key is not None and key in finished_metrics:
-                return {**item, "performance": copy.deepcopy(finished_metrics[key])}
+                return {**item, **copy.deepcopy(finished_metrics[key])}
             report = _trade_report(item)
             window = (
                 {"start": report.get("window_start"), "end": report.get("window_end")}
@@ -1363,11 +1364,42 @@ def create_research_app(
             )
             metrics = compute_gross_metrics(report["closed_trades"], capital, fees, window)
             if key is not None:
-                finished_metrics[key] = copy.deepcopy(metrics)
+                finished_metrics[key] = copy.deepcopy({"performance": metrics, "window": window})
         except Exception as exc:
             reason = exc.detail if isinstance(exc, HTTPException) else type(exc).__name__
             metrics = {"basis": "GROSS", "status": "UNAVAILABLE", "reason": str(reason)}
-        return {**item, "performance": metrics}
+            window = None
+        return {**item, "performance": metrics, "window": window}
+
+    finished_details: dict[tuple[str, ...], dict[str, Any]] = {}
+
+    @app.get("/research/backtests/{experiment_id}/report")
+    def get_backtest_report(experiment_id: str) -> dict[str, Any]:
+        """Price path, every closed trade and the gate's calls of one finished backtest."""
+        match = next((row for row in _finished_experiments() if row["id"] == experiment_id), None)
+        if match is None:
+            raise HTTPException(status_code=404, detail=f"ITEM_NOT_FOUND:backtests/{experiment_id}")
+        fees = fee_resolver() if callable(fee_resolver) else None
+        digest = str((match.get("result") or {}).get("result_digest"))
+        # A finished result never changes: build once per digest (and fee schedule), not per view.
+        key = (experiment_id, digest, json.dumps(fees, sort_keys=True, default=str))
+        if key not in finished_details:
+            report = _trade_report(match)
+            artifact = experiment_adapter.download(experiment_id)  # type: ignore[union-attr]
+            try:
+                candles = experiment_adapter.dataset_candles(experiment_id)  # type: ignore[union-attr]
+                candles_reason = None
+            except Exception as exc:
+                candles, candles_reason = None, str(exc) or type(exc).__name__
+            finished_details[key] = build_backtest_detail(
+                report,
+                artifact,
+                candles,
+                candles_reason,
+                (match.get("manifest") or {}).get("capital", "0"),
+                fees,
+            )
+        return {"status": "AVAILABLE", "data": finished_details[key]}
 
     @app.get("/research/catalog")
     def get_catalog() -> dict[str, Any]:

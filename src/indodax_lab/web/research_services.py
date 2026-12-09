@@ -258,6 +258,7 @@ class DurableExperimentAdapter:
 
     def __init__(self, service: ExperimentService) -> None:
         self.service = service
+        self._candles: dict[tuple[str, str, str], dict[str, list[tuple[Any, ...]]]] = {}
 
     @staticmethod
     def _without_host_path(result: dict[str, Any]) -> dict[str, Any]:
@@ -503,6 +504,34 @@ class DurableExperimentAdapter:
             raise HTTPException(status_code=400, detail=str(err)) from err
         except Exception as err:
             raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
+
+    def dataset_candles(self, experiment_id: str) -> dict[str, list[tuple[Any, ...]]]:
+        """(close_time, close, low, high) of each verified candle in the run's dataset, per pair.
+
+        Raises ValueError with the reason when the dataset cannot be read here.
+        """
+        from indodax_lab.data.dataset_candles import read_dataset_candles
+
+        registry = getattr(self.service, "_dataset_registry", None)
+        if registry is None:
+            raise ValueError("PRICE_BARS_UNAVAILABLE:no dataset registry on this server")
+        ref = self.service.get(experiment_id).manifest.dataset_ref
+        key = (ref.id, ref.version, ref.sha256)  # immutable: same bytes for every run on it
+        cache = self._candles
+        if key in cache:
+            return cache[key]
+        by_pair: dict[str, list[tuple[Any, ...]]] = {}
+        try:
+            parsed = read_dataset_candles(registry, ref)
+        except Exception as err:
+            raise ValueError(f"PRICE_BARS_UNAVAILABLE:{type(err).__name__}") from err
+        for item in parsed:
+            c = item.candle
+            by_pair.setdefault(c.pair.pair, []).append((c.close_time, c.close, c.low, c.high))
+        if len(cache) >= 3:  # ~5 MB per 2-year hourly dataset; a few pairs fit, not every one
+            cache.pop(next(iter(cache)))
+        cache[key] = by_pair
+        return by_pair
 
     def compare(self, experiment_ids: list[str]) -> dict[str, Any]:
         try:

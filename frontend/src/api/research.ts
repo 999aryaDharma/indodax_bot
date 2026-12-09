@@ -647,6 +647,31 @@ export async function compareExperiments(ids: string[], signal?: AbortSignal): P
   return { status: "AVAILABLE", data: body.data };
 }
 
+// -- Backtest detail: price path, closed trades and gate calls of one finished backtest -------------
+export type BacktestGateCall = { passed: boolean; probability: string | null; threshold: string | null; reason: string | null };
+export type BacktestTrade = {
+  pair: string; qty: string; opened_at: string | null; closed_at: string | null; buy_price: string; sell_price: string;
+  gross_pnl: string; gross_return: string | null; fee: string | null; net_pnl: string | null; exit_reason: string | null; entry_gate: BacktestGateCall | null;
+};
+export type BacktestPricePoint = { at: string; close: string; low: string; high: string };
+export type BacktestGate = { status: string; reason?: string; entry_signals?: number; outcomes?: Record<string, number>; threshold?: string | null; unmapped?: number };
+export type BacktestReport = {
+  window: { start: string; end: string } | null;
+  fees: { status: string; reason: string | null; buy_rate: string | null; sell_rate: string | null };
+  pairs: { pair: string; prices: { status: string; reason: string | null; candles?: number; candles_per_point?: number; points: BacktestPricePoint[] }; gate: BacktestGate | null }[];
+  trades: BacktestTrade[];
+  open_lots: { pair: string; open_qty: string; price: string }[];
+  exit_reason: { status: string; reason: string };
+  equity: { status: string; reason: string | null; basis: string; points: { at: string; equity: string }[] };
+};
+const isBacktestReport = (v: unknown): v is BacktestReport =>
+  record(v) && record(v.fees) && record(v.equity) && Array.isArray(v.equity.points) && record(v.exit_reason)
+  && Array.isArray(v.open_lots) && Array.isArray(v.trades) && v.trades.every((t) => record(t) && text(t.pair) && decimal(t.qty) && decimal(t.buy_price) && decimal(t.sell_price) && decimal(t.gross_pnl))
+  && Array.isArray(v.pairs) && v.pairs.every((p) => record(p) && text(p.pair) && record(p.prices) && Array.isArray(p.prices.points));
+export async function getBacktestReport(id: string, signal?: AbortSignal): Promise<ResearchEnvelope<BacktestReport>> {
+  return read(`backtests/${encodeURIComponent(id)}/report`, isBacktestReport, signal);
+}
+
 export type MetricValueData = { value: string | number | null; unit: string; validity: string; reason: string | null };
 export type ShadowEntry = { rank: number; agent_id: string; candidate_id: string; candidate_version: string; candidate_digest: string; net_return?: MetricValueData | null; max_drawdown?: MetricValueData | null; closed_trades_count: number; forward_days: number };
 export type ShadowCohort = {
