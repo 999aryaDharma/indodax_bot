@@ -1,21 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowUp, ArrowDown, BookOpen, Pause, Play, Prohibit, SkipForward } from "@phosphor-icons/react";
 import { getResearchCollection, getResearchDetail, researchIdentity, type ResearchItem } from "../../api/research";
 import { useMeasuredWidth } from "../../components/charts";
 import { Button } from "../../components/Button";
-import { Panel, Segmented } from "../../components/primitives";
-import { Empty, Shell, list, obj, str } from "./Registries";
+import { Panel } from "../../components/primitives";
+import { list, obj, str } from "./Registries";
 import { GLOSSARY } from "./glossary";
-import "./Playground.css";
+import "./AgentStage.css";
 
 // ---------------------------------------------------------------------------------------------
 // Data: one agent's detail flattened into what the playground draws
 // ---------------------------------------------------------------------------------------------
-type Bar = { t: number; close: number; qty: number; cash: number };
+export type Bar = { t: number; close: number; qty: number; cash: number };
 type Fill = { t: number; side: "BUY" | "SELL"; qty: number; price: number; fee: number; pnl: number | null; net: number | null; warmup: boolean };
 type Gate = { t: number; passed: boolean; probability: number | null; threshold: number | null };
-type Agent = {
+export type Agent = {
   id: string;
+  base: Bar | null;
   pair: string;
   cash0: number;
   started: number | null;
@@ -37,10 +38,12 @@ function toAgent(item: ResearchItem): Agent | null {
   const pair = str(activity.pair);
   if (!pair || bars.length === 0) return null;
   const started = activity.first_event_at ? time(activity.first_event_at) : null;
+  const base = obj(activity.base);
   const position = obj(activity.position);
   const performance = obj(item.performance);
   return {
     id: str(item.agent_id),
+    base: base.at ? { t: time(base.at), close: num(base.close), qty: num(base.qty), cash: num(base.cash_delta) } : null,
     pair,
     cash0: num(item.initial_cash),
     started,
@@ -80,7 +83,7 @@ function withNet(fills: Fill[]): Fill[] {
 }
 
 /** Every RUNNING agent with its detail (price, wallet per bar, fills, gate calls). */
-function useAgents(tick: number) {
+export function useAgents(tick: number) {
   const [state, setState] = useState<{ agents: Agent[]; error: string | null; loading: boolean }>({ agents: [], error: null, loading: true });
   useEffect(() => {
     const controller = new AbortController();
@@ -114,7 +117,7 @@ const MODEL: Record<string, { name: string; idea: string }> = {
 };
 
 /** shortcut: reads the strategy/model codes from the agent id (the MVP naming); console-made agents fall back to their id. */
-function describe(id: string) {
+export function describe(id: string) {
   const strategy = /-(c\d\d)(?:-|$)/i.exec(id)?.[1]?.toUpperCase() ?? null;
   const model = /-([md]\d\d)(?:-|$)/i.exec(id)?.[1]?.toUpperCase() ?? null;
   const s = strategy ? STRATEGY[strategy] : undefined;
@@ -124,10 +127,10 @@ function describe(id: string) {
   return { title, codes, strategy: s, model: m, hasModel: model !== null };
 }
 
-const coin = (pair: string) => pair.split("_")[0]?.toUpperCase() ?? pair;
+export const coin = (pair: string) => pair.split("_")[0]?.toUpperCase() ?? pair;
 const idNumber = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
 const idQty = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 8 });
-function rupiah(value: number, signed = false): string {
+export function rupiah(value: number, signed = false): string {
   const sign = value < 0 ? "−" : signed && value > 0 ? "+" : "";
   const abs = Math.abs(value);
   const text = abs >= 1e9 ? `${(abs / 1e9).toLocaleString("id-ID", { maximumFractionDigits: 2 })} M`
@@ -135,16 +138,16 @@ function rupiah(value: number, signed = false): string {
     : idNumber.format(abs);
   return `${sign}Rp ${text}`;
 }
-const percent = (value: number, signed = true) =>
+export const percent = (value: number, signed = true) =>
   `${value < 0 ? "−" : signed && value > 0 ? "+" : ""}${Math.abs(value * 100).toLocaleString("id-ID", { maximumFractionDigits: 2, minimumFractionDigits: 2 })}%`;
 const clock = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Makassar", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const when = (t: number) => `${clock.format(new Date(t))} WITA`;
+export const when = (t: number) => `${clock.format(new Date(t))} WITA`;
 const axisDay = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Makassar", day: "numeric", month: "short" });
 
 // ---------------------------------------------------------------------------------------------
 // The state of one agent at the replay cursor
 // ---------------------------------------------------------------------------------------------
-type Moment = {
+export type Moment = {
   phase: "WARMUP" | "WAITING" | "HOLDING" | "SOLD";
   equity: number;
   change: number | null; // wallet change since the agent's forward start (or the window start), as a fraction
@@ -162,13 +165,13 @@ function barAt(bars: Bar[], t: number): Bar | null {
   return found;
 }
 
-function momentOf(agent: Agent, t: number): Moment | null {
+export function momentOf(agent: Agent, t: number): Moment | null {
   const bar = barAt(agent.bars, t);
   if (!bar) return null;
   const equity = agent.cash0 + bar.cash + bar.qty * bar.close;
   const warmup = agent.started !== null && t < agent.started;
   // Baseline: the last warmup bar, so replayed history never counts (same rule as the Tournament).
-  const base = agent.bars.filter((b) => agent.started === null || b.t < agent.started).at(-1) ?? agent.bars[0];
+  const base = agent.base ?? agent.bars[0];
   const baseEquity = agent.cash0 + base.cash + base.qty * base.close;
   const past = agent.fills.filter((f) => f.t <= t).sort((a, b) => a.t - b.t);
   const entry = bar.qty > 0 ? [...past].reverse().find((f) => f.side === "BUY") ?? null : null;
@@ -184,7 +187,7 @@ function momentOf(agent: Agent, t: number): Moment | null {
   };
 }
 
-const PHASE_LABEL: Record<Moment["phase"], string> = {
+export const PHASE_LABEL: Record<Moment["phase"], string> = {
   WARMUP: "Pemanasan",
   WAITING: "Menunggu peluang",
   HOLDING: "Memegang koin",
@@ -192,24 +195,13 @@ const PHASE_LABEL: Record<Moment["phase"], string> = {
 };
 
 // ---------------------------------------------------------------------------------------------
-// Page
+// Replay: one cursor over a pair's hourly timeline, shared by every chart on the page
 // ---------------------------------------------------------------------------------------------
-export function PlaygroundPage({ onNavigate }: { onNavigate?: (path: string) => void } = {}) {
-  const [tick, setTick] = useState(0);
-  const { agents, error, loading } = useAgents(tick);
-  const pairs = useMemo(() => [...new Set(agents.map((a) => a.pair))].sort(), [agents]);
-  const [pair, setPair] = useState<string | null>(null);
-  const activePair = pair && pairs.includes(pair) ? pair : (pairs[0] ?? null);
-  const crew = useMemo(() => agents.filter((a) => a.pair === activePair).sort((a, b) => a.id.localeCompare(b.id)), [agents, activePair]);
-  // The pair's clock: all its agents read the same feed, so the longest bar list is the timeline.
-  const timeline = useMemo(() => crew.reduce<Bar[]>((best, a) => (a.bars.length > best.length ? a.bars : best), []), [crew]);
+export function useReplay(length: number) {
   const [cursor, setCursor] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [focusId, setFocusId] = useState<string | null>(null);
-  const last = timeline.length - 1;
+  const last = length - 1;
   const index = cursor === null || cursor > last ? last : cursor;
-  const focus = crew.find((a) => a.id === focusId) ?? crew[0] ?? null;
-
   useEffect(() => {
     if (!playing) return;
     const timer = window.setInterval(() => {
@@ -221,57 +213,38 @@ export function PlaygroundPage({ onNavigate }: { onNavigate?: (path: string) => 
     }, 140);
     return () => window.clearInterval(timer);
   }, [playing, last]);
+  return {
+    index,
+    last,
+    playing,
+    live: index === last,
+    toggle: () => { if (!playing && index >= last) setCursor(0); setPlaying(!playing); },
+    toLive: () => { setPlaying(false); setCursor(null); },
+    seek: (i: number) => { setPlaying(false); setCursor(i); },
+    reset: () => { setPlaying(false); setCursor(null); },
+  };
+}
 
-  const now = timeline[index]?.t ?? 0;
-  const live = index === last;
-
+export function ReplayBar({ replay, now }: { replay: ReturnType<typeof useReplay>; now: number }) {
   return (
-    <Shell
-      title="Playground"
-      subtitle="Lihat para agent shadow berlatih dengan uang virtual di harga pasar sungguhan. Tidak ada uang asli yang dipakai di sini."
-      onRefresh={() => setTick((n) => n + 1)}
-      error={error}
-    >
-      {loading && agents.length === 0 ? (
-        <Panel><div className="panel-body"><p>Memuat agent…</p></div></Panel>
-      ) : crew.length === 0 || !focus ? (
-        <Panel><Empty title="Belum ada agent yang berjalan" text="Agent muncul di sini setelah dijalankan dari halaman Candidates." /></Panel>
-      ) : (
-        <>
-          <div className="pg-toolbar">
-            <Segmented
-              label="Pilih pasar"
-              value={activePair ?? ""}
-              options={pairs.map((p) => ({ value: p, label: `${coin(p)}/IDR · ${agents.filter((a) => a.pair === p).length} agent` }))}
-              onChange={(p) => { setPair(p); setCursor(null); setPlaying(false); setFocusId(null); }}
-            />
-            <div className="pg-replay" role="group" aria-label="Putar ulang">
-              <Button variant="secondary" size="sm" onClick={() => { if (!playing && index >= last) setCursor(0); setPlaying(!playing); }}>
-                {playing ? <Pause size={15} weight="fill" /> : <Play size={15} weight="fill" />} {playing ? "Jeda" : "Putar ulang 7 hari"}
-              </Button>
-              <Button variant="secondary" size="sm" disabled={live} onClick={() => { setPlaying(false); setCursor(null); }}>
-                <SkipForward size={15} /> Sekarang
-              </Button>
-              <label className="pg-scrub">
-                <span className="visually-hidden">Geser waktu</span>
-                <input type="range" min={0} max={Math.max(last, 0)} value={index} onChange={(e) => { setPlaying(false); setCursor(Number(e.target.value)); }} />
-              </label>
-              <span className="pg-clock" aria-live="off">{now ? when(now) : "—"}{live ? <em> · terbaru</em> : null}</span>
-            </div>
-          </div>
-
-          <Stage crew={crew} timeline={timeline} index={index} focus={focus} onFocus={setFocusId} onScrub={(i) => { setPlaying(false); setCursor(i); }} />
-
-          <div className="pg-lower">
-            <Story agent={focus} now={now} live={live} />
-            <Race crew={crew} now={now} focus={focus.id} onFocus={setFocusId} />
-          </div>
-          <Glossary onNavigate={onNavigate} />
-        </>
-      )}
-    </Shell>
+    <div className="pg-replay" role="group" aria-label="Putar ulang">
+      <Button variant="secondary" size="sm" onClick={replay.toggle}>
+        {replay.playing ? <Pause size={15} weight="fill" /> : <Play size={15} weight="fill" />} {replay.playing ? "Jeda" : "Putar ulang 7 hari"}
+      </Button>
+      <Button variant="secondary" size="sm" disabled={replay.live} onClick={replay.toLive}>
+        <SkipForward size={15} /> Sekarang
+      </Button>
+      <label className="pg-scrub">
+        <span className="visually-hidden">Geser waktu</span>
+        <input type="range" min={0} max={Math.max(replay.last, 0)} value={replay.index} onChange={(e) => replay.seek(Number(e.target.value))} />
+      </label>
+      <span className="pg-clock" aria-live="off">{now ? when(now) : "—"}{replay.live ? <em> · terbaru</em> : null}</span>
+    </div>
   );
 }
+
+/** The pair's clock: all its agents read the same feed, so the longest bar list is the timeline. */
+export const timelineOf = (crew: Agent[]): Bar[] => crew.reduce<Bar[]>((best, a) => (a.bars.length > best.length ? a.bars : best), []);
 
 // ---------------------------------------------------------------------------------------------
 // Stage: the pair's price with one lane per agent on the same time axis
@@ -281,7 +254,7 @@ const LANE_H = 34;
 const PAD_T = 12;
 const PAD_B = 22;
 
-function Stage({ crew, timeline, index, focus, onFocus, onScrub }: {
+export function Stage({ crew, timeline, index, focus, onFocus, onScrub }: {
   crew: Agent[]; timeline: Bar[]; index: number; focus: Agent; onFocus: (id: string) => void; onScrub: (i: number) => void;
 }) {
   const [ref, width] = useMeasuredWidth();
@@ -373,8 +346,8 @@ function Stage({ crew, timeline, index, focus, onFocus, onScrub }: {
                   {held.map(([a, b]) => (
                     <rect key={a} x={x(a)} y={9} width={Math.max(3, x(b) - x(a))} height={LANE_H - 18} rx={4} className="pg-hold"><title>Memegang {coin(agent.pair)}</title></rect>
                   ))}
-                  {vetoes.map((g) => (
-                    <circle key={g.t} cx={x(g.t)} cy={LANE_H / 2} r={4} className="pg-veto"><title>{`${when(g.t)}: model menolak beli (peluang ${pct(g.probability)}, butuh ${pct(g.threshold)})`}</title></circle>
+                  {vetoes.map((g, gi) => (
+                    <circle key={gi} cx={x(g.t)} cy={LANE_H / 2} r={4} className="pg-veto"><title>{`${when(g.t)}: model menolak beli (peluang ${pct(g.probability)}, butuh ${pct(g.threshold)})`}</title></circle>
                   ))}
                   {agent.fills.filter((f) => f.t >= t0 && f.t <= (timeline[index]?.t ?? t1)).map((f) => (
                     <TradeMark key={`${f.t}-${f.side}`} fill={f} cx={x(f.t)} cy={LANE_H / 2} asset={coin(agent.pair)} />
@@ -435,7 +408,7 @@ function TradeMark({ fill, cx, cy, asset, big }: { fill: Fill; cx: number; cy: n
 // ---------------------------------------------------------------------------------------------
 // Story: the focused agent in sentences
 // ---------------------------------------------------------------------------------------------
-function Story({ agent, now, live }: { agent: Agent; now: number; live: boolean }) {
+export function Story({ agent, now, live }: { agent: Agent; now: number; live: boolean }) {
   const d = describe(agent.id);
   const m = momentOf(agent, now);
   const asset = coin(agent.pair);
@@ -457,7 +430,7 @@ function Story({ agent, now, live }: { agent: Agent; now: number; live: boolean 
         ? `Strategi melihat peluang beli. Model memberi peluang naik ${pct(g.probability)} (minimal ${pct(g.threshold)}), jadi boleh beli.`
         : `Strategi ingin beli, tapi model hanya memberi peluang naik ${pct(g.probability)} (butuh ${pct(g.threshold)}). Beli dibatalkan.`,
     })),
-  ].sort((a, b) => b.t - a.t).slice(0, 12);
+  ].sort((a, b) => b.t - a.t).slice(0, 6);
 
   return (
     <Panel title={d.title} meta={d.codes ? `${d.codes} · ${agent.id}` : agent.id}>
@@ -485,8 +458,8 @@ function Story({ agent, now, live }: { agent: Agent; now: number; live: boolean 
           <p className="pg-muted">Belum ada keputusan sampai jam ini. Agent menunggu sinyal dari strateginya.</p>
         ) : (
           <ol className="pg-events">
-            {lines.map((line) => (
-              <li key={`${line.t}-${line.text}`} className={line.warmup ? "is-warmup" : ""}>
+            {lines.map((line, i) => (
+              <li key={i} className={line.warmup ? "is-warmup" : ""}>
                 <span className="pg-event-icon">{line.icon}</span>
                 <div>
                   <time>{when(line.t)}{line.warmup ? " · pemanasan, tidak dihitung" : ""}</time>
@@ -514,49 +487,11 @@ function nowSentence(agent: Agent, m: Moment, asset: string, live: boolean): str
 }
 
 // ---------------------------------------------------------------------------------------------
-// Race: every agent's wallet change at the cursor
-// ---------------------------------------------------------------------------------------------
-function Race({ crew, now, focus, onFocus }: { crew: Agent[]; now: number; focus: string; onFocus: (id: string) => void }) {
-  // Order is fixed by the latest result, so bars grow and shrink in place while the replay runs.
-  const order = [...crew].sort((a, b) => (b.forwardReturn ?? -Infinity) - (a.forwardReturn ?? -Infinity));
-  const rows = order.map((agent) => ({ agent, m: momentOf(agent, now) }));
-  const extent = Math.max(0.005, ...rows.map((r) => Math.abs(r.m?.change ?? 0)));
-  return (
-    <Panel title="Adu dompet" meta="perubahan nilai dompet sejak agent mulai, pemanasan tidak dihitung">
-      <ol className="pg-race">
-        {rows.map(({ agent, m }) => {
-          const change = m?.change ?? null;
-          const share = change == null ? 0 : (Math.abs(change) / extent) * 50;
-          return (
-            <li key={agent.id} className={agent.id === focus ? "is-focus" : ""}>
-              <button type="button" onClick={() => onFocus(agent.id)} aria-pressed={agent.id === focus}>
-                <span className="pg-race-name">{describe(agent.id).title}<small>{describe(agent.id).codes}</small></span>
-                <span className="pg-race-track" aria-hidden="true">
-                  <span className="pg-race-zero" />
-                  {change != null && (
-                    <span className={`pg-race-bar ${change >= 0 ? "is-up" : "is-down"}`}
-                      style={{ transform: `scaleX(${(share / 50).toFixed(4)})` }} />
-                  )}
-                </span>
-                <span className={`pg-race-value ${change != null && change > 0 ? "is-up" : change != null && change < 0 ? "is-down" : ""}`}>
-                  {change == null ? "pemanasan" : percent(change)}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-      <p className="pg-note">Peringkat bukan bukti agent bagus. Untuk dipercaya memakai uang asli, satu agent butuh minimal 90 hari dan 100 trade selesai.</p>
-    </Panel>
-  );
-}
-
-// ---------------------------------------------------------------------------------------------
 // Glossary
 // ---------------------------------------------------------------------------------------------
 const PLAYGROUND_TERMS = ["Agent", "Candidate", "Shadow", "Model gate", "Probabilitas & ambang", "Pemanasan", "Forward", "Stop loss", "Fee", "Trade selesai", "Drawdown", "Cohort"];
 
-function Glossary({ onNavigate }: { onNavigate?: (path: string) => void }) {
+export function Glossary({ onNavigate }: { onNavigate?: (path: string) => void }) {
   const terms = PLAYGROUND_TERMS.map((name) => GLOSSARY.find((entry) => entry.term === name)).filter((e): e is (typeof GLOSSARY)[number] => e !== undefined);
   return (
     <Panel

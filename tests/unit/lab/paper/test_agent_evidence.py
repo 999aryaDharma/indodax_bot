@@ -120,6 +120,8 @@ def test_the_detail_page_gets_price_wallet_per_bar_and_the_open_position(tmp_pat
     activity = agent_activity(path)
 
     first, last = activity["bars"]  # oldest first
+    assert activity["base"] == first  # the last warmup bar (09:00) is where forward returns start
+    assert agent_activity(path, chart_bars=1)["bars"] == [last]
     assert (first["close"], first["qty"], first["cash_delta"]) == ("100", "0", "0")
     assert (last["close"], last["qty"], last["cash_delta"]) == ("110", "2", "-205")
     position = activity["position"]

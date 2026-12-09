@@ -112,8 +112,7 @@ def agent_activity(
                 "FROM ledger_transactions ORDER BY sequence_num"
             ).fetchall()
             inbox = db.execute(
-                "SELECT event_data_json FROM events_inbox ORDER BY sequence_num DESC LIMIT ?",
-                (chart_bars,),
+                "SELECT event_data_json FROM events_inbox ORDER BY sequence_num"
             ).fetchall()
             latest = db.execute(
                 "SELECT state_json FROM state_snapshots ORDER BY rowid DESC LIMIT 1"
@@ -156,17 +155,21 @@ def agent_activity(
     gates = []
     for (state,) in snapshots:
         gates.extend(json.loads(state).get("gate") or ())
-    # Price and wallet value per bar, oldest first, for the detail page's charts.
-    bars, pair = [], None
-    for (data,) in reversed(inbox):
-        observation = json.loads(data)["observation"]
-        pair = observation.get("pair") or pair
+    # Price and wallet value per bar, oldest first, for the charts. `base` is the wallet at the
+    # last warmup bar: forward returns start there (the Tournament's rule), whatever the window.
+    def wallet(observation: dict[str, Any]) -> dict[str, str]:
         at, close = _ts(observation["close_time"]), Decimal(observation["close"])
         done = [f for f in ledger if f[0] <= at]
         cash = sum((f[2] for f in done), Decimal(0))
         qty = sum((f[1] for f in done), Decimal(0))
-        bars.append({"at": at.isoformat(), "close": str(close), "cash_delta": str(cash),
-                     "qty": str(qty)})
+        return {"at": at.isoformat(), "close": str(close), "cash_delta": str(cash),
+                "qty": str(qty)}
+
+    observations = [json.loads(data)["observation"] for (data,) in inbox]
+    pair = next((o.get("pair") for o in reversed(observations) if o.get("pair")), None)
+    bars = [wallet(o) for o in observations[-chart_bars:]] if chart_bars else []
+    warmup = [o for o in observations if started is not None and _ts(o["close_time"]) < started]
+    base = wallet(warmup[-1]) if warmup else (wallet(observations[0]) if observations else None)
     position = None
     exits = (json.loads(latest[0]).get("exit_state") or {}).get("positions") if latest else None
     if held > 0 and bars:
@@ -179,6 +182,7 @@ def agent_activity(
         }
     return {
         "pair": pair,
+        "base": base,
         "bars": bars,
         "position": position,
         "status": "AVAILABLE",

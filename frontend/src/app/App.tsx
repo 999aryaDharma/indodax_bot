@@ -16,7 +16,6 @@ import { ProductionReadPage } from "../features/production/route";
 import { DashboardContent, type DashboardResources, type HistoryRange } from "../features/production/Dashboard";
 import { ResearchReadPage } from "../features/research/ReadPages";
 import { DatasetsPage, ModelsPage, PipelinesPage, StrategiesPage } from "../features/research/Registries";
-import { PlaygroundPage } from "../features/research/Playground";
 import { GlossaryPage } from "../features/research/GlossaryPage";
 import { AgentsResearchPage, BacktestsPage, CandidatesPage, ExperimentsPage, PortfolioShadowPage, PromotionsPage } from "../features/research/ResearchPages";
 import { WorkbenchPage } from "../features/research/Workbench";
@@ -384,7 +383,7 @@ export function App() {
           ? active.label === "Workbench"
             ? new URLSearchParams(search).get("editor") === "manifest" ? <WorkbenchPage /> : <ComposerPage onNavigate={navigate} />
             : active.label === "Tournament" && new URLSearchParams(search).get("view") !== "registry" && new URLSearchParams(search).get("selected") === null
-              ? <TournamentArena onOpenCohort={(id) => navigate(`/research/tournament?selected=${encodeURIComponent(id)}`)} onOpenRegistry={() => navigate("/research/tournament?view=registry")} onOpenAgent={(id) => navigate(`/research/agents?selected=${encodeURIComponent(id)}`)} />
+              ? <TournamentArena onOpenCohort={(id) => navigate(`/research/tournament?selected=${encodeURIComponent(id)}`)} onOpenRegistry={() => navigate("/research/tournament?view=registry")} onOpenAgent={(id) => navigate(`/research/agents?selected=${encodeURIComponent(id)}`)} onNavigate={navigate} />
               : active.path === "/research/strategies" ? <StrategiesPage />
               : active.path === "/research/models" ? <ModelsPage />
               : active.path === "/research/factors" ? <FactorsPage />
@@ -392,7 +391,6 @@ export function App() {
               : active.path === "/research/datasets" ? <DatasetsPage />
               : active.path === "/research/pipelines" ? <PipelinesPage />
               : active.path === "/research/candidates" ? <CandidatesPage />
-              : active.path === "/research/playground" ? <PlaygroundPage onNavigate={navigate} />
               : active.path === "/research/glossary" ? <GlossaryPage />
               : active.path === "/research/agents" ? <AgentsResearchPage />
               : active.path === "/research/portfolio-shadow" ? <PortfolioShadowPage />

@@ -46,18 +46,20 @@ Pakai saat ragu; reset-nya perlu langkah terpisah.
 
 - **Kamus Istilah** (menu paling bawah di Research): semua istilah konsol, bisa dicari. Ketik kata
   apa pun yang kamu lihat di layar, misalnya RECOVERY, drawdown, atau C07.
-- **Playground** (mulai di sini): pilih pair. Di atas ada grafik harga; di bawahnya satu jalur
-  per agent, berisi kapan ia membeli (▲), menjual (▼ hijau untung / merah rugi setelah biaya),
-  memegang koin (blok ungu), dan kapan model membatalkan beli (lingkaran). Tombol **Putar ulang
-  7 hari** memutar semuanya jam demi jam. Klik nama agent untuk ceritanya dalam bahasa biasa;
-  **Adu dompet** membandingkan perubahan dompet semua agent; **Kamus istilah** ada di bawah.
 - **Agents**: klik satu agent untuk melihat detailnya: return sejak mulai, drawdown, jumlah trade
   tertutup, win rate, posisi sekarang, setiap fill virtual (harga, fee, PnL) dan keputusan gate
   model (lolos/veto, probabilitas vs ambang). Fill bertanda **WARMUP** adalah replay histori saat
   agent baru dipasang dan **tidak dihitung**.
-- **Tournament**: papan peringkat **per pair** (adil: pair, modal dan biaya sama).
-  - *Live shadow*: agent forward, klik nama agent untuk ke detailnya.
-  - *Experiments*: backtest historis, diurutkan menurut return **setelah fee** (kolom "Net of fees").
+- **Tournament** (mulai di sini): pilih pair di atas, satu pair sekali tampil.
+  - *Agent live*: **Klasemen** satu tabel per pair. Agent dikelompokkan per **cohort** (kelompok
+    lomba: pair, modal, biaya dan waktu mulai sama), dan # adalah peringkat di dalam kelompoknya.
+    Klik satu agent untuk memilihnya. **Perlombaan nilai dompet** menggambar satu garis per agent:
+    berapa persen dompetnya naik atau turun sejak agent itu mulai (pemanasan tidak dihitung).
+    Di sebelahnya ada cerita agent terpilih dalam bahasa biasa. Di bawahnya grafik harga dengan
+    satu jalur per agent: beli (▲), jual (▼ hijau untung / merah rugi setelah biaya), memegang koin
+    (blok ungu), dan model membatalkan beli (lingkaran). **Putar ulang 7 hari** menggerakkan semua
+    grafik jam demi jam.
+  - *Backtest data lama*: experiment historis per pair, diurutkan menurut hasil.
   Peringkat **bukan** kelulusan.
 - **Qualification**: syarat sebuah kandidat boleh dipertimbangkan untuk uang asli (G3):
   **≥ 90 hari DAN ≥ 100 trade forward tertutup** tanpa mengubah kandidat. Jam mulai dari saat

@@ -1,0 +1,68 @@
+/* Tournament: one pair at a time. Standings (cohorts as group rows) beside the wallet race, then the stage. */
+.lb-pairs { margin: 4px 0 16px; }
+.lb-arena { display: grid; gap: 16px; }
+.lb-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.lb-explain { margin: 0; padding: 12px 16px 4px; max-width: 70ch; color: var(--text-secondary); font-size: .8125rem; line-height: 1.55; }
+
+/* Its own table styles: the shared read-table turns rows into cards on phones, which breaks group rows. */
+.lb-table { width: 100%; border-collapse: collapse; text-align: left; font-size: .8125rem; }
+.lb-table th { padding: 10px; color: var(--text-muted); border-bottom: 1px solid var(--border-strong); font-size: .75rem; font-weight: 550; white-space: nowrap; }
+.lb-table td { padding: 10px; color: var(--text-secondary); border-bottom: 1px solid var(--border); font-family: "Geist Mono", ui-monospace, monospace; white-space: nowrap; }
+.lb-table th.numeric, .lb-table td.numeric { text-align: right; }
+.lb-table tbody tr:last-child td { border-bottom: 0; }
+.lb-note td, .lb-group td { white-space: normal; }
+.lb-learn { font-family: inherit; font-size: .8125rem; vertical-align: baseline; }
+.lb-group td { padding-top: 14px; background: var(--surface-raised); }
+.lb-group-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.lb-group-line strong { font-size: .8125rem; color: var(--indigo); }
+.lb-group-line .link-button { margin-left: auto; font-size: .75rem; }
+.lb-note td { color: var(--text-muted); font-size: .75rem; }
+.lb-row { cursor: pointer; }
+.lb-row:hover td, .lb-row:hover th { background: var(--surface-hover, var(--indigo-bg)); }
+.lb-row.is-focus td, .lb-row.is-focus th { background: var(--indigo-bg); }
+.lb-row.is-focus .lb-rank { box-shadow: inset 2px 0 0 var(--indigo); }
+.lb-rank { width: 28px; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.lb-name { display: grid; gap: 2px; padding: 0; border: 0; background: none; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+.lb-name small { color: var(--text-muted); font: .6875rem "Geist Mono", ui-monospace, monospace; }
+.lb-name:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; border-radius: 2px; }
+
+.lb-return { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.lb-return b { min-width: 64px; font: 600 .8125rem "Geist Mono", ui-monospace, monospace; text-align: right; }
+.lb-track { position: relative; display: inline-block; width: 64px; height: 8px; }
+.lb-zero { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--border-strong, var(--border)); }
+.lb-bar { position: absolute; top: 0; bottom: 0; width: 50%; border-radius: 2px; }
+.lb-bar.is-up { left: 50%; transform-origin: left; background: var(--green); }
+.lb-bar.is-down { right: 50%; transform-origin: right; background: var(--critical); }
+.lb-missing { color: var(--text-muted); font-size: .75rem; }
+
+.lb-state { display: inline-block; margin-right: 8px; font-size: .75rem; color: var(--text-secondary); white-space: nowrap; }
+.lb-state--holding { color: var(--indigo); font-weight: 600; }
+.lb-state--sold { color: var(--text-primary); }
+.lb-state--warmup, .lb-state--none { color: var(--text-muted); }
+.lb-open { font-size: .75rem; }
+
+.race-tools { padding: 12px 16px 0; }
+.race-chart { padding: 8px 16px 0; }
+.race-chart svg { display: block; max-width: 100%; cursor: crosshair; touch-action: pan-y; }
+.race-line { fill: none; stroke: var(--text-muted); stroke-width: 1.5; opacity: .55; stroke-linejoin: round; }
+.race-line--focus { stroke: var(--indigo); stroke-width: 2.5; opacity: 1; }
+.race-zero { stroke: var(--text-secondary); stroke-width: 1; stroke-dasharray: 2 4; }
+.race-dot { fill: var(--indigo); stroke: var(--surface); stroke-width: 2; }
+.race-label { fill: var(--text-primary); font: 600 .75rem "Geist Mono", ui-monospace, monospace; }
+.race-readout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 8px 0 0; padding: 10px 0 4px; border-top: 1px solid var(--border); }
+.race-readout div { display: grid; gap: 2px; min-width: 0; }
+.race-readout dt { color: var(--text-muted); font-size: .6875rem; }
+.race-readout dd { margin: 0; font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.race-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 6px 16px 14px; color: var(--text-muted); font-size: .75rem; }
+.race-key { display: inline-block; width: 16px; height: 2px; margin-left: 8px; background: var(--text-muted); }
+.race-key--focus { height: 4px; margin-left: 0; border-radius: 2px; background: var(--indigo); }
+
+@media (max-width: 1100px) { .lb-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .race-readout { grid-template-columns: minmax(0, 1fr); }
+  .lb-track { display: none; }
+  /* Phones keep rank, name, result and trades; drawdown and state stay on the desktop and in the charts below. */
+  .lb-table tr > :nth-child(4), .lb-table tr > :nth-child(6) { display: none; }
+  .lb-table tr.lb-group > td, .lb-table tr.lb-note > td { display: table-cell; }
+  .lb-name { white-space: normal; }
+}
