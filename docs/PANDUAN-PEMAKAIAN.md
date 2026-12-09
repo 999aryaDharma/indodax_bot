@@ -51,16 +51,16 @@ Pakai saat ragu; reset-nya perlu langkah terpisah.
   model (lolos/veto, probabilitas vs ambang). Fill bertanda **WARMUP** adalah replay histori saat
   agent baru dipasang dan **tidak dihitung**.
 - **Tournament** (mulai di sini): pilih pair di atas, satu pair sekali tampil.
-  - *Agent live*: **Klasemen** satu tabel per pair. Agent dikelompokkan per **cohort** (kelompok
-    lomba: pair, modal, biaya dan waktu mulai sama), dan # adalah peringkat di dalam kelompoknya.
-    Klik satu agent untuk memilihnya. **Perlombaan nilai dompet** menggambar satu garis per agent:
-    berapa persen dompetnya naik atau turun sejak agent itu mulai (pemanasan tidak dihitung).
-    Di sebelahnya ada cerita agent terpilih dalam bahasa biasa. Di bawahnya grafik harga dengan
-    satu jalur per agent: beli (▲), jual (▼ hijau untung / merah rugi setelah biaya), memegang koin
-    (blok ungu), dan model membatalkan beli (lingkaran). **Putar ulang 7 hari** menggerakkan semua
-    grafik jam demi jam.
-  - *Backtest data lama*: experiment historis per pair, diurutkan menurut hasil.
-  Peringkat **bukan** kelulusan.
+  - *Live shadow*: **Leaderboard** satu tabel per pair. Agent dikelompokkan per **cohort** (kelompok
+    lomba: pair, modal awal, fee dan waktu start sama); # adalah ranking di dalam cohort-nya. Kolom:
+    net return, max drawdown, closed trades, dan posisi sekarang (Long / Flat). Klik satu agent untuk
+    memilihnya. **Equity curve** menggambar satu garis per agent: return sejak agent itu start
+    (warmup tidak dihitung). Di sebelahnya log keputusan agent terpilih (sinyal entry, veto model,
+    buy, sell, net PnL). Di bawahnya chart harga dengan satu jalur per agent: buy (▲), sell (▼ hijau
+    profit / merah loss setelah fee), posisi long (blok ungu), dan entry di-veto model (lingkaran).
+    **Putar ulang 7 hari** menggerakkan semua chart jam demi jam.
+  - *Backtest*: experiment historis per pair, diurutkan menurut return.
+  Ranking **bukan** kelulusan. Istilah yang belum kamu kenal ada di **Kamus Istilah**.
 - **Qualification**: syarat sebuah kandidat boleh dipertimbangkan untuk uang asli (G3):
   **≥ 90 hari DAN ≥ 100 trade forward tertutup** tanpa mengubah kandidat. Jam mulai dari saat
   agent dipasang; mengubah kandidat = mulai dari nol.

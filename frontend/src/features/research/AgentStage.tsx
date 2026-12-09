@@ -106,14 +106,14 @@ export function useAgents(tick: number) {
 // Plain language: names, money, time
 // ---------------------------------------------------------------------------------------------
 const STRATEGY: Record<string, { name: string; idea: string }> = {
-  C02: { name: "Ikut tren", idea: "membeli saat harga turun sebentar di tengah tren naik, berharap tren naik berlanjut" },
-  C07: { name: "Pantul balik", idea: "membeli saat harga jatuh terlalu dalam ketika pasar sedang datar, berharap harga memantul naik" },
+  C02: { name: "Trend pullback", idea: "trend following: entry saat pullback (koreksi sebentar) di tengah uptrend, berharap trend berlanjut" },
+  C07: { name: "Mean reversion", idea: "entry saat harga oversold (di bawah Bollinger Band bawah, RSI rendah) ketika market sideways, berharap harga kembali ke rata-ratanya" },
 };
 const MODEL: Record<string, { name: string; idea: string }> = {
-  M01: { name: "model statistik", idea: "model statistik sederhana menghitung peluang harga naik" },
-  M02: { name: "model pohon keputusan", idea: "model machine learning (XGBoost) menghitung peluang harga naik" },
-  M06: { name: "model penjaga anomali", idea: "model yang mengenali kondisi pasar yang tidak biasa" },
-  D03: { name: "model deep learning", idea: "jaringan saraf membaca pola 400 jam terakhir dan menghitung peluang harga naik" },
+  M01: { name: "Logistic regression", idea: "model logistic regression menghitung probabilitas harga naik" },
+  M02: { name: "XGBoost", idea: "model machine learning XGBoost menghitung probabilitas harga naik" },
+  M06: { name: "Anomaly filter", idea: "model anomaly detection mengenali kondisi market yang tidak biasa" },
+  D03: { name: "Deep learning", idea: "model deep learning (ResNet-LSTM) membaca pola 400 candle terakhir dan menghitung probabilitas harga naik" },
 };
 
 /** shortcut: reads the strategy/model codes from the agent id (the MVP naming); console-made agents fall back to their id. */
@@ -188,10 +188,10 @@ export function momentOf(agent: Agent, t: number): Moment | null {
 }
 
 export const PHASE_LABEL: Record<Moment["phase"], string> = {
-  WARMUP: "Pemanasan",
-  WAITING: "Menunggu peluang",
-  HOLDING: "Memegang koin",
-  SOLD: "Baru menjual",
+  WARMUP: "Warmup",
+  WAITING: "Flat",
+  HOLDING: "Long",
+  SOLD: "Baru exit",
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -285,7 +285,7 @@ export function Stage({ crew, timeline, index, focus, onFocus, onScrub }: {
   }
 
   return (
-    <Panel title={`Harga ${asset}/IDR dan apa yang dilakukan tiap agent`} meta="1 titik = 1 jam · klik grafik untuk lompat ke jam itu">
+    <Panel title={`Chart ${asset}/IDR dan posisi tiap agent`} meta="timeframe 1 jam · klik chart untuk lompat ke jam itu">
       <div className="pg-stage">
         <div className="pg-row pg-row--price">
           <div className="pg-label">
@@ -364,12 +364,12 @@ export function Stage({ crew, timeline, index, focus, onFocus, onScrub }: {
         })}
       </div>
       <ul className="pg-legend" aria-label="Arti tanda">
-        <li><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0,-6 L6,5 L-6,5 Z" className="pg-buy" /></svg> beli</li>
-        <li><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0,6 L6,-5 L-6,-5 Z" className="pg-sell-up" /></svg> jual untung</li>
-        <li><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0,6 L6,-5 L-6,-5 Z" className="pg-sell-down" /></svg> jual rugi</li>
-        <li><i className="pg-key pg-key--hold" /> sedang memegang koin</li>
-        <li><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><circle r="4" className="pg-veto" /></svg> model menolak beli</li>
-        <li><i className="pg-key pg-key--warmup" /> pemanasan (tidak dihitung)</li>
+        <li><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0,-6 L6,5 L-6,5 Z" className="pg-buy" /></svg> buy (entry)</li>
+        <li><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0,6 L6,-5 L-6,-5 Z" className="pg-sell-up" /></svg> sell, profit</li>
+        <li><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0,6 L6,-5 L-6,-5 Z" className="pg-sell-down" /></svg> sell, loss</li>
+        <li><i className="pg-key pg-key--hold" /> posisi long</li>
+        <li><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><circle r="4" className="pg-veto" /></svg> entry di-veto model</li>
+        <li><i className="pg-key pg-key--warmup" /> warmup (tidak dihitung)</li>
       </ul>
     </Panel>
   );
@@ -396,11 +396,11 @@ function TradeMark({ fill, cx, cy, asset, big }: { fill: Fill; cx: number; cy: n
   const path = buy ? `M0,${-s} L${s},${s * 0.8} L${-s},${s * 0.8} Z` : `M0,${s} L${s},${-s * 0.8} L${-s},${-s * 0.8} Z`;
   const tone = buy ? "pg-buy" : (fill.net ?? 0) >= 0 ? "pg-sell-up" : "pg-sell-down";
   const text = buy
-    ? `${when(fill.t)}: membeli ${idQty.format(fill.qty)} ${asset} di ${rupiah(fill.price)} (biaya ${rupiah(fill.fee)})`
-    : `${when(fill.t)}: menjual ${idQty.format(fill.qty)} ${asset} di ${rupiah(fill.price)}, hasil bersih ${fill.net == null ? "—" : rupiah(fill.net, true)} setelah biaya`;
+    ? `${when(fill.t)}: buy ${idQty.format(fill.qty)} ${asset} @ ${rupiah(fill.price)} (fee ${rupiah(fill.fee)})`
+    : `${when(fill.t)}: sell ${idQty.format(fill.qty)} ${asset} @ ${rupiah(fill.price)}, net PnL ${fill.net == null ? "—" : rupiah(fill.net, true)}`;
   return (
     <path d={path} transform={`translate(${cx.toFixed(1)},${cy.toFixed(1)})`} className={`pg-mark ${tone} ${fill.warmup ? "is-warmup" : ""}`}>
-      <title>{fill.warmup ? `${text} — pemanasan, tidak dihitung` : text}</title>
+      <title>{fill.warmup ? `${text} — warmup, tidak dihitung` : text}</title>
     </path>
   );
 }
@@ -419,16 +419,16 @@ export function Story({ agent, now, live }: { agent: Agent; now: number; live: b
       warmup: f.warmup,
       icon: f.side === "BUY" ? <ArrowUp size={14} weight="bold" className="pg-buy-ink" /> : <ArrowDown size={14} weight="bold" className={(f.net ?? 0) >= 0 ? "pg-up-ink" : "pg-down-ink"} />,
       text: f.side === "BUY"
-        ? `Membeli ${idQty.format(f.qty)} ${asset} di ${rupiah(f.price)}. Biaya transaksi ${rupiah(f.fee)}.`
-        : `Menjual ${idQty.format(f.qty)} ${asset} di ${rupiah(f.price)}. Selisih harga ${rupiah(f.pnl ?? 0, true)}; setelah biaya beli dan jual hasilnya ${f.net == null ? "—" : rupiah(f.net, true)}.`,
+        ? `Buy (entry) ${idQty.format(f.qty)} ${asset} @ ${rupiah(f.price)}. Fee ${rupiah(f.fee)}.`
+        : `Sell (exit) ${idQty.format(f.qty)} ${asset} @ ${rupiah(f.price)}. Gross PnL ${rupiah(f.pnl ?? 0, true)}; net PnL setelah fee buy dan sell ${f.net == null ? "—" : rupiah(f.net, true)}.`,
     })),
     ...agent.gates.filter((g) => g.t <= now).map((g): Line => ({
       t: g.t,
       warmup: agent.started !== null && g.t < agent.started,
       icon: g.passed ? <ArrowUp size={14} className="pg-muted" /> : <Prohibit size={14} className="pg-muted" />,
       text: g.passed
-        ? `Strategi melihat peluang beli. Model memberi peluang naik ${pct(g.probability)} (minimal ${pct(g.threshold)}), jadi boleh beli.`
-        : `Strategi ingin beli, tapi model hanya memberi peluang naik ${pct(g.probability)} (butuh ${pct(g.threshold)}). Beli dibatalkan.`,
+        ? `Sinyal entry dari strategi. Probabilitas naik dari model ${pct(g.probability)}, di atas threshold ${pct(g.threshold)}: lolos.`
+        : `Sinyal entry dari strategi, tapi probabilitas naik dari model hanya ${pct(g.probability)}, di bawah threshold ${pct(g.threshold)}: veto, entry batal.`,
     })),
   ].sort((a, b) => b.t - a.t).slice(0, 6);
 
@@ -436,9 +436,9 @@ export function Story({ agent, now, live }: { agent: Agent; now: number; live: b
     <Panel title={d.title} meta={d.codes ? `${d.codes} · ${agent.id}` : agent.id}>
       <div className="pg-story">
         <p className="pg-idea">
-          {d.strategy ? <>Cara mainnya: {d.strategy.idea}.</> : <>Agent ini menjalankan candidate-nya sendiri.</>}
-          {d.model ? <> Sebelum membeli, {d.model.idea}; kalau peluangnya di bawah batas, beli dibatalkan.</> : null}
-          {" "}Setiap agent memegang dompet virtual {rupiah(agent.cash0)} sendiri dan hanya bisa membeli lalu menjual (tidak bisa short).
+          {d.strategy ? <>Strategi: {d.strategy.idea}.</> : <>Agent ini menjalankan candidate-nya sendiri.</>}
+          {d.model ? <> Filter: sebelum entry, {d.model.idea}; kalau di bawah threshold, entry di-veto.</> : null}
+          {" "}Modal virtual {rupiah(agent.cash0)} per agent, spot long-only (tidak bisa short).
         </p>
 
         {m && (
@@ -446,23 +446,23 @@ export function Story({ agent, now, live }: { agent: Agent; now: number; live: b
             <strong>{live ? "Sekarang" : `Pada ${when(now)}`}: {PHASE_LABEL[m.phase].toLowerCase()}</strong>
             <p>{nowSentence(agent, m, asset, live)}</p>
             <dl>
-              <div><dt>Nilai dompet</dt><dd>{rupiah(m.equity)}</dd></div>
-              <div><dt>Perubahan sejak mulai</dt><dd>{m.change == null ? "masih pemanasan" : percent(m.change)}</dd></div>
-              <div><dt>Trade selesai (resmi)</dt><dd>{agent.closedTrades}</dd></div>
+              <div><dt>Equity</dt><dd>{rupiah(m.equity)}</dd></div>
+              <div><dt>Return sejak start</dt><dd>{m.change == null ? "masih warmup" : percent(m.change)}</dd></div>
+              <div><dt>Closed trades</dt><dd>{agent.closedTrades}</dd></div>
             </dl>
           </div>
         )}
 
-        <h3>Yang terjadi, terbaru di atas</h3>
+        <h3>Log keputusan, terbaru di atas</h3>
         {lines.length === 0 ? (
-          <p className="pg-muted">Belum ada keputusan sampai jam ini. Agent menunggu sinyal dari strateginya.</p>
+          <p className="pg-muted">Belum ada keputusan sampai jam ini. Agent menunggu sinyal entry dari strateginya.</p>
         ) : (
           <ol className="pg-events">
             {lines.map((line, i) => (
               <li key={i} className={line.warmup ? "is-warmup" : ""}>
                 <span className="pg-event-icon">{line.icon}</span>
                 <div>
-                  <time>{when(line.t)}{line.warmup ? " · pemanasan, tidak dihitung" : ""}</time>
+                  <time>{when(line.t)}{line.warmup ? " · warmup, tidak dihitung" : ""}</time>
                   <p>{line.text}</p>
                 </div>
               </li>
@@ -475,21 +475,21 @@ export function Story({ agent, now, live }: { agent: Agent; now: number; live: b
 }
 
 function nowSentence(agent: Agent, m: Moment, asset: string, live: boolean): string {
-  if (m.phase === "WARMUP") return "Agent sedang dilatih dengan data jam-jam sebelumnya. Keputusan di masa ini tidak dihitung sebagai bukti.";
+  if (m.phase === "WARMUP") return "Warmup: agent diputar di data historis supaya indikator dan modelnya siap. Keputusan di masa ini tidak dihitung sebagai bukti.";
   if (m.phase === "HOLDING" && m.entry) {
     const move = m.close / m.entry.price - 1;
-    const stop = live && agent.stopLoss !== null ? ` Kalau harga turun ke ${rupiah(agent.stopLoss)} (stop loss), agent otomatis menjual untuk membatasi rugi.` : "";
-    return `Agent membeli ${asset} di ${rupiah(m.entry.price)}; harga sekarang ${rupiah(m.close)} (${percent(move)}). Untung atau rugi baru nyata saat dijual.${stop}`;
+    const stop = live && agent.stopLoss !== null ? ` Stop loss di ${rupiah(agent.stopLoss)}: kalau tersentuh, posisi otomatis ditutup untuk membatasi loss.` : "";
+    return `Long ${asset}, entry di ${rupiah(m.entry.price)}; harga sekarang ${rupiah(m.close)} (unrealized ${percent(move)}). PnL baru realized saat exit.${stop}`;
   }
-  if (m.phase === "HOLDING") return `Agent sedang memegang ${asset} dan menunggu saat yang tepat untuk menjual.`;
-  if (m.phase === "SOLD" && m.lastSell) return `Agent baru saja menjual ${asset} di ${rupiah(m.lastSell.price)} dan kembali memegang rupiah.`;
-  return `Agent memegang rupiah dan menunggu strateginya memberi sinyal beli ${asset}.`;
+  if (m.phase === "HOLDING") return `Long ${asset}, menunggu sinyal exit.`;
+  if (m.phase === "SOLD" && m.lastSell) return `Baru exit dari ${asset} di ${rupiah(m.lastSell.price)}; sekarang flat (pegang rupiah).`;
+  return `Flat (pegang rupiah), menunggu sinyal entry ${asset} dari strategi.`;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Glossary
 // ---------------------------------------------------------------------------------------------
-const PLAYGROUND_TERMS = ["Agent", "Candidate", "Shadow", "Model gate", "Probabilitas & ambang", "Pemanasan", "Forward", "Stop loss", "Fee", "Trade selesai", "Drawdown", "Cohort"];
+const PLAYGROUND_TERMS = ["Cohort", "Long", "Flat", "Entry", "Exit", "Equity", "Return", "Net", "Unrealized", "Drawdown", "Closed trade", "Fee", "Stop loss", "Pullback", "Mean reversion", "Model gate", "Probability & threshold", "Warmup"];
 
 export function Glossary({ onNavigate }: { onNavigate?: (path: string) => void }) {
   const terms = PLAYGROUND_TERMS.map((name) => GLOSSARY.find((entry) => entry.term === name)).filter((e): e is (typeof GLOSSARY)[number] => e !== undefined);

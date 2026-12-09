@@ -33,5 +33,5 @@ it("finds a term by its name, an alias or its explanation, and narrows by catego
   await act(async () => (button as HTMLButtonElement).click());
   const shown = container.querySelectorAll(".gl-entry");
   expect(shown).toHaveLength(GLOSSARY.filter((e) => e.category === "strategi").length);
-  expect(container.textContent).toContain("Pantul balik");
+  expect(container.textContent).toContain("Mean reversion");
 });

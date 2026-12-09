@@ -87,15 +87,15 @@ describe("Tournament arenas", () => {
     serve(arenas());
     await render();
     expect(container.querySelector("h1")?.textContent).toBe("Tournament");
-    expect(tab("Agent live").getAttribute("aria-selected")).toBe("true");
-    expect(tab("Backtest data lama").getAttribute("aria-selected")).toBe("false");
+    expect(tab("Live shadow").getAttribute("aria-selected")).toBe("true");
+    expect(tab("Backtest").getAttribute("aria-selected")).toBe("false");
   });
 
   it("shows one pair at a time, with its cohorts as groups inside one standings table", async () => {
     serve(arenas());
     await render();
     const btc = container.querySelector<HTMLElement>('[data-pair="btc_idr"]')!;
-    expect(btc.textContent).toContain("Klasemen BTC/IDR");
+    expect(btc.textContent).toContain("Leaderboard BTC/IDR");
     expect(btc.querySelector('[data-cohort="c-btc"]')!.textContent).toContain("2 agent");
     expect(btc.querySelector('[data-agent="a1"]')!.textContent).toContain("+4,20%");
     expect(container.querySelector('[data-pair="eth_idr"]')).toBeNull();
@@ -132,7 +132,7 @@ describe("Tournament arenas", () => {
   it("the Experiments tab ranks runs per pair and dataset with gross PnL and a fee notice", async () => {
     serve(arenas());
     await render();
-    await act(async () => press(tab("Backtest data lama")));
+    await act(async () => press(tab("Backtest")));
     const board = container.querySelector<HTMLElement>('[data-pair="btc_idr"]')!;
     expect(board.textContent).toContain("ds-a");
     const rows = [...board.querySelectorAll<HTMLElement>("[data-experiment]")];
@@ -148,7 +148,7 @@ describe("Tournament arenas", () => {
   it("never offers a promote action: rank is not promotion", async () => {
     serve(arenas());
     await render();
-    await act(async () => press(tab("Backtest data lama")));
+    await act(async () => press(tab("Backtest")));
     const labels = [...container.querySelectorAll("button")].map(b => b.textContent);
     expect(labels.some(l => /promote|qualify/i.test(l ?? ""))).toBe(false);
     expect(container.textContent).toContain("not a promotion decision");
@@ -157,7 +157,7 @@ describe("Tournament arenas", () => {
   it("explains an unavailable arena instead of showing an empty board", async () => {
     serve(arenas({ experiment: { status: "UNAVAILABLE", reason: "EXPERIMENT_SOURCE_UNAVAILABLE" } }));
     await render();
-    await act(async () => press(tab("Backtest data lama")));
+    await act(async () => press(tab("Backtest")));
     expect(container.textContent).toContain("EXPERIMENT SOURCE UNAVAILABLE");
     expect(container.querySelector("[data-experiment]")).toBeNull();
   });
@@ -198,15 +198,15 @@ describe("Tournament arenas", () => {
     await render();
     await vi.waitFor(() => expect(container.querySelector(".race-chart")).not.toBeNull());
     expect(container.querySelector('[data-cohort="cohort-ml-btc_idr"]')!.textContent).toContain("TA + ML");
-    expect(container.querySelector(`[data-agent="${holder.id}"]`)!.textContent).toContain("Memegang koin");
-    expect(container.querySelector(`[data-agent="${waiter.id}"]`)!.textContent).toContain("Menunggu peluang");
+    expect(container.querySelector(`[data-agent="${holder.id}"]`)!.textContent).toContain("Long");
+    expect(container.querySelector(`[data-agent="${waiter.id}"]`)!.textContent).toContain("Flat");
     // The leader is picked first; its story shows the model's veto.
-    expect(container.textContent).toContain("hanya memberi peluang naik 21% (butuh 40%). Beli dibatalkan.");
+    expect(container.textContent).toContain("probabilitas naik dari model hanya 21%, di bawah threshold 40%: veto, entry batal.");
 
     await act(async () => container.querySelector<HTMLButtonElement>(`[data-agent="${holder.id}"] .lb-name`)!.click());
     // 500,000 - 100,211 + 0.001 × 99,000,000 = 498,789 against 501,000 at the official start, not the window's first bar.
-    expect(container.querySelector(".race-readout")!.textContent).toContain("−0,44% · posisi 2 dari 2");
-    expect(container.textContent).toContain("Model memberi peluang naik 42% (minimal 40%), jadi boleh beli.");
-    expect(container.querySelectorAll(".pg-glossary dt")).toHaveLength(12);
+    expect(container.querySelector(".race-readout")!.textContent).toContain("−0,44% · #2 dari 2 di pair ini");
+    expect(container.textContent).toContain("Probabilitas naik dari model 42%, di atas threshold 40%: lolos.");
+    expect(container.querySelectorAll(".pg-glossary dt")).toHaveLength(18);
   });
 });

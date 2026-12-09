@@ -26,9 +26,9 @@ function metric(value: MetricValueData | null | undefined): { ratio: number | nu
 
 /** The kind of contest a cohort is, in words (the MVP cohorts are named cohort-<kind>-<pair>). */
 const KINDS: [RegExp, string, string][] = [
-  [/^cohort-mvp-/, "TA saja", "Strategi teknikal tanpa model"],
-  [/^cohort-ml-/, "TA + ML", "Strategi teknikal dengan model machine learning sebagai penyaring"],
-  [/^cohort-dl-/, "TA + DL", "Strategi teknikal dengan model deep learning sebagai penyaring"],
+  [/^cohort-mvp-/, "TA only", "Strategi technical analysis tanpa model"],
+  [/^cohort-ml-/, "TA + ML", "Strategi technical analysis dengan filter model machine learning"],
+  [/^cohort-dl-/, "TA + DL", "Strategi technical analysis dengan filter model deep learning"],
   [/^cohort-console-/, "Dari konsol", "Agent yang dipasang dari halaman Candidates"],
 ];
 function kindOf(cohortId: string): { label: string; hint: string; order: number } {
@@ -50,8 +50,8 @@ function Standings({ cohorts, agents, now, focus, onFocus, onOpenCohort, onOpenA
       <Table className="lb-table">
         <Table.Header>
           <Table.Row>
-            <Table.Head>#</Table.Head><Table.Head>Agent</Table.Head><Table.Head className="numeric">Hasil setelah biaya</Table.Head>
-            <Table.Head className="numeric">Turun terdalam</Table.Head><Table.Head className="numeric">Trade selesai</Table.Head><Table.Head>Sekarang</Table.Head>
+            <Table.Head>#</Table.Head><Table.Head>Agent</Table.Head><Table.Head className="numeric">Net return</Table.Head>
+            <Table.Head className="numeric">Max drawdown</Table.Head><Table.Head className="numeric">Closed trades</Table.Head><Table.Head>Posisi</Table.Head>
           </Table.Row>
         </Table.Header>
         <Table.Body>
@@ -79,13 +79,13 @@ function CohortRows({ cohort, kind, since, extent, agents, now, focus, onFocus, 
         <Table.Cell colSpan={6}>
           <div className="lb-group-line">
             <strong title={kind.hint}>{kind.label}</strong>
-            <span className="muted">{[`${cohort.agent_ids.length} agent`, since, `modal ${formatIdr(cohort.initial_virtual_cash ?? null)}/agent`].filter(Boolean).join(" · ")}</span>
+            <span className="muted">{[`${cohort.agent_ids.length} agent`, since, `modal awal ${formatIdr(cohort.initial_virtual_cash ?? null)}/agent`].filter(Boolean).join(" · ")}</span>
             <Button variant="ghost" size="sm" className="link-button" onClick={() => onOpenCohort(cohort.cohort_id)}>Detail {cohort.cohort_id}</Button>
           </div>
         </Table.Cell>
       </Table.Row>
       {cohort.status !== "AVAILABLE" ? (
-        <Table.Row className="lb-note"><Table.Cell colSpan={6}>Klasemen kelompok ini tidak bisa dibaca: bukti agent-nya gagal dibaca. Tidak ada angka yang ditebak.</Table.Cell></Table.Row>
+        <Table.Row className="lb-note"><Table.Cell colSpan={6}>Leaderboard cohort ini tidak bisa dibaca: data agent-nya gagal dibaca. Tidak ada angka yang ditebak.</Table.Cell></Table.Row>
       ) : cohort.entries.length === 0 ? (
         <Table.Row className="lb-note"><Table.Cell colSpan={6}>Belum ada agent yang diperingkat.</Table.Cell></Table.Row>
       ) : (
@@ -130,7 +130,7 @@ function AgentRow({ row, extent, agent, now, focused, onFocus, onOpenAgent }: {
         )}
       </Table.Cell>
       <Table.Cell className="numeric">{drawdown.ratio === null ? <span className="lb-missing">{UNAVAILABLE}{drawdown.reason && <small> · {drawdown.reason}</small>}</span> : percent(-drawdown.ratio, false)}</Table.Cell>
-      <Table.Cell className="numeric">{row.closed_trades_count}<small className="muted"> · {row.forward_days} hari</small></Table.Cell>
+      <Table.Cell className="numeric">{row.closed_trades_count}<small className="muted"> · {row.forward_days} hari forward</small></Table.Cell>
       <Table.Cell>
         <span className={`lb-state lb-state--${m?.phase.toLowerCase() ?? "none"}`}>{m ? PHASE_LABEL[m.phase] : "—"}</span>
         {onOpenAgent && <Button variant="ghost" size="sm" className="link-button lb-open" onClick={(e) => { e.stopPropagation(); onOpenAgent(row.agent_id); }}>Detail</Button>}
@@ -191,7 +191,8 @@ function RaceChart({ crew, timeline: full, index: fullIndex, focus, onFocus, onS
   const focusSeries = series.find((s) => s.agent.id === focus.id);
   let lastIndex = -1;
   if (focusSeries) for (let i = Math.min(index, focusSeries.points.length - 1); i >= 0; i--) if (focusSeries.points[i] !== null) { lastIndex = i; break; }
-  const ticks = (W < 520 ? [0, 1] : [0, 0.25, 0.5, 0.75, 1]).map((f) => t0 + (t1 - t0) * f);
+  const hourly = t1 - t0 < 3 * 86_400_000;
+  const ticks = (W < 520 ? [0, 1] : hourly ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]).map((f) => t0 + (t1 - t0) * f);
 
   function locate(event: React.MouseEvent<SVGSVGElement>) {
     const box = event.currentTarget.getBoundingClientRect();
@@ -214,7 +215,7 @@ function RaceChart({ crew, timeline: full, index: fullIndex, focus, onFocus, onS
   return (
     <div className="race-chart" ref={ref}>
       <svg width={W} height={RACE_H} viewBox={`0 0 ${W} ${RACE_H}`} role="img"
-        aria-label={`Perubahan nilai dompet ${crew.length} agent sejak masing-masing mulai; ${focus.id} ${standing[mine] ? percent(standing[mine].value) : "belum mulai"}`}
+        aria-label={`Equity curve ${crew.length} agent, return sejak masing-masing start; ${focus.id} ${standing[mine] ? percent(standing[mine].value) : "belum start"}`}
         onPointerMove={(e) => setHover(locate(e).i)} onPointerLeave={() => setHover(null)} onClick={pick}>
         {[0, 1, 2, 3].map((k) => {
           const v = lo - span * 0.04 + (span * 1.08 * k) / 3;
@@ -228,7 +229,7 @@ function RaceChart({ crew, timeline: full, index: fullIndex, focus, onFocus, onS
         <line x1={GUTTER} x2={W - 120} y1={y(0)} y2={y(0)} className="race-zero" />
         <text x={W - 116} y={y(0) + 3} className="chart-axis">0% = modal awal</text>
         {ticks.map((t, k) => (
-          <text key={t} x={x(t)} y={RACE_H - 6} textAnchor={k === 0 ? "start" : k === ticks.length - 1 ? "end" : "middle"} className="chart-axis">{(t1 - t0 < 3 * 86_400_000 ? tickLabel : dayLabel).format(new Date(t))}</text>
+          <text key={t} x={x(t)} y={RACE_H - 6} textAnchor={k === 0 ? "start" : k === ticks.length - 1 ? "end" : "middle"} className="chart-axis">{(hourly ? tickLabel : dayLabel).format(new Date(t))}</text>
         ))}
         {series.filter((s) => s.agent.id !== focus.id).map((s) => <path key={s.agent.id} d={path(s.points.slice(0, index + 1))} className="race-line" />)}
         {focusSeries && <path d={path(focusSeries.points.slice(0, index + 1))} className="race-line race-line--focus" />}
@@ -243,8 +244,8 @@ function RaceChart({ crew, timeline: full, index: fullIndex, focus, onFocus, onS
       </svg>
       <dl className="race-readout" aria-live="off">
         <div><dt>Jam</dt><dd>{dayLabel.format(new Date(at))} {new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Makassar", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(at))} WITA</dd></div>
-        <div><dt>{describe(focus.id).title}</dt><dd>{mine >= 0 ? `${percent(standing[mine].value)} · posisi ${mine + 1} dari ${standing.length}` : "belum mulai"}</dd></div>
-        <div><dt>Terdepan saat itu</dt><dd>{standing[0] ? `${describe(standing[0].agent.id).title} ${percent(standing[0].value)}` : "—"}</dd></div>
+        <div><dt>{describe(focus.id).title}</dt><dd>{mine >= 0 ? `${percent(standing[mine].value)} · #${mine + 1} dari ${standing.length} di pair ini` : "belum start"}</dd></div>
+        <div><dt>Leader saat itu</dt><dd>{standing[0] ? `${describe(standing[0].agent.id).title} ${percent(standing[0].value)}` : "—"}</dd></div>
       </dl>
     </div>
   );
@@ -261,8 +262,8 @@ function ExperimentBoardView({ board }: { board: ExperimentBoard }) {
           <Table className="read-table">
             <Table.Header>
               <Table.Row>
-                <Table.Head>#</Table.Head><Table.Head>Experiment</Table.Head><Table.Head className="numeric">Hasil kotor</Table.Head>
-                <Table.Head className="numeric">Setelah biaya</Table.Head><Table.Head className="numeric">Untung/rugi kotor</Table.Head><Table.Head className="numeric">Trade selesai</Table.Head>
+                <Table.Head>#</Table.Head><Table.Head>Experiment</Table.Head><Table.Head className="numeric">Gross return</Table.Head>
+                <Table.Head className="numeric">Net return</Table.Head><Table.Head className="numeric">Gross PnL</Table.Head><Table.Head className="numeric">Closed trades</Table.Head>
                 <Table.Head className="numeric">Win rate</Table.Head>
               </Table.Row>
             </Table.Header>
@@ -274,7 +275,7 @@ function ExperimentBoardView({ board }: { board: ExperimentBoard }) {
                   <Table.Cell className="numeric">{formatPct(entry.return_pct)}</Table.Cell>
                   <Table.Cell className="numeric">{entry.net_return_pct == null ? UNAVAILABLE : formatPct(entry.net_return_pct)}</Table.Cell>
                   <Table.Cell className="numeric">{formatIdr(entry.realized_pnl)}</Table.Cell>
-                  <Table.Cell className="numeric">{entry.closed_trades}{entry.open_remnants > 0 && <small className="muted"> · {entry.open_remnants} masih terbuka</small>}</Table.Cell>
+                  <Table.Cell className="numeric">{entry.closed_trades}{entry.open_remnants > 0 && <small className="muted"> · {entry.open_remnants} open</small>}</Table.Cell>
                   <Table.Cell className="numeric">{entry.win_rate === null ? UNAVAILABLE : formatPct(String(Number(entry.win_rate) * 100)).replace(/^\+/, "")}</Table.Cell>
                 </Table.Row>
               ))}
@@ -334,14 +335,14 @@ export function TournamentArena({ onOpenCohort, onOpenRegistry, onOpenAgent, onN
       <header className="page-heading">
         <div>
           <h1>Tournament</h1>
-          <p>Lomba yang adil, satu pair sekali tampil. Agent live berlomba di harga pasar sungguhan dengan dompet virtual; experiment berlomba di data lama yang sama.</p>
+          <p>Leaderboard per pair. Live shadow: agent trading di harga market sungguhan dengan modal virtual (paper trading). Backtest: experiment di data historis yang sama.</p>
         </div>
         <div className="heading-actions">
           <Button variant="secondary" size="sm" onClick={onOpenRegistry}>Daftar cohort</Button>
           <Button variant="secondary" size="sm" onClick={() => { void load(); setTick((n) => n + 1); }} disabled={loading}>Refresh</Button>
         </div>
       </header>
-      <TabStrip label="Arena tournament" value={tab} options={[{ value: "shadow", label: "Agent live" }, { value: "experiment", label: "Backtest data lama" }]} onChange={(next) => setTab(next as ArenaTab)} />
+      <TabStrip label="Arena tournament" value={tab} options={[{ value: "shadow", label: "Live shadow" }, { value: "experiment", label: "Backtest" }]} onChange={(next) => setTab(next as ArenaTab)} />
       {loading && !data && <Notice tone="info" role="status">Memuat tournament…</Notice>}
       {error && (
         <Notice tone="critical" role="alert">
@@ -393,7 +394,7 @@ export function TournamentArena({ onOpenCohort, onOpenRegistry, onOpenAgent, onN
           )}
         </>
       ))}
-      <footer className="workspace-foot">Peringkat bukan kelulusan. Untuk uang asli, satu candidate butuh 90 hari forward, 100 trade selesai, dan operasi bersih, lalu lewat Promotions dan release yang kamu tinjau.</footer>
+      <footer className="workspace-foot">Ranking bukan kelulusan. Untuk uang asli, satu candidate butuh 90 hari forward, 100 closed trades, dan operasi bersih, lalu lewat Promotions dan release yang kamu tinjau.</footer>
     </main>
   );
 }
@@ -417,16 +418,16 @@ function PairArena({ pair, cohorts, allAgents, onOpenCohort, onOpenAgent, onNavi
 
   return (
     <section className="lb-arena" data-pair={pair} aria-label={`${coin(pair)}/IDR`}>
-      <Panel title={`Klasemen ${coin(pair)}/IDR`} meta="# = peringkat di dalam kelompoknya">
+      <Panel title={`Leaderboard ${coin(pair)}/IDR`} meta="# = ranking di dalam cohort-nya">
         <p className="lb-explain">
-          Agent dibagi per <strong>kelompok (cohort)</strong>: pair, modal, biaya, dan waktu mulai sama, supaya lombanya adil.
-          Klik satu agent untuk melihat garisnya dan apa yang ia lakukan.
+          Agent dibagi per <strong>cohort</strong> (kelompok lomba): pair, modal awal, fee, dan waktu start sama, supaya perbandingannya adil.
+          Klik satu agent untuk melihat equity curve dan log keputusannya.
           {onNavigate && <> <Button variant="ghost" size="sm" className="link-button lb-learn" onClick={() => onNavigate("/research/glossary#istilah-cohort")}><BookOpen size={14} /> Apa itu cohort?</Button></>}
         </p>
         <Standings cohorts={cohorts} agents={byId} now={now} focus={focus?.id ?? null} onFocus={setFocusId} onOpenCohort={onOpenCohort} onOpenAgent={onOpenAgent} />
       </Panel>
       <div className="lb-grid">
-        <Panel title="Perlombaan nilai dompet" meta="perubahan sejak tiap agent mulai · pemanasan tidak dihitung">
+        <Panel title="Equity curve" meta="return sejak tiap agent start · warmup tidak dihitung">
           {focus && timeline.length > 1 ? (
             <>
               <div className="race-tools"><ReplayBar replay={replay} now={now} /></div>
