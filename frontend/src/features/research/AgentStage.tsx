@@ -107,6 +107,12 @@ export function useAgents(tick: number) {
 // ---------------------------------------------------------------------------------------------
 const STRATEGY: Record<string, { name: string; idea: string }> = {
   C02: { name: "Trend pullback", idea: "trend following: entry saat pullback (koreksi sebentar) di tengah uptrend, berharap trend berlanjut" },
+  C01: { name: "Donchian breakout", idea: "breakout: entry saat harga menembus high N candle terakhir dengan volume cukup; stop loss dari ATR" },
+  C03: { name: "Time-series momentum", idea: "momentum: ikut arah harga sendiri, ukuran posisi menyesuaikan volatilitas; kembali ke rupiah kalau momentum hilang" },
+  C05: { name: "Range expansion", idea: "breakout setelah kontraksi: entry saat range harga yang sempit tiba-tiba melebar ke atas; stop dari ATR" },
+  C06: { name: "Trend strength", idea: "entry saat ADX menunjukkan trend kuat dan arahnya naik (+DI di atas −DI)" },
+  C09: { name: "VWAP mean reversion", idea: "entry saat harga jauh di bawah VWAP, trend tidak sedang turun, dan volume mendukung" },
+  S02: { name: "Squeeze", idea: "volatility squeeze: entry saat Bollinger Band masuk ke dalam Keltner Channel lalu harga pecah ke atas" },
   C07: { name: "Mean reversion", idea: "entry saat harga oversold (di bawah Bollinger Band bawah, RSI rendah) ketika market sideways, berharap harga kembali ke rata-ratanya" },
 };
 const MODEL: Record<string, { name: string; idea: string }> = {
@@ -118,7 +124,7 @@ const MODEL: Record<string, { name: string; idea: string }> = {
 
 /** shortcut: reads the strategy/model codes from the agent id (the MVP naming); console-made agents fall back to their id. */
 export function describe(id: string) {
-  const strategy = /-(c\d\d)(?:-|$)/i.exec(id)?.[1]?.toUpperCase() ?? null;
+  const strategy = /-([cs]\d\d)(?:-|$)/i.exec(id)?.[1]?.toUpperCase() ?? null;
   const model = /-([md]\d\d)(?:-|$)/i.exec(id)?.[1]?.toUpperCase() ?? null;
   const s = strategy ? STRATEGY[strategy] : undefined;
   const m = model ? MODEL[model] : undefined;
