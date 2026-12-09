@@ -688,6 +688,34 @@ export async function getResearchArenas(signal?: AbortSignal): Promise<ArenasDat
   return body.data as unknown as ArenasData;
 }
 
+export type ScoutProspect = {
+  pair: string; name: string; overall: number; flags: string[];
+  attributes: { momentum_30d: number; momentum_7d: number; volume_surge: number; trend: number; liquidity: number };
+  metrics: { close: string; return_7d: number; return_30d: number; median_volume_idr_30d: string; volume_surge: number; trend: number; atr_pct: number; from_high_90d: number; max_day_14d: number; bars: number };
+};
+export type ScoutReport = {
+  policy_version: string; as_of: string; runs: number; notice?: string; btc_return_30d: number | null; weights: Record<string, number>;
+  universe: { pairs_listed: number; evaluated: number; excluded: Record<string, number>; fetch_failed?: number };
+  prospects: ScoutProspect[];
+};
+export type ScoutData = { status: "AVAILABLE"; data: ScoutReport } | { status: "UNAVAILABLE"; reason: string };
+
+export async function getResearchScout(signal?: AbortSignal): Promise<ScoutData> {
+  let response: Response;
+  try { response = await fetch("/api/v1/research/scout", { method: "GET", headers: { Accept: "application/json" }, credentials: "omit", cache: "no-store", signal }); }
+  catch (error) {
+    if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new ResearchError("API_UNAVAILABLE", "Research API is unreachable.");
+  }
+  if (!response.ok) throw new ResearchError("REQUEST_FAILED", `Research request failed (${response.status}).`);
+  const body: unknown = await response.json().catch(() => null);
+  if (record(body) && body.status === "UNAVAILABLE" && typeof body.reason === "string") return body as ScoutData;
+  if (!record(body) || body.status !== "AVAILABLE" || !record(body.data) || !Array.isArray(body.data.prospects) || !record(body.data.universe) || !timestamp(body.data.as_of)) {
+    throw new ResearchError("INVALID_RESPONSE", "Research API returned malformed data.");
+  }
+  return body as unknown as ScoutData;
+}
+
 export async function submitPromotion(
   payload: { candidate_ref: Record<string, unknown>; evidence_refs: Record<string, unknown>[]; actor?: string; reason: string },
   signal?: AbortSignal,

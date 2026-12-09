@@ -782,6 +782,7 @@ def create_research_app(
     factor_reader: Any = None,
     fee_resolver: Any = None,
     catalog_reader: Any = None,
+    scout_reader: Any = None,
 ) -> FastAPI:
     """Build FastAPI application exposing read models and workbench endpoints for research."""
     app = FastAPI(title="Indodax Research Workbench API", version="1.0.0")
@@ -1353,6 +1354,13 @@ def create_research_app(
         if factor_reader is None:
             return {"status": "UNAVAILABLE", "reason": "FACTOR_REGISTRY_NOT_CONFIGURED"}
         return factor_reader()
+
+    @app.get("/research/scout")
+    def get_scout() -> dict[str, Any]:
+        """The scout's newest altcoin watchlist (Research only, never a signal)."""
+        if scout_reader is None:
+            return {"status": "UNAVAILABLE", "reason": "SCOUT_NOT_CONFIGURED"}
+        return scout_reader()
 
     @app.get("/research/arenas")
     def get_arenas() -> dict[str, Any]:

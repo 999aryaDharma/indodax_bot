@@ -1,0 +1,26 @@
+# Scout (Research only): public Indodax pairs + daily candles -> one altcoin watchlist a day.
+# No credentials, no orders, no agents; writes only <research root>/scout (its own single writer).
+name: indodax-scout
+services:
+  scout:
+    build:
+      context: ../..
+      dockerfile: deploy/phase1/Dockerfile
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # One pass is ~450 public requests and pure-Python scoring; sheds before Production.
+    mem_limit: 256m
+    cpus: 0.25
+    command: ["python", "-m", "indodax_lab.cli.scout", "--research-root", "/research", "run",
+              "--every-hours", "24"]
+    stop_grace_period: 10s
+    volumes:
+      # The same published research root as the shadow and console stacks.
+      - ${INDODAX_RESEARCH_DIR:?set INDODAX_RESEARCH_DIR to the restored research root}:/research

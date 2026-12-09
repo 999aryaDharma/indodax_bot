@@ -12,6 +12,7 @@ import { AgentsPage } from "../features/production/AgentsPage";
 import { VenueHealthPage } from "../features/production/VenueHealthPage";
 import { ApprovalsPage } from "../features/production/approvals";
 import { TournamentArena } from "../features/research/TournamentArena";
+import { ScoutPage } from "../features/research/ScoutPage";
 import { ProductionReadPage } from "../features/production/route";
 import { DashboardContent, type DashboardResources, type HistoryRange } from "../features/production/Dashboard";
 import { ResearchReadPage } from "../features/research/ReadPages";
@@ -391,6 +392,7 @@ export function App() {
               : active.path === "/research/datasets" ? <DatasetsPage />
               : active.path === "/research/pipelines" ? <PipelinesPage />
               : active.path === "/research/candidates" ? <CandidatesPage />
+              : active.path === "/research/scout" ? <ScoutPage onNavigate={navigate} />
               : active.path === "/research/glossary" ? <GlossaryPage />
               : active.path === "/research/agents" ? <AgentsResearchPage />
               : active.path === "/research/portfolio-shadow" ? <PortfolioShadowPage />

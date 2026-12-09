@@ -149,6 +149,17 @@ def test_l2_shadow_is_research_only_bounded_and_holds_no_credentials() -> None:
     assert int(command[command.index("--warmup-bars") + 1]) >= TABULAR_WINDOW
 
 
+def test_the_scout_is_research_only_credential_free_and_writes_only_the_research_root() -> None:
+    compose = yaml.safe_load((PHASE1 / "docker-compose.scout.yml").read_text(encoding="utf-8"))
+    (service,) = compose["services"].values()
+    assert service["read_only"] is True and "ALL" in service["cap_drop"] and service["mem_limit"]
+    assert "no-new-privileges:true" in service["security_opt"]
+    assert not any(service.get(k) for k in ("ports", "env_file", "environment"))
+    assert [str(v).split(":")[-1] for v in service["volumes"]] == ["/research"]
+    assert "production" not in str(service["volumes"]).lower()
+    assert service["command"][2:5] == ["indodax_lab.cli.scout", "--research-root", "/research"]
+
+
 def test_the_image_switches_onnxruntime_telemetry_off() -> None:
     """onnxruntime phones home on import unless this is set (seen from ASUS, 2026-12-08)."""
     assert "ORT_DISABLE_TELEMETRY=1" in (PHASE1 / "Dockerfile").read_text(encoding="utf-8")

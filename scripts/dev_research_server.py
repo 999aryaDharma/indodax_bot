@@ -32,15 +32,16 @@ from indodax_lab.data.dataset_registry import DatasetRegistry  # noqa: E402
 from indodax_lab.evaluation.candidates import CandidateRegistry  # noqa: E402
 from indodax_lab.evaluation.experiment_service import ExperimentService  # noqa: E402
 from indodax_lab.evaluation.plan_compiler import RuntimePlanCompiler  # noqa: E402
-from indodax_lab.web.catalog_reader import read_model_catalog, read_strategy_catalog  # noqa: E402
-from indodax_lab.web.factor_reader import read_feature_sets  # noqa: E402
-from indodax_lab.web.fee_rates import resolve_fee_rates  # noqa: E402
 from indodax_lab.evaluation.promotion_requests import PromotionService  # noqa: E402
 from indodax_lab.models.registry import ModelRegistry  # noqa: E402
 from indodax_lab.paper.portfolio_shadow import PortfolioShadowService  # noqa: E402
 from indodax_lab.paper.tournament_service import TournamentService  # noqa: E402
 from indodax_lab.pipelines.registry import PipelineService  # noqa: E402
 from indodax_lab.strategies.store import StrategyService, StrategyStore  # noqa: E402
+from indodax_lab.universe.scout import read_latest as read_scout_report  # noqa: E402
+from indodax_lab.web.catalog_reader import read_model_catalog, read_strategy_catalog  # noqa: E402
+from indodax_lab.web.factor_reader import read_feature_sets  # noqa: E402
+from indodax_lab.web.fee_rates import resolve_fee_rates  # noqa: E402
 from indodax_lab.web.research_api import (  # noqa: E402
     VALID_COLLECTIONS,
     PipelineDraftRepository,
@@ -55,7 +56,6 @@ from indodax_lab.web.research_services import (  # noqa: E402
     DurablePromotionAdapter,
     DurableTournamentAdapter,
 )
-
 
 _POLICY_CONTENT = b'{"policy_version": "1.0.0", "active": true}'
 
@@ -259,6 +259,7 @@ def create_local_research_app(
                 _ROOT_DIR / "configs" / "features", _ROOT_DIR / "configs" / "factors",
                 root / "factors",
             ),
+            scout_reader=lambda: read_scout_report(root / "scout"),
             catalog_reader=lambda: {
                 "strategies": read_strategy_catalog(
                     _ROOT_DIR / "configs" / "strategies",

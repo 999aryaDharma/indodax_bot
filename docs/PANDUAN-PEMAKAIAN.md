@@ -46,6 +46,11 @@ Pakai saat ragu; reset-nya perlu langkah terpisah.
 
 - **Kamus Istilah** (menu paling bawah di Research): semua istilah konsol, bisa dicari. Ketik kata
   apa pun yang kamu lihat di layar, misalnya RECOVERY, drawdown, atau C07.
+- **Scout**: pencari bakat altcoin. Sekali sehari memeriksa semua pair IDR di Indodax dari candle
+  harian, lalu memberi kartu seperti kartu pemain: OVR (rating 0–100), lima atribut (momentum
+  30d dan 7d, volume surge, trend, liquidity), statistik (return, relative strength vs BTC, volume
+  per hari, ATR) dan tanda risiko (pump, liquidity tipis, volatil). Ini watchlist, **bukan sinyal
+  beli**, dan tidak pernah membuat agent sendiri.
 - **Agents**: klik satu agent untuk melihat detailnya: return sejak mulai, drawdown, jumlah trade
   tertutup, win rate, posisi sekarang, setiap fill virtual (harga, fee, PnL) dan keputusan gate
   model (lolos/veto, probabilitas vs ambang). Fill bertanda **WARMUP** adalah replay histori saat
