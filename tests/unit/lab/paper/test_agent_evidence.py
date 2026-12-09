@@ -94,3 +94,35 @@ def test_the_detail_page_sees_each_fill_with_its_price_fee_pnl_and_phase(tmp_pat
     assert Decimal(newest["price"]) == 1100 and newest["gross_pnl"] is None
     assert activity["gate_decisions"] == [{"reason": "VETOED", "probability": 0.2}]
     assert agent_activity(tmp_path / "missing.db") is None
+
+
+def test_the_detail_page_gets_price_wallet_per_bar_and_the_open_position(tmp_path: Path) -> None:
+    """A newbie owner needs to see the price, the trades on it and what is held now."""
+    path = tmp_path / "ns.db"
+    _store(path, [("09", "100"), ("10", "110")], [])
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "INSERT INTO ledger_transactions (transaction_id, timestamp_utc, pair,"
+            " base_qty_delta, postings_json, prev_hash, entry_hash)"
+            " VALUES ('tx0', '2026-12-08T10:00:00+00:00', 'btc_idr', '2', ?, 'p', 'e')",
+            (json.dumps([{"account": "cash", "amount": "-205"},
+                         {"account": "fee", "amount": "5"}]),),
+        )
+        exits = {"exit_state": {"positions": [{"entry_price": "100", "stop_loss": "98",
+                                               "take_profit": None, "bars_held": 1}]}}
+        db.execute(
+            "INSERT INTO state_snapshots (revision, feed_cursor, state_json,"
+            " state_sha256, last_transaction_id, created_at_utc) VALUES"
+            " (1, 'c', ?, 'h', 'tx0', '2026-12-08T10:00:01+00:00')",
+            (json.dumps(exits),),
+        )
+
+    activity = agent_activity(path)
+
+    first, last = activity["bars"]  # oldest first
+    assert (first["close"], first["qty"], first["cash_delta"]) == ("100", "0", "0")
+    assert (last["close"], last["qty"], last["cash_delta"]) == ("110", "2", "-205")
+    position = activity["position"]
+    assert (position["cost"], position["value"], position["unrealized_pnl"]) == ("205", "220", "15")
+    assert (position["stop_loss"], position["take_profit"]) == ("98", None)
+    assert position["bars_held"] == 1

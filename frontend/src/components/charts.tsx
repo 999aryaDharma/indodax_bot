@@ -35,7 +35,7 @@ const PAD = { l: 62, r: 10, t: 10, b: 22 };
 const DD_H = 46;
 
 /** Width of the element in CSS pixels, so SVG text keeps its real size at any container width. */
-function useMeasuredWidth(): [React.RefObject<HTMLDivElement | null>, number] {
+export function useMeasuredWidth(): [React.RefObject<HTMLDivElement | null>, number] {
   const ref = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(DEFAULT_W);
   useEffect(() => {

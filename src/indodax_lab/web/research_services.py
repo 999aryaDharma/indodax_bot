@@ -659,11 +659,32 @@ class DurableCandidateAdapter:
             raise HTTPException(status_code=503, detail="RESEARCH_SOURCE_UNAVAILABLE") from err
 
 
+class _OneCallAtATime:
+    """Serializes calls into an object that holds one SQLite connection (the agent registry)."""
+
+    def __init__(self, target: Any) -> None:
+        self._target = target
+        self._lock = threading.RLock()
+
+    def __getattr__(self, name: str) -> Any:
+        attribute = getattr(self._target, name)
+        if not callable(attribute):
+            return attribute
+
+        def call(*args: Any, **kwargs: Any) -> Any:
+            with self._lock:
+                return attribute(*args, **kwargs)
+
+        return call
+
+
 class DurableAgentAdapter:
     """Binds durable AgentFactory to HTTP routers (APP-13)."""
 
     def __init__(self, factory: AgentFactory) -> None:
-        self.factory = factory
+        # FastAPI serves requests on a thread pool, and the registry shares one connection
+        # across threads: parallel detail reads failed with "bad parameter or other API misuse".
+        self.factory = _OneCallAtATime(factory)
 
     @staticmethod
     def _record_to_dict(record: AgentRecord) -> dict[str, Any]:

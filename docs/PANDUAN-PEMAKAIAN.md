@@ -44,6 +44,11 @@ Pakai saat ragu; reset-nya perlu langkah terpisah.
 
 ## 3. Membaca Research
 
+- **Playground** (mulai di sini): pilih pair. Di atas ada grafik harga; di bawahnya satu jalur
+  per agent, berisi kapan ia membeli (▲), menjual (▼ hijau untung / merah rugi setelah biaya),
+  memegang koin (blok ungu), dan kapan model membatalkan beli (lingkaran). Tombol **Putar ulang
+  7 hari** memutar semuanya jam demi jam. Klik nama agent untuk ceritanya dalam bahasa biasa;
+  **Adu dompet** membandingkan perubahan dompet semua agent; **Kamus istilah** ada di bawah.
 - **Agents**: klik satu agent untuk melihat detailnya: return sejak mulai, drawdown, jumlah trade
   tertutup, win rate, posisi sekarang, setiap fill virtual (harga, fee, PnL) dan keputusan gate
   model (lolos/veto, probabilitas vs ambang). Fill bertanda **WARMUP** adalah replay histori saat

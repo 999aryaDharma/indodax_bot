@@ -64,3 +64,21 @@ def test_register_then_start_from_the_console_before_the_feed_runs(tmp_path: Pat
     assert console.start("agent_a").lifecycle == "START_QUEUED"
     assert [line.split(":", 1)[1] for line in apply_agent_requests(factory, inbox)] == ["ok", "ok"]
     assert factory.get("agent_a").lifecycle == "RUNNING"
+
+
+def test_the_http_adapter_serves_parallel_reads_of_the_shared_registry(tmp_path: Path) -> None:
+    """The Playground reads every agent at once; parallel reads on one connection failed (503)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from indodax_lab.web.research_services import DurableAgentAdapter
+
+    factory = _factory(tmp_path / "agents", bindings={("cand_exp1", "v1"): _binding(SHA_A)})
+    for n in range(6):
+        factory.register(_manifest(f"agent_{n}"))
+    adapter = DurableAgentAdapter(factory)
+
+    with ThreadPoolExecutor(16) as pool:
+        found = list(pool.map(lambda n: adapter.get(f"agent_{n % 6}"), range(120)))
+
+    assert all(item is not None and item["agent_id"] == f"agent_{n % 6}"
+               for n, item in enumerate(found))

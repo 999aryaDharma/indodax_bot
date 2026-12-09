@@ -91,7 +91,9 @@ def forward_evidence(store_path: Path, initial_cash: Decimal | str) -> dict[str,
     }
 
 
-def agent_activity(store_path: Path, *, limit: int = 50) -> dict[str, Any] | None:
+def agent_activity(
+    store_path: Path, *, limit: int = 50, chart_bars: int = 168
+) -> dict[str, Any] | None:
     """What an agent did, for its detail page: newest virtual fills, held quantity, gate calls.
 
     Read-only. Prices and fees are derived from the ledger postings (cash and fee accounts), so
@@ -109,6 +111,13 @@ def agent_activity(store_path: Path, *, limit: int = 50) -> dict[str, Any] | Non
                 "SELECT timestamp_utc, pair, base_qty_delta, postings_json "
                 "FROM ledger_transactions ORDER BY sequence_num"
             ).fetchall()
+            inbox = db.execute(
+                "SELECT event_data_json FROM events_inbox ORDER BY sequence_num DESC LIMIT ?",
+                (chart_bars,),
+            ).fetchall()
+            latest = db.execute(
+                "SELECT state_json FROM state_snapshots ORDER BY rowid DESC LIMIT 1"
+            ).fetchone()
             snapshots = db.execute(
                 "SELECT state_json FROM state_snapshots WHERE state_json LIKE '%\"gate\"%' "
                 "ORDER BY rowid DESC LIMIT ?",
@@ -117,7 +126,7 @@ def agent_activity(store_path: Path, *, limit: int = 50) -> dict[str, Any] | Non
     except sqlite3.Error as exc:
         return {"status": "UNAVAILABLE", "reason": f"AGENT_STORE_UNREADABLE:{type(exc).__name__}"}
     started = _ts(first[0]) if first else None
-    fills, held = [], Decimal(0)
+    fills, held, ledger, cost = [], Decimal(0), [], Decimal(0)
     for at, pair, qty_text, postings in txs:
         qty = Decimal(qty_text)
         amounts: dict[str, Decimal] = {}
@@ -128,7 +137,9 @@ def agent_activity(store_path: Path, *, limit: int = 50) -> dict[str, Any] | Non
         cash, fee = amounts.get("cash", Decimal(0)), amounts.get("fee", Decimal(0))
         notional = -cash - fee if qty > 0 else cash + fee  # buy pays notional + fee
         held += qty
+        cost = cost - cash if held > 0 else Decimal(0)  # what the open position cost, fees in
         moment = _ts(at)
+        ledger.append((moment, qty, cash))
         fills.append(
             {
                 "at": moment.isoformat(),
@@ -145,7 +156,31 @@ def agent_activity(store_path: Path, *, limit: int = 50) -> dict[str, Any] | Non
     gates = []
     for (state,) in snapshots:
         gates.extend(json.loads(state).get("gate") or ())
+    # Price and wallet value per bar, oldest first, for the detail page's charts.
+    bars, pair = [], None
+    for (data,) in reversed(inbox):
+        observation = json.loads(data)["observation"]
+        pair = observation.get("pair") or pair
+        at, close = _ts(observation["close_time"]), Decimal(observation["close"])
+        done = [f for f in ledger if f[0] <= at]
+        cash = sum((f[2] for f in done), Decimal(0))
+        qty = sum((f[1] for f in done), Decimal(0))
+        bars.append({"at": at.isoformat(), "close": str(close), "cash_delta": str(cash),
+                     "qty": str(qty)})
+    position = None
+    exits = (json.loads(latest[0]).get("exit_state") or {}).get("positions") if latest else None
+    if held > 0 and bars:
+        last = Decimal(bars[-1]["close"])
+        position = {
+            "qty": str(held), "cost": str(cost), "last_price": str(last),
+            "value": str(held * last), "unrealized_pnl": str(held * last - cost),
+            **({k: exits[0].get(k) for k in ("entry_price", "stop_loss", "take_profit",
+                                              "bars_held")} if exits else {}),
+        }
     return {
+        "pair": pair,
+        "bars": bars,
+        "position": position,
         "status": "AVAILABLE",
         "first_event_at": started.isoformat() if started else None,
         "held_qty": str(held),

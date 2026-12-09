@@ -16,6 +16,7 @@ import { ProductionReadPage } from "../features/production/route";
 import { DashboardContent, type DashboardResources, type HistoryRange } from "../features/production/Dashboard";
 import { ResearchReadPage } from "../features/research/ReadPages";
 import { DatasetsPage, ModelsPage, PipelinesPage, StrategiesPage } from "../features/research/Registries";
+import { PlaygroundPage } from "../features/research/Playground";
 import { AgentsResearchPage, BacktestsPage, CandidatesPage, ExperimentsPage, PortfolioShadowPage, PromotionsPage } from "../features/research/ResearchPages";
 import { WorkbenchPage } from "../features/research/Workbench";
 import { FactorsPage } from "../features/research/FactorsPage";
@@ -390,6 +391,7 @@ export function App() {
               : active.path === "/research/datasets" ? <DatasetsPage />
               : active.path === "/research/pipelines" ? <PipelinesPage />
               : active.path === "/research/candidates" ? <CandidatesPage />
+              : active.path === "/research/playground" ? <PlaygroundPage />
               : active.path === "/research/agents" ? <AgentsResearchPage />
               : active.path === "/research/portfolio-shadow" ? <PortfolioShadowPage />
               : active.path === "/research/promotions" ? <PromotionsPage />

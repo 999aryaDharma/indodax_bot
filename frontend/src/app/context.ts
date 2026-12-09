@@ -12,7 +12,7 @@ export const routes: AppRoute[] = [
   ].map(([label, slug]) => ({ path: `/production/${slug}`, label, group: "Production", context: "Production Main" }) as AppRoute),
   ...[
     ["Workbench", "workbench"], ["Datasets", "datasets"], ["Pipelines", "pipelines"], ["Strategies", "strategies"], ["Models", "models"], ["Factors", "factors"],
-    ["Experiments", "experiments"], ["Backtests", "backtests"], ["Candidates", "candidates"], ["Tournament", "tournament"], ["Qualification", "qualification"], ["Agents", "agents"], ["Portfolio Shadow", "portfolio-shadow"], ["Promotions", "promotions"],
+    ["Experiments", "experiments"], ["Backtests", "backtests"], ["Candidates", "candidates"], ["Playground", "playground"], ["Tournament", "tournament"], ["Qualification", "qualification"], ["Agents", "agents"], ["Portfolio Shadow", "portfolio-shadow"], ["Promotions", "promotions"],
   ].map(([label, slug]) => ({ path: `/research/${slug}`, label, group: "Research", context: "Research Workbench" }) as AppRoute),
   ...[
     ["System Diagnostics", "overview"], ["Market Data", "market-data"], ["Infrastructure", "infrastructure"], ["Logs", "logs"], ["System Audit", "audit"], ["Settings", "settings"],
@@ -57,7 +57,7 @@ const productionGroups: NavigationGroup[] = [
   { name: "Operations", labels: ["Operations", "Candidate Exit", "Releases", "Incidents", "Readiness Gates", "Audit Trail"] },
 ];
 const researchGroups: NavigationGroup[] = [
-  { collapsible: false, name: "Research", labels: ["Workbench", "Datasets", "Pipelines", "Strategies", "Factors", "Models", "Experiments", "Backtests", "Candidates", "Tournament", "Qualification", "Agents", "Portfolio Shadow", "Promotions"] },
+  { collapsible: false, name: "Research", labels: ["Workbench", "Datasets", "Pipelines", "Strategies", "Factors", "Models", "Experiments", "Backtests", "Candidates", "Playground", "Tournament", "Qualification", "Agents", "Portfolio Shadow", "Promotions"] },
 ];
 const systemGroup: NavigationGroup = { name: "System", labels: ["System Diagnostics", "Infrastructure", "Logs", "System Audit", "Settings"] };
 

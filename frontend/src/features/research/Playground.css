@@ -1,0 +1,103 @@
+/* Playground: one pair's price and every agent on the same time axis (Research, indigo identity). */
+.pg-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.pg-replay { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pg-scrub input { width: clamp(140px, 22vw, 320px); accent-color: var(--indigo); }
+.pg-clock { color: var(--text-secondary); font-variant-numeric: tabular-nums; font-size: .8125rem; }
+.pg-clock em { color: var(--text-muted); font-style: normal; }
+
+.pg-stage { display: grid; padding: 4px 16px 8px; }
+.pg-row { display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr) minmax(110px, 140px); align-items: center; gap: 12px; border-top: 1px solid var(--border); }
+.pg-row--price { border-top: 0; align-items: start; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr) minmax(0, 140px); }
+.pg-row.is-focus { background: var(--indigo-bg); }
+.pg-plot { min-width: 0; }
+.pg-plot svg { display: block; max-width: 100%; cursor: pointer; touch-action: pan-y; }
+
+.pg-label { display: grid; gap: 2px; padding: 8px 0; text-align: left; font-size: .8125rem; color: var(--text-primary); }
+.pg-label strong { font-weight: 600; }
+.pg-label span { font-variant-numeric: tabular-nums; }
+.pg-label--agent { padding: 6px 8px; margin-left: -8px; border: 0; border-radius: 6px; background: none; cursor: pointer; font: inherit; font-size: .8125rem; }
+.pg-label--agent:hover { background: var(--surface-hover, var(--indigo-bg)); }
+.pg-label--agent:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.pg-muted { color: var(--text-muted); }
+
+.pg-price { fill: none; stroke: var(--text-secondary); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.pg-cursor { stroke: var(--indigo); stroke-width: 1.5; }
+.pg-stop { stroke: var(--amber); stroke-width: 1; stroke-dasharray: 4 4; }
+.pg-stop-label { fill: var(--amber); font: .6875rem "Geist Mono", ui-monospace, monospace; }
+.pg-hold { fill: var(--indigo); opacity: .55; }
+.pg-warmup { fill: var(--text-muted); opacity: .14; }
+.pg-veto { fill: var(--surface); stroke: var(--text-muted); stroke-width: 1.5; }
+.pg-mark { stroke: var(--surface); stroke-width: 2; paint-order: stroke; }
+.pg-mark.is-warmup { opacity: .45; }
+.pg-buy { fill: var(--blue); }
+.pg-sell-up { fill: var(--green); }
+.pg-sell-down { fill: var(--critical); }
+.pg-buy-ink { color: var(--blue); }
+.pg-up-ink { color: var(--green); }
+.pg-down-ink { color: var(--critical); }
+
+.pg-state { display: grid; justify-items: end; gap: 2px; font-size: .75rem; color: var(--text-secondary); text-align: right; }
+.pg-state strong { font: 600 .875rem "Geist Mono", ui-monospace, monospace; color: var(--text-primary); }
+.pg-state--holding span { color: var(--indigo); font-weight: 600; }
+.pg-state--warmup span, .pg-state--none span { color: var(--text-muted); }
+.is-up { color: var(--green) !important; }
+.is-down { color: var(--critical) !important; }
+
+.pg-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 8px 16px 14px; list-style: none; color: var(--text-muted); font-size: .75rem; }
+.pg-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.pg-key { display: inline-block; width: 16px; height: 8px; border-radius: 2px; }
+.pg-key--hold { background: var(--indigo); opacity: .55; }
+.pg-key--warmup { background: var(--text-muted); opacity: .3; }
+
+.pg-lower { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; align-items: start; }
+
+.pg-story { display: grid; gap: 14px; padding: 14px 16px 16px; }
+.pg-story h3 { margin: 6px 0 0; font-size: .8125rem; font-weight: 600; color: var(--text-secondary); }
+.pg-idea { margin: 0; max-width: 70ch; color: var(--text-secondary); line-height: 1.55; }
+.pg-now { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); }
+.pg-now--holding { border-color: var(--indigo); }
+.pg-now strong { font-size: .9375rem; }
+.pg-now p { margin: 0; max-width: 70ch; line-height: 1.55; color: var(--text-secondary); }
+.pg-now dl { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 4px 0 0; }
+.pg-now dt { font-size: .75rem; color: var(--text-muted); }
+.pg-now dd { margin: 0; font: 600 .875rem "Geist Mono", ui-monospace, monospace; }
+
+.pg-events { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.pg-events li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+.pg-events li:first-child { border-top: 0; }
+.pg-events li.is-warmup { opacity: .6; }
+.pg-event-icon { display: grid; place-items: center; height: 20px; }
+.pg-events time { font-size: .75rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.pg-events p { margin: 2px 0 0; line-height: 1.5; max-width: 70ch; }
+
+.pg-race { display: grid; margin: 0; padding: 8px 16px 0; list-style: none; }
+.pg-race li button { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(80px, 1fr) 72px; align-items: center; gap: 12px; width: 100%; padding: 8px; margin: 0 -8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pg-race li button:hover { background: var(--indigo-bg); }
+.pg-race li button:focus-visible { outline: 2px solid var(--indigo); outline-offset: 0; }
+.pg-race li.is-focus button { background: var(--indigo-bg); }
+.pg-race-name { display: grid; font-size: .8125rem; }
+.pg-race-name small { color: var(--text-muted); font-size: .75rem; }
+.pg-race-track { position: relative; height: 10px; }
+.pg-race-zero { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: var(--border-strong); }
+.pg-race-bar { position: absolute; top: 0; bottom: 0; border-radius: 2px; transition: width .28s cubic-bezier(.16, 1, .3, 1); }
+.pg-race-bar.is-up { background: var(--green); }
+.pg-race-bar.is-down { background: var(--critical); }
+.pg-race-value { font: 600 .8125rem "Geist Mono", ui-monospace, monospace; text-align: right; color: var(--text-muted); }
+.pg-note { margin: 0; padding: 12px 16px 16px; color: var(--text-muted); font-size: .75rem; line-height: 1.5; }
+
+.pg-glossary { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px 24px; margin: 0; padding: 14px 16px 16px; }
+.pg-glossary dt { font-weight: 600; font-size: .8125rem; }
+.pg-glossary dd { margin: 2px 0 0; color: var(--text-secondary); font-size: .8125rem; line-height: 1.5; }
+
+@media (prefers-reduced-motion: reduce) { .pg-race-bar { transition: none; } }
+
+@media (max-width: 900px) {
+  .pg-lower { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .pg-row, .pg-row--price { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
+  .pg-row .pg-plot { grid-column: 1 / -1; grid-row: 2; }
+  .pg-row--price .pg-label { grid-column: 1 / -1; }
+  .pg-race li button { grid-template-columns: minmax(0, 1fr) 72px; }
+  .pg-race-track { grid-column: 1 / -1; grid-row: 2; }
+}
