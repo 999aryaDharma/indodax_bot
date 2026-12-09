@@ -42,6 +42,32 @@ class InvalidCandlePayload(ValueError):
     """The top-level wire shape is unsupported and must not be treated as empty data."""
 
 
+class VenueRowCapError(RuntimeError):
+    """The venue answered with as many rows as it ever returns: the window may be truncated."""
+
+
+# history_v2 answers at most 650 rows, the LATEST ones, so a longer request silently loses its
+# start (seen 2026-12-09: every 1h month window missed its first ~4 days). Ask for fewer.
+VENUE_ROW_CAP = 650
+MAX_BARS_PER_REQUEST = 500
+
+
+def request_span(interval: str) -> timedelta:
+    """The longest window one history_v2 request may cover for ``interval``."""
+    return timedelta(seconds=MAX_BARS_PER_REQUEST * _interval_seconds(interval))
+
+
+def request_windows(
+    start: datetime, end: datetime, interval: str
+) -> list[tuple[datetime, datetime]]:
+    """End-exclusive sub-windows of [start, end), none longer than ``request_span``."""
+    span, out, cursor = request_span(interval), [], start
+    while cursor < end:
+        out.append((cursor, min(end, cursor + span)))
+        cursor = out[-1][1]
+    return out
+
+
 class CandleHttpError(RuntimeError):
     """A non-success HTTP response that has already been stored as wire evidence."""
 
@@ -223,6 +249,8 @@ class IndodaxCandleClient:
             payload = json.loads(response.body)
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
             raise InvalidCandlePayload("invalid_json") from error
+        if isinstance(payload, list) and len(payload) >= VENUE_ROW_CAP:
+            raise VenueRowCapError(f"VENUE_ROW_CAP_REACHED: {len(payload)} rows, may be truncated")
         batch = self._adapter.parse(
             payload, pair=pair, interval=interval, ingested_at=wire.received_at,
             venue_symbol=venue_symbol,

@@ -28,6 +28,7 @@ from indodax_lab.data.indodax_candles import (
     INTERVAL_TO_SECONDS,
     PAIR_TO_VENUE_SYMBOL,
     IndodaxCandleClient,
+    request_windows,
 )
 from indodax_lab.data.quality import QualityFinding, QualityReport
 from indodax_lab.data.wire_store import WireArtifact, WireStore
@@ -181,18 +182,21 @@ class SelectableCollector:
     # ------------------------------------------------------------------
 
     def _fetch_partitions(self, request: DatasetRequest) -> list[dict[str, Any]]:
-        received_at = self._clock()
-        fetch = self._client.fetch_window(
-            pair=request.pair,
-            interval=request.timeframe,
-            start=request.start,
-            end=request.end,
-            received_at=received_at,
-            venue_symbol=self._capabilities.venue_symbols[request.pair],
-        )
-        if self._wire_sink is not None:
-            self._wire_sink(fetch.wire)
-        records = fetch.batch.records
+        # One request per <= MAX_BARS_PER_REQUEST bars: the venue truncates longer answers.
+        fetches = []
+        for start, end in request_windows(request.start, request.end, request.timeframe):
+            fetch = self._client.fetch_window(
+                pair=request.pair,
+                interval=request.timeframe,
+                start=start,
+                end=end,
+                received_at=self._clock(),
+                venue_symbol=self._capabilities.venue_symbols[request.pair],
+            )
+            if self._wire_sink is not None:
+                self._wire_sink(fetch.wire)
+            fetches.append(fetch)
+        records = [c for fetch in fetches for c in fetch.batch.records]
         if not records:
             raise DatasetCoverageError(
                 f"COLLECTION_EMPTY:{request.pair}/{request.timeframe}: "
@@ -205,7 +209,7 @@ class SelectableCollector:
         ]
         gaps = _merge_gaps(sorted(missing), step)
         conflicts = sum(
-            1 for r in fetch.batch.rejects
+            1 for fetch in fetches for r in fetch.batch.rejects
             if r.reason == "CONFLICTING_DUPLICATE_SOURCE_EVENT_ID"
         )
         identities = sorted(
@@ -224,6 +228,7 @@ class SelectableCollector:
                     "c": str(c.close),
                     "v": str(c.base_volume),
                 }
+                for fetch in fetches
                 for item in fetch.batch.items
                 for c in (item.candle,)
             ),
@@ -241,8 +246,8 @@ class SelectableCollector:
             "end_ts": datetime.fromtimestamp(closes[-1], tz=UTC).isoformat(),
             "gaps": [[s.isoformat(), e.isoformat()] for s, e in gaps],
         }
-        self._evidence.append(
-            {"wire": fetch.wire, "batch": fetch.batch, "gaps": gaps}
+        self._evidence.extend(
+            {"wire": fetch.wire, "batch": fetch.batch, "gaps": gaps} for fetch in fetches
         )
         return [partition]
 

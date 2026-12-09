@@ -45,6 +45,8 @@ class FakeTransport:
     def get(self, url, *, params, timeout):
         params = dict(params)
         epochs = list(EPOCHS)
+        if self.mode == "venue":  # like history_v2: the asked range, but only its latest 650 rows
+            epochs = list(range(int(params["from"]), int(params["to"]), 3600))[-650:]
         if self.mode == "gap":
             epochs = [e for e in epochs if e != EPOCHS[1]]
         body = json.dumps(_payload(epochs)).encode()
@@ -242,3 +244,14 @@ def test_data_07_capacity_5(tmp_path):
     assert resumed.dataset_ref is not None
     assert len(fake.calls) == 1
     assert _job_count(tmp_path / "data") == 1
+
+
+def test_a_range_longer_than_one_venue_answer_is_collected_whole(tmp_path):
+    """history_v2 keeps only its latest 650 rows: one 720-bar request would lose its first day."""
+    service, fake, wires = _service(tmp_path, mode="venue")
+    result = service.collect(_request(end=START + timedelta(days=30)), "req-long")
+
+    assert result.status == "COLLECTED"
+    assert result.complete_coverage is True
+    assert len(fake.calls) == len(wires) == 2
+    assert result.quality.actual_rows == 720

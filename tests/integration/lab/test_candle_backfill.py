@@ -13,7 +13,13 @@ import pytest
 
 from indodax_lab.cli import backfill_candles
 from indodax_lab.cli.backfill_candles import main, run_backfill
-from indodax_lab.data.indodax_candles import HttpResponse
+from indodax_lab.data.indodax_candles import (
+    MAX_BARS_PER_REQUEST,
+    VENUE_ROW_CAP,
+    HttpResponse,
+    VenueRowCapError,
+    request_span,
+)
 from indodax_lab.data.manifest import ImmutableContentConflictError, read_manifest
 
 FIXTURE = Path(__file__).parents[2] / "fixtures" / "indodax" / "history_v2_pascal.json"
@@ -321,13 +327,13 @@ def test_a_month_of_hours_is_asked_for_in_requests_the_venue_answers_whole():
     windows = backfill_candles.plan_windows(
         datetime(2026, 7, 1, tzinfo=UTC),
         datetime(2026, 8, 1, tzinfo=UTC),
-        max_span=backfill_candles.request_span("1h"),
+        max_span=request_span("1h"),
     )
 
     assert [(w.start.day, w.start.hour) for w in windows] == [(1, 0), (21, 20)]
     assert windows[-1].end == datetime(2026, 8, 1, tzinfo=UTC)
     assert all(
-        (w.end - w.start).total_seconds() / 3600 <= backfill_candles.MAX_BARS_PER_REQUEST
+        (w.end - w.start).total_seconds() / 3600 <= MAX_BARS_PER_REQUEST
         for w in windows
     )
 
@@ -341,12 +347,12 @@ def test_a_response_at_the_venue_row_cap_fails_closed(tmp_path):
             rows = [
                 {"Time": first + 60 * i, "Open": "100", "High": "102", "Low": "99",
                  "Close": "101", "Volume": "1"}
-                for i in range(backfill_candles.VENUE_ROW_CAP)
+                for i in range(VENUE_ROW_CAP)
             ]
             body = json.dumps(rows).encode()
             return HttpResponse(200, {"Content-Type": "application/json"}, body)
 
-    with pytest.raises(backfill_candles.BackfillStorageError, match="VENUE_ROW_CAP_REACHED"):
+    with pytest.raises(VenueRowCapError, match="VENUE_ROW_CAP_REACHED"):
         run_backfill(
             data_root=tmp_path, pair="btc_idr", interval="1h", start=START, end=END,
             transport=CappedTransport(), clock=lambda: RECEIVED_AT,
