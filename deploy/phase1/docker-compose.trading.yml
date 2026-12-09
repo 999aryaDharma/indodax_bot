@@ -53,9 +53,10 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    # Runs Workbench backtests too (a gate model in its sandbox): 1g, but only half a CPU.
+    # Runs Workbench backtests too (a gate model in its sandbox): 1g and one CPU (owner, 2026-12-09:
+    # a 2-year backtest took ~22 min at half a CPU). The trader keeps its own CPU.
     mem_limit: 1g
-    cpus: 0.5
+    cpus: 1.0
     volumes:
       # Same restore version as the shadow stack (deploy/phase1/.env). The shadow feed is the only
       # writer of the agent stores; this process only reads them.
