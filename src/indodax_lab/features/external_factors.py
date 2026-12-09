@@ -28,7 +28,7 @@ class ExternalFactor(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     factor_id: str = Field(pattern=r"^[a-z][a-z0-9_]{1,63}$")
-    family: Literal["fundamental", "on_chain"]
+    family: Literal["fundamental", "on_chain", "derivatives", "sentiment", "macro", "market"]
     unit: str
     description: str
     source: str

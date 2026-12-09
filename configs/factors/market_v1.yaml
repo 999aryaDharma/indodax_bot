@@ -1,0 +1,50 @@
+# Market context factors (owner request 2026-12-09: "perkaya dataset kita"). Fetched by
+# scripts/fetch_market_factors.py from keyless public endpoints; raw bytes are kept before parsing.
+# Licences are UNVERIFIED until checked against each provider's terms: Research use only.
+registry_id: market_factors
+version: 1.0.0
+factors:
+  - factor_id: global_close_usdt
+    family: market
+    unit: USDT
+    description: Binance spot daily close (BTCUSDT, ETHUSDT, SOLUSDT); with usd_idr it gives the Indodax premium.
+    source: "https://api.binance.com/api/v3/klines interval=1d"
+    licence: "UNKNOWN (Binance API terms; Research use only until checked)"
+    source_status: UNVERIFIED
+    assets: [btc, eth, sol]
+    frequency: 1d
+    publication_lag_seconds: 60
+    max_staleness_seconds: 172800
+  - factor_id: funding_rate_daily
+    family: derivatives
+    unit: fraction per 8h
+    description: Mean of the day's Binance USD-M perpetual funding rates; persistently high = crowded longs.
+    source: "https://fapi.binance.com/fapi/v1/fundingRate"
+    licence: "UNKNOWN (Binance API terms; Research use only until checked)"
+    source_status: UNVERIFIED
+    assets: [btc, eth, sol]
+    frequency: 1d
+    publication_lag_seconds: 60
+    max_staleness_seconds: 172800
+  - factor_id: fear_greed_index
+    family: sentiment
+    unit: 0-100
+    description: Crypto Fear & Greed Index (alternative.me), one value per UTC day.
+    source: "https://api.alternative.me/fng/"
+    licence: "UNKNOWN (alternative.me asks for attribution; Research use only until checked)"
+    source_status: UNVERIFIED
+    assets: [crypto]
+    frequency: 1d
+    publication_lag_seconds: 3600
+    max_staleness_seconds: 172800
+  - factor_id: usd_idr
+    family: macro
+    unit: IDR per USD
+    description: ECB euro reference rates crossed to USD/IDR (Frankfurter), business days only.
+    source: "https://api.frankfurter.app"
+    licence: "ECB reference rates, reuse with source acknowledgement (to confirm)"
+    source_status: UNVERIFIED
+    assets: [usd]
+    frequency: 1d
+    publication_lag_seconds: 7200
+    max_staleness_seconds: 345600
