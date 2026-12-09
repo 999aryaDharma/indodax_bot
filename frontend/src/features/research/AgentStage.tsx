@@ -113,6 +113,7 @@ const STRATEGY: Record<string, { name: string; idea: string }> = {
   C06: { name: "Trend strength", idea: "entry saat ADX menunjukkan trend kuat dan arahnya naik (+DI di atas −DI)" },
   C09: { name: "VWAP mean reversion", idea: "entry saat harga jauh di bawah VWAP, trend tidak sedang turun, dan volume mendukung" },
   S02: { name: "Squeeze", idea: "volatility squeeze: entry saat Bollinger Band masuk ke dalam Keltner Channel lalu harga pecah ke atas" },
+  C13: { name: "Trend hold", idea: "pegang koin selama rezim harian bull (harga di atas EMA200 dengan tren kuat), pindah ke rupiah saat rezim berubah; stop loss tetap 15% sebagai rem crash" },
   C07: { name: "Mean reversion", idea: "entry saat harga oversold (di bawah Bollinger Band bawah, RSI rendah) ketika market sideways, berharap harga kembali ke rata-ratanya" },
 };
 const MODEL: Record<string, { name: string; idea: string }> = {

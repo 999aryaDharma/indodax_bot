@@ -127,6 +127,12 @@ class _C10Parameters(_PairParameters):
     reversion_regimes: list[str] = Field(default_factory=lambda: ["sideways", "range", "neutral"])
 
 
+class _C13Parameters(_PairParameters):
+    hold_regimes: list[str] = Field(default_factory=lambda: ["bull"])
+    disaster_stop_pct: float = Field(default=0.15, gt=0, lt=1)
+    desired_qty: Decimal = Field(default=Decimal("0.1"), gt=0)
+
+
 class _S03Parameters(_PairParameters):
     min_volume_z: float = Field(default=2.0, gt=0)
     max_24h_log_return: float = Field(default=0.25, gt=0)
@@ -152,6 +158,7 @@ _PARAMETER_MODELS: dict[str, type[BaseModel]] = {
     "C08": _C08Parameters,
     "C09": _C09Parameters,
     "C10": _C10Parameters,
+    "C13": _C13Parameters,
     "S02": _S02Parameters,
     "S03": _S03Parameters,
     "S06": _S06Parameters,
@@ -207,6 +214,11 @@ _COMPONENTS: dict[str, tuple[str, tuple[str, ...], dict[str, Any]]] = {
             "version": "v1",
             "atr_parameter": "atr_multiplier",
         },
+    ),
+    "C13": (
+        "regime_trend_hold",
+        ("close", "bb_width", "bb_z", "rsi_14", "adx_14", "di_spread_14", "regime", "atr_14"),
+        {"kind": "fixed_stop_signal_exit", "version": "v1", "stop_parameter": "disaster_stop_pct"},
     ),
     "C02": (
         "trend_pullback",

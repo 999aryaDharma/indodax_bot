@@ -225,6 +225,8 @@ def feature_state_digest(bars: Sequence[Any]) -> str:
 
 
 # C02 and C07 feature columns produced by the feature replay extension.
+# Strategies whose rows come from the C07 family builder, which carries the causal daily regime.
+_REGIME_COMPONENTS = ("C07", "C10", "C13")
 _C02_FEATURE_COLUMNS = ("ema_fast", "ema_slow", "atr_14")
 _C07_FEATURE_COLUMNS = (
     "close",
@@ -578,8 +580,8 @@ class CandidateRuntime:
         """
         strategy_id = getattr(getattr(self._strategy, "specification", None), "strategy_id", "")
         if self._gate is not None:
-            return strategy_id.rsplit("-", 1)[-1] in ("C07", "C10")
-        return strategy_id.rsplit("-", 1)[-1] in ("C07", "C10") or any(
+            return strategy_id.rsplit("-", 1)[-1] in _REGIME_COMPONENTS
+        return strategy_id.rsplit("-", 1)[-1] in _REGIME_COMPONENTS or any(
             col in expected
             for col in ("bb_width", "bb_z", "rsi_14", "adx_14", "di_spread_14", "regime")
         )

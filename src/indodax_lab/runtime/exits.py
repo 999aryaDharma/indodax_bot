@@ -31,6 +31,9 @@ from indodax_lab.backtest.events import MarketBar
 TRAILING_ATR_MULTIPLIER = Decimal("2.0")
 BREAKEVEN_BARS_HELD = 14
 BREAKEVEN_ATR_MULTIPLIER = Decimal("1.0")
+# Strategies that own their exit: the stop they set stays where it is (no trailing, no breakeven);
+# they leave by their own SELL. C13 holds for weeks: a 2x 1h-ATR trail would churn it hourly.
+FIXED_STOP_COMPONENTS = frozenset({"C13"})
 
 
 def _ensure_utc(dt: object, field_name: str) -> object:
@@ -144,6 +147,12 @@ def advance_exit_state(state: ExitState, bar: MarketBar) -> ExitState:
         highest = max(position.highest_price, bar.high)
         bars_held = position.bars_held + 1
         stop = position.stop_loss
+        if position.strategy_id.rsplit("-", 1)[-1] in FIXED_STOP_COMPONENTS:
+            advanced.append(position.model_copy(update={
+                "highest_price": highest, "bars_held": bars_held,
+                "last_bar_close_time": bar.close_time,
+            }))
+            continue
 
         # Trailing stop: ratchet up only, 2.0x ATR behind the highest price.
         trailing_sl = highest - TRAILING_ATR_MULTIPLIER * position.entry_atr

@@ -1,0 +1,19 @@
+strategy_id: "C13"
+version: "1.0.0"
+family: "regime_trend_hold"
+universe_tier: "top_liquid"
+timeframes:
+  - "1h"
+signal_timing: "bar_close"
+execution_timing: "next_bar_open"
+parameters:
+  hold_regimes:
+    - "bull"
+  disaster_stop_pct: 0.15
+  desired_qty: "0.1"
+risk_profile:
+  max_position_pct: 0.25
+  stop_loss_pct: 0.15
+split: "train"
+status: "active"
+description: "Hold while the causal daily regime is bull, cash otherwise (docs/research/swing-models-2026-12.md)"

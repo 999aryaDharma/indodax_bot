@@ -116,6 +116,7 @@ export const GLOSSARY: GlossaryEntry[] = [
   { term: "C08", aka: ["aligned trend breakout"], category: "strategi", text: "Breakout 1 jam yang hanya diambil kalau tren harian dan 4 jam juga naik." },
   { term: "C09", aka: ["VWAP oversold"], category: "strategi", text: "Beli saat harga jauh di bawah VWAP, tren tidak sedang turun, dan volume positif." },
   { term: "C10", aka: ["regime ensemble"], category: "strategi", text: "Gabungan: memakai C01 saat tren dan C07 saat pasar datar." },
+  { term: "C13", aka: ["Trend hold", "regime switch"], category: "strategi", text: "Trend hold: pegang koin selama rezim harian bull, pindah ke rupiah saat rezim berubah. Jarang trading, sehingga fee kecil. Di riset 2021–2026 menghindari crash 2022 dan 2026, tapi ketinggalan sebagian besar rally. Stop loss tetap 15%, tidak ikut naik (tanpa trailing)." },
   { term: "C11", aka: ["inverse volatility"], category: "strategi", text: "Membagi uang antar koin, koin yang lebih tenang mendapat porsi lebih besar. Belum bisa dijalankan." },
   { term: "C12", aka: ["relative strength rotation"], category: "strategi", text: "Rotasi ke koin terkuat dibanding median pasar, dengan rem kalau pasar melemah. Belum bisa dijalankan." },
   { term: "S01–S09", aka: ["S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09"], category: "strategi", text: "Strategi khusus: koin kecil (S03, S05, S06, S07), squeeze (S02), dan strategi yang butuh order book historis (S01, S04, S08) yang datanya belum ada. S09 adalah rem risiko riset." },

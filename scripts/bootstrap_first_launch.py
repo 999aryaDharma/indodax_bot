@@ -65,7 +65,7 @@ FULL_WINDOWS = {
     "1h": (datetime(2021, 1, 1, tzinfo=UTC), datetime(2026, 1, 1, tzinfo=UTC)),
     "5m": (datetime(2021, 1, 1, tzinfo=UTC), datetime(2026, 1, 1, tzinfo=UTC)),
 }
-STRATEGY_COMPONENTS = ("C07", "C02", "C01", "C03", "C05", "C06", "C09", "S02")
+STRATEGY_COMPONENTS = ("C07", "C02", "C01", "C03", "C05", "C06", "C09", "S02", "C13")
 # Only the two original technical strategies get a pre-built pipeline per veto model (14 of them);
 # any other strategy can be gated in the Composer the same way.
 GATED_COMPONENTS = ("c02", "c07")
