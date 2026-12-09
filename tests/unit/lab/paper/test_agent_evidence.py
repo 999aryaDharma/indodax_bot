@@ -128,3 +128,30 @@ def test_the_detail_page_gets_price_wallet_per_bar_and_the_open_position(tmp_pat
     assert (position["cost"], position["value"], position["unrealized_pnl"]) == ("205", "220", "15")
     assert (position["stop_loss"], position["take_profit"]) == ("98", None)
     assert position["bars_held"] == 1
+
+
+def test_views_are_served_again_until_the_feed_writes_to_the_store(tmp_path: Path) -> None:
+    path = tmp_path / "ns.db"
+    _store(path, [("08", "100"), ("10", "110")], [])
+    first = forward_evidence(path, "1000")
+    first["mutated_by_a_caller"] = True  # a caller's change must not leak into the cache
+    again = forward_evidence(path, "1000")
+    assert "mutated_by_a_caller" not in again
+    reads = []
+    original = sqlite3.connect
+    try:
+        sqlite3.connect = lambda *a, **k: reads.append(a) or original(*a, **k)  # type: ignore[assignment]
+        forward_evidence(path, "1000")
+        agent_activity(path)
+        agent_activity(path)
+        assert len(reads) == 1  # the evidence came from the cache; activity read once
+        with original(path) as db:  # the feed writes a new bar: the next read sees it
+            data = {"observation": {"close_time": "2026-12-08T11:00:00Z", "close": "121"}}
+            db.execute(
+                "INSERT INTO events_inbox VALUES ('env9', 'evt9', 'h', 9, 'ACKNOWLEDGED', 0, ?, ?,"
+                " 'x')", (json.dumps(data), "2026-12-08T09:30:00+00:00"),
+            )
+        assert agent_activity(path)["bars"][-1]["close"] == "121"
+        assert len(reads) == 2
+    finally:
+        sqlite3.connect = original  # type: ignore[assignment]

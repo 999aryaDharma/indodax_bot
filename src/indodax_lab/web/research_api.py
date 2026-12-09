@@ -1324,11 +1324,23 @@ def create_research_app(
             seen.add(cursor)
         return sorted(finished, key=lambda item: item["id"])
 
+    finished_reports: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def _trade_report(item: dict[str, Any]) -> dict[str, Any]:
+        """A finished run's trades never change: read them once per result digest, not per page."""
+        digest = (item.get("result") or {}).get("result_digest")
+        if item.get("status") != "SUCCESS" or not digest:
+            return experiment_adapter.trade_report(item["id"])  # type: ignore[union-attr]
+        key = (item["id"], str(digest))
+        if key not in finished_reports:
+            finished_reports[key] = experiment_adapter.trade_report(item["id"])  # type: ignore[union-attr]
+        return finished_reports[key]
+
     def _with_metrics(item: dict[str, Any]) -> dict[str, Any]:
         """Attach gross metrics computed from the experiment's closed trades (or why not)."""
         capital = (item.get("manifest") or {}).get("capital")
         try:
-            report = experiment_adapter.trade_report(item["id"])  # type: ignore[union-attr]
+            report = _trade_report(item)
             fees = fee_resolver() if callable(fee_resolver) else None
             window = (
                 {"start": report.get("window_start"), "end": report.get("window_end")}
@@ -1370,9 +1382,11 @@ def create_research_app(
         if experiment_adapter is None or not can_rank:
             experiment_arena = {"status": "UNAVAILABLE", "reason": "EXPERIMENT_SOURCE_UNAVAILABLE"}
         else:
+            finished = _finished_experiments()
+            by_id = {item["id"]: item for item in finished}
             experiment_arena = build_experiment_arena(
-                _finished_experiments(),
-                experiment_adapter.trade_report,
+                finished,
+                lambda experiment_id: _trade_report(by_id[experiment_id]),
                 fee_resolver() if callable(fee_resolver) else None,
             )
         tournament = tournament_adapter or repository.tournament_adapter

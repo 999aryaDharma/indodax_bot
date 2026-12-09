@@ -9,8 +9,12 @@ close. Equity = cash + held quantity marked at each bar's close.
 
 from __future__ import annotations
 
+import copy
+import functools
 import json
 import sqlite3
+import threading
+from collections.abc import Callable
 from contextlib import closing
 from datetime import datetime
 from decimal import Decimal
@@ -22,6 +26,45 @@ def _ts(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
+def _stamp(store_path: Path) -> tuple[tuple[int, int] | None, ...]:
+    """The store as of now: the database and its WAL (the feed writes there first)."""
+    out = []
+    for path in (Path(store_path), Path(f"{store_path}-wal")):
+        try:
+            stat = path.stat()
+            out.append((stat.st_mtime_ns, stat.st_size))
+        except OSError:
+            out.append(None)
+    return tuple(out)
+
+
+def _until_store_changes(read: Callable[..., Any]) -> Callable[..., Any]:
+    """Serve a store's derived view again until the feed writes to that store (about hourly).
+
+    Pages read every agent at once; recomputing from SQLite on each request made them slow. One
+    entry per (store, arguments); any write changes the stamp, so a view is never stale.
+    """
+    cache: dict[tuple[Any, ...], tuple[Any, Any]] = {}
+    lock = threading.Lock()
+
+    @functools.wraps(read)
+    def cached(store_path: Path, *args: Any, **kwargs: Any) -> Any:
+        key = (str(store_path), args, tuple(sorted(kwargs.items())))
+        stamp = _stamp(store_path)
+        with lock:
+            hit = cache.get(key)
+        if hit is not None and hit[0] == stamp and stamp[0] is not None:
+            return copy.deepcopy(hit[1])
+        value = read(store_path, *args, **kwargs)
+        if _stamp(store_path) == stamp:  # unchanged while reading: safe to keep
+            with lock:
+                cache[key] = (stamp, value)
+        return copy.deepcopy(value)
+
+    return cached
+
+
+@_until_store_changes
 def forward_evidence(store_path: Path, initial_cash: Decimal | str) -> dict[str, Any] | None:
     """Evidence in the shape TournamentService.record_agent_evidence stores, or None if empty."""
     initial_cash = Decimal(str(initial_cash))  # agent records keep money as text
@@ -91,6 +134,7 @@ def forward_evidence(store_path: Path, initial_cash: Decimal | str) -> dict[str,
     }
 
 
+@_until_store_changes
 def agent_activity(
     store_path: Path, *, limit: int = 50, chart_bars: int = 168
 ) -> dict[str, Any] | None:

@@ -156,6 +156,7 @@ def test_the_page_is_revalidated_so_a_browser_never_keeps_an_old_bundle() -> Non
         root = conf[conf.index("location / {"):]
         assert 'add_header Cache-Control "no-cache"' in root[: root.index("}")]
         assert "location /assets/" in conf and "immutable" in conf
+        assert "gzip on;" in conf and "application/javascript" in conf
 
 
 def test_the_scout_is_research_only_credential_free_and_writes_only_the_research_root() -> None:
