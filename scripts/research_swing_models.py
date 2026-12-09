@@ -260,9 +260,57 @@ GRIDS = {
 HORIZONS = (6, 18)  # 1 day and 3 days of 4h bars
 
 
+FACTOR_ROOT = ROOT / "lab-data-fetch2/factors"
+
+
+def _as_of(factor_id: str, asset: str, at: pd.DatetimeIndex) -> pd.Series:
+    """Point-in-time factor value at each decision: latest row available, within its staleness."""
+    from indodax_lab.features.external_factors import FactorStore, load_factor_registry
+
+    registry, _ = load_factor_registry(ROOT / "configs/factors/market_v1.yaml")
+    spec = {x.factor_id: x for x in registry.factors}
+    rows = [o for o in FactorStore(FACTOR_ROOT, spec).observations(factor_id) if o.asset == asset]
+    obs = pd.DataFrame({"available_at": pd.to_datetime([o.available_at for o in rows], utc=True),
+                        "value": [float(o.value) for o in rows]}).sort_values("available_at")
+    left = pd.DataFrame({"t": at}).sort_values("t")
+    merged = pd.merge_asof(left, obs, left_on="t", right_on="available_at", direction="backward",
+                           tolerance=pd.Timedelta(seconds=spec[factor_id].max_staleness_seconds))
+    return pd.Series(merged["value"].to_numpy(), index=at)
+
+
+def factor_features(pair: str, b: pd.DataFrame, h1: pd.DataFrame) -> pd.DataFrame:
+    """Fixed before any v2 result: funding (level, 7-day mean), fear & greed (level, 7-day change),
+    Indodax premium over the global price in IDR. Decided at the 4h close (open_time + 4h)."""
+    asset = pair.split("_")[0]
+    at = b.index + pd.Timedelta(hours=4)
+    funding = _as_of("funding_rate_daily", asset, at)
+    fng = _as_of("fear_greed_index", "crypto", at)
+    # Premium at each daily close, from the 1h bar closing at 00:00 UTC, known once both are.
+    day_close = h1["close"][h1["close_time"].dt.hour.eq(0) & h1["close_time"].dt.minute.eq(0)]
+    day_ts = pd.DatetimeIndex(h1.loc[day_close.index, "close_time"])
+    glob = _as_of("global_close_usdt", asset, day_ts + pd.Timedelta(minutes=1))
+    fx = _as_of("usd_idr", "usd", day_ts + pd.Timedelta(minutes=1))
+    premium = pd.Series(day_close.to_numpy() / (glob.to_numpy() * fx.to_numpy()) - 1,
+                        index=day_ts + pd.Timedelta(minutes=1))
+    prem = pd.merge_asof(pd.DataFrame({"t": at}), premium.rename("p").rename_axis("a").reset_index(),
+                         left_on="t", right_on="a", direction="backward",
+                         tolerance=pd.Timedelta(days=2))["p"].to_numpy()
+    out = pd.DataFrame({"funding": funding.to_numpy(), "fng": fng.to_numpy(), "premium": prem},
+                       index=b.index)
+    out["funding_7d"] = out["funding"].rolling(42).mean()
+    out["fng_chg_7d"] = out["fng"].diff(42)
+    return out
+
+
+WITH_FACTORS = False
+
+
 def build_pair(pair: str, btc4: pd.DataFrame, buy: float, sell: float):
-    b = to_4h(load_1h(pair))
+    h1 = load_1h(pair)
+    b = to_4h(h1)
     f = features(b, btc4)
+    if WITH_FACTORS:
+        f = f.join(factor_features(pair, b, h1))
     return b, f, {h: outcomes(b, h, buy, sell) for h in HORIZONS}
 
 
@@ -424,12 +472,15 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--families", default=",".join(GRIDS))
     parser.add_argument("--skip-meta", action="store_true")
+    parser.add_argument("--with-factors", action="store_true")
     args = parser.parse_args()
     fees = resolve_fee_rates(ROOT / "configs/costs/indodax_idr_v1.yaml")
     if "blocked" in fees:
         raise SystemExit(f"cost schedule unusable: {fees['blocked']}")
     buy, sell = float(fees["buy_rate"]), float(fees["sell_rate"])
     btc4 = to_4h(load_1h("btc_idr"))
+    global WITH_FACTORS
+    WITH_FACTORS = args.with_factors
     data = {pair: build_pair(pair, btc4, buy, sell) for pair in PAIRS}
     report = {"fees": fees, "rules": __doc__, "families": {}, "c02_meta_label": None}
     if args.families == "none":

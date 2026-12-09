@@ -1,0 +1,462 @@
+{
+ "rules": "Regime switch study (owner request 2026-12-09): does \"only go long in a bull regime\" keep money?\n\nThe rule is fixed before any result and is the runtime's own (`runtime/regime_source.py`,\nregime-daily-adx-ema200-v1): long is allowed only while the latest daily observation, at most\n36 h old, is ``bull`` (ADX(14) >= 0.20 and close > EMA200). No parameter is chosen here.\n\nReported per calendar year, each year starting flat in cash; 2026 is shown but was already seen\nby the swing study, so it is evidence of nothing new.\n\n  a) switch: hold the coin while the regime allows it, cash otherwise, taker fee on every switch;\n  b) C02 trades (labels/base_trades.py, 24-bar exits) with and without the regime at entry;\n  c) random baseline for the swing study: random entries with the chosen model's trade count and\n     hold on the same 2026 outcomes; did the model lose less than luck would?\n\n    python scripts/research_regime_switch.py --out docs/research/regime-switch-2026-12.json\n",
+ "fees": {
+  "buy_rate": "0.002111",
+  "sell_rate": "0.004211",
+  "schedule_id": "indodax_idr_2026_current_buy_taker+indodax_idr_2026_current_sell_taker"
+ },
+ "pairs": {
+  "btc_idr": {
+   "switch": {
+    "2021": {
+     "switch_net": 0.18826150612976789,
+     "buy_and_hold": 0.6393652632302271,
+     "share_of_time_long": 0.31232876712328766,
+     "switches": 10
+    },
+    "2022": {
+     "switch_net": 0.0,
+     "buy_and_hold": -0.6151275603999383,
+     "share_of_time_long": 0.0,
+     "switches": 0
+    },
+    "2023": {
+     "switch_net": 0.8076273029361793,
+     "buy_and_hold": 1.5555812430162215,
+     "share_of_time_long": 0.6712328767123288,
+     "switches": 15
+    },
+    "2024": {
+     "switch_net": 0.29969386975071766,
+     "buy_and_hold": 1.3029833258224426,
+     "share_of_time_long": 0.7131147540983607,
+     "switches": 29
+    },
+    "2025": {
+     "switch_net": -0.23320816763141805,
+     "buy_and_hold": -0.041883990893966105,
+     "share_of_time_long": 0.5452054794520548,
+     "switches": 22
+    },
+    "2026": {
+     "switch_net": 0.10486336181404354,
+     "buy_and_hold": -0.4100964618478813,
+     "share_of_time_long": 0.22807017543859648,
+     "switches": 4
+    }
+   },
+   "c02": {
+    "2021": {
+     "c02": {
+      "trades": 210,
+      "net": -0.6712893708533637
+     },
+     "c02_bull_only": {
+      "trades": 75,
+      "net": -0.4008586292482572
+     }
+    },
+    "2022": {
+     "c02": {
+      "trades": 171,
+      "net": -0.43986968315955133
+     },
+     "c02_bull_only": {
+      "trades": 0,
+      "net": 0.0
+     }
+    },
+    "2023": {
+     "c02": {
+      "trades": 199,
+      "net": -0.674919286328355
+     },
+     "c02_bull_only": {
+      "trades": 140,
+      "net": -0.5666669035482224
+     }
+    },
+    "2024": {
+     "c02": {
+      "trades": 224,
+      "net": -0.5636960624965677
+     },
+     "c02_bull_only": {
+      "trades": 164,
+      "net": -0.472978306411424
+     }
+    },
+    "2025": {
+     "c02": {
+      "trades": 210,
+      "net": -0.7185817219591168
+     },
+     "c02_bull_only": {
+      "trades": 114,
+      "net": -0.4979438588147822
+     }
+    },
+    "2026": {
+     "c02": {
+      "trades": 183,
+      "net": -0.6138823062719783
+     },
+     "c02_bull_only": {
+      "trades": 38,
+      "net": -0.2225556295048885
+     }
+    }
+   }
+  },
+  "eth_idr": {
+   "switch": {
+    "2021": {
+     "switch_net": 0.3958523027694265,
+     "buy_and_hold": 4.1372340425531915,
+     "share_of_time_long": 0.3917808219178082,
+     "switches": 5
+    },
+    "2022": {
+     "switch_net": -0.15638492185546304,
+     "buy_and_hold": -0.6508583770900831,
+     "share_of_time_long": 0.057534246575342465,
+     "switches": 4
+    },
+    "2023": {
+     "switch_net": 0.3285096404909926,
+     "buy_and_hold": 0.9109127832407011,
+     "share_of_time_long": 0.4657534246575342,
+     "switches": 18
+    },
+    "2024": {
+     "switch_net": 0.0012077358563022944,
+     "buy_and_hold": 0.5221349816237888,
+     "share_of_time_long": 0.639344262295082,
+     "switches": 15
+    },
+    "2025": {
+     "switch_net": 0.09909763734870247,
+     "buy_and_hold": -0.09187812642110049,
+     "share_of_time_long": 0.4328767123287671,
+     "switches": 16
+    },
+    "2026": {
+     "switch_net": -0.04519251858669948,
+     "buy_and_hold": -0.4744196259257041,
+     "share_of_time_long": 0.23391812865497075,
+     "switches": 8
+    }
+   },
+   "c02": {
+    "2021": {
+     "c02": {
+      "trades": 214,
+      "net": -0.16358302483653286
+     },
+     "c02_bull_only": {
+      "trades": 83,
+      "net": -0.48007295751776613
+     }
+    },
+    "2022": {
+     "c02": {
+      "trades": 152,
+      "net": -0.3239811007002017
+     },
+     "c02_bull_only": {
+      "trades": 14,
+      "net": -0.17563741946906875
+     }
+    },
+    "2023": {
+     "c02": {
+      "trades": 210,
+      "net": -0.5262148733999247
+     },
+     "c02_bull_only": {
+      "trades": 110,
+      "net": -0.4296105147329272
+     }
+    },
+    "2024": {
+     "c02": {
+      "trades": 201,
+      "net": -0.6514403606165063
+     },
+     "c02_bull_only": {
+      "trades": 126,
+      "net": -0.5531446426861808
+     }
+    },
+    "2025": {
+     "c02": {
+      "trades": 203,
+      "net": -0.6491383585154258
+     },
+     "c02_bull_only": {
+      "trades": 93,
+      "net": -0.2707291813750289
+     }
+    },
+    "2026": {
+     "c02": {
+      "trades": 177,
+      "net": -0.693827030423235
+     },
+     "c02_bull_only": {
+      "trades": 43,
+      "net": -0.3735332996972577
+     }
+    }
+   }
+  },
+  "sol_idr": {
+   "switch": {
+    "2022": {
+     "switch_net": 0.0,
+     "buy_and_hold": -0.9374852505781773,
+     "share_of_time_long": 0.0,
+     "switches": 0
+    },
+    "2023": {
+     "switch_net": 2.8018212291725724,
+     "buy_and_hold": 9.204887650502313,
+     "share_of_time_long": 0.3452054794520548,
+     "switches": 5
+    },
+    "2024": {
+     "switch_net": -0.22649577110954633,
+     "buy_and_hold": 0.9380112850818305,
+     "share_of_time_long": 0.6147540983606558,
+     "switches": 23
+    },
+    "2025": {
+     "switch_net": -0.12438199364502045,
+     "buy_and_hold": -0.33338204098176827,
+     "share_of_time_long": 0.4465753424657534,
+     "switches": 16
+    },
+    "2026": {
+     "switch_net": 0.04045404819971288,
+     "buy_and_hold": -0.47740923107648336,
+     "share_of_time_long": 0.2046783625730994,
+     "switches": 2
+    }
+   },
+   "c02": {
+    "2022": {
+     "c02": {
+      "trades": 156,
+      "net": -0.5267383550048894
+     },
+     "c02_bull_only": {
+      "trades": 0,
+      "net": 0.0
+     }
+    },
+    "2023": {
+     "c02": {
+      "trades": 174,
+      "net": -0.10989646795241392
+     },
+     "c02_bull_only": {
+      "trades": 67,
+      "net": 0.033751893505427955
+     }
+    },
+    "2024": {
+     "c02": {
+      "trades": 201,
+      "net": -0.6306540257914068
+     },
+     "c02_bull_only": {
+      "trades": 123,
+      "net": -0.6144853840291946
+     }
+    },
+    "2025": {
+     "c02": {
+      "trades": 201,
+      "net": -0.7028510844124555
+     },
+     "c02_bull_only": {
+      "trades": 91,
+      "net": -0.42203294442289496
+     }
+    },
+    "2026": {
+     "c02": {
+      "trades": 173,
+      "net": -0.7211765764466231
+     },
+     "c02_bull_only": {
+      "trades": 36,
+      "net": -0.26345540475661855
+     }
+    }
+   }
+  }
+ },
+ "random_baseline_2026": {
+  "M01_logistic": {
+   "btc_idr": {
+    "model_median_net": -0.3346333481840139,
+    "trades": 40,
+    "random_median_net": -0.2502595573015586,
+    "share_of_random_draws_worse_than_model": 0.181
+   },
+   "eth_idr": {
+    "model_median_net": -0.1192318747746578,
+    "trades": 16,
+    "random_median_net": -0.12927898262355664,
+    "share_of_random_draws_worse_than_model": 0.5365
+   },
+   "sol_idr": {
+    "model_median_net": -0.11436486156604597,
+    "trades": 25,
+    "random_median_net": -0.17778019662983818,
+    "share_of_random_draws_worse_than_model": 0.682
+   }
+  },
+  "M02_xgboost": {
+   "btc_idr": {
+    "model_median_net": -0.5092452634699682,
+    "trades": 71,
+    "random_median_net": -0.3800146663271207,
+    "share_of_random_draws_worse_than_model": 0.0885
+   },
+   "eth_idr": {
+    "model_median_net": -0.13810656323472215,
+    "trades": 28,
+    "random_median_net": -0.19811383609154026,
+    "share_of_random_draws_worse_than_model": 0.686
+   },
+   "sol_idr": {
+    "model_median_net": -0.3301720539841677,
+    "trades": 25,
+    "random_median_net": -0.1809114554736606,
+    "share_of_random_draws_worse_than_model": 0.109
+   }
+  },
+  "M03_random_forest": {
+   "btc_idr": {
+    "model_median_net": -0.49005000590982173,
+    "trades": 60,
+    "random_median_net": -0.3380293906598715,
+    "share_of_random_draws_worse_than_model": 0.0585
+   },
+   "eth_idr": {
+    "model_median_net": -0.316291409961165,
+    "trades": 32,
+    "random_median_net": -0.2273454464987993,
+    "share_of_random_draws_worse_than_model": 0.2115
+   },
+   "sol_idr": {
+    "model_median_net": -0.15373981147135152,
+    "trades": 27,
+    "random_median_net": -0.19156587558526156,
+    "share_of_random_draws_worse_than_model": 0.612
+   }
+  },
+  "M06_anomaly": {
+   "btc_idr": {
+    "model_median_net": -0.10101847557856591,
+    "trades": 39,
+    "random_median_net": -0.27385967587245935,
+    "share_of_random_draws_worse_than_model": 0.8675
+   },
+   "eth_idr": {
+    "model_median_net": -0.2521748342891156,
+    "trades": 35,
+    "random_median_net": -0.2877154962756788,
+    "share_of_random_draws_worse_than_model": 0.5805
+   },
+   "sol_idr": {
+    "model_median_net": -0.15736220643394994,
+    "trades": 25,
+    "random_median_net": -0.22019899999658277,
+    "share_of_random_draws_worse_than_model": 0.6345
+   }
+  },
+  "D01_mlp": {
+   "btc_idr": {
+    "model_median_net": -0.28752463024317443,
+    "trades": 27,
+    "random_median_net": -0.22201722693118214,
+    "share_of_random_draws_worse_than_model": 0.3225
+   },
+   "eth_idr": {
+    "model_median_net": -0.2580345049789847,
+    "trades": 18,
+    "random_median_net": -0.17677866021862365,
+    "share_of_random_draws_worse_than_model": 0.3015
+   },
+   "sol_idr": {
+    "model_median_net": -0.26247611823230743,
+    "trades": 21,
+    "random_median_net": -0.20375604915477485,
+    "share_of_random_draws_worse_than_model": 0.353
+   }
+  },
+  "D02_tcn": {
+   "btc_idr": {
+    "model_median_net": -0.4391857927319124,
+    "trades": 38,
+    "random_median_net": -0.27199498983009773,
+    "share_of_random_draws_worse_than_model": 0.108
+   },
+   "eth_idr": {
+    "model_median_net": -0.28498484592683415,
+    "trades": 12,
+    "random_median_net": -0.13290457000321793,
+    "share_of_random_draws_worse_than_model": 0.1265
+   },
+   "sol_idr": {
+    "model_median_net": -0.37479060420340427,
+    "trades": 32,
+    "random_median_net": -0.2633643033710464,
+    "share_of_random_draws_worse_than_model": 0.263
+   }
+  },
+  "D03_resnet_lstm": {
+   "btc_idr": {
+    "model_median_net": -0.36071858109848876,
+    "trades": 40,
+    "random_median_net": -0.2531629626949718,
+    "share_of_random_draws_worse_than_model": 0.131
+   },
+   "eth_idr": {
+    "model_median_net": -0.06735370954910713,
+    "trades": 9,
+    "random_median_net": -0.07726715964218966,
+    "share_of_random_draws_worse_than_model": 0.5425
+   },
+   "sol_idr": {
+    "model_median_net": -0.266273055581116,
+    "trades": 30,
+    "random_median_net": -0.20804114478172697,
+    "share_of_random_draws_worse_than_model": 0.326
+   }
+  },
+  "D04_itransformer": {
+   "btc_idr": {
+    "model_median_net": -0.3250759868305174,
+    "trades": 22,
+    "random_median_net": -0.18356395867174863,
+    "share_of_random_draws_worse_than_model": 0.1425
+   },
+   "eth_idr": {
+    "model_median_net": -0.3909806105009841,
+    "trades": 42,
+    "random_median_net": -0.31958882603649685,
+    "share_of_random_draws_worse_than_model": 0.3285
+   },
+   "sol_idr": {
+    "model_median_net": -0.0914322343249544,
+    "trades": 22,
+    "random_median_net": -0.20506465745222413,
+    "share_of_random_draws_worse_than_model": 0.7135
+   }
+  }
+ }
+}

@@ -55,3 +55,29 @@ validation, so there was nothing to carry forward.
   honest evidence is forward shadow from 2026-12-09.
 - Not done: C06/C07 filters (no vectorized signal replay exists outside C02), longer DL searches
   (the families tried show no stable signal to search around).
+
+## Correction and follow-ups (same day)
+
+The first run's 2026 (and all SOL) candles had a 4-day hole at every month start: history_v2
+returns only its latest 650 rows and the backfill asked for whole months. Fixed in the adapter
+(`VenueRowCapError`, 500-bar requests), data re-downloaded with no missing hour, every study rerun
+with unchanged rules. Corrected numbers are in the JSON files; the table above is the first run.
+
+- Corrected swing study: every family still FAILS (BTC -10..-51%, ETH -7..-39%, SOL -9..-38%
+  median). C02 filter: base -61..-72%, filtered -1..-12%, still FAIL.
+- Random baseline (`regime-switch-2026-12.json`): random entries with the same trade count and
+  hold lose about as much; a model beat random in a median of ~1/3 of draws. The "smaller loss"
+  comes from trading less in a falling market, not from choosing better entries.
+- With market factors (funding, fear & greed, Indodax premium; `swing-models-factors-2026-12.json`,
+  a second look at 2026): no PASS. SOL D03 +17.5% median but -17.4% worst seed on 17 trades: noise.
+- Regime switch (runtime rule regime-daily-adx-ema200-v1, fixed in October; hold while `bull`,
+  cash otherwise, taker fee per switch), net by year vs buy and hold:
+
+| Pair | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 | Compounded |
+|---|---|---|---|---|---|---|---|
+| BTC switch / hold | +19 / +64 | 0 / -62 | +81 / +156 | +30 / +130 | -23 / -4 | +11 / -41 | +136% / +110% |
+| ETH switch / hold | +40 / +414 | -16 / -65 | +33 / +91 | 0 / +52 | +10 / -9 | -5 / -47 | +64% / +149% |
+| SOL switch / hold | | 0 / -94 | +280 / +921 | -23 / +94 | -12 / -33 | +4 / -48 | +168% / -57% |
+
+  It is a risk control, not an edge: it sits out crashes and gives up much of every rally. Applied
+  to C02 entries it does not make C02 positive in any year but one (SOL 2023, +3%).

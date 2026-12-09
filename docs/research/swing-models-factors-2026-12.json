@@ -1,0 +1,1820 @@
+{
+ "fees": {
+  "buy_rate": "0.002111",
+  "sell_rate": "0.004211",
+  "schedule_id": "indodax_idr_2026_current_buy_taker+indodax_idr_2026_current_sell_taker"
+ },
+ "rules": "Swing research (owner request 2026-12-09): every model family on 4h bars, judged on net money.\n\nWhy 4h: on 1h bars a ~0.6% taker round trip is as large as the typical move, and batch 2 showed\ngross -3..-14% turning into net -34..-93%. Here the decision is taken at a 4h close, the entry is\nthe NEXT 4h open, the exit the close H bars later, net of the verified taker schedule.\n\nRules fixed before any result was seen (see docs/research/swing-models-2026-12.md):\n  * train: decisions whose exit closes before 2025-01-01; validation: 2025 (early stopping,\n    threshold and config choice); test: 2026-01-01..2026-12-08, scored once for the chosen config.\n  * <= 30 trials per model family, failed ones included; 3 seeds; median and worst are reported.\n  * a model trades alone: flat -> long when its probability >= the threshold chosen on 2025 by\n    net log-return (>= 20 validation trades), one position, held exactly H bars.\n  * PASS: test median AND worst seed net return > 0, median beats entering at every chance,\n    and >= 30 test trades. Anything else is reported as a fail; nothing is retuned on 2026.\n\nPart 2 (C02 meta-label, M05 family): trades from `labels/base_trades.py` on 1h bars; trained on\ntrades exited before 2025, threshold chosen on 2025 net PnL, 2026 scored once.\n\n    python scripts/research_swing_models.py --out docs/research/swing-models-2026-12.json\n",
+ "families": {
+  "M01_logistic": {
+   "family": "M01_logistic",
+   "trials": 6,
+   "chosen": {
+    "horizon": 6,
+    "params": {
+     "C": 1.0
+    }
+   },
+   "validation_by_trial": [
+    {
+     "horizon": 6,
+     "params": {
+      "C": 0.01
+     },
+     "val_median_net": 0.26519516184564873
+    },
+    {
+     "horizon": 6,
+     "params": {
+      "C": 0.1
+     },
+     "val_median_net": 0.0739388797248064
+    },
+    {
+     "horizon": 6,
+     "params": {
+      "C": 1.0
+     },
+     "val_median_net": 0.2843354982668471
+    },
+    {
+     "horizon": 18,
+     "params": {
+      "C": 0.01
+     },
+     "val_median_net": -0.030097178850221562
+    },
+    {
+     "horizon": 18,
+     "params": {
+      "C": 0.1
+     },
+     "val_median_net": -0.07530192741218167
+    },
+    {
+     "horizon": 18,
+     "params": {
+      "C": 1.0
+     },
+     "val_median_net": -0.08592854078793921
+    }
+   ],
+   "pairs": {
+    "btc_idr": {
+     "validation_2025": [
+      {
+       "trades": 48,
+       "net_return": 0.06042329686622572,
+       "win_rate": 0.5625,
+       "max_drawdown": 0.16920847018036078,
+       "mean_trade": 0.0015896912029323602,
+       "seed": 11,
+       "threshold": 0.4257346694421244
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 31,
+       "net_return": -0.2249687017414307,
+       "win_rate": 0.3870967741935484,
+       "max_drawdown": 0.2886602861215415,
+       "mean_trade": -0.007128344984535807
+      }
+     ],
+     "test_2026_median_net": -0.2249687017414307,
+     "test_2026_worst_net": -0.2249687017414307,
+     "test_2026_enter_every_chance": {
+      "trades": 340,
+      "net_return": -0.9375257895436554,
+      "win_rate": 0.29705882352941176,
+      "max_drawdown": 0.9419201947488158,
+      "mean_trade": -0.007844179902200583
+     },
+     "verdict": "FAIL"
+    },
+    "eth_idr": {
+     "validation_2025": [
+      {
+       "trades": 37,
+       "net_return": 0.2843354982668471,
+       "win_rate": 0.5405405405405406,
+       "max_drawdown": 0.11772947526003807,
+       "mean_trade": 0.007377878390977273,
+       "seed": 11,
+       "threshold": 0.5513522766221653
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 9,
+       "net_return": -0.13474067689018587,
+       "win_rate": 0.3333333333333333,
+       "max_drawdown": 0.1610926865711716,
+       "mean_trade": -0.014794424067292637
+      }
+     ],
+     "test_2026_median_net": -0.13474067689018587,
+     "test_2026_worst_net": -0.13474067689018587,
+     "test_2026_enter_every_chance": {
+      "trades": 340,
+      "net_return": -0.9462030968604314,
+      "win_rate": 0.3382352941176471,
+      "max_drawdown": 0.9494943574433063,
+      "mean_trade": -0.00813124937316757
+     },
+     "verdict": "FAIL"
+    },
+    "sol_idr": {
+     "validation_2025": [
+      {
+       "trades": 35,
+       "net_return": 0.3103550396725636,
+       "win_rate": 0.42857142857142855,
+       "max_drawdown": 0.2028977561885854,
+       "mean_trade": 0.009584387941059397,
+       "seed": 11,
+       "threshold": 0.4976294684966994
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 11,
+       "net_return": 0.10208655883323203,
+       "win_rate": 0.5454545454545454,
+       "max_drawdown": 0.07703058703311938,
+       "mean_trade": 0.009610010835606935
+      }
+     ],
+     "test_2026_median_net": 0.10208655883323203,
+     "test_2026_worst_net": 0.10208655883323203,
+     "test_2026_enter_every_chance": {
+      "trades": 340,
+      "net_return": -0.9414786548314763,
+      "win_rate": 0.38823529411764707,
+      "max_drawdown": 0.9467537619873359,
+      "mean_trade": -0.007771976116099438
+     },
+     "verdict": "FAIL"
+    }
+   }
+  },
+  "M02_xgboost": {
+   "family": "M02_xgboost",
+   "trials": 8,
+   "chosen": {
+    "horizon": 6,
+    "params": {
+     "depth": 3,
+     "lr": 0.03,
+     "mcw": 20
+    }
+   },
+   "validation_by_trial": [
+    {
+     "horizon": 6,
+     "params": {
+      "depth": 2,
+      "lr": 0.03,
+      "mcw": 5
+     },
+     "val_median_net": 0.27928784955348807
+    },
+    {
+     "horizon": 6,
+     "params": {
+      "depth": 2,
+      "lr": 0.03,
+      "mcw": 20
+     },
+     "val_median_net": 0.16835099049126678
+    },
+    {
+     "horizon": 6,
+     "params": {
+      "depth": 3,
+      "lr": 0.03,
+      "mcw": 5
+     },
+     "val_median_net": 0.2527077645170026
+    },
+    {
+     "horizon": 6,
+     "params": {
+      "depth": 3,
+      "lr": 0.03,
+      "mcw": 20
+     },
+     "val_median_net": 0.32180391177775514
+    },
+    {
+     "horizon": 18,
+     "params": {
+      "depth": 2,
+      "lr": 0.03,
+      "mcw": 5
+     },
+     "val_median_net": -0.03424206873405233
+    },
+    {
+     "horizon": 18,
+     "params": {
+      "depth": 2,
+      "lr": 0.03,
+      "mcw": 20
+     },
+     "val_median_net": -0.053504920425696545
+    },
+    {
+     "horizon": 18,
+     "params": {
+      "depth": 3,
+      "lr": 0.03,
+      "mcw": 5
+     },
+     "val_median_net": 0.010920133827009959
+    },
+    {
+     "horizon": 18,
+     "params": {
+      "depth": 3,
+      "lr": 0.03,
+      "mcw": 20
+     },
+     "val_median_net": 0.012127165130624062
+    }
+   ],
+   "pairs": {
+    "btc_idr": {
+     "validation_2025": [
+      {
+       "trades": 42,
+       "net_return": 0.041245172646404926,
+       "win_rate": 0.5714285714285714,
+       "max_drawdown": 0.16625744243250973,
+       "mean_trade": 0.0011923768092434925,
+       "seed": 11,
+       "threshold": 0.45474323630332947
+      },
+      {
+       "trades": 44,
+       "net_return": -0.10124505089456504,
+       "win_rate": 0.5454545454545454,
+       "max_drawdown": 0.14428088690709173,
+       "mean_trade": -0.002045443802397068,
+       "seed": 22,
+       "threshold": 0.4349426329135895
+      },
+      {
+       "trades": 43,
+       "net_return": -0.025278552249618502,
+       "win_rate": 0.5348837209302325,
+       "max_drawdown": 0.1640952303603136,
+       "mean_trade": -0.0002443687701872796,
+       "seed": 33,
+       "threshold": 0.4238233268260956
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 82,
+       "net_return": -0.49558150944017665,
+       "win_rate": 0.4146341463414634,
+       "max_drawdown": 0.5032064559434581,
+       "mean_trade": -0.007801760388028204
+      },
+      {
+       "trades": 73,
+       "net_return": -0.4132387807430583,
+       "win_rate": 0.4520547945205479,
+       "max_drawdown": 0.4746709273548879,
+       "mean_trade": -0.006799893158988116
+      },
+      {
+       "trades": 80,
+       "net_return": -0.5092141992597262,
+       "win_rate": 0.4,
+       "max_drawdown": 0.5471695083487822,
+       "mean_trade": -0.008279120643800375
+      }
+     ],
+     "test_2026_median_net": -0.49558150944017665,
+     "test_2026_worst_net": -0.5092141992597262,
+     "test_2026_enter_every_chance": {
+      "trades": 340,
+      "net_return": -0.9375257895436554,
+      "win_rate": 0.29705882352941176,
+      "max_drawdown": 0.9419201947488158,
+      "mean_trade": -0.007844179902200583
+     },
+     "verdict": "FAIL"
+    },
+    "eth_idr": {
+     "validation_2025": [
+      {
+       "trades": 60,
+       "net_return": 0.2669393944162919,
+       "win_rate": 0.5833333333333334,
+       "max_drawdown": 0.14619736581554388,
+       "mean_trade": 0.004650516951912069,
+       "seed": 11,
+       "threshold": 0.45738670229911804
+      },
+      {
+       "trades": 36,
+       "net_return": 0.32180391177775514,
+       "win_rate": 0.5277777777777778,
+       "max_drawdown": 0.23939319800282244,
+       "mean_trade": 0.008942742008667928,
+       "seed": 22,
+       "threshold": 0.42570409178733826
+      },
+      {
+       "trades": 32,
+       "net_return": 0.3578292440053048,
+       "win_rate": 0.625,
+       "max_drawdown": 0.13389205890252764,
+       "mean_trade": 0.010325462218502727,
+       "seed": 33,
+       "threshold": 0.4559694230556488
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 36,
+       "net_return": -0.22313807125036078,
+       "win_rate": 0.5555555555555556,
+       "max_drawdown": 0.30178187697451786,
+       "mean_trade": -0.006121589832478547
+      },
+      {
+       "trades": 12,
+       "net_return": -0.18400772188339476,
+       "win_rate": 0.4166666666666667,
+       "max_drawdown": 0.18400772188339476,
+       "mean_trade": -0.015831185473639486
+      },
+      {
+       "trades": 21,
+       "net_return": -0.027050025673369005,
+       "win_rate": 0.5238095238095238,
+       "max_drawdown": 0.17150907426554574,
+       "mean_trade": 0.000319089093961981
+      }
+     ],
+     "test_2026_median_net": -0.18400772188339476,
+     "test_2026_worst_net": -0.22313807125036078,
+     "test_2026_enter_every_chance": {
+      "trades": 340,
+      "net_return": -0.9462030968604314,
+      "win_rate": 0.3382352941176471,
+      "max_drawdown": 0.9494943574433063,
+      "mean_trade": -0.00813124937316757
+     },
+     "verdict": "FAIL"
+    },
+    "sol_idr": {
+     "validation_2025": [
+      {
+       "trades": 37,
+       "net_return": 0.4397872152084994,
+       "win_rate": 0.5675675675675675,
+       "max_drawdown": 0.1332373592651439,
+       "mean_trade": 0.010823318380888508,
+       "seed": 11,
+       "threshold": 0.4681278169155121
+      },
+      {
+       "trades": 35,
+       "net_return": 0.32950693322969915,
+       "win_rate": 0.5428571428571428,
+       "max_drawdown": 0.10529862071966534,
+       "mean_trade": 0.009124117968246736,
+       "seed": 22,
+       "threshold": 0.4422723948955536
+      },
+      {
+       "trades": 35,
+       "net_return": 0.5890677084004707,
+       "win_rate": 0.4857142857142857,
+       "max_drawdown": 0.14434968787686686,
+       "mean_trade": 0.014344274387690864,
+       "seed": 33,
+       "threshold": 0.44996377825737
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 24,
+       "net_return": -0.15667936497474322,
+       "win_rate": 0.5416666666666666,
+       "max_drawdown": 0.2491625661669028,
+       "mean_trade": -0.005209313639741882
+      },
+      {
+       "trades": 36,
+       "net_return": -0.23637112156547724,
+       "win_rate": 0.3888888888888889,
+       "max_drawdown": 0.32011488433761437,
+       "mean_trade": -0.005703546236561102
+      },
+      {
+       "trades": 29,
+       "net_return": -0.06039968321009215,
+       "win_rate": 0.4827586206896552,
+       "max_drawdown": 0.20054722497268784,
+       "mean_trade": -0.0001604610381122841
+      }
+     ],
+     "test_2026_median_net": -0.15667936497474322,
+     "test_2026_worst_net": -0.23637112156547724,
+     "test_2026_enter_every_chance": {
+      "trades": 340,
+      "net_return": -0.9414786548314763,
+      "win_rate": 0.38823529411764707,
+      "max_drawdown": 0.9467537619873359,
+      "mean_trade": -0.007771976116099438
+     },
+     "verdict": "FAIL"
+    }
+   }
+  },
+  "M03_random_forest": {
+   "family": "M03_random_forest",
+   "trials": 4,
+   "chosen": {
+    "horizon": 6,
+    "params": {
+     "depth": 8,
+     "leaf": 20
+    }
+   },
+   "validation_by_trial": [
+    {
+     "horizon": 6,
+     "params": {
+      "depth": 4,
+      "leaf": 20
+     },
+     "val_median_net": 0.2603607111948294
+    },
+    {
+     "horizon": 6,
+     "params": {
+      "depth": 8,
+      "leaf": 20
+     },
+     "val_median_net": 0.28316143268136695
+    },
+    {
+     "horizon": 18,
+     "params": {
+      "depth": 4,
+      "leaf": 20
+     },
+     "val_median_net": 0.1785684470748672
+    },
+    {
+     "horizon": 18,
+     "params": {
+      "depth": 8,
+      "leaf": 20
+     },
+     "val_median_net": 0.010956007419708813
+    }
+   ],
+   "pairs": {
+    "btc_idr": {
+     "validation_2025": [
+      {
+       "trades": 41,
+       "net_return": -0.23541041936571738,
+       "win_rate": 0.36585365853658536,
+       "max_drawdown": 0.26695729116532807,
+       "mean_trade": -0.0061860140640104255,
+       "seed": 11,
+       "threshold": 0.4485637768388379
+      },
+      {
+       "trades": 40,
+       "net_return": -0.06979489587636611,
+       "win_rate": 0.475,
+       "max_drawdown": 0.20781688171247126,
+       "mean_trade": -0.0014580062768239394,
+       "seed": 22,
+       "threshold": 0.44690093089204913
+      },
+      {
+       "trades": 44,
+       "net_return": -0.15420662738434288,
+       "win_rate": 0.4318181818181818,
+       "max_drawdown": 0.22410528016653952,
+       "mean_trade": -0.0034968453163524704,
+       "seed": 33,
+       "threshold": 0.44626574430198346
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 64,
+       "net_return": -0.3573383829960587,
+       "win_rate": 0.453125,
+       "max_drawdown": 0.39089477486624635,
+       "mean_trade": -0.00625746614496633
+      },
+      {
+       "trades": 68,
+       "net_return": -0.4536531392422809,
+       "win_rate": 0.4117647058823529,
+       "max_drawdown": 0.4826384975519129,
+       "mean_trade": -0.008270829263989893
+      },
+      {
+       "trades": 72,
+       "net_return": -0.5191145066585525,
+       "win_rate": 0.4027777777777778,
+       "max_drawdown": 0.5428434684893311,
+       "mean_trade": -0.009576246078417418
+      }
+     ],
+     "test_2026_median_net": -0.4536531392422809,
+     "test_2026_worst_net": -0.5191145066585525,
+     "test_2026_enter_every_chance": {
+      "trades": 340,
+      "net_return": -0.9375257895436554,
+      "win_rate": 0.29705882352941176,
+      "max_drawdown": 0.9419201947488158,
+      "mean_trade": -0.007844179902200583
+     },
+     "verdict": "FAIL"
+    },
+    "eth_idr": {
+     "validation_2025": [
+      {
+       "trades": 36,
+       "net_return": 0.28316143268136695,
+       "win_rate": 0.5277777777777778,
+       "max_drawdown": 0.13233242740713447,
+       "mean_trade": 0.007606711290976481,
+       "seed": 11,
+       "threshold": 0.5284752214369259
+      },
+      {
+       "trades": 39,
+       "net_return": 0.1950764015542683,
+       "win_rate": 0.48717948717948717,
+       "max_drawdown": 0.1763002289552369,
+       "mean_trade": 0.005245113626173392,
+       "seed": 22,
+       "threshold": 0.5262643318346417
+      },
+      {
+       "trades": 39,
+       "net_return": 0.5236551617143848,
+       "win_rate": 0.5897435897435898,
+       "max_drawdown": 0.10227447704306047,
+       "mean_trade": 0.011499435876988352,
+       "seed": 33,
+       "threshold": 0.5274046824446184
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 29,
+       "net_return": -0.0676389067685117,
+       "win_rate": 0.5172413793103449,
+       "max_drawdown": 0.22606149556765998,
+       "mean_trade": -0.001297663257866855
+      },
+      {
+       "trades": 29,
+       "net_return": -0.010991883323921314,
+       "win_rate": 0.5862068965517241,
+       "max_drawdown": 0.22606149556765998,
+       "mean_trade": 0.0007022388626584414
+      },
+      {
+       "trades": 28,
+       "net_return": -0.08342646866219006,
+       "win_rate": 0.5357142857142857,
+       "max_drawdown": 0.22606149556765998,
+       "mean_trade": -0.0020382790615609348
+      }
+     ],
+     "test_2026_median_net": -0.0676389067685117,
+     "test_2026_worst_net": -0.08342646866219006,
+     "test_2026_enter_every_chance": {
+      "trades": 340,
+      "net_return": -0.9462030968604314,
+      "win_rate": 0.3382352941176471,
+      "max_drawdown": 0.9494943574433063,
+      "mean_trade": -0.00813124937316757
+     },
+     "verdict": "FAIL"
+    },
+    "sol_idr": {
+     "validation_2025": [
+      {
+       "trades": 32,
+       "net_return": 0.7313263235754344,
+       "win_rate": 0.5625,
+       "max_drawdown": 0.10831675634723603,
+       "mean_trade": 0.018471022318798255,
+       "seed": 11,
+       "threshold": 0.5331517472171962
+      },
+      {
+       "trades": 33,
+       "net_return": 1.121958739302003,
+       "win_rate": 0.6060606060606061,
+       "max_drawdown": 0.08841734183055971,
+       "mean_trade": 0.02426556570487048,
+       "seed": 22,
+       "threshold": 0.5334894049456236
+      },
+      {
+       "trades": 30,
+       "net_return": 0.6278739349217359,
+       "win_rate": 0.6333333333333333,
+       "max_drawdown": 0.08841734183055971,
+       "mean_trade": 0.01736112216849461,
+       "seed": 33,
+       "threshold": 0.5356755338564171
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 26,
+       "net_return": -0.08710979419646347,
+       "win_rate": 0.46153846153846156,
+       "max_drawdown": 0.2151085591613887,
+       "mean_trade": -0.0015973943030009275
+      },
+      {
+       "trades": 23,
+       "net_return": -0.11776366963900697,
+       "win_rate": 0.5217391304347826,
+       "max_drawdown": 0.1960275498093429,
+       "mean_trade": -0.0036488783628469052
+      },
+      {
+       "trades": 23,
+       "net_return": -0.03214463908831011,
+       "win_rate": 0.5652173913043478,
+       "max_drawdown": 0.1811224232595533,
+       "mean_trade": 0.00047801972779064035
+      }
+     ],
+     "test_2026_median_net": -0.08710979419646347,
+     "test_2026_worst_net": -0.11776366963900697,
+     "test_2026_enter_every_chance": {
+      "trades": 340,
+      "net_return": -0.9414786548314763,
+      "win_rate": 0.38823529411764707,
+      "max_drawdown": 0.9467537619873359,
+      "mean_trade": -0.007771976116099438
+     },
+     "verdict": "FAIL"
+    }
+   }
+  },
+  "M06_anomaly": {
+   "family": "M06_anomaly",
+   "trials": 4,
+   "chosen": {
+    "horizon": 18,
+    "params": {
+     "contamination": 0.1
+    }
+   },
+   "validation_by_trial": [
+    {
+     "horizon": 6,
+     "params": {
+      "contamination": 0.1
+     },
+     "val_median_net": -0.22879812367013785
+    },
+    {
+     "horizon": 6,
+     "params": {
+      "contamination": 0.2
+     },
+     "val_median_net": -0.22879812367013785
+    },
+    {
+     "horizon": 18,
+     "params": {
+      "contamination": 0.1
+     },
+     "val_median_net": -0.14312888281715297
+    },
+    {
+     "horizon": 18,
+     "params": {
+      "contamination": 0.2
+     },
+     "val_median_net": -0.14312888281715297
+    }
+   ],
+   "pairs": {
+    "btc_idr": {
+     "validation_2025": [
+      {
+       "trades": 41,
+       "net_return": -0.14528585935652094,
+       "win_rate": 0.4634146341463415,
+       "max_drawdown": 0.2203375795473782,
+       "mean_trade": -0.0033269674088684245,
+       "seed": 11,
+       "threshold": -0.37280528158750215
+      },
+      {
+       "trades": 32,
+       "net_return": -0.09317943680330876,
+       "win_rate": 0.4375,
+       "max_drawdown": 0.19051163910970037,
+       "mean_trade": -0.0025906222631965174,
+       "seed": 22,
+       "threshold": -0.3690316010913581
+      },
+      {
+       "trades": 27,
+       "net_return": -0.14312888281715297,
+       "win_rate": 0.4074074074074074,
+       "max_drawdown": 0.2458439858242336,
+       "mean_trade": -0.005223705834508403,
+       "seed": 33,
+       "threshold": -0.36664430845888807
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 20,
+       "net_return": -0.22351385861710815,
+       "win_rate": 0.3,
+       "max_drawdown": 0.245730965179753,
+       "mean_trade": -0.012300548389188537
+      },
+      {
+       "trades": 10,
+       "net_return": -0.09968193090010458,
+       "win_rate": 0.5,
+       "max_drawdown": 0.09977380813699899,
+       "mean_trade": -0.010264988898451288
+      },
+      {
+       "trades": 14,
+       "net_return": -0.27122739672450547,
+       "win_rate": 0.2857142857142857,
+       "max_drawdown": 0.271301767788923,
+       "mean_trade": -0.021978260572259052
+      }
+     ],
+     "test_2026_median_net": -0.22351385861710815,
+     "test_2026_worst_net": -0.27122739672450547,
+     "test_2026_enter_every_chance": {
+      "trades": 113,
+      "net_return": -0.7258911606311493,
+      "win_rate": 0.39823008849557523,
+      "max_drawdown": 0.7404167835879885,
+      "mean_trade": -0.010450361125269345
+     },
+     "verdict": "FAIL"
+    },
+    "eth_idr": {
+     "validation_2025": [
+      {
+       "trades": 22,
+       "net_return": 0.3170876179118105,
+       "win_rate": 0.5,
+       "max_drawdown": 0.12306395450130236,
+       "mean_trade": 0.01512017229628012,
+       "seed": 11,
+       "threshold": -0.36617083194716643
+      },
+      {
+       "trades": 38,
+       "net_return": -0.08494487691188346,
+       "win_rate": 0.39473684210526316,
+       "max_drawdown": 0.3383788314531979,
+       "mean_trade": 0.0009421324983606413,
+       "seed": 22,
+       "threshold": -0.371196032546372
+      },
+      {
+       "trades": 35,
+       "net_return": -0.18652739198942658,
+       "win_rate": 0.4,
+       "max_drawdown": 0.352733753124417,
+       "mean_trade": -0.0016781103308569222,
+       "seed": 33,
+       "threshold": -0.3686876190811277
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 9,
+       "net_return": -0.2653359066109149,
+       "win_rate": 0.2222222222222222,
+       "max_drawdown": 0.2653359066109149,
+       "mean_trade": -0.031824018279508474
+      },
+      {
+       "trades": 28,
+       "net_return": -0.41619913966877553,
+       "win_rate": 0.25,
+       "max_drawdown": 0.47611940894775573,
+       "mean_trade": -0.01829667200445296
+      },
+      {
+       "trades": 30,
+       "net_return": -0.2755777215387366,
+       "win_rate": 0.3,
+       "max_drawdown": 0.307060838988081,
+       "mean_trade": -0.010225507817602104
+      }
+     ],
+     "test_2026_median_net": -0.2755777215387366,
+     "test_2026_worst_net": -0.41619913966877553,
+     "test_2026_enter_every_chance": {
+      "trades": 113,
+      "net_return": -0.7584299950133109,
+      "win_rate": 0.40707964601769914,
+      "max_drawdown": 0.776318612009956,
+      "mean_trade": -0.011099769264719526
+     },
+     "verdict": "FAIL"
+    },
+    "sol_idr": {
+     "validation_2025": [
+      {
+       "trades": 53,
+       "net_return": -0.36363580286523933,
+       "win_rate": 0.41509433962264153,
+       "max_drawdown": 0.45236437493300485,
+       "mean_trade": -0.005420789989825926,
+       "seed": 11,
+       "threshold": -0.3694928124768043
+      },
+      {
+       "trades": 52,
+       "net_return": -0.10139873074992223,
+       "win_rate": 0.5192307692307693,
+       "max_drawdown": 0.40260565082872757,
+       "mean_trade": 0.001276216385559865,
+       "seed": 22,
+       "threshold": -0.3719265630138615
+      },
+      {
+       "trades": 56,
+       "net_return": -0.26593642679089546,
+       "win_rate": 0.48214285714285715,
+       "max_drawdown": 0.4343423766411435,
+       "mean_trade": -0.0027202618383231248,
+       "seed": 33,
+       "threshold": -0.3722802047224041
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 19,
+       "net_return": -0.31319471395290444,
+       "win_rate": 0.3684210526315789,
+       "max_drawdown": 0.33459557949115193,
+       "mean_trade": -0.01881272111797296
+      },
+      {
+       "trades": 24,
+       "net_return": -0.31636578320084574,
+       "win_rate": 0.375,
+       "max_drawdown": 0.3287245165783751,
+       "mean_trade": -0.015016368802343744
+      },
+      {
+       "trades": 22,
+       "net_return": -0.4656892252473803,
+       "win_rate": 0.3181818181818182,
+       "max_drawdown": 0.47534849074878627,
+       "mean_trade": -0.026972856062568842
+      }
+     ],
+     "test_2026_median_net": -0.31636578320084574,
+     "test_2026_worst_net": -0.4656892252473803,
+     "test_2026_enter_every_chance": {
+      "trades": 113,
+      "net_return": -0.7434952377451967,
+      "win_rate": 0.39823008849557523,
+      "max_drawdown": 0.7689710463191888,
+      "mean_trade": -0.010222628660728511
+     },
+     "verdict": "FAIL"
+    }
+   }
+  },
+  "D01_mlp": {
+   "family": "D01_mlp",
+   "trials": 2,
+   "chosen": {
+    "horizon": 6,
+    "params": {
+     "width": 32,
+     "dropout": 0.2,
+     "lr": 0.001
+    }
+   },
+   "validation_by_trial": [
+    {
+     "horizon": 6,
+     "params": {
+      "width": 32,
+      "dropout": 0.2,
+      "lr": 0.001
+     },
+     "val_median_net": 0.1657388785041256
+    },
+    {
+     "horizon": 18,
+     "params": {
+      "width": 32,
+      "dropout": 0.2,
+      "lr": 0.001
+     },
+     "val_median_net": 0.03612615794327856
+    }
+   ],
+   "pairs": {
+    "btc_idr": {
+     "validation_2025": [
+      {
+       "trades": 43,
+       "net_return": -0.1102364004748746,
+       "win_rate": 0.5348837209302325,
+       "max_drawdown": 0.2621070016683543,
+       "mean_trade": -0.002269664365867381,
+       "seed": 11,
+       "threshold": 0.46933647990226746
+      },
+      {
+       "trades": 38,
+       "net_return": -0.2817274964564356,
+       "win_rate": 0.4473684210526316,
+       "max_drawdown": 0.30654215366684345,
+       "mean_trade": -0.008254401783783134,
+       "seed": 22,
+       "threshold": 0.4622558653354645
+      },
+      {
+       "trades": 44,
+       "net_return": -0.18973053953179564,
+       "win_rate": 0.45454545454545453,
+       "max_drawdown": 0.3048034168895657,
+       "mean_trade": -0.004337517952727072,
+       "seed": 33,
+       "threshold": 0.4766237437725067
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 39,
+       "net_return": -0.3087401343861871,
+       "win_rate": 0.4358974358974359,
+       "max_drawdown": 0.32337102657661543,
+       "mean_trade": -0.008732693989035529
+      },
+      {
+       "trades": 41,
+       "net_return": -0.39864063516968395,
+       "win_rate": 0.4146341463414634,
+       "max_drawdown": 0.4260319396560278,
+       "mean_trade": -0.011581306853456593
+      },
+      {
+       "trades": 60,
+       "net_return": -0.4813076671921851,
+       "win_rate": 0.36666666666666664,
+       "max_drawdown": 0.4951649739743358,
+       "mean_trade": -0.010365332235658747
+      }
+     ],
+     "test_2026_median_net": -0.39864063516968395,
+     "test_2026_worst_net": -0.4813076671921851,
+     "test_2026_enter_every_chance": {
+      "trades": 329,
+      "net_return": -0.9338576533304084,
+      "win_rate": 0.2826747720364742,
+      "max_drawdown": 0.93816147390238,
+      "mean_trade": -0.00791695440507999
+     },
+     "verdict": "FAIL"
+    },
+    "eth_idr": {
+     "validation_2025": [
+      {
+       "trades": 29,
+       "net_return": 0.013422467204456057,
+       "win_rate": 0.4827586206896552,
+       "max_drawdown": 0.16509425417541723,
+       "mean_trade": 0.0010606979851109845,
+       "seed": 11,
+       "threshold": 0.4913865327835083
+      },
+      {
+       "trades": 35,
+       "net_return": 0.1657388785041256,
+       "win_rate": 0.5428571428571428,
+       "max_drawdown": 0.17935473428876336,
+       "mean_trade": 0.005180339915599928,
+       "seed": 22,
+       "threshold": 0.47763410210609436
+      },
+      {
+       "trades": 36,
+       "net_return": 0.7429241906428772,
+       "win_rate": 0.6111111111111112,
+       "max_drawdown": 0.092771324567961,
+       "mean_trade": 0.016278607655252922,
+       "seed": 33,
+       "threshold": 0.5374469757080078
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 10,
+       "net_return": 0.05016022586963942,
+       "win_rate": 0.6,
+       "max_drawdown": 0.10285439415524766,
+       "mean_trade": 0.006084056190570264
+      },
+      {
+       "trades": 12,
+       "net_return": -0.21293756029324185,
+       "win_rate": 0.3333333333333333,
+       "max_drawdown": 0.21293756029324185,
+       "mean_trade": -0.018341574312369723
+      },
+      {
+       "trades": 10,
+       "net_return": -0.1167430822132337,
+       "win_rate": 0.4,
+       "max_drawdown": 0.1610926865711716,
+       "mean_trade": -0.010184292124851835
+      }
+     ],
+     "test_2026_median_net": -0.1167430822132337,
+     "test_2026_worst_net": -0.21293756029324185,
+     "test_2026_enter_every_chance": {
+      "trades": 329,
+      "net_return": -0.9443569165107383,
+      "win_rate": 0.3373860182370821,
+      "max_drawdown": 0.9483172129902807,
+      "mean_trade": -0.008250401281054875
+     },
+     "verdict": "FAIL"
+    },
+    "sol_idr": {
+     "validation_2025": [
+      {
+       "trades": 36,
+       "net_return": 0.24464206565836122,
+       "win_rate": 0.5,
+       "max_drawdown": 0.1506950043510369,
+       "mean_trade": 0.007245335076983639,
+       "seed": 11,
+       "threshold": 0.5047121047973633
+      },
+      {
+       "trades": 35,
+       "net_return": 0.6100716870118867,
+       "win_rate": 0.6,
+       "max_drawdown": 0.11705733648314809,
+       "mean_trade": 0.014957708570748192,
+       "seed": 22,
+       "threshold": 0.5432066321372986
+      },
+      {
+       "trades": 61,
+       "net_return": 0.3301608969690306,
+       "win_rate": 0.4918032786885246,
+       "max_drawdown": 0.20966205449358744,
+       "mean_trade": 0.005718409341246628,
+       "seed": 33,
+       "threshold": 0.5032675266265869
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 22,
+       "net_return": 0.046752723941275276,
+       "win_rate": 0.6818181818181818,
+       "max_drawdown": 0.21048870620600246,
+       "mean_trade": 0.004298276302445932
+      },
+      {
+       "trades": 19,
+       "net_return": -0.05107303283439235,
+       "win_rate": 0.5263157894736842,
+       "max_drawdown": 0.21007996178256538,
+       "mean_trade": -0.0003876594928269715
+      },
+      {
+       "trades": 40,
+       "net_return": -0.11522690649035283,
+       "win_rate": 0.575,
+       "max_drawdown": 0.25390250076003507,
+       "mean_trade": -0.0016681372232032116
+      }
+     ],
+     "test_2026_median_net": -0.05107303283439235,
+     "test_2026_worst_net": -0.11522690649035283,
+     "test_2026_enter_every_chance": {
+      "trades": 329,
+      "net_return": -0.9420409986978363,
+      "win_rate": 0.3738601823708207,
+      "max_drawdown": 0.9447493045821692,
+      "mean_trade": -0.008055274939066
+     },
+     "verdict": "FAIL"
+    }
+   }
+  },
+  "D02_tcn": {
+   "family": "D02_tcn",
+   "trials": 2,
+   "chosen": {
+    "horizon": 18,
+    "params": {
+     "width": 32,
+     "dropout": 0.2,
+     "lr": 0.001
+    }
+   },
+   "validation_by_trial": [
+    {
+     "horizon": 6,
+     "params": {
+      "width": 32,
+      "dropout": 0.2,
+      "lr": 0.001
+     },
+     "val_median_net": -0.18329121387571212
+    },
+    {
+     "horizon": 18,
+     "params": {
+      "width": 32,
+      "dropout": 0.2,
+      "lr": 0.001
+     },
+     "val_median_net": 0.009185289113825545
+    }
+   ],
+   "pairs": {
+    "btc_idr": {
+     "validation_2025": [
+      {
+       "trades": 27,
+       "net_return": -0.11860183840765393,
+       "win_rate": 0.3333333333333333,
+       "max_drawdown": 0.18239067728092329,
+       "mean_trade": -0.004266166260210213,
+       "seed": 11,
+       "threshold": 0.4524334967136383
+      },
+      {
+       "trades": 37,
+       "net_return": -0.08305853518794404,
+       "win_rate": 0.3783783783783784,
+       "max_drawdown": 0.136579115633652,
+       "mean_trade": -0.0018446899320265385,
+       "seed": 22,
+       "threshold": 0.4792810082435608
+      },
+      {
+       "trades": 31,
+       "net_return": 0.08787517115109478,
+       "win_rate": 0.5806451612903226,
+       "max_drawdown": 0.12084612191813981,
+       "mean_trade": 0.0031867517097417084,
+       "seed": 33,
+       "threshold": 0.4682130515575409
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 27,
+       "net_return": -0.21301041957511158,
+       "win_rate": 0.4074074074074074,
+       "max_drawdown": 0.32655045207512234,
+       "mean_trade": -0.007903955033565179
+      },
+      {
+       "trades": 51,
+       "net_return": -0.4383162348326184,
+       "win_rate": 0.3333333333333333,
+       "max_drawdown": 0.4687280740234955,
+       "mean_trade": -0.010092694453606771
+      },
+      {
+       "trades": 30,
+       "net_return": -0.335445080946964,
+       "win_rate": 0.3,
+       "max_drawdown": 0.3612064270913321,
+       "mean_trade": -0.012659483331382308
+      }
+     ],
+     "test_2026_median_net": -0.335445080946964,
+     "test_2026_worst_net": -0.4383162348326184,
+     "test_2026_enter_every_chance": {
+      "trades": 109,
+      "net_return": -0.7414180628758911,
+      "win_rate": 0.30275229357798167,
+      "max_drawdown": 0.7456939250616776,
+      "mean_trade": -0.011696320901417949
+     },
+     "verdict": "FAIL"
+    },
+    "eth_idr": {
+     "validation_2025": [
+      {
+       "trades": 41,
+       "net_return": 0.009185289113825545,
+       "win_rate": 0.4878048780487805,
+       "max_drawdown": 0.17746536891065534,
+       "mean_trade": 0.0014334347866720924,
+       "seed": 11,
+       "threshold": 0.478539377450943
+      },
+      {
+       "trades": 23,
+       "net_return": 0.4742253521895381,
+       "win_rate": 0.6086956521739131,
+       "max_drawdown": 0.1560958311549283,
+       "mean_trade": 0.019181216227716676,
+       "seed": 22,
+       "threshold": 0.5959776639938354
+      },
+      {
+       "trades": 61,
+       "net_return": 0.06286083710161083,
+       "win_rate": 0.4262295081967213,
+       "max_drawdown": 0.2809513164832247,
+       "mean_trade": 0.0024890903853079195,
+       "seed": 33,
+       "threshold": 0.4787212312221527
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 10,
+       "net_return": -0.1122183714068028,
+       "win_rate": 0.7,
+       "max_drawdown": 0.1918117488491895,
+       "mean_trade": -0.008893770498759146
+      },
+      {
+       "trades": 34,
+       "net_return": -0.2128370505020648,
+       "win_rate": 0.5294117647058824,
+       "max_drawdown": 0.2948855907250566,
+       "mean_trade": -0.005988485377545215
+      },
+      {
+       "trades": 19,
+       "net_return": -0.3527620832781351,
+       "win_rate": 0.3157894736842105,
+       "max_drawdown": 0.3743644772514847,
+       "mean_trade": -0.020710053183067675
+      }
+     ],
+     "test_2026_median_net": -0.2128370505020648,
+     "test_2026_worst_net": -0.3527620832781351,
+     "test_2026_enter_every_chance": {
+      "trades": 109,
+      "net_return": -0.7717820225193482,
+      "win_rate": 0.3394495412844037,
+      "max_drawdown": 0.777147046202259,
+      "mean_trade": -0.01232006248412208
+     },
+     "verdict": "FAIL"
+    },
+    "sol_idr": {
+     "validation_2025": [
+      {
+       "trades": 80,
+       "net_return": -0.14867302832848073,
+       "win_rate": 0.4875,
+       "max_drawdown": 0.5078771329929934,
+       "mean_trade": -4.986575686489886e-05,
+       "seed": 11,
+       "threshold": 0.45145130157470703
+      },
+      {
+       "trades": 20,
+       "net_return": -0.19716620708608568,
+       "win_rate": 0.45,
+       "max_drawdown": 0.2991777973766371,
+       "mean_trade": -0.009488853098410766,
+       "seed": 22,
+       "threshold": 0.47682368755340576
+      },
+      {
+       "trades": 20,
+       "net_return": 0.044576404050530094,
+       "win_rate": 0.4,
+       "max_drawdown": 0.10211103949575495,
+       "mean_trade": 0.0038991090687235776,
+       "seed": 33,
+       "threshold": 0.477001816034317
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 38,
+       "net_return": -0.43300903592256856,
+       "win_rate": 0.42105263157894735,
+       "max_drawdown": 0.4840065232061659,
+       "mean_trade": -0.012324057515447594
+      },
+      {
+       "trades": 7,
+       "net_return": 0.04571752325252243,
+       "win_rate": 0.5714285714285714,
+       "max_drawdown": 0.13784028441121932,
+       "mean_trade": 0.00831679809870681
+      },
+      {
+       "trades": 10,
+       "net_return": 0.018151293420700654,
+       "win_rate": 0.4,
+       "max_drawdown": 0.09406049707568132,
+       "mean_trade": 0.0026938801265246393
+      }
+     ],
+     "test_2026_median_net": 0.018151293420700654,
+     "test_2026_worst_net": -0.43300903592256856,
+     "test_2026_enter_every_chance": {
+      "trades": 109,
+      "net_return": -0.7744735123657018,
+      "win_rate": 0.3853211009174312,
+      "max_drawdown": 0.7857021461853916,
+      "mean_trade": -0.01222956417061854
+     },
+     "verdict": "FAIL"
+    }
+   }
+  },
+  "D03_resnet_lstm": {
+   "family": "D03_resnet_lstm",
+   "trials": 2,
+   "chosen": {
+    "horizon": 6,
+    "params": {
+     "width": 32,
+     "dropout": 0.2,
+     "lr": 0.001
+    }
+   },
+   "validation_by_trial": [
+    {
+     "horizon": 6,
+     "params": {
+      "width": 32,
+      "dropout": 0.2,
+      "lr": 0.001
+     },
+     "val_median_net": 0.08220317657075538
+    },
+    {
+     "horizon": 18,
+     "params": {
+      "width": 32,
+      "dropout": 0.2,
+      "lr": 0.001
+     },
+     "val_median_net": -0.010537116212871789
+    }
+   ],
+   "pairs": {
+    "btc_idr": {
+     "validation_2025": [
+      {
+       "trades": 50,
+       "net_return": -0.09966166340709304,
+       "win_rate": 0.54,
+       "max_drawdown": 0.23187094752730708,
+       "mean_trade": -0.0016490202381783047,
+       "seed": 11,
+       "threshold": 0.45375728607177734
+      },
+      {
+       "trades": 29,
+       "net_return": -0.023933831910913805,
+       "win_rate": 0.4827586206896552,
+       "max_drawdown": 0.15212886651079527,
+       "mean_trade": -0.00033339297142324204,
+       "seed": 22,
+       "threshold": 0.4336359202861786
+      },
+      {
+       "trades": 25,
+       "net_return": 0.08220317657075538,
+       "win_rate": 0.6,
+       "max_drawdown": 0.13073271852793733,
+       "mean_trade": 0.003707328481345935,
+       "seed": 33,
+       "threshold": 0.4858340620994568
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 53,
+       "net_return": -0.4013230323149337,
+       "win_rate": 0.3584905660377358,
+       "max_drawdown": 0.4013230323149337,
+       "mean_trade": -0.009183995989815525
+      },
+      {
+       "trades": 27,
+       "net_return": -0.23626509246902505,
+       "win_rate": 0.2962962962962963,
+       "max_drawdown": 0.279402803328921,
+       "mean_trade": -0.008929215964991636
+      },
+      {
+       "trades": 36,
+       "net_return": -0.25558702737472894,
+       "win_rate": 0.3888888888888889,
+       "max_drawdown": 0.25558702737472894,
+       "mean_trade": -0.007581273057087961
+      }
+     ],
+     "test_2026_median_net": -0.25558702737472894,
+     "test_2026_worst_net": -0.4013230323149337,
+     "test_2026_enter_every_chance": {
+      "trades": 329,
+      "net_return": -0.9338576533304084,
+      "win_rate": 0.2826747720364742,
+      "max_drawdown": 0.93816147390238,
+      "mean_trade": -0.00791695440507999
+     },
+     "verdict": "FAIL"
+    },
+    "eth_idr": {
+     "validation_2025": [
+      {
+       "trades": 27,
+       "net_return": -0.256262184538834,
+       "win_rate": 0.37037037037037035,
+       "max_drawdown": 0.256262184538834,
+       "mean_trade": -0.010027748701827157,
+       "seed": 11,
+       "threshold": 0.4634929895401001
+      },
+      {
+       "trades": 27,
+       "net_return": 0.1797742771481623,
+       "win_rate": 0.6296296296296297,
+       "max_drawdown": 0.17947717472208558,
+       "mean_trade": 0.0072044957791276695,
+       "seed": 22,
+       "threshold": 0.4353596568107605
+      },
+      {
+       "trades": 24,
+       "net_return": 0.1225357580190174,
+       "win_rate": 0.4166666666666667,
+       "max_drawdown": 0.1458175173246392,
+       "mean_trade": 0.006341401048183995,
+       "seed": 33,
+       "threshold": 0.46096518635749817
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 8,
+       "net_return": -0.2235464461875606,
+       "win_rate": 0.25,
+       "max_drawdown": 0.2235464461875606,
+       "mean_trade": -0.03008793977199109
+      },
+      {
+       "trades": 8,
+       "net_return": -0.0893204508535258,
+       "win_rate": 0.375,
+       "max_drawdown": 0.14152625608308456,
+       "mean_trade": -0.010264604507371516
+      },
+      {
+       "trades": 14,
+       "net_return": -0.06817586338559412,
+       "win_rate": 0.42857142857142855,
+       "max_drawdown": 0.1970158520103883,
+       "mean_trade": -0.0038987877391830073
+      }
+     ],
+     "test_2026_median_net": -0.0893204508535258,
+     "test_2026_worst_net": -0.2235464461875606,
+     "test_2026_enter_every_chance": {
+      "trades": 329,
+      "net_return": -0.9443569165107383,
+      "win_rate": 0.3373860182370821,
+      "max_drawdown": 0.9483172129902807,
+      "mean_trade": -0.008250401281054875
+     },
+     "verdict": "FAIL"
+    },
+    "sol_idr": {
+     "validation_2025": [
+      {
+       "trades": 29,
+       "net_return": 0.30965990206563543,
+       "win_rate": 0.4827586206896552,
+       "max_drawdown": 0.10682312131871896,
+       "mean_trade": 0.010914729001253707,
+       "seed": 11,
+       "threshold": 0.5375121831893921
+      },
+      {
+       "trades": 28,
+       "net_return": 0.4579518155985276,
+       "win_rate": 0.5357142857142857,
+       "max_drawdown": 0.13785391964818483,
+       "mean_trade": 0.015234531969458525,
+       "seed": 22,
+       "threshold": 0.47070565819740295
+      },
+      {
+       "trades": 29,
+       "net_return": -0.11130489292872203,
+       "win_rate": 0.41379310344827586,
+       "max_drawdown": 0.28598144158547434,
+       "mean_trade": -0.0026504954631525047,
+       "seed": 33,
+       "threshold": 0.4377000033855438
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 18,
+       "net_return": -0.17396993429925423,
+       "win_rate": 0.5555555555555556,
+       "max_drawdown": 0.1890589093452364,
+       "mean_trade": -0.009589739112028785
+      },
+      {
+       "trades": 17,
+       "net_return": 0.17540415507303675,
+       "win_rate": 0.5294117647058824,
+       "max_drawdown": 0.06544961872682087,
+       "mean_trade": 0.010296927302128911
+      },
+      {
+       "trades": 14,
+       "net_return": 0.32636658586713274,
+       "win_rate": 0.6428571428571429,
+       "max_drawdown": 0.04917143898688192,
+       "mean_trade": 0.02125351181902078
+      }
+     ],
+     "test_2026_median_net": 0.17540415507303675,
+     "test_2026_worst_net": -0.17396993429925423,
+     "test_2026_enter_every_chance": {
+      "trades": 329,
+      "net_return": -0.9420409986978363,
+      "win_rate": 0.3738601823708207,
+      "max_drawdown": 0.9447493045821692,
+      "mean_trade": -0.008055274939066
+     },
+     "verdict": "FAIL"
+    }
+   }
+  },
+  "D04_itransformer": {
+   "family": "D04_itransformer",
+   "trials": 2,
+   "chosen": {
+    "horizon": 18,
+    "params": {
+     "width": 32,
+     "dropout": 0.2,
+     "lr": 0.0005
+    }
+   },
+   "validation_by_trial": [
+    {
+     "horizon": 6,
+     "params": {
+      "width": 32,
+      "dropout": 0.2,
+      "lr": 0.0005
+     },
+     "val_median_net": -0.19468711184196485
+    },
+    {
+     "horizon": 18,
+     "params": {
+      "width": 32,
+      "dropout": 0.2,
+      "lr": 0.0005
+     },
+     "val_median_net": 0.16909603219926161
+    }
+   ],
+   "pairs": {
+    "btc_idr": {
+     "validation_2025": [
+      {
+       "trades": 20,
+       "net_return": 0.22579402608419818,
+       "win_rate": 0.6,
+       "max_drawdown": 0.06105756469450763,
+       "mean_trade": 0.010618905521215272,
+       "seed": 11,
+       "threshold": 0.5532252192497253
+      },
+      {
+       "trades": 25,
+       "net_return": -0.05022925760327712,
+       "win_rate": 0.6,
+       "max_drawdown": 0.21149356876902303,
+       "mean_trade": -0.001497283878540623,
+       "seed": 22,
+       "threshold": 0.5453253984451294
+      },
+      {
+       "trades": 21,
+       "net_return": 0.08335913908821224,
+       "win_rate": 0.5714285714285714,
+       "max_drawdown": 0.1141307136779578,
+       "mean_trade": 0.004310054296117945,
+       "seed": 33,
+       "threshold": 0.5827038288116455
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 26,
+       "net_return": -0.33457760425227023,
+       "win_rate": 0.23076923076923078,
+       "max_drawdown": 0.33457760425227023,
+       "mean_trade": -0.01490746829923121
+      },
+      {
+       "trades": 33,
+       "net_return": -0.2699557333220489,
+       "win_rate": 0.36363636363636365,
+       "max_drawdown": 0.2699557333220489,
+       "mean_trade": -0.00903141327724718
+      },
+      {
+       "trades": 33,
+       "net_return": -0.43706817812955157,
+       "win_rate": 0.24242424242424243,
+       "max_drawdown": 0.4576362533569195,
+       "mean_trade": -0.015348574319403601
+      }
+     ],
+     "test_2026_median_net": -0.33457760425227023,
+     "test_2026_worst_net": -0.43706817812955157,
+     "test_2026_enter_every_chance": {
+      "trades": 109,
+      "net_return": -0.7414180628758911,
+      "win_rate": 0.30275229357798167,
+      "max_drawdown": 0.7456939250616776,
+      "mean_trade": -0.011696320901417949
+     },
+     "verdict": "FAIL"
+    },
+    "eth_idr": {
+     "validation_2025": [
+      {
+       "trades": 49,
+       "net_return": 0.3201897198727093,
+       "win_rate": 0.5306122448979592,
+       "max_drawdown": 0.3505462821638652,
+       "mean_trade": 0.007604595836303886,
+       "seed": 11,
+       "threshold": 0.5379658341407776
+      },
+      {
+       "trades": 35,
+       "net_return": 0.2893946089354862,
+       "win_rate": 0.6,
+       "max_drawdown": 0.21140648074461754,
+       "mean_trade": 0.008737692013412238,
+       "seed": 22,
+       "threshold": 0.5572533011436462
+      },
+      {
+       "trades": 21,
+       "net_return": 0.11672778612478063,
+       "win_rate": 0.38095238095238093,
+       "max_drawdown": 0.1797586602542911,
+       "mean_trade": 0.008140061827536762,
+       "seed": 33,
+       "threshold": 0.5936259031295776
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 53,
+       "net_return": -0.5611914536056153,
+       "win_rate": 0.3584905660377358,
+       "max_drawdown": 0.5611914536056153,
+       "mean_trade": -0.014506118863320325
+      },
+      {
+       "trades": 39,
+       "net_return": -0.32798914531149903,
+       "win_rate": 0.38461538461538464,
+       "max_drawdown": 0.33443658431625856,
+       "mean_trade": -0.0092847347340957
+      },
+      {
+       "trades": 23,
+       "net_return": -0.10669062159780696,
+       "win_rate": 0.5217391304347826,
+       "max_drawdown": 0.24430205293485074,
+       "mean_trade": -0.0028092760070439625
+      }
+     ],
+     "test_2026_median_net": -0.32798914531149903,
+     "test_2026_worst_net": -0.5611914536056153,
+     "test_2026_enter_every_chance": {
+      "trades": 109,
+      "net_return": -0.7717820225193482,
+      "win_rate": 0.3394495412844037,
+      "max_drawdown": 0.777147046202259,
+      "mean_trade": -0.01232006248412208
+     },
+     "verdict": "FAIL"
+    },
+    "sol_idr": {
+     "validation_2025": [
+      {
+       "trades": 44,
+       "net_return": 0.1585658953081197,
+       "win_rate": 0.45454545454545453,
+       "max_drawdown": 0.4045814264094152,
+       "mean_trade": 0.005843228271518942,
+       "seed": 11,
+       "threshold": 0.5666391253471375
+      },
+      {
+       "trades": 48,
+       "net_return": 0.16909603219926161,
+       "win_rate": 0.5625,
+       "max_drawdown": 0.342593077954515,
+       "mean_trade": 0.00613836346649578,
+       "seed": 22,
+       "threshold": 0.5387930870056152
+      },
+      {
+       "trades": 40,
+       "net_return": 0.1705583101918675,
+       "win_rate": 0.525,
+       "max_drawdown": 0.395278906525257,
+       "mean_trade": 0.006867208893120008,
+       "seed": 33,
+       "threshold": 0.5712281465530396
+      }
+     ],
+     "test_2026": [
+      {
+       "trades": 42,
+       "net_return": -0.4724777545846033,
+       "win_rate": 0.47619047619047616,
+       "max_drawdown": 0.4724777545846033,
+       "mean_trade": -0.012210786247419947
+      },
+      {
+       "trades": 36,
+       "net_return": -0.5084358855187577,
+       "win_rate": 0.3333333333333333,
+       "max_drawdown": 0.5084358855187577,
+       "mean_trade": -0.017623614683662945
+      },
+      {
+       "trades": 27,
+       "net_return": -0.33352291984337,
+       "win_rate": 0.37037037037037035,
+       "max_drawdown": 0.35533123800046484,
+       "mean_trade": -0.013018258628583886
+      }
+     ],
+     "test_2026_median_net": -0.4724777545846033,
+     "test_2026_worst_net": -0.5084358855187577,
+     "test_2026_enter_every_chance": {
+      "trades": 109,
+      "net_return": -0.7744735123657018,
+      "win_rate": 0.3853211009174312,
+      "max_drawdown": 0.7857021461853916,
+      "mean_trade": -0.01222956417061854
+     },
+     "verdict": "FAIL"
+    }
+   }
+  }
+ },
+ "c02_meta_label": null
+}
