@@ -534,7 +534,7 @@ function Race({ crew, now, focus, onFocus }: { crew: Agent[]; now: number; focus
                   <span className="pg-race-zero" />
                   {change != null && (
                     <span className={`pg-race-bar ${change >= 0 ? "is-up" : "is-down"}`}
-                      style={change >= 0 ? { left: "50%", width: `${share}%` } : { right: "50%", width: `${share}%` }} />
+                      style={{ transform: `scaleX(${(share / 50).toFixed(4)})` }} />
                   )}
                 </span>
                 <span className={`pg-race-value ${change != null && change > 0 ? "is-up" : change != null && change < 0 ? "is-down" : ""}`}>
