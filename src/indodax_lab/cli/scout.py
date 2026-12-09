@@ -1,8 +1,9 @@
-"""Scout service: public Indodax pairs and daily candles -> one watchlist report per run.
+"""Scout service: Indodax pairs and daily candles + CoinGecko market caps -> one report per run.
 
-Credential-free and Research only: it reads public endpoints, stores every response's bytes before
-parsing (scout/wire), and writes immutable reports (scout/reports) that the console reads. It never
-creates an order, a candidate or an agent.
+Credential-free and Research only: it reads public endpoints (Indodax; CoinGecko's keyless public
+API, data attributed to CoinGecko), stores every response's bytes before parsing (scout/wire), and
+writes immutable reports (scout/reports) that the console reads. It never creates an order, a
+candidate or an agent. If CoinGecko cannot be read the run fails and the last report stays.
 
     python -m indodax_lab.cli.scout --research-root <root> run --once
 """
@@ -23,7 +24,9 @@ from indodax_lab.data.wire_store import WireStore
 from indodax_lab.universe.scout import MAJORS, PEGGED, DailyBar, scout, write_report
 
 PAIRS_ENDPOINT = "https://indodax.com/api/pairs"
+COINGECKO = "https://api.coingecko.com/api/v3"
 LOOKBACK = timedelta(days=130)
+COINGECKO_PAUSE_SECONDS = 6.0  # the keyless API allows a handful of calls a minute
 
 
 def fetch_pairs(transport: Any, wire_root: Path, now: datetime) -> list[dict[str, Any]]:
@@ -40,6 +43,49 @@ def fetch_pairs(transport: Any, wire_root: Path, now: datetime) -> list[dict[str
     return [row for row in rows if isinstance(row, dict) and row.get("ticker_id")]
 
 
+def _coingecko(transport: Any, wire: Path, name: str, path: str, params: dict[str, Any],
+               pause: float) -> Any:
+    """One CoinGecko call: bytes saved first; one retry after a rate limit, then fail the run."""
+    for attempt in range(2):
+        time.sleep(pause)
+        response = transport.get(f"{COINGECKO}{path}", params=params, timeout=30)
+        wire.mkdir(parents=True, exist_ok=True)
+        (wire / f"{name}-{attempt}.json").write_bytes(response.body)
+        if response.status_code == 429 and attempt == 0:
+            time.sleep(60 if pause else 0)
+            continue
+        if not 200 <= response.status_code < 300:
+            raise RuntimeError(f"COINGECKO_HTTP_{response.status_code}:{path}")
+        return json.loads(response.body)
+    raise RuntimeError(f"COINGECKO_RATE_LIMITED:{path}")
+
+
+def fetch_market(transport: Any, wire_root: Path, now: datetime, pairs: list[dict[str, Any]],
+                 pause: float) -> dict[str, dict[str, Any]]:
+    """Market data by Indodax pair, using the CoinGecko id Indodax itself publishes per pair."""
+    wire = wire_root / "coingecko" / now.strftime("%Y%m%dT%H%M%SZ")
+    coin_of = {row["ticker_id"]: str(row["coingecko_id"]) for row in pairs
+               if wanted(row) and row.get("coingecko_id")}
+    ids = sorted(set(coin_of.values()))
+    rows: dict[str, dict[str, Any]] = {}
+    for start in range(0, len(ids), 250):
+        chunk = ids[start:start + 250]
+        for row in _coingecko(transport, wire, f"markets-{start // 250}", "/coins/markets",
+                              {"vs_currency": "usd", "ids": ",".join(chunk), "per_page": 250},
+                              pause):
+            rows[row["id"]] = row
+    out = {}
+    for pair, coin in coin_of.items():
+        row = rows.get(coin)
+        if row and row.get("market_cap"):
+            out[pair] = {"coin_id": coin, "market_cap_usd": row["market_cap"],
+                         "fdv_usd": row.get("fully_diluted_valuation"),
+                         "volume_24h_usd": row.get("total_volume"),
+                         "ath_change_pct": row.get("ath_change_percentage"),
+                         "market_cap_rank": row.get("market_cap_rank")}
+    return out
+
+
 def wanted(row: dict[str, Any]) -> bool:
     coin = str(row.get("traded_currency", "")).lower()
     if row.get("ticker_id") == "btc_idr":
@@ -50,12 +96,13 @@ def wanted(row: dict[str, Any]) -> bool:
 
 def run_once(
     root: Path, *, transport: Any = None, clock: Callable[[], datetime] = lambda: datetime.now(UTC),
-    pause_seconds: float = 0.3,
+    pause_seconds: float = 0.3, coingecko_pause_seconds: float = COINGECKO_PAUSE_SECONDS,
 ) -> Path:
     transport = transport or UrllibTransport()
     scout_root = Path(root) / "scout"
     now = clock()
     pairs = fetch_pairs(transport, scout_root / "wire", now)
+    market = fetch_market(transport, scout_root / "wire", now, pairs, coingecko_pause_seconds)
     client = IndodaxCandleClient(transport=transport, wire_store=WireStore(scout_root / "wire"))
     bars: dict[str, list[DailyBar]] = {}
     failed = 0
@@ -72,11 +119,12 @@ def run_once(
         except Exception:  # one coin's failure is counted, never fatal to the watchlist
             failed += 1
         time.sleep(pause_seconds)
-    report = scout(pairs, bars, now)
+    report = scout(pairs, bars, now, market)
     report["universe"]["fetch_failed"] = failed
+    report["sources"] = {"market": "CoinGecko public API (coingecko.com)", "bars": "Indodax"}
     report["notice"] = (
-        "Watchlist, not a buy signal. Ranks altcoins by closed daily bars (momentum, volume, trend,"
-        " liquidity). Market cap is not measured: no cap source is approved yet."
+        "Watchlist, not a buy signal. Ranks Indodax small caps (< USD 1 bn) by size, momentum,"
+        " float, volume/market cap and trend; picks are scored forward against BTC."
     )
     return write_report(scout_root, report)
 

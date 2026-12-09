@@ -1,12 +1,22 @@
-"""Scout: rank Indodax altcoins by closed daily bars into a watchlist. Research only, no signal.
+"""Scout: rank Indodax small caps into a watchlist, the way crypto screeners do. Research only.
 
-Pure scoring (no network, clock or filesystem) plus an append-only report store. Policy `scout_v1`
+Pure scoring (no network, clock or filesystem) plus an append-only report store. Policy `scout_v2`
 is a fixed set of numbers chosen before any result was seen; changing one is a new version.
+
+What it borrows, and from where (docs/decisions/CR-SCOUT-01-altcoin-watchlist.md):
+- size and momentum: the two crypto return factors of Liu, Tsyvinski & Wu, "Common Risk Factors in
+  Cryptocurrency" (2019); time-series momentum (Han, Kang & Ryu) for the trend attribute;
+- float (market cap / FDV): low-float tokens carry unlock supply (CoinGecko low-float study 2024;
+  Keyrock, 16,000+ unlocks); screeners prefer close to 1:1;
+- volume / market cap: screener rule of thumb, < 1-2% a day is a dead market;
+- Indodax liquidity: a coin we cannot buy or sell here is not a prospect for us.
+None of these finds a 100x; they rank where to look. Every pick is scored forward (track record).
 """
 
 from __future__ import annotations
 
 import json
+import math
 import os
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -15,7 +25,7 @@ from pathlib import Path
 from statistics import median
 from typing import Any
 
-POLICY_VERSION = "scout_v1"
+POLICY_VERSION = "scout_v2"
 DAY = timedelta(days=1)
 #: Already raced in the Tournament, so not scouted.
 MAJORS = frozenset({"btc", "eth", "sol"})
@@ -30,11 +40,15 @@ THIN_VOLUME_IDR = Decimal("1000000000")
 PUMP_DAY = 0.40
 PUMP_WEEK = 1.00
 VOLATILE_ATR = 0.12
-FAR_FROM_HIGH = -0.60
 NEW_LISTING_BARS = 120
-WEIGHTS = {"momentum_30d": 0.30, "momentum_7d": 0.20, "volume_surge": 0.20, "trend": 0.15,
-           "liquidity": 0.15}
+#: Small cap: below USD 1 bn market cap (the common screener boundary).
+MAX_MARKET_CAP_USD = 1_000_000_000.0
+LOW_FLOAT = 0.5  # market cap / FDV below this: most supply is still to be unlocked
+DEEP_DRAWDOWN_FROM_ATH = -0.90
+WEIGHTS = {"size": 0.25, "momentum": 0.25, "float": 0.20, "activity": 0.15, "trend": 0.15}
 TOP = 25
+TRACK_TOP = 10  # the picks a report is judged by
+TRACK_MIN_DAYS = 7
 
 
 @dataclass(frozen=True)
@@ -107,11 +121,41 @@ def flags(m: dict[str, Any]) -> list[str]:
         out.append("THIN_LIQUIDITY")
     if m["atr_pct"] > VOLATILE_ATR:
         out.append("VOLATILE")
-    if m["from_high_90d"] < FAR_FROM_HIGH:
-        out.append("FAR_FROM_HIGH")
     if m["bars"] < NEW_LISTING_BARS:
         out.append("NEW_LISTING")
+    if m.get("float_ratio") is not None and m["float_ratio"] < LOW_FLOAT:
+        out.append("LOW_FLOAT")
+    if m.get("from_ath") is not None and m["from_ath"] < DEEP_DRAWDOWN_FROM_ATH:
+        out.append("DEEP_DRAWDOWN")
     return out
+
+
+def activity_score(volume_to_cap: float) -> float:
+    """Daily global volume / market cap: dead below 1-2 %, healthy 5-30 %, above that hot money."""
+    if volume_to_cap < 0.01:
+        return 0.0
+    if volume_to_cap < 0.02:
+        return 35.0
+    if volume_to_cap < 0.05:
+        return 70.0
+    return 100.0 if volume_to_cap <= 0.30 else 50.0
+
+
+def market_metrics(market: dict[str, Any]) -> dict[str, Any]:
+    """CoinGecko fields as fractions; an unknown FDV stays unknown (never treated as 1:1)."""
+    cap = float(market["market_cap_usd"])
+    fdv = market.get("fdv_usd")
+    volume = market.get("volume_24h_usd")
+    ath = market.get("ath_change_pct")
+    return {
+        "coin_id": market["coin_id"],
+        "market_cap_usd": cap,
+        "fdv_usd": None if fdv in (None, 0) else float(fdv),
+        "float_ratio": None if fdv in (None, 0) else min(1.0, cap / float(fdv)),
+        "volume_to_cap": None if volume is None else float(volume) / cap,
+        "from_ath": None if ath is None else float(ath) / 100,
+        "market_cap_rank": market.get("market_cap_rank"),
+    }
 
 
 def _percentile(values: dict[str, float]) -> dict[str, float]:
@@ -122,9 +166,11 @@ def _percentile(values: dict[str, float]) -> dict[str, float]:
 
 
 def scout(
-    pairs: list[dict[str, Any]], bars: dict[str, list[DailyBar]], as_of: datetime
+    pairs: list[dict[str, Any]], bars: dict[str, list[DailyBar]], as_of: datetime,
+    market: dict[str, dict[str, Any]],
 ) -> dict[str, Any]:
-    """Rank every scoutable IDR pair. `pairs` are Indodax /api/pairs rows; `bars` by ticker_id."""
+    """Rank every scoutable IDR pair. `pairs` are Indodax /api/pairs rows; `bars` and `market`
+    (CoinGecko coin_id, market_cap_usd, fdv_usd, volume_24h_usd, ath_change_pct) by ticker_id."""
     if as_of.tzinfo is None or as_of.utcoffset() != timedelta(0):
         raise ValueError("as_of must be UTC")
     excluded: dict[str, int] = {}
@@ -144,28 +190,36 @@ def scout(
             reason = "HISTORY_TOO_SHORT"
         if reason is None:
             m = metrics(history)
+            cap = market.get(pair) or {}
             if Decimal(m["median_volume_idr_30d"]) < MIN_MEDIAN_VOLUME_IDR:
                 reason = "TOO_ILLIQUID"
             elif m["volume_surge"] is None:
                 reason = "NO_VOLUME"
+            elif not cap.get("market_cap_usd"):
+                reason = "NO_MARKET_DATA"
+            elif float(cap["market_cap_usd"]) > MAX_MARKET_CAP_USD:
+                reason = "NOT_SMALL_CAP"
             else:
+                m.update(market_metrics(cap))
                 measured[pair], names[pair] = m, str(row.get("description") or pair)
         if reason is not None:
             excluded[reason] = excluded.get(reason, 0) + 1
 
-    ranks = {
-        "momentum_30d": _percentile({p: m["return_30d"] for p, m in measured.items()}),
-        "momentum_7d": _percentile({p: m["return_7d"] for p, m in measured.items()}),
-        "volume_surge": _percentile({p: m["volume_surge"] for p, m in measured.items()}),
-        "liquidity": _percentile(
-            {p: float(Decimal(m["median_volume_idr_30d"]).ln()) for p, m in measured.items()}
-        ),
-    }
+    size = _percentile({p: -math.log(m["market_cap_usd"]) for p, m in measured.items()})
+    r30 = _percentile({p: m["return_30d"] for p, m in measured.items()})
+    r7 = _percentile({p: m["return_7d"] for p, m in measured.items()})
     prospects = []
     for pair, m in measured.items():
-        attributes = {key: round(ranks[key][pair], 1) for key in ranks}
-        attributes["trend"] = 50.0 * m["trend"]
-        overall = sum(WEIGHTS[k] * attributes[k] for k in WEIGHTS)
+        attributes: dict[str, float | None] = {
+            "size": round(size[pair], 1),
+            "momentum": round((r30[pair] + r7[pair]) / 2, 1),
+            "float": None if m["float_ratio"] is None else round(100 * m["float_ratio"], 1),
+            "activity": None if m["volume_to_cap"] is None else activity_score(m["volume_to_cap"]),
+            "trend": 50.0 * m["trend"],
+        }
+        # Unknown is never zero: an attribute without data drops out and the rest are reweighted.
+        known = {k: w for k, w in WEIGHTS.items() if attributes[k] is not None}
+        overall = sum(w * attributes[k] for k, w in known.items()) / sum(known.values())  # type: ignore[operator]
         prospects.append({"pair": pair, "name": names[pair], "overall": round(overall, 1),
                           "attributes": attributes, "metrics": m, "flags": flags(m)})
     prospects.sort(key=lambda p: (-p["overall"], p["pair"]))
@@ -177,6 +231,8 @@ def scout(
         "btc_return_30d": float(btc[-1].close / btc[-31].close - 1) if len(btc) > 30 else None,
         "weights": WEIGHTS,
         "prospects": prospects[:TOP],
+        # Every pair's last close, so later reports can score this one's picks.
+        "prices": {pair: str(h[-1].close) for pair in bars if (h := closed(bars[pair], as_of))},
     }
 
 
@@ -200,11 +256,51 @@ def write_report(root: Path, report: dict[str, Any]) -> Path:
     return target
 
 
+def track_record(reports: list[dict[str, Any]]) -> dict[str, Any]:
+    """How each report's top picks did since, against BTC over the same days, priced by the newest.
+
+    Only reports of this policy that are at least TRACK_MIN_DAYS old count. A pick the newest report
+    has no price for (delisted, suspended) is counted as missing, never dropped or set to zero.
+    """
+    latest = reports[-1]
+    now = datetime.fromisoformat(latest["as_of"])
+    prices = latest.get("prices") or {}
+    picks: list[float] = []
+    beat, missing, judged = 0, 0, 0
+    btc_moves: list[float] = []
+    for report in reports[:-1]:
+        then = report.get("prices") or {}
+        if (report.get("policy_version") != POLICY_VERSION
+                or now - datetime.fromisoformat(report["as_of"]) < timedelta(days=TRACK_MIN_DAYS)
+                or "btc_idr" not in then or "btc_idr" not in prices):
+            continue
+        judged += 1
+        btc = float(Decimal(prices["btc_idr"]) / Decimal(then["btc_idr"]) - 1)
+        for pick in report["prospects"][:TRACK_TOP]:
+            if pick["pair"] not in prices or pick["pair"] not in then:
+                missing += 1
+                continue
+            move = float(Decimal(prices[pick["pair"]]) / Decimal(then[pick["pair"]]) - 1)
+            picks.append(move)
+            btc_moves.append(btc)
+            beat += move > btc
+    if not picks:
+        return {"status": "UNAVAILABLE", "reason": f"NO_PICK_OLDER_THAN_{TRACK_MIN_DAYS}_DAYS",
+                "missing": missing}
+    return {
+        "status": "AVAILABLE", "reports": judged, "picks": len(picks), "missing": missing,
+        "mean_return": sum(picks) / len(picks), "mean_btc_return": sum(btc_moves) / len(btc_moves),
+        "beat_btc_rate": beat / len(picks), "best": max(picks), "worst": min(picks),
+    }
+
+
 def read_latest(root: Path) -> dict[str, Any]:
     """The newest report as an API envelope; UNAVAILABLE (not empty) before the first run."""
     folder = Path(root) / "reports"
-    reports = sorted(folder.glob("*.json")) if folder.is_dir() else []
-    if not reports:
+    paths = sorted(folder.glob("*.json")) if folder.is_dir() else []
+    if not paths:
         return {"status": "UNAVAILABLE", "reason": "SCOUT_NOT_RUN_YET"}
-    report = json.loads(reports[-1].read_text(encoding="utf-8"))
-    return {"status": "AVAILABLE", "data": {**report, "runs": len(reports)}}
+    reports = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+    latest = {k: v for k, v in reports[-1].items() if k != "prices"}  # prices are for scoring only
+    return {"status": "AVAILABLE",
+            "data": {**latest, "runs": len(reports), "track_record": track_record(reports)}}

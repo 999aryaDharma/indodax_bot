@@ -690,13 +690,22 @@ export async function getResearchArenas(signal?: AbortSignal): Promise<ArenasDat
 
 export type ScoutProspect = {
   pair: string; name: string; overall: number; flags: string[];
-  attributes: { momentum_30d: number; momentum_7d: number; volume_surge: number; trend: number; liquidity: number };
-  metrics: { close: string; return_7d: number; return_30d: number; median_volume_idr_30d: string; volume_surge: number; trend: number; atr_pct: number; from_high_90d: number; max_day_14d: number; bars: number };
+  /** 0-100; null = no data for it (never zero), and OVR is reweighted over the rest. */
+  attributes: { size: number | null; momentum: number | null; float: number | null; activity: number | null; trend: number | null };
+  metrics: {
+    close: string; return_7d: number; return_30d: number; median_volume_idr_30d: string; volume_surge: number; trend: number; atr_pct: number; from_high_90d: number; max_day_14d: number; bars: number;
+    coin_id?: string; market_cap_usd?: number; fdv_usd?: number | null; float_ratio?: number | null; volume_to_cap?: number | null; from_ath?: number | null; market_cap_rank?: number | null;
+  };
 };
+export type ScoutTrackRecord =
+  | { status: "AVAILABLE"; reports: number; picks: number; missing: number; mean_return: number; mean_btc_return: number; beat_btc_rate: number; best: number; worst: number }
+  | { status: "UNAVAILABLE"; reason: string; missing?: number };
 export type ScoutReport = {
   policy_version: string; as_of: string; runs: number; notice?: string; btc_return_30d: number | null; weights: Record<string, number>;
   universe: { pairs_listed: number; evaluated: number; excluded: Record<string, number>; fetch_failed?: number };
   prospects: ScoutProspect[];
+  track_record?: ScoutTrackRecord;
+  sources?: { market?: string; bars?: string };
 };
 export type ScoutData = { status: "AVAILABLE"; data: ScoutReport } | { status: "UNAVAILABLE"; reason: string };
 
