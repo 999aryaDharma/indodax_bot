@@ -153,12 +153,12 @@ describe("Agents page", () => {
     await render(<AgentsPage now={NOW} onNavigate={() => {}} />);
     expect(container.querySelector("h1")?.textContent).toBe("Agents");
     const btc = container.querySelector<HTMLElement>('[data-pair="btc_idr"]')!;
-    expect(btc.textContent).toContain("BTC_IDR");
+    expect(btc.textContent).toContain("BTC / IDR");
     expect(btc.textContent).toContain("s-breakout");
-    expect(btc.textContent).toContain("TA+ML");
-    expect(btc.textContent).toContain("ACTIVE");
+    expect(btc.textContent).toContain("TA + ML");
+    expect(btc.textContent).toContain("Active");
     expect(btc.textContent).toContain("1 pending");
-    expect(container.querySelector<HTMLElement>('[data-pair="eth_idr"]')!.textContent).toContain("UNKNOWN");
+    expect(container.querySelector<HTMLElement>('[data-pair="eth_idr"]')!.textContent).toContain("stack unknown");
   });
 
   it("keeps every agent of a shared pair visible", async () => {
@@ -180,8 +180,8 @@ describe("Agents page", () => {
     view.data.data = [{ strategy_id: "a", pair: "btc_idr", status: "ACTIVE", kind: "TA", owned_qty: null, pending_approvals: 0, last_signal_at: null, last_bar_at: bar }];
     serve({ "/api/v1/production/agents": view });
     await render(<AgentsPage now={NOW} onNavigate={() => {}} />);
-    expect(text()).toContain("Last bar 5m ago");
-    expect(text()).toContain("Last entry signal NONE SINCE START");
+    expect(text()).toContain("5m ago");
+    expect(text()).toContain("None since start");
     expect(text()).not.toContain("ago ago");
   });
 

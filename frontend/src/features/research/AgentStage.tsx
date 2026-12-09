@@ -105,7 +105,7 @@ export function useAgents(tick: number) {
 // ---------------------------------------------------------------------------------------------
 // Plain language: names, money, time
 // ---------------------------------------------------------------------------------------------
-const STRATEGY: Record<string, { name: string; idea: string }> = {
+export const STRATEGY: Record<string, { name: string; idea: string }> = {
   C02: { name: "Trend pullback", idea: "trend following: entry saat pullback (koreksi sebentar) di tengah uptrend, berharap trend berlanjut" },
   C01: { name: "Donchian breakout", idea: "breakout: entry saat harga menembus high N candle terakhir dengan volume cukup; stop loss dari ATR" },
   C03: { name: "Time-series momentum", idea: "momentum: ikut arah harga sendiri, ukuran posisi menyesuaikan volatilitas; kembali ke rupiah kalau momentum hilang" },
@@ -116,7 +116,7 @@ const STRATEGY: Record<string, { name: string; idea: string }> = {
   C13: { name: "Trend hold", idea: "pegang koin selama rezim harian bull (harga di atas EMA200 dengan tren kuat), pindah ke rupiah saat rezim berubah; stop loss tetap 15% sebagai rem crash" },
   C07: { name: "Mean reversion", idea: "entry saat harga oversold (di bawah Bollinger Band bawah, RSI rendah) ketika market sideways, berharap harga kembali ke rata-ratanya" },
 };
-const MODEL: Record<string, { name: string; idea: string }> = {
+export const MODEL: Record<string, { name: string; idea: string }> = {
   M01: { name: "Logistic regression", idea: "model logistic regression menghitung probabilitas harga naik" },
   M02: { name: "XGBoost", idea: "model machine learning XGBoost menghitung probabilitas harga naik" },
   M06: { name: "Anomaly filter", idea: "model anomaly detection mengenali kondisi market yang tidak biasa" },

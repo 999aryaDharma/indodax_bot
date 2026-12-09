@@ -571,13 +571,6 @@ button, input, textarea { caret-color: var(--blue); }
 .side-chip { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: .75rem; font-weight: 700; margin-right: 8px; }
 .side-buy { background: color-mix(in srgb, var(--good, #067647) 18%, transparent); }
 .side-sell { background: color-mix(in srgb, var(--critical, #b42318) 18%, transparent); }
-.agent-groups { display: grid; gap: 14px; }
-.agent-group { border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; background: var(--surface); }
-.agent-group header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
-.agent-group h2 { margin: 0; font-size: 1rem; }
-.agent-group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.agent-group li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); }
-.agent-meta { font-size: .8125rem; color: var(--muted, inherit); }
 
 /* Tournament arenas */
 .heading-actions { display: flex; gap: 8px; }
