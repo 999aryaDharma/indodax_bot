@@ -120,6 +120,7 @@ class Runtime:
 
     def __init__(self) -> None:
         self.buy: tuple[Decimal, Decimal] | None = None
+        self.sell = False  # a strategy SELL signal of its own (not a stop/target)
 
     def evaluate(self, event, state):  # noqa: ANN001
         bar = event.observation
@@ -132,6 +133,12 @@ class Runtime:
                 stop_loss=stop, take_profit=target, strategy_id="C07",
             ))
             self.buy = None
+        if self.sell:
+            out.append(SignalIntent(
+                intent_id=f"s{event.event_id}", decision_ts=event.event_time, pair=bar.pair,
+                side=OrderSide.SELL, desired_qty=Decimal("1"), limit_price=bar.close,
+                strategy_id="C07",
+            ))
         for decision in exit_decisions(state.exit_state or ExitState(), bar):
             out.append(SignalIntent(
                 intent_id=f"x{event.event_id}", decision_ts=event.event_time, pair=bar.pair,
@@ -411,19 +418,124 @@ def test_the_approvals_poll_reads_the_book_once_and_only_the_shown_orders(world)
     assert states == {approved.order.internal_order_id: "FILLED"}  # not the old-* orders
 
 
-def test_the_kill_switch_stops_even_exits(world) -> None:
+def _owner_halt(trader: LiveTrader) -> None:
+    """What the console kill switch does: arm the kill switch and put the mode in HALTED."""
+    trader.risk_engine.trigger_kill_switch()
+    trader.mode_store.transition_to(ExecutionMode.HALTED)
+
+
+# Owner decision 2026-12-11: HALT blocks entries, take-profit and strategy exits; the protective
+# stop-loss of a held position still fires.
+
+
+def test_an_owner_halt_still_sends_the_protective_stop(world) -> None:
+    world.exchange.balances["btc"] = Decimal("0.5")  # the owner's own coins, in the baseline
     trader = _filled_position(world)
-    trader.risk_engine.trigger_kill_switch("OWNER")
+    bot_qty = trader.ledger.positions[PAIR].base_qty
+    _owner_halt(trader)
     _stop_bar(trader, world)
-    assert len(world.exchange.submitted) == 1  # only the entry
+    [sell] = _sells(world)
+    assert sell.original_qty == bot_qty  # never the owner's baseline coins
+    assert any("STOP_LOSS_WHILE_HALTED" in n for n in world.notes)
 
 
-def _stop_bar(trader: LiveTrader, world) -> None:
-    """The fill bar passes quietly; the first bar wholly after the fill dips through the stop."""
+def test_an_owner_halt_blocks_the_take_profit(world) -> None:
+    trader = _filled_position(world)
+    _owner_halt(trader)
+    _later_bar(trader, world, high=PRICE * Decimal("1.04"))  # through the 1.03 target
+    assert _sells(world) == []
+
+
+def test_an_owner_halt_blocks_a_strategy_sell_until_the_live_stop_is_breached(world) -> None:
+    trader = _filled_position(world)
+    _owner_halt(trader)
+    world.runtime.sell = True
+    _later_bar(trader, world)
+    assert _sells(world) == [] and trader.book.pending[PAIR] == "EXIT_RULE"
+    world.exchange.price[PAIR] = PRICE * Decimal("0.985")  # bid now below the 0.99 stop
+    world.clock.advance(seconds=20)
+    trader.sync()
+    assert len(_sells(world)) == 1 and trader.book.pending[PAIR] == "STOP_LOSS_LIVE"
+
+
+def test_an_owner_halt_refuses_entries(world) -> None:
+    trader = _ready(world)
+    _owner_halt(trader)
+    assert _signal(world, trader) == []
+    assert trader.status["btc-c07"].reason == "MODE_NOT_MANUAL_APPROVAL:HALTED"
+
+
+def test_an_owner_halt_keeps_a_pair_with_an_unknown_order_frozen(world) -> None:
+    trader = _filled_position(world)
+    _owner_halt(trader)
+    _unknown_order(trader, pair=PAIR)
+    _stop_bar(trader, world)
+    assert _sells(world) == []
+
+
+def test_an_owner_halt_still_sends_the_live_stop(world) -> None:
+    trader = _filled_position(world)
+    _owner_halt(trader)
+    world.exchange.price[PAIR] = PRICE * Decimal("0.985")
+    world.clock.advance(seconds=20)
+    trader.sync()
+    assert len(_sells(world)) == 1 and trader.book.pending[PAIR] == "STOP_LOSS_LIVE"
+    assert any("STOP_LOSS_WHILE_HALTED" in n for n in world.notes)
+
+
+def test_a_live_stop_whose_bid_recovered_while_halted_puts_the_held_back_exit_back(world) -> None:
+    trader = _filled_position(world)
+    _owner_halt(trader)
+    world.runtime.sell = True
+    _later_bar(trader, world)
+    assert trader.book.pending[PAIR] == "EXIT_RULE"
+    world.exchange.price[PAIR] = PRICE * Decimal("0.985")
+    trader._check_live_stops(world.clock())
+    assert trader.book.pending[PAIR] == "STOP_LOSS_LIVE"
+    world.exchange.price[PAIR] = PRICE  # bid back above the stop before the sell went out
+    trader._drive_exits(world.clock())
+    assert _sells(world) == []
+    assert trader.book.pending[PAIR] == "EXIT_RULE" and PAIR not in trader.book.held_back
+
+
+def test_a_pending_stop_is_not_downgraded_by_a_later_strategy_sell(world) -> None:
+    trader = _filled_position(world)
+    _owner_halt(trader)
+    _unknown_order(trader, pair=PAIR)  # the stop cannot go out yet
+    _stop_bar(trader, world)
+    assert trader.book.pending[PAIR] == "STOP_LOSS"
+    world.runtime.sell = True
+    world.clock.advance(hours=1)
+    trader.process("btc-c07", _bar(START.replace(minute=0, second=0) + timedelta(hours=3), PRICE))
+    assert trader.book.pending[PAIR] == "STOP_LOSS"
+    assert trader.book.held_back[PAIR] == "EXIT_RULE"
+
+
+def test_an_owner_halt_fires_the_trailed_stop_at_its_advanced_level(world) -> None:
+    trader = _filled_position(world)
+    _owner_halt(trader)
+    up = PRICE * Decimal("1.02")  # below the 1.03 target: the trail ratchets the stop up
+    _later_bar(trader, world, high=up)
+    [armed] = trader.book.exits.positions
+    assert armed.stop_loss > PRICE * Decimal("0.9995")  # above the bid; the 0.99 stop was not
+    world.clock.advance(seconds=20)
+    trader.sync()
+    [sell] = _sells(world)
+    assert trader.book.pending[PAIR] == "STOP_LOSS_LIVE"
+    assert any("STOP_LOSS_WHILE_HALTED" in n for n in world.notes)
+
+
+def _later_bar(trader: LiveTrader, world, **bar) -> None:
+    """The fill bar passes quietly; then the first bar wholly after the fill."""
     hour = START.replace(minute=0, second=0)
     world.clock.advance(hours=2)
     trader.process("btc-c07", _bar(hour + timedelta(hours=1), PRICE))
-    trader.process("btc-c07", _bar(hour + timedelta(hours=2), PRICE, low=PRICE * Decimal("0.98")))
+    trader.process("btc-c07", _bar(hour + timedelta(hours=2), PRICE, **bar))
+
+
+def _stop_bar(trader: LiveTrader, world) -> None:
+    """The first bar wholly after the fill dips through the stop."""
+    _later_bar(trader, world, low=PRICE * Decimal("0.98"))
 
 
 def _sells(world) -> list:
@@ -1312,15 +1424,6 @@ def test_fill_notes_use_indonesian_numbers_and_pair_names(world) -> None:
 
 
 # -- review round (2026-12-10) --
-
-
-def test_an_owner_kill_switch_marks_no_live_stop(world) -> None:
-    trader = _filled_position(world)
-    trader.risk_engine.trigger_kill_switch("OWNER")
-    world.exchange.price[PAIR] = PRICE * Decimal("0.985")
-    world.clock.advance(seconds=20)
-    trader.sync()
-    assert PAIR not in trader.book.pending and _sells(world) == []
 
 
 def test_a_live_stop_whose_bid_recovered_is_not_sold(world) -> None:

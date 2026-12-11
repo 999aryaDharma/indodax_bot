@@ -66,7 +66,7 @@ export function TodaySection({ resources, status, now, onNavigate }: { resources
       <header className="panel__head">
         <h2>Hari ini · Today</h2>
         <div className="panel__actions">
-          <Button variant="destructive" size="sm" onClick={() => onNavigate("/production/operations")} aria-label="Halt: open Pause Entry and the kill switch" title="Opens Operations. Pause Entry stops new buys and keeps stop/target exits running; the kill switch also stops exits.">
+          <Button variant="destructive" size="sm" onClick={() => onNavigate("/production/operations")} aria-label="Halt: open Pause Entry and the kill switch" title="Opens Operations. Pause Entry stops new buys and keeps stop/target exits running; the kill switch also stops take-profit and strategy exits, but the protective stop-loss still fires.">
             <ShieldWarning size={14} /> Halt
           </Button>
         </div>

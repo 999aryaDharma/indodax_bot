@@ -50,6 +50,12 @@ Expected output:
 The `RiskEngine` will now reject 100% of incoming order intents with reason code:
 `KILL_SWITCH_ACTIVE`.
 
+Exception (owner decision 2026-12-11): the live trader still sends the protective stop-loss
+SELL of a held bot position when its stop (incl. trailing/breakeven) is breached, noted as
+`STOP_LOSS_WHILE_HALTED`. Take-profit and strategy exits stay blocked, and the usual pre-write
+checks still apply (an UNKNOWN order on the pair holds its exit; the live stop watcher only
+trusts a fresh, uncrossed book).
+
 ### 3. Handle Active & In-Flight Orders
 1. Inspect active orders in OMS:
    ```sql

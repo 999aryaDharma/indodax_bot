@@ -40,6 +40,9 @@ risk_engine.trigger_kill_switch(reason="OPERATOR_MANUAL_HALT")
 2. Check that the active `TradingPipeline` step reports:
    - `kill_switch_triggered: True`
    - Any further order intents receive `reason_code: KILL_SWITCH_ACTIVE`.
+   - Exception (owner decision 2026-12-11): the live trader still sends a held position's
+     protective stop-loss SELL when the stop is breached (`STOP_LOSS_WHILE_HALTED`); take-profit
+     and strategy exits stay blocked.
 3. Inspect `oms_orders.sqlite3`:
    ```sql
    SELECT internal_order_id, state, updated_at_utc FROM oms_orders

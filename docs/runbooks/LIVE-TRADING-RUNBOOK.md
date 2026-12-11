@@ -11,8 +11,8 @@ Status: **BELUM TERVERIFIKASI terhadap venue nyata dan Docker.** Semua jalur sud
 - **Bar tempat entry terisi** (bar yang dibuka sebelum fill): high/low-nya memuat harga sebelum fill, jadi untuk stop, take profit dan trailing hanya close bar itu yang dipakai. Penurunan di dalam bar itu yang pulih sebelum close **hanya** tertangkap oleh pengawas stop live (tiap sinkron 15 detik), dan itu hanya bila order book segar (< 30 detik) dan tidak crossed; jika book basi atau crossed, stop baru dinilai lagi dari bar penuh berikutnya. Waktu fill yang dipakai adalah `updated_at` order di OMS: timestamp fill dari venue (atau waktu transisi OMS terakhir sebelum exit dipasang jika itu lebih akhir, mis. pembatalan sisa order), bukan waktu bot mendeteksinya.
 - Batas: pool Rp500.000 (atau saldo IDR jika lebih kecil), risiko ≤ Rp4.000 per trade, ≤ 25% per pair, ≤ 2 posisi, rem harian 3%, drawdown 20% (latch).
 - Setiap restart: mode `RECOVERY`, entry ditahan. Exit untuk posisi terbuka tetap jalan. Entry baru hanya setelah kamu menekan **Resume** di console (gate: jurnal mode, risk state, kill switch mati, rekonsiliasi segar dan sehat).
-- **Kill switch** dari kamu (console/CLI) menghentikan semua order termasuk exit. Kill switch yang dipicu sistem sendiri (order `UNKNOWN`, rem rugi harian) hanya menahan entry; exit posisi yang sudah ada tetap jalan (keputusan owner 2026-12-07, Risk Policy §16).
-- Selama masih ada order berstatus `UNKNOWN` di pair mana pun, **semua** exit menunggu sampai order itu terselesaikan dari data venue (dicek tiap sinkron 15 detik).
+- **Kill switch** dari kamu (console/CLI) menahan entry, exit take profit dan exit sinyal strategi; stop loss pelindung (termasuk trailing/breakeven) tetap dikirim bila tersentuh, dengan catatan `STOP_LOSS_WHILE_HALTED` (keputusan owner 2026-12-11). Pengaman pre-write tetap berlaku: order UNKNOWN di pair itu menahan exit-nya, pengawas stop live hanya percaya book yang segar dan tidak bersilang, jumlah jual maksimal posisi bot (koin milikmu tidak disentuh). Kill switch yang dipicu sistem sendiri (order `UNKNOWN`, rem rugi harian) hanya menahan entry; exit posisi yang sudah ada tetap jalan (keputusan owner 2026-12-07, Risk Policy §16).
+- Selama masih ada order berstatus `UNKNOWN` di sebuah pair, exit pair itu menunggu (pair lain tetap jalan) sampai order itu terselesaikan dari data venue (dicek tiap sinkron 15 detik).
 
 ## Akun bersama (baseline)
 
@@ -71,10 +71,10 @@ Jika sebelumnya Serve 8449 mengarah ke socket console read-only (`indodax-readon
 
 ## Order pertama (uji venue)
 
-Yang belum terbukti: parameter `trade` Indodax untuk BUY limit dengan jumlah koin, presisi harga/qty per pair, minimum order, dan mata uang fee di fill (bot menolak fee non-IDR dan rekonsiliasi akan merah). Saat proposal pertama datang, setujui satu saja, lalu cek: order muncul di Indodax, Orders di console, fill tercatat, rekonsiliasi tetap hijau, Telegram "Entry terisi". Jika ada yang merah: tekan Pause (bukan kill switch, supaya exit tetap jalan) dan kirim log trader.
+Yang belum terbukti: parameter `trade` Indodax untuk BUY limit dengan jumlah koin, presisi harga/qty per pair, minimum order, dan mata uang fee di fill (bot menolak fee non-IDR dan rekonsiliasi akan merah). Saat proposal pertama datang, setujui satu saja, lalu cek: order muncul di Indodax, Orders di console, fill tercatat, rekonsiliasi tetap hijau, Telegram "Entry terisi". Jika ada yang merah: tekan Pause (bukan kill switch, supaya take profit juga tetap jalan) dan kirim log trader.
 
 ## Berhenti
 
 - Tahan entry saja: **Pause** di console (exit tetap jalan).
-- Hentikan semua order: **Kill switch** dari console (posisi terbuka tidak dilindungi stop sampai di-reset).
+- Hentikan entry, take profit dan exit strategi: **Kill switch** dari console (stop loss posisi terbuka tetap jalan sampai di-reset).
 - Hentikan proses: `docker compose -f docker-compose.trading.yml down` (posisi terbuka tidak dilindungi selama mati; exit dievaluasi lagi di bar pertama setelah start).

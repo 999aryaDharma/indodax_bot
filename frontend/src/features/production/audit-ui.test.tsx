@@ -118,15 +118,15 @@ describe("C2/I9/I10: Halt survives a failed overview read", () => {
     expect(resumeChecks(undefined, undefined, NOW).every((c) => c.ok === null)).toBe(true);
   });
 
-  it("kill switch copy warns that exits stop too; Pause Entry keeps them and is recommended", () => {
-    expect(KILL_SWITCH_IMPACT).toContain("including stop-loss/take-profit exits");
-    expect(KILL_SWITCH_IMPACT).toContain("NOT protected while halted");
-    expect(KILL_SWITCH_IMPACT).not.toMatch(/exits stay active/);
+  it("kill switch copy: take-profit and strategy exits stop, the protective stop-loss still fires", () => {
+    expect(KILL_SWITCH_IMPACT).toContain("blocks entries, take-profit and strategy exits");
+    expect(KILL_SWITCH_IMPACT).toContain("protective stop-loss still fires");
+    expect(KILL_SWITCH_IMPACT).not.toMatch(/NOT protected/);
     expect(PAUSE_ENTRY_IMPACT).toContain("stop/target exits stay active");
     expect(PAUSE_ENTRY_IMPACT).not.toMatch(/halt/i);
     const control = { status: "ready" as const, commandState: { ...fx("command-state").data, kill_switch_active: false }, balances: [] };
     const html = renderToStaticMarkup(<OperationsPage response={null} state="error" message="x" now={NOW} reload={() => undefined} control={control} />);
-    expect(html).toContain("NOT protected while halted");
+    expect(html).toContain("protective stop-loss still fires");
     expect(html).toContain("Use this when you only want to stop new entries");
   });
 });

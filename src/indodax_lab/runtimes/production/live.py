@@ -100,9 +100,10 @@ LIVE_STOP_MAX_BOOK_AGE_SECONDS = 30
 RECONCILIATION_FAILURES_BEFORE_INCIDENT = 3
 SCOPE_ID = "production-live"
 OPEN_STATES = (OmsOrderState.ACKNOWLEDGED, OmsOrderState.PARTIALLY_FILLED)
-#: Kill-switch reasons the system trips by itself: they stop entries but never the stops of
-#: positions already held (owner decision 2026-12-07). An owner kill or an unreadable reason
-#: still stops exits too.
+#: Kill-switch reasons the system trips by itself: they stop entries but never the exits of
+#: positions already held (owner decision 2026-12-07). An owner kill (or HALTED, or an unreadable
+#: reason) stops entries, take-profit and strategy exits, but the protective stop still fires
+#: (owner decision 2026-12-11).
 AUTOMATIC_HALT_REASONS = frozenset({
     "ORDER_SUBMIT_UNKNOWN",
     "UNRESOLVED_UNKNOWN_ORDERS_IN_OMS",
@@ -110,6 +111,8 @@ AUTOMATIC_HALT_REASONS = frozenset({
     "AUTONOMOUS_NOTIONAL_LIMIT_BREACH",
     "UNAUTHORIZED_AUTONOMOUS_PAIR",
 })
+#: Pending-exit reasons that are a breached stop (incl. trailing/breakeven): allowed while halted.
+STOP_EXIT_REASONS = frozenset({"STOP_LOSS", "STOP_LOSS_LIVE"})
 
 
 class ExitBook(BaseModel):
@@ -120,6 +123,7 @@ class ExitBook(BaseModel):
     exits: ExitState = Field(default_factory=ExitState)
     owners: dict[str, str] = Field(default_factory=dict)  # pair -> agent id holding it
     pending: dict[str, str] = Field(default_factory=dict)  # pair -> reason of a requested exit
+    held_back: dict[str, str] = Field(default_factory=dict)  # pair -> exit waiting behind a stop
     armed: list[str] = Field(default_factory=list)  # BUY order ids turned into exit state
     planned_atr: dict[str, Decimal] = Field(default_factory=dict)  # proposal order id -> ATR
     planned_agent: dict[str, str] = Field(default_factory=dict)  # proposal order id -> agent
@@ -433,7 +437,7 @@ class LiveTrader:
         fresh = self.clock() - bar.close_time <= self.interval * 2
         # The held position's stop is the trader's, not the strategy's: it is checked even
         # when the strategy raised (I5).
-        stop_hit = self._advance_held(held, bar, fresh) if held is not None else False
+        stop_hit = self._advance_held(held, bar, fresh) if held is not None else None
         status.last_bar_at = bar.close_time
         if fault is not None:
             status.status, status.reason = "FAULT", fault
@@ -447,7 +451,7 @@ class LiveTrader:
         new_bar = held is not None and (
             held.last_bar_close_time is None or bar.close_time > held.last_bar_close_time)
         if new_bar and (stop_hit or any(i.side == OrderSide.SELL for i in intents)):
-            self.book.pending[pair] = "EXIT_RULE"
+            self._mark_exit(pair, "STOP_LOSS" if stop_hit == "STOP_LOSS" else "EXIT_RULE")
             self._save()
             self._drive_exits(self.clock())
         for intent in intents:
@@ -464,8 +468,9 @@ class LiveTrader:
         windows[pair] = [*windows[pair], bar][-(DEFAULT_WINDOW_BARS + 1):]
         fresh = self.clock() - bar.close_time <= self.interval * 2
         held = self.book.exits.for_pair(pair) if self.book.owners.get(pair) == agent_id else None
-        if held is not None and self._advance_held(held, bar, fresh) and fresh:
-            self.book.pending[pair] = "EXIT_RULE"
+        hit = self._advance_held(held, bar, fresh) if held is not None else None
+        if hit and fresh:
+            self._mark_exit(pair, "STOP_LOSS" if hit == "STOP_LOSS" else "EXIT_RULE")
             self._save()
             self._drive_exits(self.clock())
         status.last_bar_at = bar.close_time
@@ -496,8 +501,8 @@ class LiveTrader:
             self._propose(agent_id, "TA", agent.strategy_id, intent, windows[raw.pair][-1],
                           windows[raw.pair])
 
-    def _advance_held(self, held: Any, bar: Any, fresh: bool) -> bool:
-        """Advance the held position's exit state on a new bar; True when the bar hit its exit.
+    def _advance_held(self, held: Any, bar: Any, fresh: bool) -> str | None:
+        """Advance the held position's exit state on a new bar; the exit reason the bar hit.
 
         Bars at or before the last one seen (or the entry fill) never move the stop
         (``advance_exit_state``); a position armed before it recorded its fill time is not
@@ -508,16 +513,17 @@ class LiveTrader:
             # evidence, for the exits and for the trailing stop (the live stop watcher covers the
             # stop in between).
             bar = bar.model_copy(update={"open": bar.close, "high": bar.close, "low": bar.close})
-        exits = bool(exit_decisions(ExitState(positions=(held,)), bar))
+        decisions = exit_decisions(ExitState(positions=(held,)), bar)
         if held.last_bar_close_time is None and not fresh:
-            return False
+            return None
         advanced = advance_exit_state(ExitState(positions=(held,)), bar)
         if advanced.positions != (held,):
             others = tuple(p for p in self.book.exits.positions if p.pair != held.pair)
             self.book.exits = ExitState(positions=others + advanced.positions)
             self._save()
         last = held.last_bar_close_time
-        return exits and (last is None or bar.close_time > last)
+        new = last is None or bar.close_time > last
+        return decisions[0].reason if decisions and new else None
 
     def _global_block_reason(self) -> str | None:
         """Why no agent may enter now, whatever the pair (None: entries allowed)."""
@@ -814,6 +820,7 @@ class LiveTrader:
                 self.book.exits = ExitState(positions=others)
                 self.book.owners.pop(position.pair, None)
                 self.book.pending.pop(position.pair, None)
+                self.book.held_back.pop(position.pair, None)
                 self.notify(f"Posisi {_pair_label(position.pair)} tertutup")
                 changed = True
             elif qty > 0 and qty != position.qty:
@@ -859,7 +866,23 @@ class LiveTrader:
                 continue
             self._cancel(order, now)
 
+    def _mark_exit(self, pair: str, reason: str) -> None:
+        """Request an exit; a pending stop is never downgraded, the other exit waits behind it."""
+        current = self.book.pending.get(pair)
+        stop, was_stop = reason in STOP_EXIT_REASONS, current in STOP_EXIT_REASONS
+        if was_stop and not stop:
+            self.book.held_back[pair] = reason
+            return
+        if stop and current is not None and not was_stop:
+            self.book.held_back[pair] = current  # back in place if a live stop's bid recovers
+        self.book.pending[pair] = reason
+
+    def _exit_allowed(self, reason: str | None) -> bool:
+        """HALT blocks take-profit and strategy exits; a breached stop still sells (2026-12-11)."""
+        return reason in STOP_EXIT_REASONS or self._exits_allowed()
+
     def _exits_allowed(self) -> bool:
+        """False while halted by the owner: only protective stops may then go out."""
         if self.mode_store.get_effective_mode() == ExecutionMode.HALTED:
             return False
         return (
@@ -871,13 +894,13 @@ class LiveTrader:
         """Between closed bars the stop is checked against the live best bid every sync (I7).
 
         Only a fresh, uncrossed book decides; a missing, old or crossed one leaves the position to
-        the bar check. Nothing is marked while exits are not allowed (an owner kill switch).
+        the bar check. It runs while halted too: a pending take-profit/strategy exit that the halt
+        holds back is replaced by the stop once the bid breaches it.
         """
-        if not self._exits_allowed():
-            return
         for position in self.book.exits.positions:
             pair = position.pair
-            if pair in self.book.pending or pair not in self.book.owners:
+            pending = self.book.pending.get(pair)
+            if pair not in self.book.owners or (pending and self._exit_allowed(pending)):
                 continue
             try:
                 book = self.depth(pair)
@@ -897,7 +920,7 @@ class LiveTrader:
                 logger.warning("live stop %s unchecked: book %ss old", pair, age)
                 continue
             if bid <= position.stop_loss:
-                self.book.pending[pair] = "STOP_LOSS_LIVE"
+                self._mark_exit(pair, "STOP_LOSS_LIVE")
                 self._save()
 
     def _exit_note(self, pair: str, outcome: str, text: str) -> None:
@@ -907,10 +930,13 @@ class LiveTrader:
             self.notify(text)
 
     def _drive_exits(self, now: datetime) -> None:
-        if not self.book.pending or not self._exits_allowed():
+        if not self.book.pending:
             return
+        halted = not self._exits_allowed()
         nonterminal = self.oms.load_nonterminal_orders()
         for pair in list(self.book.pending):
+            if not self._exit_allowed(self.book.pending.get(pair)):
+                continue  # halted: take-profit and strategy exits wait for the reset
             held = self.ledger.positions.get(pair)
             qty_held = held.base_qty if held is not None else Decimal("0")
             # An UNKNOWN order (uncertain write) on this pair keeps it in `mine`: that pair waits
@@ -931,6 +957,7 @@ class LiveTrader:
                 continue
             if qty_held <= 0:
                 self.book.pending.pop(pair, None)
+                self.book.held_back.pop(pair, None)
                 continue
             try:
                 # No bot order rests on this pair here, so the bot's whole slice is free to sell;
@@ -943,7 +970,12 @@ class LiveTrader:
             position = self.book.exits.for_pair(pair)
             if self.book.pending.get(pair) == "STOP_LOSS_LIVE" and position is not None \
                     and bid > position.stop_loss:
-                self.book.pending.pop(pair, None)  # the bid recovered before the sell went out
+                # The bid recovered before the sell went out: an exit the stop replaced waits again.
+                prior = self.book.held_back.pop(pair, None)
+                if prior is None:
+                    self.book.pending.pop(pair, None)
+                else:
+                    self.book.pending[pair] = prior
                 continue
             qty = _round_down(min(qty_held, free))
             if qty * bid < LIVE_RISK_POLICY.min_order_notional:
@@ -952,6 +984,7 @@ class LiveTrader:
                     # keeps the remainder (no write-off without the owner).
                     self.book.dust[pair] = str(qty_held)
                     self.book.pending.pop(pair, None)
+                    self.book.held_back.pop(pair, None)
                     self.book.owners.pop(pair, None)
                     self.book.exits = ExitState(positions=tuple(
                         p for p in self.book.exits.positions if p.pair != pair))
@@ -987,7 +1020,11 @@ class LiveTrader:
                 text = (f"Exit {_pair_label(pair)} ditolak venue: {submitted.last_reason}; "
                         "dicoba ulang tiap sync")
             else:
-                text = (f"Exit {_pair_label(pair)} ({self.book.pending.get(pair)}): jual "
+                why = self.book.pending.get(pair)
+                if halted:
+                    why = f"STOP_LOSS_WHILE_HALTED:{why}"
+                    logger.warning("protective stop sent while halted: %s %s", pair, qty)
+                text = (f"Exit {_pair_label(pair)} ({why}): jual "
                         f"{_qty(qty)} @ {_rp(bid)} -> {submitted.state.value}")
             self._exit_note(pair, outcome if submitted.state == OmsOrderState.REJECTED
                             else f"sent:{order.internal_order_id}", text)

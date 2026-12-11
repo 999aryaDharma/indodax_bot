@@ -59,8 +59,8 @@ export type GateFailure = {
 /** One Resume precondition as the console observes it; ok null = unknown (the backend decides). */
 export type ResumeCheck = { label: string; value: string; ok: boolean | null };
 
-// The console kill switch puts Production in HALTED, where the trader also stops its exit orders.
-export const KILL_SWITCH_IMPACT = "Stops ALL new orders, including stop-loss/take-profit exits. Open positions are not sold and NOT protected while halted.";
+// The console kill switch puts Production in HALTED: only a breached protective stop may still sell.
+export const KILL_SWITCH_IMPACT = "HALT blocks entries, take-profit and strategy exits. The protective stop-loss still fires: open positions keep their stop and are sold only if it is hit.";
 export const PAUSE_ENTRY_IMPACT = "Pauses new entries: no new buy can be approved or submitted. Open positions and their stop/target exits stay active. Nothing is sold. Use this when you only want to stop new entries.";
 
 export type CandidateVersionInfo = {
