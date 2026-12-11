@@ -1,27 +1,29 @@
 {
-  "as_of": "2026-10-02T07:19:56.223276Z",
+  "as_of": "2026-12-10T00:27:53.144077Z",
   "data": {
     "adoption_revision": 0,
     "can_control": true,
     "command_revision": 1,
     "command_scope": null,
     "command_store_durable": false,
+    "effective_mode": "MANUAL_APPROVAL",
     "entries_paused": false,
     "evidence": {
-      "as_of": "2026-10-02T07:19:56.223276Z",
+      "as_of": "2026-12-10T00:27:53.144077Z",
       "freshness": "FRESH",
       "reason": null,
       "source": "production.command_store",
       "source_revision": "command:1/adoption:0",
       "source_updated_at": null,
       "status": "AVAILABLE"
-    }
+    },
+    "kill_switch_active": false
   },
   "provenance": {
     "revision": "command:1/adoption:0",
     "source": "production.command_store"
   },
-  "request_id": "a198f9eb-fffb-4070-94e1-270adc0bb75f",
+  "request_id": "f6689da2-b30e-4caf-acc2-9cfc0c0ba315",
   "source_revision": "command:1/adoption:0",
   "status": "AVAILABLE"
 }

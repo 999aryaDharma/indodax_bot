@@ -235,6 +235,39 @@ describe("Research interactive reads", () => {
     expect(container.textContent).toContain("0.210");
   });
 
+  it("shows forward-evidence extras (late bars, code segments) only when the API provides them", async () => {
+    const agentItem = { id: "agent-x", agent_id: "agent-x", status: "RUNNING", initial_cash: "500000" };
+    const base = { net_return: "0", max_drawdown: "0", closed_trades_count: 2, win_rate: "0.5", forward_days: 3 };
+    let performance: Record<string, unknown> = {
+      ...base, catch_up_bars: 4, catch_up_trades: 1, code_version: "abcdef1234567890",
+      code_segments: [
+        { git_sha: null, from: "2026-12-01T00:00:00+00:00", forward_bars: 10, closed_trades_count: 0 },
+        { git_sha: "abcdef1234567890", from: "2026-12-08T12:00:00+00:00", forward_bars: 30, closed_trades_count: 2 },
+      ],
+      code_segments_unavailable: null,
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.includes("agents/agent-x")) return response({ status: "AVAILABLE", data: { ...agentItem, performance, activity: {} } });
+      if (url.includes("agents?")) return response({ status: "AVAILABLE", data: { collection: "agents", items: [agentItem], next_cursor: null, total_count: 1 } });
+      return response({ status: "AVAILABLE", data: {} });
+    }));
+    await act(async () => root.render(<AgentsResearchPage />));
+    await vi.waitFor(() => expect(container.textContent).toContain("Catch-up bars"));
+    expect(container.textContent).toContain("abcdef123456");
+    expect(container.textContent).toContain("unrecorded code");
+    expect(container.textContent).toContain("08/12/2026, 20:00:00 WITA");
+    expect(container.textContent).toContain("30 bars · 2 trades");
+    performance = { ...performance, code_segments: null, code_segments_unavailable: "AGENT_CODE_VERSIONS_UNREADABLE:OperationalError" };
+    await act(async () => root.render(<></>));
+    await act(async () => root.render(<AgentsResearchPage />));
+    await vi.waitFor(() => expect(container.textContent).toContain("UNAVAILABLE · AGENT_CODE_VERSIONS_UNREADABLE"));
+    performance = base;
+    await act(async () => root.render(<></>));
+    await act(async () => root.render(<AgentsResearchPage />));
+    await vi.waitFor(() => expect(container.textContent).toContain("Closed forward trades"));
+    expect(container.textContent).not.toContain("Catch-up bars");
+  });
+
   it("interacts with tournament leaderboard, qualification, shadow reconcile, and promotion export", async () => {
     const cohortItem = { id: "cohort-ui-1", cohort_id: "cohort-ui-1", name: "Cohort 1", status: "ACTIVE" };
     const shadowItem = { id: "run-ui-1", run_id: "run-ui-1", name: "Run 1", status: "ACTIVE" };

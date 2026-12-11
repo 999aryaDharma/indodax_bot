@@ -6,7 +6,7 @@ import { Button } from "../../components/Button";
 import { useMeasuredWidth } from "../../components/charts";
 import { Notice } from "../../components/Notice";
 import { Panel, Segmented, TabStrip } from "../../components/primitives";
-import { formatIdr, formatPct } from "../production/format";
+import { formatIdr, formatPct } from "../../lib/format";
 import {
   Glossary, PHASE_LABEL, ReplayBar, Stage, Story, coin, describe, momentOf, percent, timelineOf, useAgents, useReplay,
   type Agent, type Bar,

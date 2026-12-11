@@ -17,7 +17,13 @@ from typing import Any
 
 DEFAULT_WINDOW_SECONDS = 15 * 60
 DEFAULT_MAX_SAMPLES = 500
-READ_METHODS = ("get_account_snapshot", "get_open_orders", "get_trade_fills")
+READ_METHODS = (
+    "get_account_snapshot",
+    "get_open_orders",
+    "get_trade_fills",
+    "get_order",
+    "get_order_by_client_order_id",
+)
 
 
 class VenueHealthRecorder:
@@ -116,3 +122,9 @@ class InstrumentedVenueClient:
 
     def get_trade_fills(self, pair: str, **kwargs: Any) -> Any:
         return self._call("get_trade_fills", pair, **kwargs)
+
+    def get_order(self, pair: str, order_id: str) -> Any:
+        return self._call("get_order", pair, order_id)
+
+    def get_order_by_client_order_id(self, pair: str, client_order_id: str) -> Any:
+        return self._call("get_order_by_client_order_id", pair, client_order_id)

@@ -17,6 +17,7 @@ from indodax_lab.control.approval import (
     TradePlan,
     approval_binding_hash,
 )
+from indodax_lab.control.mode import ExecutionMode
 from indodax_lab.execution.oms import OmsStateMachine
 from indodax_lab.portfolio.adoption import AdoptionStore
 from indodax_lab.portfolio.lifecycle import StrategyLifecycleManager
@@ -50,7 +51,27 @@ def _plan(strategy_id="s-breakout", kind="TA+ML") -> TradePlan:
     )
 
 
-def _client(tmp_path: Path, *, approvals=None, lifecycle=None, adoption=None, principal=OPERATOR):
+class _Mode:
+    def __init__(self, mode: str = "MANUAL_APPROVAL") -> None:
+        self.mode = mode
+
+    def get_effective_mode(self):
+        return ExecutionMode(self.mode)
+
+    def get_requested_mode(self):
+        return ExecutionMode(self.mode)
+
+
+def _client(
+    tmp_path: Path,
+    *,
+    approvals=None,
+    lifecycle=None,
+    adoption=None,
+    principal=OPERATOR,
+    mode="MANUAL_APPROVAL",
+    **extra,
+):
     app = create_app(
         production_namespace="production_main",
         production_state_root=tmp_path,
@@ -59,6 +80,8 @@ def _client(tmp_path: Path, *, approvals=None, lifecycle=None, adoption=None, pr
         approval_store=approvals,
         lifecycle_manager=lifecycle,
         adoption_store=adoption,
+        mode_store=_Mode(mode) if mode else None,
+        **extra,
     )
     app.state.principal_resolver = lambda request: principal
     return TestClient(app)
@@ -413,3 +436,146 @@ def test_a_refusal_is_still_returned_when_the_audit_sink_is_down(tmp_path: Path)
     mutated = {**_body(proposal), "proposal_hash": "0" * 64, "expected_revision": 1}
     response = client.post(DECIDE, json=mutated)
     assert response.status_code == 409
+
+
+# ---- audit 2026-12-10: approval is not execution --------------------------------------------
+
+
+def test_approval_is_refused_outside_manual_approval_instead_of_silently_expiring(
+    tmp_path: Path,
+) -> None:
+    for mode in ("RECOVERY", "SHADOW", None):
+        store = ManualApprovalStore()
+        proposal = store.propose(_order(), at=datetime.now(UTC), plan=_plan(), ttl_seconds=600)
+        receipt = _client(tmp_path / str(mode), approvals=store, mode=mode).post(
+            DECIDE, json=_body(proposal)
+        ).json()
+        assert receipt["status"] == "BLOCKED", mode
+        expected = "MODE_UNAVAILABLE" if mode is None else "MODE_NOT_MANUAL_APPROVAL"
+        assert expected in receipt["validation_issues"], receipt
+        assert store.get(proposal.proposal_id).status == ProposalStatus.PENDING
+
+
+def test_a_declared_local_sandbox_may_approve_in_any_mode(tmp_path: Path) -> None:
+    store = ManualApprovalStore()
+    proposal = store.propose(_order(), at=datetime.now(UTC), plan=_plan(), ttl_seconds=600)
+    client = _client(tmp_path, approvals=store, mode="SHADOW", command_scope="LOCAL_SANDBOX")
+    assert client.post(DECIDE, json=_body(proposal)).json()["status"] == "APPLIED"
+
+
+def _approve(tmp_path: Path, **book) -> tuple[dict, str]:
+    import json
+
+    store = ManualApprovalStore()
+    proposal = store.propose(_order(), at=datetime.now(UTC), plan=_plan(), ttl_seconds=600)
+    if book:
+        (tmp_path / "exits.json").write_text(json.dumps(book), encoding="utf-8")
+    client = _client(tmp_path, approvals=store)
+    assert client.post(DECIDE, json=_body(proposal)).json()["status"] == "APPLIED"
+    [item] = client.get(APPROVALS).json()["data"]["recent"]
+    return item, proposal.proposal_id
+
+
+def test_an_approval_without_a_trader_book_reports_unavailable_not_success(
+    tmp_path: Path,
+) -> None:
+    item, _ = _approve(tmp_path)
+    assert item["status"] == "APPROVED"
+    assert item["execution_state"] == "UNAVAILABLE"
+    assert item["execution_reason"] == "TRADER_BOOK_UNAVAILABLE"
+
+
+def test_a_trader_book_read_that_raises_is_unavailable_not_a_500() -> None:
+    from types import SimpleNamespace
+
+    from indodax_lab.api.services.agents_approvals import _trader_book
+
+    def broken() -> object:
+        raise OSError("disk gone")
+
+    app = SimpleNamespace(state=SimpleNamespace(
+        resolve_production_service=lambda: SimpleNamespace(trader_book=broken)
+    ))
+    assert _trader_book(app) is None
+
+
+def test_an_approval_the_trader_refused_shows_blocked_with_the_named_reason(
+    tmp_path: Path,
+) -> None:
+    store = ManualApprovalStore()
+    proposal = store.propose(_order(), at=datetime.now(UTC), plan=_plan(), ttl_seconds=600)
+    import json
+
+    (tmp_path / "exits.json").write_text(
+        json.dumps({"executed": {}, "blocked": {proposal.proposal_id: "ASK_DRIFT"}}),
+        encoding="utf-8",
+    )
+    client = _client(tmp_path, approvals=store)
+    client.post(DECIDE, json=_body(proposal))
+    [item] = client.get(APPROVALS).json()["data"]["recent"]
+    assert (item["execution_state"], item["execution_reason"]) == ("BLOCKED", "ASK_DRIFT")
+
+
+def test_execution_outcomes_map_to_submitted_filled_and_expired() -> None:
+    from indodax_lab.api.services.agents_approvals import execution_outcome
+
+    store = ManualApprovalStore()
+    now = datetime.now(UTC)
+    p = store.propose(_order(), at=now, plan=_plan(), ttl_seconds=600)
+    store.approve(p.proposal_id, operator_id="x", at=now, reason="ok")
+    p = store.get(p.proposal_id)
+    pid, oid = p.proposal_id, p.order.internal_order_id
+    empty: tuple[dict, dict] = ({}, {})
+    assert execution_outcome(p, now, ({pid: "ACKNOWLEDGED"}, {}), None) == ("SUBMITTED", None)
+    assert execution_outcome(p, now, empty, {oid: "FILLED"}) == ("FILLED", None)
+    assert execution_outcome(p, now, empty, {oid: "SUBMITTING"}) == ("SUBMITTING", None)
+    assert execution_outcome(p, now, empty, {oid: "ACKNOWLEDGED"}) == ("SUBMITTED", None)
+    assert execution_outcome(p, now, empty, {oid: "NEW"}) == ("AWAITING_EXECUTION", None)
+    expired_book = ({pid: "EXPIRED_BEFORE_EXECUTION"}, {pid: "LIQUIDITY"})
+    assert execution_outcome(p, now, expired_book, None) == ("EXPIRED", "LIQUIDITY")
+    later = now + timedelta(hours=1)
+    assert execution_outcome(p, later, ({}, {pid: "ENTRIES_PAUSED"}), None) == (
+        "EXPIRED", "ENTRIES_PAUSED"
+    )
+    pending = store.propose(_order("o2"), at=now, plan=_plan(), ttl_seconds=600)
+    assert execution_outcome(pending, now, empty, None) == (None, None)
+
+
+def test_card_carries_fee_estimate_pool_share_exposure_mode_and_drift_ceiling(
+    tmp_path: Path,
+) -> None:
+    store = ManualApprovalStore()
+    store.propose(_order(), at=datetime.now(UTC), plan=_plan(), ttl_seconds=600)
+    client = _client(
+        tmp_path,
+        approvals=store,
+        estimated_fee_rate=Decimal("0.003"),
+        policy_pool_idr=Decimal("500000"),
+    )
+    [item] = client.get(APPROVALS).json()["data"]["pending"]
+    assert Decimal(item["estimated_fees"]) == Decimal("59400")
+    assert Decimal(item["risk_with_fees"]) == Decimal("259400")
+    assert Decimal(item["notional_pool_pct"]) == Decimal("2000")
+    assert Decimal(item["max_entry_price"]) == Decimal("1003000000")
+    assert Decimal(item["entry_tolerance_pct"]) == Decimal("0.3")
+    assert item["current_mode"] == "MANUAL_APPROVAL"
+    assert item["exposure_idr"] is None  # no execution store: unknown, not zero
+
+
+def test_without_a_fee_rate_or_pool_the_card_shows_nothing_invented(tmp_path: Path) -> None:
+    store = ManualApprovalStore()
+    store.propose(_order(), at=datetime.now(UTC), plan=_plan(), ttl_seconds=600)
+    [item] = _client(tmp_path, approvals=store).get(APPROVALS).json()["data"]["pending"]
+    for field in ("estimated_fees", "risk_with_fees", "pool_idr", "notional_pool_pct"):
+        assert item[field] is None, field
+
+
+def test_command_state_reports_the_kill_switch_and_mode_for_the_halt_card(
+    tmp_path: Path,
+) -> None:
+    client = _client(tmp_path, mode="RECOVERY")
+    client.app.state.risk_engine = type("R", (), {"is_kill_switch_active": True})()
+    data = client.get("/api/v1/production/command-state").json()["data"]
+    assert data["kill_switch_active"] is True and data["effective_mode"] == "RECOVERY"
+    bare = _client(tmp_path / "b", mode=None).get("/api/v1/production/command-state").json()
+    assert bare["data"]["kill_switch_active"] is None and bare["data"]["effective_mode"] is None

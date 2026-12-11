@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatAmount } from "../../lib/format";
 import { Input, InputArea } from "@cloudflare/kumo";
 import { ArrowClockwise } from "@phosphor-icons/react";
 import {
@@ -16,7 +17,7 @@ import { Notice } from "../../components/Notice";
 import { GridTable, MetricStrip, Panel, StatusBadge } from "../../components/primitives";
 
 const pair = (value: string) => value.toUpperCase().replace("_", "/");
-const idr = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 0 });
+const idr = (value: number) => formatAmount(value);
 
 type Check = { label: string; state: "PASS" | "FAIL" | "UNAVAILABLE"; detail: string };
 

@@ -77,10 +77,10 @@ def _evidence(source: str) -> ResourceEvidence:
 
 class _ModeStore:
     def get_effective_mode(self):
-        return ExecutionMode.SHADOW
+        return ExecutionMode.MANUAL_APPROVAL
 
     def get_requested_mode(self):
-        return ExecutionMode.SHADOW
+        return ExecutionMode.MANUAL_APPROVAL
 
     def verify_journal_integrity(self):
         return True
@@ -167,6 +167,13 @@ class _FixedMarks:
 
 def build_contract_app(root: Path) -> tuple[Any, FakeVenue]:
     """Fully wired fake-source app; also used for local UI previews (no keys, no network)."""
+    # The live trader's book: an exit plan for the held pair (positions carry stop/target).
+    (root / "exits.json").write_text(
+        json.dumps({"exits": {"positions": [
+            {"pair": "btc_idr", "stop_loss": "950000000", "take_profit": "1100000000"}
+        ]}, "executed": {}, "blocked": {}}),
+        encoding="utf-8",
+    )
     adoption_store = AdoptionStore(root / "adoption.db")
     venue = FakeVenue(
         balances={
@@ -284,6 +291,8 @@ def build_contract_app(root: Path) -> tuple[Any, FakeVenue]:
         ),
         enable_commands=True,
         adoption_store=adoption_store,
+        estimated_fee_rate=Decimal("0.003"),
+        policy_pool_idr=Decimal("500000"),
     )
     app.state.principal_resolver = lambda request: OPERATOR
     return app, venue
@@ -382,6 +391,12 @@ def test_frontend_contract_fixtures_match_real_backend_shapes(tmp_path: Path) ->
 
 def test_fixture_builder_exercises_every_source_as_available(tmp_path: Path) -> None:
     responses = build_contract_responses(tmp_path)
+
+    [position] = responses["positions"]["data"]["data"]
+    assert (position["stop_loss"], position["take_profit"]) == ("950000000", "1100000000")
+    [approved] = [i for i in responses["approvals-after"]["data"]["recent"]
+                  if i["status"] == "APPROVED"]
+    assert approved["execution_state"] == "AWAITING_EXECUTION"  # the book has no outcome yet
 
     for name in ("portfolio", "reconciliation", "release", "audit", "fills-page"):
         assert responses[name]["data"]["evidence"]["status"] == "AVAILABLE", name

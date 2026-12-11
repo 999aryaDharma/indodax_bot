@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { formatAmount } from "../../lib/format";
 import { ArrowClockwise, Pause, Play } from "@phosphor-icons/react";
 import { getProductionAuditLog, getProductionPositions, getProductionReconciliation, getProductionValuation } from "../../api/client";
 import { useApi } from "../../api/useApi";
@@ -9,7 +10,7 @@ import { GridTable, MetricStrip, Panel, StatusBadge, type Tone } from "../../com
 
 const REFRESH_MS = 10_000;
 const pair = (value: string) => value.toUpperCase().replace("_", "/");
-const number = (value: number | null, digits = 0) => (value == null ? "—" : value.toLocaleString("en-US", { maximumFractionDigits: digits }));
+const number = (value: number | null, digits = 0) => formatAmount(value, digits);
 const clock = (iso: string) => formatWitaTimestamp(iso).slice(-8);
 
 const RESULT_TONE: Record<string, Tone> = { OK: "good", FAILED: "crit", WARN: "warn", BLOCKED: "crit" };

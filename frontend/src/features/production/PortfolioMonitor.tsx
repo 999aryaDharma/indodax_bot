@@ -6,15 +6,15 @@ import { useApi } from "../../api/useApi";
 import { Button } from "../../components/Button";
 import { EquityChart } from "../../components/charts";
 import { GridTable, MetricStrip, Panel, Segmented } from "../../components/primitives";
-import { nonZeroBalances } from "./format";
+import { formatAmount, nonZeroBalances } from "../../lib/format";
 
 const RANGES = ["1h", "6h", "24h", "7d", "30d", "90d"] as const;
 type Range = (typeof RANGES)[number];
 const SWATCH = ["var(--blue)", "var(--amber)", "var(--indigo)", "var(--bar-neutral)", "var(--green)"];
 
 const idr = (value: number | null) =>
-  value == null ? "—" : value.toLocaleString("en-US", { maximumFractionDigits: 0 });
-const pct = (fraction: number | null, digits = 1) => (fraction == null ? "—" : `${(fraction * 100).toFixed(digits)}%`);
+  formatAmount(value);
+const pct = (fraction: number | null, digits = 1) => (fraction == null ? "—" : `${(fraction * 100).toFixed(digits).replace(".", ",")}%`);
 
 export function PortfolioMonitor({ now }: { now: Date }) {
   const [range, setRange] = useState<Range>("24h");
@@ -84,8 +84,8 @@ export function PortfolioMonitor({ now }: { now: Date }) {
               { label: "Portfolio equity", value: equity != null ? `${quote} ${idr(equity)}` : "—", note: equity == null ? (valuation.data?.data.evidence.reason ?? "").replaceAll("_", " ") : undefined },
               { label: "Available cash", value: book.quote_available != null ? `${quote} ${idr(Number(book.quote_available))}` : "—" },
               { label: "In positions", value: val?.exposure ? `${quote} ${idr(Number(val.exposure))}` : "—" },
-              { label: "Daily P&L", value: dailyPnl != null ? `${dailyPnl >= 0 ? "+" : "−"}${quote} ${idr(Math.abs(dailyPnl))}` : "—", note: hist?.daily_pnl_fraction ? `${Number(hist.daily_pnl_fraction) >= 0 ? "+" : "−"}${Math.abs(Number(hist.daily_pnl_fraction) * 100).toFixed(2)}%` : undefined, tone: dailyPnl == null ? undefined : dailyPnl >= 0 ? "good" : "crit" },
-              { label: `${range.toUpperCase()} change`, value: change != null ? `${change >= 0 ? "+" : "−"}${quote} ${idr(Math.abs(change))}` : "—", note: changeFraction != null ? `${changeFraction >= 0 ? "+" : "−"}${Math.abs(changeFraction * 100).toFixed(2)}% · observed` : undefined, tone: change == null ? undefined : change >= 0 ? "good" : "crit" },
+              { label: "Daily P&L", value: dailyPnl != null ? `${dailyPnl >= 0 ? "+" : "−"}${quote} ${idr(Math.abs(dailyPnl))}` : "—", note: hist?.daily_pnl_fraction ? `${Number(hist.daily_pnl_fraction) >= 0 ? "+" : "−"}${Math.abs(Number(hist.daily_pnl_fraction) * 100).toFixed(2).replace(".", ",")}%` : undefined, tone: dailyPnl == null ? undefined : dailyPnl >= 0 ? "good" : "crit" },
+              { label: `${range.toUpperCase()} change`, value: change != null ? `${change >= 0 ? "+" : "−"}${quote} ${idr(Math.abs(change))}` : "—", note: changeFraction != null ? `${changeFraction >= 0 ? "+" : "−"}${Math.abs(changeFraction * 100).toFixed(2).replace(".", ",")}% · observed` : undefined, tone: change == null ? undefined : change >= 0 ? "good" : "crit" },
             ]}
           />
           <Panel

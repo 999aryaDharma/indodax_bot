@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Notice } from "../../components/Notice";
 import { Input } from "@cloudflare/kumo";
-import { ArrowClockwise, CheckCircle, Warning, XCircle } from "@phosphor-icons/react";
+import { ArrowClockwise, CheckCircle, MinusCircle, Warning, XCircle } from "@phosphor-icons/react";
 import { getSystemRead, type SystemItem, type SystemPage, type SystemView } from "../../api/system";
 import { useApi } from "../../api/useApi";
 import { Button } from "../../components/Button";
@@ -274,6 +274,110 @@ export function LogsPage({ now }: { now: Date }) {
         )}
       </Panel>
       <footer className="workspace-foot">Observed {now.toISOString().slice(11, 19)} UTC.</footer>
+    </main>
+  );
+}
+
+/** Shadow fleet words (`research.shadow-health`) -> badge; the word itself is always shown. */
+function shadowBadge(word: string) {
+  const [tone, icon]: [Tone, ReactNode] = ["OK", "HEALTHY", "RUNNING"].includes(word)
+    ? ["good", <CheckCircle size={11} weight="bold" />]
+    : ["HALTED", "UNAVAILABLE"].includes(word)
+      ? ["crit", <XCircle size={11} weight="bold" />]
+      : ["WARN", "STALE", "NO_BAR", "UNKNOWN", "PAUSED"].includes(word)
+        ? ["warn", <Warning size={11} weight="bold" />]
+        : ["neutral", <MinusCircle size={11} weight="bold" />];
+  return <StatusBadge tone={tone} icon={icon}>{word}</StatusBadge>;
+}
+
+const stateWord = (item: SystemItem) => item.text.split(" · ")[0];
+const lastBar = (item: SystemItem) => {
+  const at = /last closed bar (\S+)/.exec(item.detail ?? "")?.[1];
+  return at && Number.isFinite(Date.parse(at)) ? `${formatWitaTimestamp(at)} WITA` : "no bar yet";
+};
+
+export function ShadowHealthPage({ now }: { now: Date }) {
+  const state = useSystem("shadow");
+  const view = state.data?.data;
+  const entry = source(view, "research.shadow-health");
+  const rows = items(entry);
+  const summary = find(rows, "shadow_health");
+  const feeds = rows.filter((row) => row.id.startsWith("feed:"));
+  const agents = rows.filter((row) => row.id.startsWith("agent:"));
+  const fleet = summary?.text ?? "UNAVAILABLE";
+
+  return (
+    <main className="workspace">
+      <header className="page-heading">
+        <div>
+          <h1>Shadow health</h1>
+          <p>Forward shadow agents and the public feed that drives them, read from the Research host. Read-only; nothing here starts, stops or repairs an agent.</p>
+        </div>
+        <div className="heading-tools">
+          <Button variant="secondary" size="sm" onClick={state.reload}>
+            <ArrowClockwise size={15} /> Refresh
+          </Button>
+        </div>
+      </header>
+      {state.error && (
+        <Notice tone="critical" role="alert">
+          <strong>Could not read the System API</strong>
+          <p>{state.error}</p>
+        </Notice>
+      )}
+      {view && (
+        <>
+          <MetricStrip
+            label="Shadow fleet summary"
+            items={[
+              { label: "Fleet", value: fleet, tone: fleet === "HEALTHY" || fleet === "OK" ? "good" : undefined, note: summary ? undefined : reason(entry) },
+              { label: "Feeds", value: summary ? String(feeds.length) : "—" },
+              { label: "Agents", value: summary ? String(agents.length) : "—" },
+              { label: "Observed · WITA", value: entry?.evidence.as_of ? formatWitaTimestamp(entry.evidence.as_of) : "UNAVAILABLE" },
+            ]}
+          />
+          {summary && fleet !== "HEALTHY" && fleet !== "OK" && summary.detail && (
+            <Notice tone="warn" role="status">
+              <strong>Fleet {fleet}</strong>
+              <p>{summary.detail}</p>
+            </Notice>
+          )}
+          {!summary ? (
+            <Panel title="Shadow fleet">
+              <Unavailable entry={entry} label="Shadow health" />
+            </Panel>
+          ) : (
+            <>
+              <Panel title="Feeds" meta="WARN when a pair with a RUNNING agent has no new closed bar for two intervals">
+                <GridTable
+                  rows={feeds}
+                  rowKey={(row) => row.id}
+                  empty="No feed has been read yet."
+                  columns={[
+                    { label: "Pair", cell: (row) => <strong>{row.id.slice(5).toUpperCase().replace("_", "/")}</strong> },
+                    { label: "State", cell: (row) => shadowBadge(stateWord(row)) },
+                    { label: "Last closed bar", align: "num", cell: (row) => lastBar(row) },
+                    { label: "Detail", align: "muted", cell: (row) => row.text.split(" · ").slice(1).join(" · ") || row.detail || "" },
+                  ]}
+                />
+              </Panel>
+              <Panel title="Agents" meta={`${agents.length} registered`}>
+                <GridTable
+                  rows={agents}
+                  rowKey={(row) => row.id}
+                  empty="No shadow agent is registered."
+                  columns={[
+                    { label: "Agent", cell: (row) => <strong>{row.label}</strong> },
+                    { label: "Lifecycle", cell: (row) => shadowBadge(row.text) },
+                    { label: "Incidents · coverage", align: "muted", cell: (row) => row.detail ?? "" },
+                  ]}
+                />
+              </Panel>
+            </>
+          )}
+        </>
+      )}
+      <footer className="workspace-foot">Rendered {formatWitaTimestamp(now.toISOString())} WITA · source research.shadow-health.</footer>
     </main>
   );
 }

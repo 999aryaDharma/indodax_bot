@@ -7,6 +7,7 @@ import { Button } from "../../components/Button";
 import type {
   ApiEnvelope,
   AuditView,
+  CommandStateView,
   FillsView,
   OrdersView,
   PortfolioView,
@@ -18,10 +19,10 @@ import type {
   RiskView,
 } from "../../api/types";
 import { formatAge, formatWitaTimestamp } from "../../app/time";
-import { GuardedCommandPanel, type OperatorRole } from "./commands";
+import { GuardedCommandPanel, type OperatorRole, type ResumeCheck } from "./commands";
 import type { ControlState } from "./controlState";
 import { OrderDetailDrawer } from "./OrderDetailDrawer";
-import { nonZeroBalances } from "./format";
+import { nonZeroBalances } from "../../lib/format";
 
 export type ReadState =
   | "loading"
@@ -80,6 +81,7 @@ export function PageLayout({
   state,
   message,
   reload,
+  lead,
   children,
 }: {
   title: string;
@@ -87,6 +89,8 @@ export function PageLayout({
   state: ReadState;
   message: string | null;
   reload: () => void;
+  /** Rendered whatever the read state: controls that must survive a failed read (Halt). */
+  lead?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -107,6 +111,7 @@ export function PageLayout({
           </Button>
         )}
       </header>
+      {lead}
       {state === "loading" && (
         <Notice tone="info" role="status">
           Loading authoritative Production data…
@@ -389,10 +394,30 @@ export function OverviewPage({
   );
 }
 
+/** Resume preconditions from the overview and command state; unknown stays unknown. */
+export function resumeChecks(data: ProductionOverview | undefined, command: CommandStateView | undefined, now: Date): ResumeCheck[] {
+  const healthy = data?.reconciliation_healthy ?? null;
+  const reconAt = data?.reconciliation_updated_at ?? null;
+  const unknown = data?.unknown_orders_count ?? null;
+  const kill = command?.kill_switch_active ?? null;
+  const release = data?.release_verified ?? null;
+  return [
+    {
+      label: "Reconciliation",
+      value: `${healthy === null ? "UNAVAILABLE" : healthy ? "MATCH" : "MISMATCH"}${reconAt ? ` · ${formatAge(reconAt, now)}` : ""}`,
+      ok: healthy,
+    },
+    { label: "UNKNOWN orders", value: unknown === null ? "UNAVAILABLE" : String(unknown), ok: unknown === null ? null : unknown === 0 },
+    { label: "Kill switch", value: kill === null ? "UNAVAILABLE" : kill ? "ARMED" : "DISARMED", ok: kill === null ? null : !kill },
+    { label: "Release verified", value: release === null ? "UNAVAILABLE" : release ? "YES" : "NO", ok: release },
+  ];
+}
+
 export function OperationsPage({
   response,
   state,
   message,
+  now,
   reload,
   role = "operator",
   control,
@@ -410,6 +435,49 @@ export function OperationsPage({
       data.market_health === "CRITICAL" ||
       data.venue_health === "CRITICAL" ||
       (data.unknown_orders_count !== null && data.unknown_orders_count > 0));
+  // The guarded controls need only the command state: a failed overview read must not hide Halt.
+  const controls = (
+    <>
+      {control?.status === "loading" && (
+        <Notice tone="info" role="status">
+          Loading operator control state…
+        </Notice>
+      )}
+      {control?.status === "error" && (
+        <Notice tone="critical" role="alert">
+          <strong>Could not load operator control state</strong>
+          <p>{control.message}</p>
+          <Button variant="secondary" onClick={reloadControl}>
+            Try again
+          </Button>
+        </Notice>
+      )}
+      {control?.status === "ready" && (
+        <>
+          {control.adoptionError && (
+            <Notice tone="critical" role="alert">
+              <strong>Adoption data could not be loaded</strong>
+              <p>{control.adoptionError} Adoption workflows stay hidden until it loads.</p>
+            </Notice>
+          )}
+          <GuardedCommandPanel
+            context="Production Main"
+            role={role}
+            currentRevision={control.commandState.command_revision ?? 0}
+            commandState={control.commandState}
+            killSwitchActive={data?.risk_status === "HALTED"}
+            adoption={control.adoption}
+            accountBalances={control.balances}
+            resumeChecks={resumeChecks(data, control.commandState, now)}
+            onStateChanged={() => {
+              reloadControl?.();
+              reload();
+            }}
+          />
+        </>
+      )}
+    </>
+  );
   return (
     <PageLayout
       title="Operations"
@@ -417,6 +485,7 @@ export function OperationsPage({
       state={state}
       message={message}
       reload={reload}
+      lead={controls}
     >
       {data && (
         <>
@@ -458,40 +527,6 @@ export function OperationsPage({
             <StatusValue label="Risk" value={data.risk_status} />
             <StatusValue label="Release" value={data.release_id} />
           </section>
-          {control?.status === "loading" && (
-            <Notice tone="info" role="status">
-              Loading operator control state…
-            </Notice>
-          )}
-          {control?.status === "error" && (
-            <Notice tone="critical" role="alert">
-              <strong>Could not load operator control state</strong>
-              <p>{control.message}</p>
-              <Button variant="secondary" onClick={reloadControl}>
-                Try again
-              </Button>
-            </Notice>
-          )}
-          {control?.status === "ready" && (
-            <>
-              {control.adoptionError && (
-                <Notice tone="critical" role="alert">
-                  <strong>Adoption data could not be loaded</strong>
-                  <p>{control.adoptionError} Adoption workflows stay hidden until it loads.</p>
-                </Notice>
-              )}
-              <GuardedCommandPanel
-                context="Production Main"
-                role={role}
-                currentRevision={control.commandState.command_revision ?? 0}
-                commandState={control.commandState}
-                killSwitchActive={data.risk_status === "HALTED"}
-                adoption={control.adoption}
-                accountBalances={control.balances}
-                onStateChanged={reloadControl}
-              />
-            </>
-          )}
         </>
       )}
     </PageLayout>

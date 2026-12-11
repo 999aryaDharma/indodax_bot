@@ -23,7 +23,7 @@
 .pg-price { fill: none; stroke: var(--text-secondary); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .pg-cursor { stroke: var(--indigo); stroke-width: 1.5; }
 .pg-stop { stroke: var(--amber); stroke-width: 1; stroke-dasharray: 4 4; }
-.pg-stop-label { fill: var(--amber); font: .6875rem "Geist Mono", ui-monospace, monospace; }
+.pg-stop-label { fill: var(--amber); font: 11px "Geist Mono", ui-monospace, monospace; }
 .pg-hold { fill: var(--indigo); opacity: .55; }
 .pg-warmup { fill: var(--text-muted); opacity: .14; }
 .pg-veto { fill: var(--surface); stroke: var(--text-muted); stroke-width: 1.5; }
@@ -36,14 +36,14 @@
 .pg-up-ink { color: var(--green); }
 .pg-down-ink { color: var(--critical); }
 
-.pg-state { display: grid; justify-items: end; gap: 2px; font-size: .75rem; color: var(--text-secondary); text-align: right; }
+.pg-state { display: grid; justify-items: end; gap: 2px; font-size: 11px; color: var(--text-secondary); text-align: right; }
 .pg-state strong { font: 600 .875rem "Geist Mono", ui-monospace, monospace; color: var(--text-primary); }
 .pg-state--holding span { color: var(--indigo); font-weight: 600; }
 .pg-state--warmup span, .pg-state--none span { color: var(--text-muted); }
 .is-up { color: var(--green) !important; }
 .is-down { color: var(--critical) !important; }
 
-.pg-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 8px 16px 14px; list-style: none; color: var(--text-muted); font-size: .75rem; }
+.pg-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 8px 16px 14px; list-style: none; color: var(--text-muted); font-size: 11px; }
 .pg-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .pg-key { display: inline-block; width: 16px; height: 8px; border-radius: 2px; }
 .pg-key--hold { background: var(--indigo); opacity: .55; }
@@ -59,7 +59,7 @@
 .pg-now strong { font-size: .9375rem; }
 .pg-now p { margin: 0; max-width: 70ch; line-height: 1.55; color: var(--text-secondary); }
 .pg-now dl { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 4px 0 0; }
-.pg-now dt { font-size: .75rem; color: var(--text-muted); }
+.pg-now dt { font-size: 11px; color: var(--text-muted); }
 .pg-now dd { margin: 0; font: 600 .875rem "Geist Mono", ui-monospace, monospace; }
 
 .pg-events { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
@@ -67,10 +67,10 @@
 .pg-events li:first-child { border-top: 0; }
 .pg-events li.is-warmup { opacity: .6; }
 .pg-event-icon { display: grid; place-items: center; height: 20px; }
-.pg-events time { font-size: .75rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.pg-events time { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .pg-events p { margin: 2px 0 0; line-height: 1.5; max-width: 70ch; }
 
-.pg-note { margin: 0; padding: 12px 16px 16px; color: var(--text-muted); font-size: .75rem; line-height: 1.5; }
+.pg-note { margin: 0; padding: 12px 16px 16px; color: var(--text-muted); font-size: 11px; line-height: 1.5; }
 
 .pg-glossary { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px 24px; margin: 0; padding: 14px 16px 16px; }
 .pg-glossary dt { font-weight: 600; font-size: .8125rem; }

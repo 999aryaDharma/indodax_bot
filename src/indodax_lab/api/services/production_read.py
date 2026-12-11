@@ -5,11 +5,11 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from indodax_lab.api.contracts.common import Provenance
 from indodax_lab.api.contracts.production import (
@@ -44,6 +44,17 @@ class VenueAccountProvider(Protocol):
 
 
 _HEALTH_WORDS = ("HEALTHY", "WARNING", "CRITICAL")
+
+
+TRADER_BOOK = "exits.json"  # where the live trader persists its exit and approval book
+
+
+def _decimal(value: Any) -> Decimal | None:
+    try:
+        number = Decimal(str(value)) if value is not None else None
+    except ArithmeticError:
+        return None
+    return number if number is not None and number.is_finite() else None
 
 
 class ProductionReadService:
@@ -202,6 +213,13 @@ class ProductionReadService:
             unknown_orders_count=unknown_orders,
             risk_status=self._risk_status(risk),
             release_id=release.release_id,
+            release_verified=release.verified,
+            reconciliation_updated_at=reconciliation.evidence.source_updated_at,
+            reconciliation_healthy=(
+                None
+                if reconciliation.healthy is None
+                else reconciliation.healthy is True and reconciliation.mismatch_count == 0
+            ),
             last_audit_event=audit.last_event,
         )
 
@@ -367,7 +385,12 @@ class ProductionReadService:
             )
 
     def _execution_views(
-        self, as_of: datetime, *, orders_offset: int, orders_limit: int
+        self,
+        as_of: datetime,
+        *,
+        orders_offset: int,
+        orders_limit: int,
+        order_ids: frozenset[str] | None = None,
     ) -> tuple[PositionsView, OrdersView, int | None]:
         source = "production.execution_state"
         if self.execution_store is None:
@@ -407,11 +430,14 @@ class ProductionReadService:
                 revision=revision,
                 reason="RECONCILIATION_AND_SOURCE_FRESHNESS_UNAVAILABLE",
             )
+            exits = self._exit_plans()
             positions_data = tuple(
                 PositionView(
                     pair=pair,
                     base_qty=values["base_qty"],
                     cost_basis=values["cost_basis"],
+                    stop_loss=exits.get(pair, (None, None))[0],
+                    take_profit=exits.get(pair, (None, None))[1],
                 )
                 for pair, values in sorted(snapshot.positions.items())
             )
@@ -430,9 +456,10 @@ class ProductionReadService:
                     created_at=values.get("created_at"),
                     updated_at=values.get("updated_at"),
                 )
-                for order_id, values in sorted(snapshot.orders.items())[
-                    orders_offset : orders_offset + orders_limit
-                ]
+                for order_id, values in sorted(
+                    item for item in snapshot.orders.items()
+                    if order_ids is None or item[0] in order_ids
+                )[orders_offset : orders_offset + orders_limit]
             )
             unknown_orders = sum(
                 values.get("state") == "UNKNOWN" for values in snapshot.orders.values()
@@ -475,6 +502,40 @@ class ProductionReadService:
             return True
         except (OSError, RuntimeError, ValueError):
             return False
+
+    def trader_book(self) -> dict[str, Any] | None:
+        """The live trader's durable book (exits, executed/blocked approvals); None if absent."""
+        if self.production_state_root is None:
+            return None
+        try:
+            raw = json.loads((self.production_state_root / TRADER_BOOK).read_text("utf-8"))
+        except (OSError, ValueError):
+            return None
+        return raw if isinstance(raw, dict) else None
+
+    def _exit_plans(self) -> dict[str, tuple[Decimal | None, Decimal | None]]:
+        plans: dict[str, tuple[Decimal | None, Decimal | None]] = {}
+        exits = (self.trader_book() or {}).get("exits")
+        for item in exits.get("positions", []) if isinstance(exits, dict) else []:
+            if isinstance(item, dict) and isinstance(item.get("pair"), str):
+                plans[item["pair"]] = (_decimal(item.get("stop_loss")),
+                                       _decimal(item.get("take_profit")))
+        return plans
+
+    def approval_reads(
+        self, order_ids: Iterable[str]
+    ) -> tuple[PositionsView, dict[str, str] | None]:
+        """Positions and internal id -> OMS state of `order_ids`, from one execution-store read.
+
+        The approvals poll needs both; the states are None when the store is unreadable.
+        """
+        wanted = frozenset(order_ids)
+        positions, orders, _ = self._execution_views(
+            datetime.now(UTC), orders_offset=0, orders_limit=len(wanted), order_ids=wanted
+        )
+        if orders.evidence.status == "UNAVAILABLE":
+            return positions, None
+        return positions, {order.internal_order_id: order.state for order in orders.data}
 
     def positions_view(self) -> PositionsView:
         """The bot's own positions from the execution store (UNAVAILABLE without one)."""

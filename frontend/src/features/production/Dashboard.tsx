@@ -18,7 +18,7 @@ import { useApi } from "../../api/useApi";
 import { formatAge, formatWitaTimestamp } from "../../app/time";
 import { EquityChart, LimitBar, Sparkline } from "../../components/charts";
 import { GridTable, OrderStateBadge, Segmented, StatusBadge } from "../../components/primitives";
-import { nonZeroBalances } from "./format";
+import { formatIdrRounded, formatNumber, groupDigits, nonZeroBalances } from "../../lib/format";
 
 /** Recent service incidents as the console observed them (7 days); never a reconstruction of earlier history. */
 function HealthTimeline({ now }: { now: Date }) {
@@ -80,14 +80,13 @@ export function dashboardData<T extends { evidence: ResourceEvidence }>(
     : undefined;
 }
 
-// Format decimal strings without rounding account values through floating point.
+// Format decimal strings (id-ID grouping) without rounding account values through floating point.
 export function accountValue(
   value: string | null | undefined,
   currency?: string | null,
 ): string {
   if (value == null) return "—";
-  const [whole, fraction] = value.split(".");
-  return `${currency?.toUpperCase() === "IDR" ? "Rp " : currency ? `${currency.toUpperCase()} ` : ""}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${fraction ? `.${fraction}` : ""}`;
+  return `${currency?.toUpperCase() === "IDR" ? "Rp " : currency ? `${currency.toUpperCase()} ` : ""}${groupDigits(value)}`;
 }
 
 /** Derived money (marks x quantity) arrives rounded to cents; drop a meaningless ".00". */
@@ -95,9 +94,9 @@ const derived = (value: string | null | undefined) =>
   value == null ? value : value.includes(".") ? value.replace(/\.?0+$/, "") : value;
 
 const pct = (fraction: string | null | undefined, digits = 1) =>
-  fraction == null ? "—" : `${(Number(fraction) * 100).toFixed(digits)}%`;
+  fraction == null ? "—" : `${(Number(fraction) * 100).toFixed(digits).replace(".", ",")}%`;
 const signedPct = (fraction: string | null | undefined) =>
-  fraction == null ? "—" : `${Number(fraction) >= 0 ? "+" : "−"}${Math.abs(Number(fraction) * 100).toFixed(2)}%`;
+  fraction == null ? "—" : `${Number(fraction) >= 0 ? "+" : "−"}${Math.abs(Number(fraction) * 100).toFixed(2).replace(".", ",")}%`;
 const signedMoney = (value: string | null | undefined, currency: string | null | undefined) => {
   if (value == null) return "—";
   const negative = value.startsWith("-");
@@ -442,12 +441,15 @@ export function DashboardContent({
             <GridTable pageSize={OVERVIEW_PAGE}
               columns={[
                 { label: "Pair", cell: (row) => pairLabel(row.pair), sort: (row) => row.pair },
-                { label: "Base quantity", align: "num", cell: (row) => row.base_qty, sort: (row) => row.base_qty },
-                { label: "Cost basis", align: "num", cell: (row) => row.cost_basis, sort: (row) => row.cost_basis },
+                { label: "Base quantity", align: "num", cell: (row) => formatNumber(row.base_qty), sort: (row) => Number(row.base_qty) },
+                { label: "Cost basis", align: "num", cell: (row) => formatIdrRounded(row.cost_basis), sort: (row) => Number(row.cost_basis) },
                 {
                   label: "Mark",
                   align: "num",
-                  cell: (row) => marks.get(row.pair.split("_")[0]) ?? <span title="UNAVAILABLE">—</span>,
+                  cell: (row) => {
+                    const mark = marks.get(row.pair.split("_")[0]);
+                    return mark == null ? <span title="UNAVAILABLE">—</span> : formatIdrRounded(mark);
+                  },
                 },
               ]}
               rows={positions.data.filter(matchesScope)}

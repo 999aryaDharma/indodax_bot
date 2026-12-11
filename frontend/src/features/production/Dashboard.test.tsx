@@ -11,9 +11,9 @@ const render = (resources: DashboardResources, scope = "all") => renderToStaticM
 
 describe("dashboard authoritative read projection", () => {
   it("preserves decimal bytes and does not invent an equity mark or return history", () => {
-    expect(accountValue(portfolio.data.quote_available, "idr")).toBe("Rp 12,345,678,901,234,567,890.0123");
+    expect(accountValue(portfolio.data.quote_available, "idr")).toBe("Rp 12.345.678.901.234.567.890,0123");
     const html = render({ portfolio });
-    expect(html).toContain("Rp 12,345,678,901,234,567,890.0123");
+    expect(html).toContain("Rp 12.345.678.901.234.567.890,0123");
     expect(html).toContain("Authoritative equity mark unavailable");
     expect(html).toContain("Waiting for portfolio history");
     expect(html).not.toContain("polyline");
@@ -22,9 +22,9 @@ describe("dashboard authoritative read projection", () => {
   it("hides values for unavailable/empty envelopes and missing resource authority", () => {
     for (const status of ["UNAVAILABLE", "EMPTY"] as const) {
       expect(dashboardData({ ...portfolio, status })).toBeUndefined();
-      expect(render({ portfolio: { ...portfolio, status } })).not.toContain("12,345,678");
+      expect(render({ portfolio: { ...portfolio, status } })).not.toContain("12.345.678");
     }
-    expect(render({ portfolio: { ...portfolio, data: { ...portfolio.data, balance_authority: "UNAVAILABLE" } } })).not.toContain("12,345,678");
+    expect(render({ portfolio: { ...portfolio, data: { ...portfolio.data, balance_authority: "UNAVAILABLE" } } })).not.toContain("12.345.678");
     expect(dashboardData({ ...portfolio, data: { ...portfolio.data, evidence: { ...evidence, status: "UNKNOWN" } } })).toBeUndefined();
   });
 
@@ -45,7 +45,7 @@ describe("dashboard authoritative read projection", () => {
     expect(html).not.toContain("9.87654");
     expect(html).toContain('class="order-unknown"');
     expect(html).toContain("account-wide");
-    expect(html).toContain("12,345,678,901,234,567,890.0123");
+    expect(html).toContain("12.345.678.901.234.567.890,0123");
   });
 
   it("treats any reported reconciliation mismatch as critical", () => {
@@ -64,6 +64,6 @@ describe("dashboard authoritative read projection", () => {
   it("retains last reported cash with an explicit refresh label", () => {
     const html = renderToStaticMarkup(<DashboardContent resources={{ portfolio }} now={now} refreshing />);
     expect(html).toContain("Refreshing · Last reported snapshots");
-    expect(html).toContain("Rp 12,345,678,901,234,567,890.0123");
+    expect(html).toContain("Rp 12.345.678.901.234.567.890,0123");
   });
 });

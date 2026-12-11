@@ -1,15 +1,15 @@
 {
-  "as_of": "2026-10-02T07:19:56.146084+00:00",
+  "as_of": "2026-12-10T11:31:50.663432+00:00",
   "data": {
-    "as_of": "2026-10-02T07:19:56.146084Z",
+    "as_of": "2026-12-10T11:31:50.663432Z",
     "audit": {
       "evidence": {
-        "as_of": "2026-10-02T07:19:56.147084Z",
+        "as_of": "2026-12-10T11:31:50.664473Z",
         "freshness": "FRESH",
         "reason": null,
         "source": "production.audit",
         "source_revision": "contract-1",
-        "source_updated_at": "2026-10-02T07:19:56.147084Z",
+        "source_updated_at": "2026-12-10T11:31:50.664473Z",
         "status": "AVAILABLE"
       },
       "last_event": {
@@ -32,19 +32,19 @@
         }
       ],
       "evidence": {
-        "as_of": "2026-10-02T07:19:56.147084Z",
+        "as_of": "2026-12-10T11:31:50.664473Z",
         "freshness": "FRESH",
         "reason": null,
         "source": "production.fill_history",
         "source_revision": "contract-1",
-        "source_updated_at": "2026-10-02T07:19:56.147084Z",
+        "source_updated_at": "2026-12-10T11:31:50.664473Z",
         "status": "AVAILABLE"
       }
     },
     "mode": {
-      "effective_mode": "SHADOW",
+      "effective_mode": "MANUAL_APPROVAL",
       "evidence": {
-        "as_of": "2026-10-02T07:19:56.146084Z",
+        "as_of": "2026-12-10T11:31:50.663432Z",
         "freshness": "UNKNOWN",
         "reason": null,
         "source": "production.mode_store",
@@ -52,7 +52,7 @@
         "source_updated_at": "2026-09-24T04:00:00Z",
         "status": "AVAILABLE"
       },
-      "requested_mode": "SHADOW"
+      "requested_mode": "MANUAL_APPROVAL"
     },
     "orders": {
       "data": [
@@ -86,7 +86,7 @@
         }
       ],
       "evidence": {
-        "as_of": "2026-10-02T07:19:56.146084Z",
+        "as_of": "2026-12-10T11:31:50.663432Z",
         "freshness": "UNKNOWN",
         "reason": "RECONCILIATION_AND_SOURCE_FRESHNESS_UNAVAILABLE",
         "source": "production.execution_state",
@@ -106,9 +106,12 @@
         "kind": "MODE_TRANSITION"
       },
       "market_health": "HEALTHY",
-      "mode": "SHADOW",
+      "mode": "MANUAL_APPROVAL",
+      "reconciliation_healthy": true,
       "reconciliation_status": "AVAILABLE",
+      "reconciliation_updated_at": "2026-12-10T11:31:50.664473Z",
       "release_id": "rel-prod-v1",
+      "release_verified": true,
       "risk_status": "CRITICAL",
       "unknown_orders_count": 0,
       "venue_health": "WARNING"
@@ -137,12 +140,12 @@
       ],
       "equity": null,
       "evidence": {
-        "as_of": "2026-10-02T07:19:56.147084Z",
+        "as_of": "2026-12-10T11:31:50.664473Z",
         "freshness": "FRESH",
         "reason": null,
         "source": "production.venue_account",
-        "source_revision": "441d1814441b40412fc156e907e0269b1c448644b363714ce8237101583b306c",
-        "source_updated_at": "2026-10-02T07:19:56.146084Z",
+        "source_revision": "679541740362daabd3939d344675167d3a9064cb7a595271eec68ab20aba52f0",
+        "source_updated_at": "2026-12-10T11:31:50.664473Z",
         "status": "AVAILABLE"
       },
       "quote_available": "1000000",
@@ -154,11 +157,13 @@
         {
           "base_qty": "0.02",
           "cost_basis": "20000000",
-          "pair": "btc_idr"
+          "pair": "btc_idr",
+          "stop_loss": "950000000",
+          "take_profit": "1100000000"
         }
       ],
       "evidence": {
-        "as_of": "2026-10-02T07:19:56.146084Z",
+        "as_of": "2026-12-10T11:31:50.663432Z",
         "freshness": "UNKNOWN",
         "reason": "RECONCILIATION_CORROBORATES_LEDGER",
         "source": "production.execution_state",
@@ -169,17 +174,17 @@
       "financial_authority": "AVAILABLE"
     },
     "provenance": {
-      "revision": "04edda36b41e25180245c7c04be34e65149faf36aa2923de52c53e41120336c8",
+      "revision": "ccfa301fbef2df9c158c700a72a92dd73c1c6127bec55e1e60c953a7ab11f4cf",
       "source": "production-read-service"
     },
     "reconciliation": {
       "evidence": {
-        "as_of": "2026-10-02T07:19:56.147084Z",
+        "as_of": "2026-12-10T11:31:50.664473Z",
         "freshness": "FRESH",
         "reason": null,
         "source": "production.reconciliation",
         "source_revision": "contract-1",
-        "source_updated_at": "2026-10-02T07:19:56.147084Z",
+        "source_updated_at": "2026-12-10T11:31:50.664473Z",
         "status": "AVAILABLE"
       },
       "healthy": true,
@@ -187,23 +192,23 @@
     },
     "release": {
       "evidence": {
-        "as_of": "2026-10-02T07:19:56.147084Z",
+        "as_of": "2026-12-10T11:31:50.664473Z",
         "freshness": "FRESH",
         "reason": null,
         "source": "production.release_registry",
         "source_revision": "contract-1",
-        "source_updated_at": "2026-10-02T07:19:56.147084Z",
+        "source_updated_at": "2026-12-10T11:31:50.664473Z",
         "status": "AVAILABLE"
       },
       "release_id": "rel-prod-v1",
       "status": "AVAILABLE",
       "verified": true
     },
-    "request_id": "bfdb2892-bf6b-41e9-8336-ead46deb3ca6",
+    "request_id": "3ef48b0a-7af0-4b66-a59e-1313191c9968",
     "risk": {
       "drawdown": null,
       "evidence": {
-        "as_of": "2026-10-02T07:19:56.146084Z",
+        "as_of": "2026-12-10T11:31:50.663432Z",
         "freshness": "UNKNOWN",
         "reason": "RISK_LIMIT_SNAPSHOT_UNAVAILABLE",
         "source": "production.risk_engine",
@@ -215,14 +220,14 @@
       "status": "UNKNOWN",
       "utilization": null
     },
-    "source_revision": "04edda36b41e25180245c7c04be34e65149faf36aa2923de52c53e41120336c8",
+    "source_revision": "ccfa301fbef2df9c158c700a72a92dd73c1c6127bec55e1e60c953a7ab11f4cf",
     "status": "PARTIAL"
   },
   "provenance": {
-    "revision": "04edda36b41e25180245c7c04be34e65149faf36aa2923de52c53e41120336c8",
+    "revision": "ccfa301fbef2df9c158c700a72a92dd73c1c6127bec55e1e60c953a7ab11f4cf",
     "source": "production-read-service"
   },
-  "request_id": "bfdb2892-bf6b-41e9-8336-ead46deb3ca6",
-  "source_revision": "04edda36b41e25180245c7c04be34e65149faf36aa2923de52c53e41120336c8",
+  "request_id": "3ef48b0a-7af0-4b66-a59e-1313191c9968",
+  "source_revision": "ccfa301fbef2df9c158c700a72a92dd73c1c6127bec55e1e60c953a7ab11f4cf",
   "status": "PARTIAL"
 }

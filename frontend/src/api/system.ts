@@ -1,5 +1,5 @@
 import type { ApiEnvelope, ResourceEvidence } from "./types";
-export type SystemPage = "overview" | "market-data" | "infrastructure" | "logs" | "audit" | "settings" | "notifications";
+export type SystemPage = "overview" | "market-data" | "infrastructure" | "logs" | "audit" | "settings" | "notifications" | "shadow";
 export type SystemItem = { id: string; label: string; text: string; detail?: string };
 export type SystemView = { page: SystemPage; process: { scope: "local-api-process"; pid: number; python_version: string; uptime_seconds: number } | null; sources: { evidence: ResourceEvidence; items: SystemItem[]; next_cursor: string | null }[] };
 const owners: Record<SystemPage, string[]> = {
@@ -7,6 +7,7 @@ const owners: Record<SystemPage, string[]> = {
   "market-data": ["production.market-data", "research.market-data"],
   infrastructure: ["local.infrastructure", "local.host", "local.backup", "local.clock"],
   logs: ["local.logs"], audit: ["local.audit"], settings: ["local.settings"], notifications: ["local.notifications"],
+  shadow: ["research.shadow-health"],
 };
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const text = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 2048;

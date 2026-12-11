@@ -165,7 +165,7 @@ describe("Guarded operator workflows (UI-03)", () => {
       <GuardedCommandPanel context="Production Main" role="operator" currentRevision={3} />,
     );
     expect(html).toContain("Backend Defaults");
-    expect(html).toContain("500,000 IDR");
+    expect(html).not.toContain("500,000 IDR"); // the pool is not hardcoded in the console
     expect(html).toContain("Absolute Drawdown:</strong> 100,000 IDR from adjusted peak");
     expect(html).toContain("Monthly Target:</strong> 5%");
     expect(html).toContain("Target only · not guaranteed profit");

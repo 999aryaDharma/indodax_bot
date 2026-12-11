@@ -24,6 +24,7 @@ import { ExperimentComparePanel } from "./ExperimentCompare";
 import { FirstRunGuide } from "./FirstRunGuide";
 import { PromotionRequestPanel } from "./PromotionRequest";
 import { Empty, Facts, Shell, initialSelected, list, obj, short, statusBadge, str, useCollection, useDetail } from "./Registries";
+import { formatWitaTimestamp } from "../../app/time";
 
 /** Runs one research action and reports its outcome in text, then reloads the lists. */
 function useAction(reload: () => void) {
@@ -68,6 +69,28 @@ const forwardOf = (item: ResearchItem | undefined, key: "forward_days" | "closed
   item && item[key] != null ? String(item[key]) : "—";
 const forwardNumber = (item: ResearchItem | undefined, key: "forward_days" | "closed_trades") =>
   item && item[key] != null ? Number(item[key]) : null;
+
+/** Provenance the forward evidence carries when the API provides it: late bars and the code that ran. */
+function forwardExtras(performance: Record<string, unknown>): [string, ReactNode][] {
+  if (!("catch_up_bars" in performance) && !("code_segments" in performance)) return [];
+  const sha = (value: unknown) => (str(value) ? str(value).slice(0, 12) : "unrecorded code");
+  const unavailable = str(performance.code_segments_unavailable);
+  const segments = list(performance.code_segments).map(obj);
+  return [
+    ["Catch-up bars", `${str(performance.catch_up_bars) || "—"} (processed late: filled at bar price, not the live book)`],
+    ["Catch-up trades", `${str(performance.catch_up_trades) || "—"} (not in closed forward trades)`],
+    ["Code version", sha(performance.code_version)],
+    ["Code segments", unavailable ? `UNAVAILABLE · ${unavailable}` : segments.length === 0 ? "none recorded" : (
+      <ul className="code-segments">
+        {segments.map((segment) => (
+          <li key={str(segment.from)}>
+            <code>{sha(segment.git_sha)}</code> · since {formatWitaTimestamp(str(segment.from))} WITA · {str(segment.forward_bars)} bars · {str(segment.closed_trades_count)} trades
+          </li>
+        ))}
+      </ul>
+    )],
+  ];
+}
 
 // ---------------------------------------------------------------------------------------------
 // Candidates
@@ -288,6 +311,7 @@ export function AgentsResearchPage() {
                   ["Win rate", performance.win_rate == null ? "— (no closed trade)" : pct(performance.win_rate)],
                   ["Forward days", str(performance.forward_days)],
                   ["Held now", `${str(activity.held_qty) || "0"} (base units)`],
+                  ...forwardExtras(performance),
                 ]}
               />
             )}

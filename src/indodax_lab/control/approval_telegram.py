@@ -24,13 +24,16 @@ from typing import Any, Protocol
 from indodax_lab.control.approval import (
     ManualApprovalStore,
     PendingProposal,
+    ProposalStatus,
     generate_approval_token,
 )
+from indodax_lab.execution.entry_ttl import ENTRY_PRICE_TOLERANCE
 from indodax_lab.reporting.telegram import redact_secrets
 
 logger = logging.getLogger("approval_telegram")
 WITA = timezone(timedelta(hours=8), "WITA")
 CALLBACK_PREFIX = "apr"
+MAX_EDIT_ATTEMPTS = 5  # then a decided message is left as is (deleted or already edited)
 TOKEN_ENV = "INDODAX_APPROVAL_BOT_TOKEN"
 CHAT_IDS_ENV = "INDODAX_APPROVAL_CHAT_IDS"
 _PAIR_QUOTES = ("idr", "usdt", "usd")
@@ -73,15 +76,50 @@ def _qty(value: Decimal) -> str:
     return text.replace(".", ",")
 
 
-def format_approval_message(
-    proposal: PendingProposal, *, now: datetime | None = None, sandbox: bool = False
-) -> str:
-    """HTML message for one proposal. Every dynamic value is escaped."""
+def approval_costs(
+    proposal: PendingProposal, fee_rate: Decimal | None
+) -> tuple[Decimal, Decimal] | None:
+    """(entry fee + exit fee at the stop, risk if stopped including both fees) at `fee_rate`.
+
+    None when the rate, the plan or the limit price is unknown: an estimate is never invented.
+    """
     order, plan = proposal.order, proposal.plan
+    if fee_rate is None or plan is None or order.limit_price is None:
+        return None
+    fees = (order.limit_price + plan.stop_loss) * order.desired_qty * fee_rate
+    return fees, plan.risk_per_unit * order.desired_qty + fees
+
+
+def max_entry_price(proposal: PendingProposal) -> Decimal | None:
+    """The highest best ask at which the trader still submits this entry (drift rule)."""
+    price = proposal.order.limit_price
+    return None if price is None else price * (1 + ENTRY_PRICE_TOLERANCE)
+
+
+def _wita(moment: datetime) -> str:
+    return moment.astimezone(WITA).strftime("%Y-%m-%d %H:%M")
+
+
+def format_approval_message(
+    proposal: PendingProposal,
+    *,
+    now: datetime | None = None,
+    sandbox: bool = False,
+    context: Mapping[str, Any] | None = None,
+) -> str:
+    """HTML message for one proposal. Every dynamic value is escaped.
+
+    `context` carries what the backend knows beyond the proposal (mode, fee rate, policy pool,
+    bot exposure); a missing value is shown as unavailable, never as zero.
+    """
+    order, plan = proposal.order, proposal.plan
+    context = context or {}
     esc = html.escape
     side = str(getattr(order.side, "value", order.side)).lower()
     action = "BELI" if side == "buy" else "JUAL"
     price = order.limit_price
+    pool, exposure, mode = context.get("pool"), context.get("exposure"), context.get("mode")
+    fee_rate = context.get("fee_rate")
     lines: list[str] = []
     if sandbox:
         lines.append("🧪 <b>SANDBOX LOKAL — tidak menyentuh bursa</b>")
@@ -89,15 +127,28 @@ def format_approval_message(
     lines.append(head)
     if plan is not None:
         lines.append(f"Agent: <code>{esc(plan.strategy_id)}</code> · {esc(plan.agent_kind)}")
+        lines.append(f"Sinyal bar: {_wita(plan.signal_at)} WITA")
     else:
         lines.append("Agent: TIDAK TERSEDIA")
+    lines.append(f"Mode: {esc(str(mode)) if mode else 'TIDAK TERSEDIA'}")
+    if mode and mode != "MANUAL_APPROVAL" and not sandbox:  # the sandbox executes in any mode
+        lines.append("⚠️ Di mode ini approval TIDAK akan dieksekusi.")
     lines.append("")
     if price is not None:
+        notional = price * order.desired_qty
         lines.append(f"Entry: Rp {_id_number(price)}")
         lines.append(f"Jumlah: {_qty(order.desired_qty)} {esc(order.pair.split('_')[0].upper())}")
-        lines.append(f"Nilai: Rp {_id_number(price * order.desired_qty)}")
+        share = (
+            f" ({_id_number(notional / pool * 100, 2)}% dari pool Rp {_id_number(pool)})"
+            if pool else " (% pool TIDAK TERSEDIA)"
+        )
+        lines.append(f"Nilai: Rp {_id_number(notional)}{share}")
     else:
         lines.append(f"Jumlah: {_qty(order.desired_qty)} (harga pasar)")
+    lines.append(
+        f"Eksposur bot saat ini (harga beli): Rp {_id_number(exposure)}" if exposure is not None
+        else "Eksposur bot saat ini (harga beli): TIDAK TERSEDIA"
+    )
     if plan is not None:
         entry = plan.entry_price
         stop_delta = plan.stop_loss - entry
@@ -111,9 +162,16 @@ def format_approval_message(
             )
         else:
             lines.append("Take profit: TIDAK DITETAPKAN")
-        lines.append(
-            f"Risiko jika SL kena: Rp {_id_number(plan.risk_per_unit * order.desired_qty)}"
-        )
+        risk = plan.risk_per_unit * order.desired_qty
+        costs = approval_costs(proposal, fee_rate)
+        if costs is not None:
+            rate = _id_number(fee_rate * 100, 2)
+            lines.append(f"Risiko jika SL kena ≈ Rp {_id_number(risk)} + fee ≈ "
+                         f"Rp {_id_number(costs[1])}")
+            lines.append(f"Estimasi fee masuk + keluar di SL: Rp {_id_number(costs[0])} "
+                         f"(tarif {rate}% per sisi)")
+        else:
+            lines.append(f"Risiko jika SL kena: Rp {_id_number(risk)} (fee TIDAK TERSEDIA)")
         if plan.reward_risk is not None:
             ratio = _id_number(plan.reward_risk, 2).rstrip("0").rstrip(",")
             lines.append(f"Reward : Risk = 1 : {ratio}")
@@ -126,8 +184,30 @@ def format_approval_message(
         lines.append("Take profit: TIDAK TERSEDIA")
     lines.append("")
     expiry = proposal.expires_at.astimezone(WITA).strftime("%H:%M")
-    lines.append(f"Berlaku sampai {expiry} WITA · ID <code>{esc(proposal.proposal_id)}</code>")
+    ceiling = max_entry_price(proposal)
+    if ceiling is not None:
+        tolerance = _id_number(ENTRY_PRICE_TOLERANCE * 100, 2).rstrip("0").rstrip(",")
+        lines.append(f"Dieksekusi hanya jika ask ≤ Rp {_id_number(ceiling)} "
+                     f"(entry +{tolerance}%) sebelum {expiry} WITA")
+    lines.append(
+        f"Berlaku sampai {_wita(proposal.expires_at)} WITA · "
+        f"ID <code>{esc(proposal.proposal_id)}</code>"
+    )
     return redact_secrets("\n".join(lines))
+
+
+def decided_message_text(proposal: PendingProposal, now: datetime) -> str | None:
+    """Replacement text for a delivered approval message once it can no longer be decided."""
+    pid = html.escape(proposal.proposal_id)
+    pair = html.escape(_pair_label(proposal.order.pair))
+    channel = "dashboard" if (proposal.decided_by or "").startswith("dashboard:") else "Telegram"
+    if proposal.status == ProposalStatus.APPROVED:
+        return f"✅ {pair} disetujui via {channel} · <code>{pid}</code>"
+    if proposal.status == ProposalStatus.REJECTED:
+        return f"❌ {pair} ditolak via {channel} · <code>{pid}</code>"
+    if proposal.status == ProposalStatus.EXPIRED or now > proposal.expires_at:
+        return f"⌛ {pair} kedaluwarsa · <code>{pid}</code>"
+    return None
 
 
 def approval_keyboard(proposal_id: str) -> dict[str, Any]:
@@ -161,6 +241,8 @@ class ApprovalTelegramBridge:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.approval_gate = approval_gate
+        # Optional: () -> {"mode", "fee_rate", "pool", "exposure"} shown in each proposal message.
+        self.approval_context: Callable[[], Mapping[str, Any]] | None = None
         # Optional incident escalation sharing this bot (one process may poll a bot's updates).
         self.incident_escalator: Any = None
         self.store = store
@@ -172,8 +254,9 @@ class ApprovalTelegramBridge:
         self.sandbox = sandbox
         self.clock = clock
         self._state_path = Path(state_path) if state_path is not None else None
+        self._sent: dict[tuple[str, str], int] = {}  # delivered message ids, edited when decided
+        self._edit_failures: dict[tuple[str, str], int] = {}
         self._notified: set[tuple[str, str]] = self._load_notified()
-        self._sent: dict[tuple[str, str], int] = {}
         self._seen_callbacks: dict[str, None] = {}
         self._max_seen = max_seen_callbacks
 
@@ -182,27 +265,58 @@ class ApprovalTelegramBridge:
             return set()
         try:
             raw = json.loads(self._state_path.read_text(encoding="utf-8"))
-            return {(str(pid), str(chat)) for pid, chat in raw["notified"]}
+            notified = {(str(pid), str(chat)) for pid, chat in raw["notified"]}
+            sent = {(str(pid), str(chat)): int(mid) for pid, chat, mid in raw.get("messages", [])}
         except (OSError, ValueError, KeyError, TypeError):
             return set()  # unreadable state: re-send rather than hide a pending proposal
+        self._sent = sent
+        return notified
 
     def _save_notified(self) -> None:
         if self._state_path is None:
             return
         self._state_path.parent.mkdir(parents=True, exist_ok=True)
         temp = self._state_path.with_suffix(".tmp")
-        temp.write_text(json.dumps({"notified": sorted(self._notified)}), encoding="utf-8")
+        messages = sorted([pid, chat, mid] for (pid, chat), mid in self._sent.items())
+        temp.write_text(
+            json.dumps({"notified": sorted(self._notified), "messages": messages}),
+            encoding="utf-8",
+        )
         temp.replace(self._state_path)
 
     def _redact(self, text: str) -> str:
         return redact_secrets(text, extra_secrets=[self.bot_token]) if self.bot_token else text
 
+    def broadcast(self, text: str) -> None:
+        """Send a plain-text notice to every allowed chat (escaped for HTML, token redacted)."""
+        for chat in self.allowed_chat_ids:
+            try:
+                self.transport.send_message(chat, html.escape(self._redact(text)))
+            except Exception:  # noqa: BLE001 - a lost notification never changes a decision
+                logger.warning("telegram notify failed")
+
+    def _context(self) -> Mapping[str, Any] | None:
+        if self.approval_context is None:
+            return None
+        try:
+            return self.approval_context()
+        except Exception:  # noqa: BLE001 - unknown context is shown as unavailable
+            return None
+
     def notify_pending(self) -> list[dict[str, Any]]:
-        """Send every still-pending proposal once per allowed chat; returns the new deliveries."""
+        """Send every still-pending proposal once per allowed chat; returns the new deliveries.
+
+        Afterwards, messages of proposals that were decided elsewhere or expired are edited so
+        their buttons disappear (`finalize_messages`).
+        """
         deliveries: list[dict[str, Any]] = []
-        for proposal in self.store.get_pending(now=self.clock()):
+        pending = self.store.get_pending(now=self.clock())
+        context = self._context() if pending else None
+        for proposal in pending:
             text = self._redact(
-                format_approval_message(proposal, now=self.clock(), sandbox=self.sandbox)
+                format_approval_message(
+                    proposal, now=self.clock(), sandbox=self.sandbox, context=context
+                )
             )
             for chat in self.allowed_chat_ids:
                 key = (proposal.proposal_id, chat)
@@ -223,14 +337,49 @@ class ApprovalTelegramBridge:
                     )
                     continue
                 self._notified.add(key)
-                self._save_notified()
                 message_id = (
                     response.get("message_id") if isinstance(response, dict) else None
                 )
                 if isinstance(message_id, int):
                     self._sent[key] = message_id
+                self._save_notified()
                 deliveries.append({"proposal_id": proposal.proposal_id, "chat_id": chat})
+        self.finalize_messages()
         return deliveries
+
+    def finalize_messages(self) -> int:
+        """Edit delivered messages whose proposal is decided or expired; returns edits made.
+
+        Editing without a keyboard removes the old buttons, so a stale message cannot be pressed.
+        A failed edit is retried on the next pass, at most MAX_EDIT_ATTEMPTS times: a deleted or
+        already-edited message fails permanently, and the old buttons stay inert anyway because
+        the store refuses a second decision.
+        """
+        now = self.clock()
+        edited = 0
+        for key, message_id in list(self._sent.items()):
+            proposal = self.store.get(key[0])
+            text = decided_message_text(proposal, now) if proposal is not None else None
+            if proposal is not None and text is None:
+                continue
+            if text is not None:
+                try:
+                    self.transport.edit_message(key[1], message_id, self._redact(text))
+                except Exception as exc:  # noqa: BLE001 - retried next pass, then dropped
+                    failures = self._edit_failures.get(key, 0) + 1
+                    logger.warning(
+                        "approval telegram edit failed (%d/%d): %s",
+                        failures, MAX_EDIT_ATTEMPTS, type(exc).__name__,
+                    )
+                    if failures < MAX_EDIT_ATTEMPTS:
+                        self._edit_failures[key] = failures
+                        continue
+                else:
+                    edited += 1
+            self._edit_failures.pop(key, None)
+            del self._sent[key]
+            self._save_notified()
+        return edited
 
     def handle_update(self, update: dict[str, Any]) -> None:
         query = update.get("callback_query")
@@ -262,6 +411,8 @@ class ApprovalTelegramBridge:
         message_id = message.get("message_id")
         if verdict[1] and isinstance(message_id, int):
             self.transport.edit_message(chat_id, message_id, self._redact(verdict[1]))
+            if self._sent.pop((proposal_id, chat_id), None) is not None:
+                self._save_notified()
 
     def _handle_incident_ack(
         self, raw_id: str, user_id: str, chat_id: str, message: dict[str, Any], callback_id: str
@@ -287,7 +438,7 @@ class ApprovalTelegramBridge:
         current = self.store.get(proposal_id)
         if current is None:
             return "Proposal tidak ditemukan.", None
-        by = operator.split(":")[-1]
+        by, pid = html.escape(operator.split(":")[-1]), html.escape(proposal_id)
         if approve and self.approval_gate is not None:
             reason = self.approval_gate(current)
             if reason is not None:
@@ -307,11 +458,11 @@ class ApprovalTelegramBridge:
                     token=token,
                     nonce=nonce if token else None,
                 )
-                return "Order disetujui.", f"✅ DISETUJUI oleh {by} · {proposal_id}"
+                return "Order disetujui.", f"✅ DISETUJUI oleh {by} · {pid}"
             self.store.reject(proposal_id, operator_id=operator, at=now, reason="TELEGRAM_REJECTED")
-            return "Order ditolak.", f"❌ DITOLAK oleh {by} · {proposal_id}"
+            return "Order ditolak.", f"❌ DITOLAK oleh {by} · {pid}"
         except TimeoutError:
-            return "Proposal sudah kedaluwarsa.", f"⌛ KEDALUWARSA · {proposal_id}"
+            return "Proposal sudah kedaluwarsa.", f"⌛ KEDALUWARSA · {pid}"
         except ValueError:
             status = self.store.get(proposal_id)
             label = status.status.value if status is not None else "UNKNOWN"

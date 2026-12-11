@@ -1,4 +1,5 @@
 import { ArrowClockwise } from "@phosphor-icons/react";
+import { formatAmount } from "../../lib/format";
 import { Notice } from "../../components/Notice";
 import { getProductionPositions, getProductionValuation } from "../../api/client";
 import { useApi } from "../../api/useApi";
@@ -7,7 +8,7 @@ import { GridTable, MetricStrip, Panel, StatusBadge } from "../../components/pri
 
 const n = (value: string | null | undefined) => (value == null ? null : Number(value));
 const idr = (value: number | null) =>
-  value == null ? "—" : value.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  formatAmount(value);
 const signed = (value: number) => `${value >= 0 ? "+" : "−"}${idr(Math.abs(value))}`;
 const percent = (value: number, digits = 1) => `${value >= 0 ? "+" : "−"}${Math.abs(value * 100).toFixed(digits)}%`;
 const pair = (value: string) => value.toUpperCase().replace("_", "/");

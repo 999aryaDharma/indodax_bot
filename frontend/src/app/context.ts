@@ -15,7 +15,7 @@ export const routes: AppRoute[] = [
     ["Experiments", "experiments"], ["Backtests", "backtests"], ["Candidates", "candidates"], ["Tournament", "tournament"], ["Scout", "scout"], ["Qualification", "qualification"], ["Agents", "agents"], ["Portfolio Shadow", "portfolio-shadow"], ["Promotions", "promotions"], ["Kamus Istilah", "glossary"],
   ].map(([label, slug]) => ({ path: `/research/${slug}`, label, group: "Research", context: "Research Workbench" }) as AppRoute),
   ...[
-    ["System Diagnostics", "overview"], ["Market Data", "market-data"], ["Infrastructure", "infrastructure"], ["Logs", "logs"], ["System Audit", "audit"], ["Settings", "settings"],
+    ["System Diagnostics", "overview"], ["Market Data", "market-data"], ["Infrastructure", "infrastructure"], ["Shadow Health", "shadow"], ["Logs", "logs"], ["System Audit", "audit"], ["Settings", "settings"],
   ].map(([label, slug]) => ({ path: `/system/${slug}`, label, group: "System", context: "System" }) as AppRoute),
 ];
 
@@ -27,8 +27,15 @@ export function routeForLabel(label: string): AppRoute {
   return routes.find((route) => route.label === label) ?? routes[0];
 }
 
+const mobileTabs: Record<AppContext, string[]> = {
+  "Production Main": ["/production/overview", "/production/approvals", "/production/positions", "/production/operations"],
+  "Research Workbench": ["/research/workbench", "/research/experiments", "/research/backtests", "/research/tournament"],
+  System: ["/system/overview", "/system/infrastructure", "/system/logs", "/system/settings"],
+};
+
+/** The four fixed bottom-bar tabs of a context; "More" (the command palette) reaches the rest. */
 export function mobileRoutes(context: AppContext): AppRoute[] {
-  return routes.filter((route) => route.context === context && route.path !== "/search");
+  return mobileTabs[context].map(routeForPath);
 }
 
 export function canReadProduction(route: AppRoute): boolean {
@@ -59,7 +66,7 @@ const productionGroups: NavigationGroup[] = [
 const researchGroups: NavigationGroup[] = [
   { collapsible: false, name: "Research", labels: ["Workbench", "Datasets", "Pipelines", "Strategies", "Factors", "Models", "Experiments", "Backtests", "Candidates", "Tournament", "Scout", "Qualification", "Agents", "Portfolio Shadow", "Promotions", "Kamus Istilah"] },
 ];
-const systemGroup: NavigationGroup = { name: "System", labels: ["System Diagnostics", "Infrastructure", "Logs", "System Audit", "Settings"] };
+const systemGroup: NavigationGroup = { name: "System", labels: ["System Diagnostics", "Infrastructure", "Shadow Health", "Logs", "System Audit", "Settings"] };
 
 /** The sidebar of one environment. Production keeps the System console; Research is its own menu only. */
 export function navigationFor(environment: Environment): NavigationGroup[] {

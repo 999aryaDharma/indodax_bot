@@ -8,7 +8,7 @@ import type { AgentView, AgentsView } from "../../api/types";
 import { formatAge } from "../../app/time";
 import { MODEL, STRATEGY } from "../research/AgentStage";
 import { parseAgentStatus, plainReason, type AgentState, type ParsedAgentStatus } from "./agentStatus";
-import { formatPlain } from "./format";
+import { formatPlain } from "../../lib/format";
 import { Evidence, PageLayout, type ReadState } from "./pages";
 
 /** Hourly bars land a few minutes after the hour: past this, the agent is late, not just quiet. */
@@ -68,6 +68,8 @@ function position(agent: AgentView) {
   return <strong className="agent-held">{formatPlain(agent.owned_qty)}{asset}</strong>;
 }
 
+export const AGENTS_POLL_MS = 30_000;
+
 /** The strategy agents running on Production Main, grouped by the pair they trade. */
 export function AgentsPage({ now, onNavigate }: { now: Date; onNavigate: (path: string) => void }) {
   const [view, setView] = useState<AgentsView | null>(null);
@@ -75,9 +77,9 @@ export function AgentsPage({ now, onNavigate }: { now: Date; onNavigate: (path: 
   const [message, setMessage] = useState<string | null>(null);
   const generation = useRef(0);
 
-  const load = useCallback(async (signal?: AbortSignal) => {
+  const load = useCallback(async (signal?: AbortSignal, background = false) => {
     const current = ++generation.current;
-    setState("loading");
+    if (!background) setState("loading"); // a poll keeps the rows visible while it reads
     try {
       const result = await getProductionAgents(signal);
       if (signal?.aborted || current !== generation.current) return;
@@ -93,7 +95,12 @@ export function AgentsPage({ now, onNavigate }: { now: Date; onNavigate: (path: 
   useEffect(() => {
     const controller = new AbortController();
     void load(controller.signal);
-    return () => controller.abort();
+    // Polled so "late" reflects the agent, not a page opened an hour ago.
+    const timer = window.setInterval(() => void load(controller.signal, true), AGENTS_POLL_MS);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
   }, [load]);
 
   const rows: Row[] = (view?.data ?? []).map((agent) => ({ agent, status: parseAgentStatus(agent.status) }));

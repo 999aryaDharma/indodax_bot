@@ -2,7 +2,7 @@
 .scout-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
 .scout-summary div { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .scout-summary b { font: 600 1.125rem "Geist Mono", ui-monospace, monospace; color: var(--text-primary); }
-.scout-summary span { color: var(--text-muted); font-size: .75rem; }
+.scout-summary span { color: var(--text-muted); font-size: 11px; }
 
 .scout-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; margin: 0 0 16px; padding: 0; list-style: none; }
 .scout-card { display: grid; gap: 12px; align-content: start; padding: 14px 16px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
@@ -11,28 +11,28 @@
 .scout-rank { color: var(--text-muted); font: 600 .8125rem "Geist Mono", ui-monospace, monospace; }
 .scout-name { display: grid; gap: 2px; min-width: 0; }
 .scout-name strong { font-size: 1rem; overflow-wrap: anywhere; }
-.scout-name small { color: var(--text-muted); font: .6875rem "Geist Mono", ui-monospace, monospace; }
+.scout-name small { color: var(--text-muted); font: 11px "Geist Mono", ui-monospace, monospace; }
 .scout-ovr { display: grid; justify-items: center; min-width: 52px; padding: 6px 8px; border-radius: 6px; background: var(--indigo-bg); color: var(--indigo); }
 .scout-ovr b { font: 700 1.375rem/1 "Geist Mono", ui-monospace, monospace; }
-.scout-ovr small { font-size: .625rem; letter-spacing: .08em; }
+.scout-ovr small { font-size: 11px; letter-spacing: .08em; }
 .is-mid .scout-ovr { background: var(--surface-raised); color: var(--text-primary); }
 .is-low .scout-ovr { background: var(--surface-raised); color: var(--text-muted); }
 
-.scout-attrs { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: .75rem; }
+.scout-attrs { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 11px; }
 .scout-attrs li { display: grid; grid-template-columns: 104px minmax(0, 1fr) 28px; align-items: center; gap: 8px; color: var(--text-secondary); }
-.scout-attrs b { text-align: right; font: 600 .75rem "Geist Mono", ui-monospace, monospace; color: var(--text-primary); }
+.scout-attrs b { text-align: right; font: 600 11px "Geist Mono", ui-monospace, monospace; color: var(--text-primary); }
 .scout-meter { position: relative; height: 6px; border-radius: 2px; background: var(--surface-raised); overflow: hidden; }
 .scout-meter i { position: absolute; inset: 0; border-radius: 2px; background: var(--indigo); transform-origin: left; }
 
 .scout-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; margin: 0; padding-top: 10px; border-top: 1px solid var(--border); }
 .scout-stats div { display: grid; gap: 2px; min-width: 0; }
-.scout-stats dt { color: var(--text-muted); font-size: .6875rem; }
+.scout-stats dt { color: var(--text-muted); font-size: 11px; }
 .scout-stats dd { margin: 0; font: 600 .8125rem "Geist Mono", ui-monospace, monospace; color: var(--text-primary); }
 .scout-stats dd.is-up { color: var(--green); }
 .scout-stats dd.is-down { color: var(--critical); }
 .scout-verdict { margin: 0; color: var(--text-secondary); font-size: .8125rem; line-height: 1.55; }
 .scout-flags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.scout-flags li { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--amber); border-radius: 12px; color: var(--amber); font-size: .6875rem; cursor: help; }
+.scout-flags li { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--amber); border-radius: 12px; color: var(--amber); font-size: 11px; cursor: help; }
 .scout-method { display: grid; gap: 8px; padding: 12px 16px 16px; color: var(--text-secondary); font-size: .8125rem; line-height: 1.55; }
 .scout-method p { margin: 0; max-width: 90ch; }
 .scout-empty { margin: 0; padding: 16px; color: var(--text-muted); }

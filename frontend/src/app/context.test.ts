@@ -28,13 +28,13 @@ describe("environment route boundary", () => {
 
   it("keeps every context route reachable in smartphone navigation", () => {
     expect(mobileRoutes("Production Main").map((route) => route.path)).toEqual([
-      "/production/overview", "/production/operations", "/production/candidate-exit", "/production/live", "/production/agents", "/production/approvals", "/production/portfolio",
-      "/production/positions", "/production/orders", "/production/fills", "/production/risk",
-      "/production/reconciliation", "/production/indodax", "/production/releases", "/production/audit",
-      "/production/incidents", "/production/readiness",
+      "/production/overview", "/production/approvals", "/production/positions", "/production/operations",
     ]);
-    expect(mobileRoutes("Research Workbench")).toHaveLength(16);
-    expect(mobileRoutes("System")).toHaveLength(6);
+    for (const context of ["Production Main", "Research Workbench", "System"] as const) {
+      const tabs = mobileRoutes(context);
+      expect(tabs).toHaveLength(4);
+      expect(tabs.every((route) => route.context === context)).toBe(true);
+    }
   });
 
   it("exposes Fills as a Production read route directly after Orders", () => {

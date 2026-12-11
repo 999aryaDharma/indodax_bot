@@ -39,8 +39,12 @@ Yang **tidak** dilakukan sistem: menarik dana, menjual otomatis karena error (HA
 menghentikan order *baru*), atau menebak hasil order yang tidak pasti (status UNKNOWN harus
 direkonsiliasi dulu).
 
-**Kill switch** (Operations): menghentikan semua order baru. Posisi yang ada tidak dijual.
-Pakai saat ragu; reset-nya perlu langkah terpisah.
+**Pause Entry** (Operations): menghentikan entry baru saja. Stop loss / take profit posisi yang
+ada tetap jalan. Pakai ini kalau hanya ingin berhenti membuka posisi.
+
+**Kill switch** (Operations): menghentikan **semua** order baru, termasuk exit stop loss / take
+profit. Posisi yang ada tidak dijual, tapi juga **tidak terlindungi** selama HALT. Reset-nya perlu
+langkah terpisah.
 
 ## 3. Membaca Research
 
@@ -126,7 +130,7 @@ Melatih model ML/DL tetap di Lenovo (lihat runbook L2), bukan di ASUS.
 | Main tidak membuka posisi | Live Agents (`ENTRIES_BLOCKED:…`), Reconciliation, Risk, Incidents |
 | Telegram diam | Incidents; log trader: `docker logs indodax-trading-trader-1` |
 | Shadow tidak bergerak | `docker logs indodax-shadow-shadow-1` (satu baris per bar baru atau error) |
-| Ragu sama sekali | Kill switch. Lalu tanya. |
+| Ragu sama sekali | Pause Entry (stop tetap jalan). Kill switch hanya jika semua order harus berhenti. Lalu tanya. |
 
 Perintah host (dijalankan di ASUS, folder `/srv/storage/trading-bot/repo/deploy/phase1`):
 - restart trader: `docker compose -f docker-compose.trading.yml up -d --no-deps trader`

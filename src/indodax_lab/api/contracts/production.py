@@ -38,6 +38,9 @@ class PositionView(ReadModel):
     pair: str
     base_qty: Decimal
     cost_basis: Decimal
+    # The trader's exit plan for the position (exits.json); None when unknown.
+    stop_loss: Decimal | None = None
+    take_profit: Decimal | None = None
 
 
 class BalanceView(ReadModel):
@@ -124,6 +127,10 @@ class ProductionOverview(ReadModel):
     unknown_orders_count: int | None = None
     risk_status: Literal["HALTED", "UNKNOWN", "HEALTHY", "WARNING", "CRITICAL"] = "UNKNOWN"
     release_id: str | None = None
+    release_verified: bool | None = None
+    reconciliation_updated_at: datetime | None = None
+    # True only for a clean match; None when the evidence is unavailable.
+    reconciliation_healthy: bool | None = None
     last_audit_event: dict[str, object] | None = None
 
 
@@ -210,6 +217,20 @@ class ApprovalItemView(ReadModel):
     decided_at: datetime | None = None
     decided_by: str | None = None
     decision_reason: str | None = None
+    # What happened after APPROVED (None while not approved; UNAVAILABLE when unknown).
+    execution_state: str | None = None
+    execution_reason: str | None = None
+    # Submit rule: the trader refuses when the best ask is above max_entry_price.
+    max_entry_price: Decimal | None = None
+    entry_tolerance_pct: Decimal | None = None
+    # Estimates from the trader's reservation fee rate; None when the backend has none.
+    estimated_fee_rate: Decimal | None = None
+    estimated_fees: Decimal | None = None
+    risk_with_fees: Decimal | None = None
+    pool_idr: Decimal | None = None
+    notional_pool_pct: Decimal | None = None
+    exposure_idr: Decimal | None = None
+    current_mode: str | None = None
 
 
 class ApprovalsView(ReadModel):
@@ -255,6 +276,9 @@ class CommandStateView(ReadModel):
     command_store_durable: bool = False
     can_control: bool = False
     command_scope: str | None = None
+    # So the Halt/Resume card works without the overview read; None when unreadable.
+    kill_switch_active: bool | None = None
+    effective_mode: str | None = None
 
 
 class SessionView(ReadModel):

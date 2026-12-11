@@ -52,6 +52,14 @@ class Inner:
         self.clock.tick(self.latency)
         return ()
 
+    def get_order(self, pair: str, order_id: str):
+        self.clock.tick(self.latency)
+        return ("order", pair, order_id)
+
+    def get_order_by_client_order_id(self, pair: str, client_order_id: str):
+        self.clock.tick(self.latency)
+        return ("client_order", pair, client_order_id)
+
     def place_order(self, *args, **kwargs):  # must never be reachable through the wrapper
         raise AssertionError("trading call leaked")
 
@@ -107,6 +115,17 @@ def test_the_window_is_bounded() -> None:
     for _ in range(20):
         client.get_open_orders("btc_idr")
     assert recorder.summary()["requests_total"] == 5
+
+
+def test_single_order_reads_pass_through_and_are_recorded() -> None:
+    # UNKNOWN-state recovery reads one order; through the wrapper it must work, not vanish.
+    _, recorder, _, client = make()
+    assert client.get_order("btc_idr", "42") == ("order", "btc_idr", "42")
+    assert client.get_order_by_client_order_id("btc_idr", "c-1") == (
+        "client_order", "btc_idr", "c-1"
+    )
+    methods = {m["method"] for m in recorder.summary()["by_method"]}
+    assert methods == {"get_order", "get_order_by_client_order_id"}
 
 
 def test_only_read_methods_pass_through_the_wrapper() -> None:

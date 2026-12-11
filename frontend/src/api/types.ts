@@ -42,6 +42,9 @@ export type ProductionOverview = {
   reconciliation_status: ResourceStatus;
   unknown_orders_count: number | null;
   risk_status: "HALTED" | "UNKNOWN" | "HEALTHY" | "WARNING" | "CRITICAL";
+  release_verified?: boolean | null;
+  reconciliation_updated_at?: string | null;
+  reconciliation_healthy?: boolean | null;
 };
 
 export type BalanceView = {
@@ -65,6 +68,9 @@ export type PositionView = {
   pair: string;
   base_qty: string;
   cost_basis: string;
+  /** The trader's exit plan for the position; absent/null when unknown. */
+  stop_loss?: string | null;
+  take_profit?: string | null;
 };
 export type PositionsView = {
   evidence: ResourceEvidence;
@@ -162,6 +168,8 @@ export type CommandStateView = {
   command_store_durable: boolean;
   can_control: boolean;
   command_scope: string | null;
+  kill_switch_active?: boolean | null;
+  effective_mode?: string | null;
 };
 
 export type AdoptionAssetView = {
@@ -239,6 +247,18 @@ export type ApprovalItemView = {
   decided_at: string | null;
   decided_by: string | null;
   decision_reason: string | null;
+  /** After APPROVED: SUBMITTED/FILLED/BLOCKED/EXPIRED/AWAITING_EXECUTION/UNAVAILABLE; null otherwise. */
+  execution_state: string | null;
+  execution_reason: string | null;
+  max_entry_price: string | null;
+  entry_tolerance_pct: string | null;
+  estimated_fee_rate: string | null;
+  estimated_fees: string | null;
+  risk_with_fees: string | null;
+  pool_idr: string | null;
+  notional_pool_pct: string | null;
+  exposure_idr: string | null;
+  current_mode: string | null;
 };
 export type ApprovalsView = {
   evidence: ResourceEvidence;

@@ -1,15 +1,17 @@
 {
-  "as_of": "2026-10-02T07:19:56.164503Z",
+  "as_of": "2026-12-10T00:27:53.029192Z",
   "data": {
     "data": [
       {
         "base_qty": "0.02",
         "cost_basis": "20000000",
-        "pair": "btc_idr"
+        "pair": "btc_idr",
+        "stop_loss": "950000000",
+        "take_profit": "1100000000"
       }
     ],
     "evidence": {
-      "as_of": "2026-10-02T07:19:56.164503Z",
+      "as_of": "2026-12-10T00:27:53.029192Z",
       "freshness": "UNKNOWN",
       "reason": "RECONCILIATION_CORROBORATES_LEDGER",
       "source": "production.execution_state",
@@ -20,10 +22,10 @@
     "financial_authority": "AVAILABLE"
   },
   "provenance": {
-    "revision": "6b3d5cdb8f89d61666aa2f148cfd7fce476398e08234c71ff14076fb58597f46",
+    "revision": "6bf72289c97769695c17595a12ae9aab8385270722f237e22d2a3e53f09358a1",
     "source": "production-read-service"
   },
-  "request_id": "7e211e1b-07e7-4afc-9228-f7a8d7871573",
-  "source_revision": "6b3d5cdb8f89d61666aa2f148cfd7fce476398e08234c71ff14076fb58597f46",
+  "request_id": "ecee3a13-a628-43d1-9cbf-946a5383a434",
+  "source_revision": "6bf72289c97769695c17595a12ae9aab8385270722f237e22d2a3e53f09358a1",
   "status": "PARTIAL"
 }

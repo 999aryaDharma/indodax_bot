@@ -327,3 +327,146 @@ def test_seen_callbacks_are_bounded() -> None:
     for n in range(10):
         bridge.handle_update(_callback("apr:prop_x:a", cid=f"cb-{n}"))
     assert len(bridge._seen_callbacks) <= 3
+
+
+# ---- audit 2026-12-10: decision context, stale buttons, escaping ---------------------------
+
+CONTEXT = {
+    "mode": "MANUAL_APPROVAL",
+    "fee_rate": Decimal("0.003"),
+    "pool": Decimal("500000"),
+    "exposure": Decimal("12500"),
+}
+
+
+def test_message_shows_fees_pool_share_exposure_mode_drift_rule_and_full_expiry() -> None:
+    proposal = ManualApprovalStore().propose(_order(), at=NOW, plan=_plan(), ttl_seconds=600)
+    text = format_approval_message(proposal, now=NOW, context=CONTEXT)
+    for needle in (
+        "Mode: MANUAL_APPROVAL",
+        "Sinyal bar: 2026-10-02 11:00 WITA",
+        "2.000,00% dari pool Rp 500.000",  # notional 10,000,000 vs pool 500,000
+        "Eksposur bot saat ini (harga beli): Rp 12.500",
+        "Risiko jika SL kena ≈ Rp 200.000 + fee ≈ Rp 259.400",  # fees (1e9+9.8e8)*0.01*0.3%
+        "Rp 59.400",
+        "ask ≤ Rp 1.003.000.000 (entry +0,3%) sebelum 11:10 WITA",
+        "Berlaku sampai 2026-10-02 11:10 WITA",
+    ):
+        assert needle in text, needle
+
+
+def test_unknown_fee_pool_and_exposure_are_unavailable_never_zero() -> None:
+    proposal = ManualApprovalStore().propose(_order(), at=NOW, plan=_plan(), ttl_seconds=600)
+    text = format_approval_message(proposal, now=NOW)
+    assert "fee TIDAK TERSEDIA" in text
+    assert "% pool TIDAK TERSEDIA" in text
+    assert "Eksposur bot saat ini (harga beli): TIDAK TERSEDIA" in text
+    assert "Mode: TIDAK TERSEDIA" in text
+
+
+def test_message_warns_when_the_mode_would_never_execute_the_approval() -> None:
+    proposal = ManualApprovalStore().propose(_order(), at=NOW, plan=_plan(), ttl_seconds=600)
+    text = format_approval_message(proposal, now=NOW, context={**CONTEXT, "mode": "RECOVERY"})
+    assert "Mode: RECOVERY" in text and "TIDAK akan dieksekusi" in text
+
+
+def test_the_sandbox_does_not_warn_that_the_mode_blocks_execution() -> None:
+    proposal = ManualApprovalStore().propose(_order(), at=NOW, plan=_plan(), ttl_seconds=600)
+    text = format_approval_message(
+        proposal, now=NOW, sandbox=True, context={**CONTEXT, "mode": "SHADOW"}
+    )
+    assert "Mode: SHADOW" in text and "TIDAK akan dieksekusi" not in text
+
+
+def test_the_bridge_puts_the_backend_context_in_the_message() -> None:
+    store, transport = ManualApprovalStore(), FakeTransport()
+    store.propose(_order(), at=NOW, plan=_plan(), ttl_seconds=600)
+    bridge = _bridge(store, transport)
+    bridge.approval_context = lambda: CONTEXT
+    bridge.notify_pending()
+    assert "Rp 259.400" in transport.sent[0]["text"]
+
+
+def test_a_dashboard_decision_edits_the_old_message_and_removes_its_buttons() -> None:
+    store, transport = ManualApprovalStore(), FakeTransport()
+    proposal = store.propose(_order(), at=NOW, plan=_plan(), ttl_seconds=600)
+    bridge = _bridge(store, transport)
+    bridge.notify_pending()
+    store.approve(proposal.proposal_id, operator_id="dashboard:owner", at=NOW, reason="ok")
+
+    bridge.notify_pending()
+    bridge.notify_pending()  # edited once only
+
+    [edit] = transport.edits
+    assert edit["message_id"] == 101 and edit["chat_id"] == "111"
+    assert "disetujui via dashboard" in edit["text"]
+
+
+def test_an_expired_proposal_message_is_edited_to_expired(tmp_path: Path) -> None:
+    store, transport = ManualApprovalStore(), FakeTransport()
+    store.propose(_order(), at=NOW, plan=_plan(), ttl_seconds=60)
+    _bridge(store, transport, state_path=tmp_path / "tg.json").notify_pending()
+
+    later = ApprovalTelegramBridge(  # a restart: the message id comes from the state file
+        store, transport, allowed_chat_ids=["111"], allowed_user_ids=["111"],
+        state_path=tmp_path / "tg.json", clock=lambda: NOW + timedelta(minutes=5),
+    )
+    later.notify_pending()
+    [edit] = transport.edits
+    assert edit["message_id"] == 101 and "kedaluwarsa" in edit["text"]
+    assert len(transport.sent) == 1  # not re-sent
+
+
+def test_saved_message_ids_survive_a_restart_and_a_dashboard_decision_edits_them(
+    tmp_path: Path,
+) -> None:
+    store, transport = ManualApprovalStore(), FakeTransport()
+    proposal = store.propose(_order(), at=NOW, plan=_plan(), ttl_seconds=600)
+    _bridge(store, transport, state_path=tmp_path / "tg.json").notify_pending()
+
+    restarted = _bridge(store, transport, state_path=tmp_path / "tg.json")
+    store.approve(proposal.proposal_id, operator_id="dashboard:owner", at=NOW, reason="ok")
+    restarted.notify_pending()
+    [edit] = transport.edits
+    assert edit["message_id"] == 101 and "disetujui via dashboard" in edit["text"]
+    assert len(transport.sent) == 1
+
+
+def test_a_message_that_cannot_be_edited_is_dropped_after_bounded_retries(
+    tmp_path: Path,
+) -> None:
+    from indodax_lab.control.approval_telegram import MAX_EDIT_ATTEMPTS
+
+    class GoneMessage(FakeTransport):
+        def edit_message(self, chat_id, message_id, text):
+            self.edits.append({"chat_id": str(chat_id), "message_id": message_id})
+            raise RuntimeError("TELEGRAM_EDITMESSAGETEXT_FAILED:HTTPError")  # 400: deleted
+
+    store, transport = ManualApprovalStore(), GoneMessage()
+    proposal = store.propose(_order(), at=NOW, plan=_plan(), ttl_seconds=600)
+    bridge = _bridge(store, transport, state_path=tmp_path / "tg.json")
+    bridge.notify_pending()
+    store.reject(proposal.proposal_id, operator_id="dashboard:owner", at=NOW, reason="no")
+    for _ in range(MAX_EDIT_ATTEMPTS + 3):
+        bridge.finalize_messages()
+    assert len(transport.edits) == MAX_EDIT_ATTEMPTS
+    assert bridge._sent == {}
+    assert _bridge(store, transport, state_path=tmp_path / "tg.json")._sent == {}
+
+
+def test_a_telegram_decision_is_not_edited_twice() -> None:
+    store, transport = ManualApprovalStore(), FakeTransport()
+    proposal = store.propose(_order(), at=NOW, plan=_plan(), ttl_seconds=600)
+    bridge = _bridge(store, transport)
+    bridge.notify_pending()
+    bridge.handle_update(_callback(f"apr:{proposal.proposal_id}:a"))
+    bridge.notify_pending()
+    assert len(transport.edits) == 1 and "DISETUJUI" in transport.edits[0]["text"]
+
+
+def test_broadcast_escapes_html_and_redacts_the_token() -> None:
+    store, transport = ManualApprovalStore(), FakeTransport()
+    token = "123456789:" + "A" * 35
+    _bridge(store, transport).broadcast(f"Order <b>{token}</b> & x")
+    text = transport.sent[0]["text"]
+    assert "<b>" not in text and "&lt;b&gt;" in text and "&amp;" in text and token not in text

@@ -88,9 +88,9 @@ export function AuditExplorer({ now, onNavigate }: { now: Date; onNavigate?: (pa
           <MetricStrip
             label="Audit summary"
             items={[
-              { label: `Entries (${WINDOWS.find(([, value]) => value === hours)?.[0].toLowerCase() ?? `${hours} h`})`, value: view.summary_entries.toLocaleString("en-US") },
+              { label: `Entries (${WINDOWS.find(([, value]) => value === hours)?.[0].toLowerCase() ?? `${hours} h`})`, value: view.summary_entries.toLocaleString("id-ID") },
               { label: "Operator actions", value: String(view.summary_operator) },
-              { label: "System actions", value: view.summary_system.toLocaleString("en-US") },
+              { label: "System actions", value: view.summary_system.toLocaleString("id-ID") },
               { label: "Failed actions", value: String(view.summary_failed), tone: view.summary_failed > 0 ? "crit" : undefined },
               {
                 label: "Chain integrity",
@@ -156,7 +156,7 @@ export function AuditExplorer({ now, onNavigate }: { now: Date; onNavigate?: (pa
             </div>
             <div className="table-note">
               <span>
-                Showing {view.entries.length === 0 ? 0 : view.offset + 1}–{view.offset + view.entries.length} of {view.total.toLocaleString("en-US")} entries
+                Showing {view.entries.length === 0 ? 0 : view.offset + 1}–{view.offset + view.entries.length} of {view.total.toLocaleString("id-ID")} entries
               </span>
               <span className="pager">
                 <IconButton label="Newer entries" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>

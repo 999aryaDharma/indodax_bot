@@ -17,6 +17,7 @@ const ATTRIBUTES: [AttributeKey, string, string][] = [
 ];
 const FLAGS: Record<string, [string, string]> = {
   PUMP: ["Pump?", "Ada lonjakan > 40% dalam sehari (14 hari terakhir) atau > 100% dalam seminggu: rawan pump & dump"],
+  PUMP_UNKNOWN: ["Pump: tidak diketahui", "Ada hari yang hilang di data 7/14 hari terakhir, jadi cek pump tidak bisa dihitung (bukan berarti aman)"],
   THIN_LIQUIDITY: ["Liquidity tipis", "Median volume di Indodax < Rp 1 M per hari: spread lebar, order besar menggeser harga"],
   VOLATILE: ["Volatil", "ATR > 12% sehari: harga bisa naik-turun sangat jauh dalam sehari"],
   NEW_LISTING: ["Baru listing", "Riwayat di Indodax < 120 hari: data masih sedikit"],
@@ -42,6 +43,7 @@ const SOURCES: [string, string, string][] = [
 const asOf = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Makassar", dateStyle: "medium", timeStyle: "short" });
 const usd = new Intl.NumberFormat("id-ID", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 });
 const dash = (value: number | null | undefined, show: (v: number) => string) => (value === null || value === undefined ? "—" : show(value));
+const upDown = (value: number | null) => (value === null ? undefined : value >= 0 ? "is-up" : "is-down");
 
 /** A scout's sentence: what stands out, in the order a trader would read it. */
 function verdict(p: ScoutProspect, btc: number | null): string {
@@ -49,8 +51,8 @@ function verdict(p: ScoutProspect, btc: number | null): string {
   const good: string[] = [];
   if (m.market_cap_usd !== undefined) good.push(`market cap ${usd.format(m.market_cap_usd)}`);
   if (m.float_ratio !== null && m.float_ratio !== undefined && m.float_ratio >= 0.9) good.push("hampir semua supply sudah beredar");
-  if (m.return_30d > 0) good.push(`naik ${percent(m.return_30d)} dalam 30 hari`);
-  if (btc !== null && m.return_30d - btc > 0.1) good.push(`jauh lebih kuat dari BTC (${percent(m.return_30d - btc)} relative strength)`);
+  if (m.return_30d !== null && m.return_30d > 0) good.push(`naik ${percent(m.return_30d)} dalam 30 hari`);
+  if (btc !== null && m.return_30d !== null && m.return_30d - btc > 0.1) good.push(`jauh lebih kuat dari BTC (${percent(m.return_30d - btc)} relative strength)`);
   if (m.trend === 2) good.push("uptrend (di atas EMA20 dan EMA50)");
   const lead = good.length ? `${good.join(", ")}.` : "Belum ada yang menonjol.";
   const text = lead.charAt(0).toUpperCase() + lead.slice(1);
@@ -83,9 +85,9 @@ function ProspectCard({ p, rank, btc }: { p: ScoutProspect; rank: number; btc: n
         <div><dt>Market cap</dt><dd>{dash(m.market_cap_usd, (v) => usd.format(v))}</dd></div>
         <div><dt>Float (MC/FDV)</dt><dd>{dash(m.float_ratio, (v) => percent(v, false))}</dd></div>
         <div><dt>Vol/MCap 24j</dt><dd>{dash(m.volume_to_cap, (v) => percent(v, false))}</dd></div>
-        <div><dt>Return 7d</dt><dd className={m.return_7d >= 0 ? "is-up" : "is-down"}>{percent(m.return_7d)}</dd></div>
-        <div><dt>Return 30d</dt><dd className={m.return_30d >= 0 ? "is-up" : "is-down"}>{percent(m.return_30d)}</dd></div>
-        <div><dt>vs BTC 30d</dt><dd>{btc === null ? "—" : percent(m.return_30d - btc)}</dd></div>
+        <div><dt>Return 7d</dt><dd className={upDown(m.return_7d)}>{dash(m.return_7d, (v) => percent(v))}</dd></div>
+        <div><dt>Return 30d</dt><dd className={upDown(m.return_30d)}>{dash(m.return_30d, (v) => percent(v))}</dd></div>
+        <div><dt>vs BTC 30d</dt><dd>{btc === null || m.return_30d === null ? "—" : percent(m.return_30d - btc)}</dd></div>
         <div><dt>Dari ATH</dt><dd>{dash(m.from_ath, (v) => percent(v))}</dd></div>
         <div><dt>Volume Indodax/hari</dt><dd>{rupiah(Number(m.median_volume_idr_30d))}</dd></div>
         <div><dt>ATR (volatilitas)</dt><dd>{percent(m.atr_pct, false)}</dd></div>

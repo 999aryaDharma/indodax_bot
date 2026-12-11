@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getSystemRead } from "../api/system";
-import { Pulse, ArrowClockwise, Circle, Compass, Gauge, ListBullets, ShieldCheck, CaretRight, ChartBar, SidebarSimple, Sun, Moon, MagnifyingGlass, Robot, ChartLineUp, Plugs, Wrench, Gear } from "@phosphor-icons/react";
+import { Pulse, ArrowClockwise, Circle, Compass, Gauge, ListBullets, ShieldCheck, ShieldWarning, CaretRight, ChartBar, SidebarSimple, Sun, Moon, MagnifyingGlass, Robot, ChartLineUp, Plugs, Wrench, Gear, DotsThree } from "@phosphor-icons/react";
 import { Sidebar } from "@cloudflare/kumo";
 import { Button } from "../components/Button";
 import { Segmented, SelectField } from "../components/primitives";
@@ -27,10 +27,11 @@ import { ComposerPage } from "../features/research/Composer";
 import { CommandPalette } from "../features/search/CommandPalette";
 import { GlobalSearchPage } from "../features/search/GlobalSearchPage";
 import { SettingsPage, SettingsTabs, isSettingsSection } from "../features/settings/SettingsPage";
-import { ContextStatus, SafetyBanner, safetyState, useProductionStatus } from "./status";
+import { ContextStatus, SafetyBanner, safetyState, useProductionStatus, type ProductionStatus } from "./status";
+import { TodaySection } from "../features/production/Today";
 import { applyPreferences, loadPreferences, savePreferences, type Preferences } from "./preferences";
 import { SystemReadPage } from "../features/system/ReadPages";
-import { InfrastructurePage, LogsPage, MarketDataPage } from "../features/system/SystemPages";
+import { InfrastructurePage, LogsPage, MarketDataPage, ShadowHealthPage } from "../features/system/SystemPages";
 import type { ResearchCollection } from "../api/research";
 import type { SystemPage } from "../api/system";
 
@@ -78,22 +79,25 @@ function hasCriticalState(data: ProductionOverview | undefined): boolean {
     || (data.unknown_orders_count !== null && data.unknown_orders_count > 0));
 }
 
-export function ProductionOverviewPage({ snapshot, reload, state, message, now, scope, resources = {}, historyRange = "24h", onHistoryRange }: {
+export function ProductionOverviewPage({ snapshot, reload, state, message, now, scope, resources = {}, historyRange = "24h", onHistoryRange, status, onNavigate }: {
   snapshot: ApiEnvelope<ProductionOverview> | null; reload: () => void; state: ViewState; message: string | null; now: Date; scope: string; resources?: DashboardResources; historyRange?: HistoryRange; onHistoryRange?: (range: HistoryRange) => void;
+  /** Cross-page status (mode, kill switch, pause) for the Today section; omitted in isolated renders. */
+  status?: ProductionStatus; onNavigate?: (path: string) => void;
 }) {
   const lastBackup = useLastBackup();
   const data = snapshot ? overviewDataForDisplay(snapshot) : undefined;
   const critical = hasCriticalState(data);
   return <main className="workspace">
-    <div className="overview-heading"><h1 className="visually-hidden">System Overview</h1><span>Production Main · read-only · account-wide metrics</span>
+    <div className="overview-heading"><h1 className="visually-hidden">System Overview</h1><span>Production Main · account-wide metrics</span>
       {state !== "denied" && <Button size="sm" onClick={reload} disabled={state === "loading"}><ArrowClockwise size={14} /> Refresh</Button>}
     </div>
     {critical && <section className="safety-line" aria-live="polite">
-      <span className={`safety-symbol ${critical ? "critical" : ""}`}><ShieldCheck size={17} /></span>
-      <div><strong className={critical ? "critical" : ""}>{critical ? "Critical Production state detected" : state === "ready" || state === "empty" ? "Live Production · read-only control plane" : "Production account state unavailable"}</strong>
-        <p>{critical ? "Review the affected service state. Order authority remains controlled by the live backend safeguards." : state === "ready" || state === "empty" ? "Operational truth comes from Production services. This surface cannot submit or modify orders." : "No account or operational values are shown without an authoritative Production snapshot."}</p>
+      <span className="safety-symbol critical"><ShieldCheck size={17} /></span>
+      <div><strong className="critical">Critical Production state detected</strong>
+        <p>Review the affected service state. Order authority remains controlled by the live backend safeguards.</p>
       </div>
     </section>}
+    {status && onNavigate && state !== "denied" && <TodaySection resources={state === "ready" ? resources : {}} status={status} now={now} onNavigate={onNavigate} />}
     <section className="status-strip" aria-label="Production service status">
       <Status label="Execution mode" value={data?.mode ?? null} /><Status label="Venue" value={data?.venue_health ?? null} />
       <Status label="Market data" value={data?.market_health ?? null} /><Status label="Reconciliation" value={data?.reconciliation_status ?? null} />
@@ -108,7 +112,7 @@ export function ProductionOverviewPage({ snapshot, reload, state, message, now, 
     {state === "error" && <section className="empty-state error-state" role="alert"><h2>Could not load Production state</h2><p>{message}</p><Button variant="secondary" onClick={reload}>Try again</Button></section>}
     {state !== "denied" && <DashboardContent resources={state === "ready" || (state === "loading" && data !== undefined) ? resources : {}} now={now} scope={scope} refreshing={state === "loading" && data !== undefined} mode={data?.mode ?? null} historyRange={historyRange} onHistoryRange={onHistoryRange} />}
     <section className="evidence-line"><span>Snapshot · WITA</span><span>{snapshot?.as_of ? `${formatWitaTimestamp(snapshot.as_of)} (age ${formatAge(snapshot.as_of, now)})` : "—"}</span><span>Source revision</span><span>{snapshot?.source_revision ?? "—"}</span><span>Request</span><span>{snapshot?.request_id ?? "—"}</span></section>
-    <footer className="workspace-foot">Production backend owns live balances, orders, risk and reconciliation. This UI is read-only.</footer>
+    <footer className="workspace-foot">Production backend owns live balances, orders, risk and reconciliation. Approvals, Halt and Resume go through guarded, audited backend commands.</footer>
   </main>;
 }
 
@@ -135,7 +139,7 @@ function usePendingApprovals(enabled: boolean): number | null {
 }
 
 const mobileLabels: Record<string, string> = {
-  "System Overview": "Overview", Operations: "Ops", Reconciliation: "Recon",
+  "System Overview": "Overview", Operations: "Ops · Halt", Reconciliation: "Recon", "System Diagnostics": "Diagnostics",
   "Market Data": "Market", Infrastructure: "Infra",
 };
 
@@ -169,7 +173,9 @@ export function App() {
   const environment = environmentForRoute(active, lastEnvironment);
   const pendingApprovals = usePendingApprovals(environment === "Production Main");
   const productionStatus = useProductionStatus(active.context === "Production Main" && canReadProduction(active));
-  const banner = safetyState(productionStatus);
+  const banner = safetyState(productionStatus, now);
+  // Pair scope from what the account actually holds or trades, never a hardcoded list.
+  const scopePairs = [...new Set([...(resources.positions?.data.data ?? []), ...(resources.orders?.data.data ?? [])].map((row) => row.pair))].sort();
   useEffect(() => {
     setLastEnvironment(environment);
     if (active.context === environment && active.path !== "/search") lastPaths.current[environment] = active.path;
@@ -372,25 +378,27 @@ export function App() {
           </Sidebar.Content>
         </Sidebar>
       </Sidebar.Provider></nav>
-      <div className="sidebar-footer"><strong>{active.context}</strong><span>{active.label === "Workbench" ? "Isolated pipeline editing · WITA" : "Read-only monitoring · WITA"}</span><Button variant="ghost" className="collapse-control" type="button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed(!collapsed)}><SidebarSimple size={15} /><span className="collapse-label">{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span></Button></div>
+      <div className="sidebar-footer"><strong>{active.context}</strong><span>{active.label === "Workbench" ? "Isolated pipeline editing · WITA" : active.context === "Production Main" ? "Monitoring · guarded controls · WITA" : "Monitoring · WITA"}</span><Button variant="ghost" className="collapse-control" type="button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed(!collapsed)}><SidebarSimple size={15} /><span className="collapse-label">{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span></Button></div>
     </aside>
     <nav className="mobile-nav" aria-label={`${active.context} quick navigation`}>
       {quickRoutes.map(({ label, path: target }) => {
-        const Icon = icons[label] ?? Gauge;
-        return <Button variant="ghost" type="button" key={label} className={active.label === label ? "active" : ""} onClick={() => navigate(target)} aria-current={active.label === label ? "page" : undefined}><Icon size={18} /><span>{mobileLabels[label] ?? label}</span></Button>;
+        const Icon = label === "Operations" ? ShieldWarning : icons[label] ?? Gauge;
+        const badge = label === "Approvals" && pendingApprovals !== null && pendingApprovals > 0 ? pendingApprovals : null;
+        return <Button variant="ghost" type="button" key={label} className={active.label === label ? "active" : ""} onClick={() => navigate(target)} aria-current={active.label === label ? "page" : undefined} aria-label={badge === null ? undefined : `${label}, ${badge} pending`}><Icon size={18} /><span>{mobileLabels[label] ?? label}</span>{badge !== null && <span className="mobile-badge" aria-hidden="true">{badge}</span>}</Button>;
       })}
+      <Button variant="ghost" type="button" onClick={() => setPaletteOpen(true)} aria-label="More pages"><DotsThree size={18} /><span>More</span></Button>
     </nav>
     <div className="main-column" id="main-content" tabIndex={-1}>
       <header className="global-bar"><div className="crumb"><span>{active.context === "Production Main" ? "Production Console" : active.context}</span><CaretRight size={12} /><strong>{active.label}</strong></div>
         <div className="mobile-context"><SelectField hideLabel size="sm" label="Workspace" value={active.context} onChange={next => navigate(next === "Research Workbench" ? "/research/workbench" : next === "System" ? "/system/infrastructure" : "/production/overview")} options={(active.context === "Research Workbench" ? ["Production Main", "Research Workbench"] : ["Production Main", "Research Workbench", "System"]).map(name => ({ value: name, label: name }))} /></div>
-        {active.label === "System Overview" && <Segmented label="Positions and orders pair scope" value={scope} onChange={setScope} options={[{ value: "all", label: "All pairs" }, { value: "btc_idr", label: "BTC/IDR" }, { value: "eth_idr", label: "ETH/IDR" }, { value: "sol_idr", label: "SOL/IDR" }]} />}
-        <div className="global-states"><Button variant="ghost" className="icon-button search-trigger" type="button" aria-label="Search (Ctrl K)" title="Search · Ctrl K" onClick={() => setPaletteOpen(true)}><MagnifyingGlass size={15} /><kbd>Ctrl K</kbd></Button><time aria-label={`WITA (UTC+8), ${formatWitaClock(now)}`} title="Asia/Makassar (UTC+8)">WITA {formatWitaClock(now)}</time>{active.context === "Production Main" ? <ContextStatus status={productionStatus} now={now} /> : <span className="environment-badge">{active.context === "Research Workbench" ? "ISOLATED" : "SYSTEM"}</span>}<Button variant="ghost" className="icon-button" type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`} title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}>{theme === "light" ? <Moon size={16} /> : <Sun size={16} />}</Button><span className="operator-avatar" title={active.label === "Workbench" ? "Research draft editing; no Production authority" : "Read-only surface"}>{active.label === "Workbench" ? "LAB" : "RO"}</span></div></header>
+        {active.label === "System Overview" && scopePairs.length > 1 && <Segmented label="Positions and orders pair scope" value={scope} onChange={setScope} options={[{ value: "all", label: "All pairs" }, ...scopePairs.map((pair) => ({ value: pair, label: pair.toUpperCase().replace("_", "/") }))]} />}
+        <div className="global-states"><Button variant="ghost" className="icon-button search-trigger" type="button" aria-label="Search (Ctrl K)" title="Search · Ctrl K" onClick={() => setPaletteOpen(true)}><MagnifyingGlass size={15} /><kbd>Ctrl K</kbd></Button><time aria-label={`WITA (UTC+8), ${formatWitaClock(now)}`} title="Asia/Makassar (UTC+8)">WITA {formatWitaClock(now)}</time>{active.context === "Production Main" ? <><ContextStatus status={productionStatus} now={now} /><Button variant="destructive" size="sm" className="halt-button" onClick={() => navigate("/production/operations")} aria-label="Halt: open Pause Entry and the kill switch" title="Opens Operations. Pause Entry stops new buys and keeps stop/target exits running; the kill switch also stops exits."><ShieldWarning size={14} /> Halt</Button></> : <span className="environment-badge">{active.context === "Research Workbench" ? "ISOLATED" : "SYSTEM"}</span>}<Button variant="ghost" className="icon-button" type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`} title={`Switch to ${theme === "light" ? "dark" : "light"} theme`}>{theme === "light" ? <Moon size={16} /> : <Sun size={16} />}</Button><span className="operator-avatar" title={active.label === "Workbench" ? "Research draft editing; no Production authority" : "Operator console; every control is a guarded backend command"}>{active.label === "Workbench" ? "LAB" : "OP"}</span></div></header>
       {active.context === "Production Main" && !(active.label === "Reconciliation" && banner?.title === "RECONCILIATION MISMATCH") && <SafetyBanner state={banner} onNavigate={navigate} />}
       {active.path === "/search"
         ? <GlobalSearchPage query={new URLSearchParams(search).get("q") ?? ""} kind={new URLSearchParams(search).get("kind")} onNavigate={navigate} />
         : canReadProduction(active)
         ? active.label === "System Overview"
-          ? <ProductionOverviewPage snapshot={snapshot} reload={() => void reload()} state={state} message={message} now={now} scope={scope} resources={resources} historyRange={historyRange} onHistoryRange={changeHistoryRange} />
+          ? <ProductionOverviewPage snapshot={snapshot} reload={() => void reload()} state={state} message={message} now={now} scope={scope} resources={resources} historyRange={historyRange} onHistoryRange={changeHistoryRange} status={productionStatus} onNavigate={navigate} />
           : active.label === "Live Agents"
             ? <AgentsPage now={now} onNavigate={navigate} />
             : active.label === "Approvals"
@@ -435,6 +443,7 @@ export function App() {
                 />
             : active.path === "/system/infrastructure" ? <InfrastructurePage now={now} />
             : active.path === "/system/market-data" ? <MarketDataPage now={now} />
+            : active.path === "/system/shadow" ? <ShadowHealthPage now={now} />
             : active.path === "/system/logs" ? <LogsPage now={now} />
             : <SystemReadPage page={active.path.split("/").at(-1) as SystemPage} />}
     </div>

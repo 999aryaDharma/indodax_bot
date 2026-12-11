@@ -137,7 +137,21 @@ def test_demo_has_pending_approvals_with_plans_and_they_can_be_decided(demo: Tes
             "proposal_hash": planned["proposal_hash"],
         },
     ).json()
-    assert receipt["status"] == "APPLIED"
+    # The demo runs in SHADOW: an approval would never execute, so it is refused by name.
+    assert receipt["status"] == "BLOCKED"
+    assert "MODE_NOT_MANUAL_APPROVAL" in receipt["validation_issues"]
+    rejected = demo.post(
+        f"{BASE}/commands/approvals/decide",
+        json={
+            "request_id": "demo-reject",
+            "reason": "Reviewed the demo plan",
+            "expected_revision": receipt["effective_revision"],
+            "proposal_id": planned["proposal_id"],
+            "decision": "REJECT",
+            "proposal_hash": planned["proposal_hash"],
+        },
+    ).json()
+    assert rejected["status"] == "REJECTED", rejected
     remaining = demo.get(f"{BASE}/approvals").json()["data"]
     assert planned["proposal_id"] not in {item["proposal_id"] for item in remaining["pending"]}
 

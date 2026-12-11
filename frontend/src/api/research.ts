@@ -718,7 +718,9 @@ export type ScoutProspect = {
   /** 0-100; null = no data for it (never zero), and OVR is reweighted over the rest. */
   attributes: { size: number | null; momentum: number | null; float: number | null; activity: number | null; trend: number | null };
   metrics: {
-    close: string; return_7d: number; return_30d: number; median_volume_idr_30d: string; volume_surge: number; trend: number; atr_pct: number; from_high_90d: number; max_day_14d: number; bars: number;
+    /** null = the calendar window has a missing day (named in `unavailable`), never zero. */
+    close: string; return_7d: number | null; return_30d: number | null; median_volume_idr_30d: string; volume_surge: number; trend: number; atr_pct: number; from_high_90d: number; max_day_14d: number | null; bars: number;
+    unavailable?: string[];
     coin_id?: string; market_cap_usd?: number; fdv_usd?: number | null; float_ratio?: number | null; volume_to_cap?: number | null; from_ath?: number | null; market_cap_rank?: number | null;
   };
 };

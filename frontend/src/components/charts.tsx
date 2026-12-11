@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { formatWitaClock } from "../app/time";
+import { formatAmount } from "../lib/format";
 
 export type SeriesPoint = { at: string; equity: string; cash: string; exposure: string };
 
@@ -7,8 +8,8 @@ const num = (value: string) => Number(value);
 
 export function compactIdr(value: number): string {
   const abs = Math.abs(value);
-  if (abs >= 1e9) return `${(value / 1e9).toFixed(2)}B`;
-  if (abs >= 1e6) return `${(value / 1e6).toFixed(2)}M`;
+  if (abs >= 1e9) return `${(value / 1e9).toFixed(2).replace(".", ",")}B`;
+  if (abs >= 1e6) return `${(value / 1e6).toFixed(2).replace(".", ",")}M`;
   if (abs >= 1e3) return `${(value / 1e3).toFixed(0)}K`;
   return value.toFixed(0);
 }
@@ -144,16 +145,16 @@ export function EquityChart({ points, now }: { points: SeriesPoint[]; now: Date 
         <line x1={PAD.l} x2={W - PAD.r} y1="2" y2="2" className="chart-grid" />
         <polyline points={ddLine} className="chart-dd" />
         <text x={PAD.l - 8} y="8" textAnchor="end" className="chart-axis">0%</text>
-        <text x={PAD.l - 8} y={DD_H - 4} textAnchor="end" className="chart-axis">-{(model.maxDd * 100).toFixed(1)}%</text>
+        <text x={PAD.l - 8} y={DD_H - 4} textAnchor="end" className="chart-axis">-{(model.maxDd * 100).toFixed(1).replace(".", ",")}%</text>
       </svg>
       {active && (
         <dl className="chart-tooltip" aria-live="polite">
           <dt>{formatWitaClock(new Date(active.at))} WITA</dt>
           <dd />
-          <dt>Equity</dt><dd>{Number(active.equity).toLocaleString("en-US", { maximumFractionDigits: 0 })}</dd>
-          <dt>Cash</dt><dd>{Number(active.cash).toLocaleString("en-US", { maximumFractionDigits: 0 })}</dd>
-          <dt>Exposure</dt><dd>{Number(active.exposure).toLocaleString("en-US", { maximumFractionDigits: 0 })}</dd>
-          <dt>Drawdown</dt><dd>{(model.dd[hover ?? 0] * 100).toFixed(2)}%</dd>
+          <dt>Equity</dt><dd>{formatAmount(Number(active.equity))}</dd>
+          <dt>Cash</dt><dd>{formatAmount(Number(active.cash))}</dd>
+          <dt>Exposure</dt><dd>{formatAmount(Number(active.exposure))}</dd>
+          <dt>Drawdown</dt><dd>{(model.dd[hover ?? 0] * 100).toFixed(2).replace(".", ",")}%</dd>
         </dl>
       )}
       <span className="visually-hidden">Latest observation {formatWitaClock(now)}</span>
@@ -217,7 +218,7 @@ export function DrawdownChart({
         {hardLimit !== null && (
           <>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(hardLimit * warnAt)} y2={y(hardLimit * warnAt)} className="chart-warn" />
-            <text x={W - PAD.r} y={y(hardLimit * warnAt) - 3} textAnchor="end" className="chart-axis chart-axis--warn">Warn {(hardLimit * warnAt * 100).toFixed(1)}%</text>
+            <text x={W - PAD.r} y={y(hardLimit * warnAt) - 3} textAnchor="end" className="chart-axis chart-axis--warn">Warn {(hardLimit * warnAt * 100).toFixed(1).replace(".", ",")}%</text>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(hardLimit)} y2={y(hardLimit)} className="chart-hard" />
             <text x={W - PAD.r} y={y(hardLimit) - 3} textAnchor="end" className="chart-axis chart-axis--hard">Hard limit {(hardLimit * 100).toFixed(0)}%</text>
           </>

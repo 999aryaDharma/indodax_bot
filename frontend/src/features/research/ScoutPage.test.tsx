@@ -64,3 +64,16 @@ it("says the scout has not run yet instead of showing an empty list", async () =
   expect(container.textContent).toContain("Scout belum pernah jalan");
   expect(container.querySelector(".scout-card")).toBeNull();
 });
+
+it("shows a return over a missing day as unknown, never as 0%", async () => {
+  const gap = prospect("gap_idr", 60, 0.5, 1, ["PUMP_UNKNOWN"], 1);
+  const metrics = { ...gap.metrics, return_7d: null, return_30d: null, max_day_14d: null, unavailable: ["return_7d", "return_30d", "max_day_14d"] };
+  serve({ ...report, data: { ...report.data, prospects: [{ ...gap, metrics }] } });
+  await render();
+  const stat = (label: string) => [...container.querySelectorAll(".scout-stats div")].find((d) => d.querySelector("dt")?.textContent === label)?.querySelector("dd");
+  for (const label of ["Return 7d", "Return 30d", "vs BTC 30d"]) {
+    expect(stat(label)?.textContent).toBe("—");
+    expect(stat(label)?.className).toBe("");
+  }
+  expect(container.textContent).toContain("Pump: tidak diketahui");
+});

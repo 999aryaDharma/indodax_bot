@@ -25,7 +25,11 @@ from indodax_lab.api.contracts.production import (
 )
 from indodax_lab.api.dependencies import get_production_service, require_production_read
 from indodax_lab.api.routers.production_commands import get_command_store
-from indodax_lab.api.services.agents_approvals import build_agents_view, build_approvals_view
+from indodax_lab.api.services.agents_approvals import (
+    build_agents_view,
+    build_approvals_view,
+    current_mode,
+)
 from indodax_lab.api.services.production_read import ProductionReadService
 from indodax_lab.portfolio.adoption import (
     AdoptedAsset,
@@ -243,8 +247,18 @@ def read_command_state(request: Request, _policy: Policy) -> dict[str, Any]:
         command_store_durable=command_store.is_durable,
         can_control=_caller_may_control(request),
         command_scope=getattr(request.app.state, "command_scope", None),
+        kill_switch_active=_kill_switch_active(request),
+        effective_mode=current_mode(request.app.state),
     )
     return _local_envelope(request, view, source=source, revision=revision)
+
+
+def _kill_switch_active(request: Request) -> bool | None:
+    engine = getattr(request.app.state, "risk_engine", None)
+    try:
+        return None if engine is None else bool(engine.is_kill_switch_active)
+    except Exception:  # noqa: BLE001 - unreadable is unknown, never "disarmed"
+        return None
 
 
 def _asset_view(asset: AdoptedAsset) -> AdoptionAssetView:
@@ -320,7 +334,7 @@ def read_agents(request: Request, _policy: Policy) -> dict[str, Any]:
 
 @router.get("/approvals")
 def read_approvals(request: Request, _policy: Policy) -> dict[str, Any]:
-    view = build_approvals_view(getattr(request.app.state, "approval_store", None))
+    view = build_approvals_view(getattr(request.app.state, "approval_store", None), request.app)
     revision = view.evidence.source_revision or "unavailable"
     return _local_envelope(request, view, source=view.evidence.source, revision=revision)
 

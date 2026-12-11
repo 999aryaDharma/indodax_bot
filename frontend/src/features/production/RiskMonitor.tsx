@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatAmount } from "../../lib/format";
 import { Table } from "@cloudflare/kumo";
 import { ArrowClockwise, Lock, Power, Prohibit } from "@phosphor-icons/react";
 import {
@@ -23,7 +24,7 @@ const MODES = ["DISABLED", "READ_ONLY", "SHADOW", "MANUAL_APPROVAL", "AUTONOMOUS
 const pct = (value: string | null | undefined, digits = 1) =>
   value == null ? "—" : `${(Number(value) * 100).toFixed(digits)}%`;
 const money = (value: string | null | undefined) =>
-  value == null ? "—" : Number(value).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  value == null ? "—" : formatAmount(Number(value));
 
 function Metric({ label, value, note }: { label: string; value: string; note?: string }) {
   return (

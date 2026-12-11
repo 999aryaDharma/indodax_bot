@@ -22,6 +22,7 @@ import type {
   ResumeRequest,
 } from "../../api/types";
 import type { AppContext } from "../../app/context";
+import { formatWitaTimestamp } from "../../app/time";
 import { AdoptionWorkflow } from "./adoption";
 import { AllocationWorkflow } from "./allocation";
 import type { RunCommand, WorkflowControls } from "./workflowTypes";
@@ -55,6 +56,13 @@ export type GateFailure = {
   message: string;
 };
 
+/** One Resume precondition as the console observes it; ok null = unknown (the backend decides). */
+export type ResumeCheck = { label: string; value: string; ok: boolean | null };
+
+// The console kill switch puts Production in HALTED, where the trader also stops its exit orders.
+export const KILL_SWITCH_IMPACT = "Stops ALL new orders, including stop-loss/take-profit exits. Open positions are not sold and NOT protected while halted.";
+export const PAUSE_ENTRY_IMPACT = "Pauses new entries: no new buy can be approved or submitted. Open positions and their stop/target exits stay active. Nothing is sold. Use this when you only want to stop new entries.";
+
 export type CandidateVersionInfo = {
   candidate_id: string;
   revision: string;
@@ -85,6 +93,8 @@ export type GuardedCommandPanelProps = {
   drainingStatus?: DrainingStrategyStatus;
   closeoutStatus?: ControlledCloseoutView;
   gateFailures?: GateFailure[];
+  /** Shown before the Resume button; a check that is known to fail disables it. */
+  resumeChecks?: ResumeCheck[];
   candidateVersion?: CandidateVersionInfo;
   riskPeriodSummary?: RiskPeriodSummary;
   onRefreshProposal?: () => void;
@@ -105,6 +115,7 @@ export function ConfirmationModal({
   impactDetails,
   confirmPhrase,
   scopeNotice,
+  confirmDisabled = false,
   onConfirm,
   onCancel,
   isSubmitting,
@@ -118,6 +129,8 @@ export function ConfirmationModal({
   impactDetails: ReactNode;
   confirmPhrase?: string;
   scopeNotice?: string;
+  /** e.g. the proposal expired while the dialog was open. */
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
   isSubmitting: boolean;
@@ -157,17 +170,20 @@ export function ConfirmationModal({
           {title}
         </h2>
         <div id="confirm-description">
-          <p className="modal-line">
-            <strong>Command:</strong> {commandType} · <strong>Expected Revision:</strong> {expectedRevision}
-          </p>
-          <p className="modal-line">
-            <strong>Request ID:</strong> {requestId}
-          </p>
+          <div className="modal-impact">{impactDetails}</div>
           <p className="modal-line">
             <strong>Operator Reason:</strong> {reason}
           </p>
           {scopeNotice && <p className="modal-line sandbox-line">{scopeNotice}</p>}
-          <div className="modal-impact">{impactDetails}</div>
+          <details className="modal-details">
+            <summary>Details</summary>
+            <p className="modal-line">
+              <strong>Command:</strong> {commandType} · <strong>Expected Revision:</strong> {expectedRevision}
+            </p>
+            <p className="modal-line">
+              <strong>Request ID:</strong> {requestId}
+            </p>
+          </details>
         </div>
         {confirmPhrase !== undefined && (
           <label className="field">
@@ -186,7 +202,7 @@ export function ConfirmationModal({
           <Button ref={cancelBtnRef} variant="secondary" onClick={onCancel} disabled={isSubmitting}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={onConfirm} disabled={isSubmitting || phraseMissing}>
+          <Button variant="primary" onClick={onConfirm} disabled={isSubmitting || phraseMissing || confirmDisabled}>
             {isSubmitting ? "Submitting…" : "Confirm & Execute"}
           </Button>
         </div>
@@ -216,6 +232,7 @@ export function GuardedCommandPanel({
   drainingStatus,
   closeoutStatus,
   gateFailures = [],
+  resumeChecks = [],
   candidateVersion,
   riskPeriodSummary,
   onRefreshProposal,
@@ -317,6 +334,8 @@ export function GuardedCommandPanel({
   };
 
   const controls: WorkflowControls = { run, reasonReady, busy: inFlight };
+  const killActive = commandState?.kill_switch_active ?? killSwitchActive;
+  const checksFailing = resumeChecks.some((check) => check.ok === false);
   const blocked = [
     ...gateFailures,
     ...resumeBlock.map((message) => ({ gate: "Resume gate", message })),
@@ -333,9 +352,7 @@ export function GuardedCommandPanel({
         };
         return postPauseEntry(payload);
       },
-      <p className="impact warn">
-        Halts new order entries immediately. Existing positions and working exit orders will remain active.
-      </p>,
+      <p className="impact warn">{PAUSE_ENTRY_IMPACT}</p>,
     );
 
   const handleResume = () =>
@@ -366,9 +383,7 @@ export function GuardedCommandPanel({
         };
         return postKillSwitch(payload);
       },
-      <p className="impact critical">
-        CRITICAL: Emergency kill switch activates immediate risk halt and blocks all new orders across all pairs.
-      </p>,
+      <p className="impact critical">{KILL_SWITCH_IMPACT}</p>,
       { confirmPhrase: "HALT" },
     );
 
@@ -456,6 +471,74 @@ export function GuardedCommandPanel({
         </label>
       </section>
 
+      {/* Operator Action Buttons */}
+      <section className="command-card safety-controls" aria-label="Kill switch and entry controls">
+        <h3>Kill switch · Pause entry · Resume</h3>
+        {!reasonReady && (
+          <p className="muted">Write an operator reason above to enable commands.</p>
+        )}
+        <div className="command-actions">
+          <Button variant="destructive" onClick={handleKillSwitch} disabled={inFlight || !reasonReady}>
+            <ShieldWarning size={15} />
+            Emergency Kill Switch
+          </Button>
+
+          <Button variant="secondary" onClick={handlePauseEntry} disabled={inFlight || !reasonReady}>
+            <Pause size={15} />
+            Pause Entry
+          </Button>
+
+          <Button
+            variant="primary"
+            onClick={handleResume}
+            disabled={inFlight || !reasonReady || gateFailures.length > 0 || checksFailing}
+          >
+            <Play size={15} />
+            Manual Resume
+          </Button>
+          {killActive && (
+            <Button variant="secondary" onClick={handleKillSwitchReset} disabled={inFlight || !reasonReady}>
+              <ShieldWarning size={15} />
+              Reset Kill Switch
+            </Button>
+          )}
+        </div>
+        <ul className="control-impacts">
+          <li><strong>Emergency Kill Switch:</strong> {KILL_SWITCH_IMPACT}</li>
+          <li><strong>Pause Entry:</strong> {PAUSE_ENTRY_IMPACT}</li>
+        </ul>
+        {resumeChecks.length > 0 && (
+          <ul className="resume-checklist" aria-label="Resume preconditions">
+            {resumeChecks.map((check) => (
+              <li key={check.label} data-ok={check.ok === null ? "unknown" : String(check.ok)}>
+                <span aria-hidden="true">{check.ok === true ? "✓" : check.ok === false ? "✗" : "?"}</span>
+                <strong>{check.label}</strong> {check.value}
+                <span className="visually-hidden">{check.ok === true ? " passes" : check.ok === false ? " fails" : " unknown"}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="drain-row">
+          <label className="field">
+            <span>Strategy to drain</span>
+            <Input
+              aria-label="Strategy ID to drain"
+              autoComplete="off"
+              value={drainStrategy}
+              onChange={(event) => setDrainStrategy(event.target.value)}
+            />
+          </label>
+          <Button
+            variant="secondary"
+            onClick={handleDrain}
+            disabled={inFlight || !reasonReady || drainStrategy.trim() === ""}
+          >
+            <HandPalm size={15} />
+            Drain Strategy
+          </Button>
+        </div>
+      </section>
+
       {/* AC6 & AC7: Strategy & Portfolio Configuration */}
       <section className="command-card">
         <h3>Portfolio & Strategy Risk Configuration</h3>
@@ -466,7 +549,6 @@ export function GuardedCommandPanel({
           <div className="config-col">
             <h4>Backend Defaults</h4>
             <div className="config-body">
-              <div><strong>Initial Capital:</strong> 500,000 IDR</div>
               <div><strong>Absolute Drawdown:</strong> 100,000 IDR from adjusted peak</div>
               <div><strong>Monthly Target:</strong> 5%</div>
               <p className="metric-warning">Target only · not guaranteed profit</p>
@@ -700,59 +782,6 @@ export function GuardedCommandPanel({
         </div>
       )}
 
-      {/* Operator Action Buttons */}
-      <section className="command-card">
-        <h3>Execute Guarded Operations</h3>
-        {!reasonReady && (
-          <p className="muted">Write an operator reason above to enable commands.</p>
-        )}
-        <div className="command-actions">
-          <Button variant="secondary" onClick={handlePauseEntry} disabled={inFlight || !reasonReady}>
-            <Pause size={15} />
-            Pause Entry
-          </Button>
-
-          <Button
-            variant="primary"
-            onClick={handleResume}
-            disabled={inFlight || !reasonReady || gateFailures.length > 0}
-          >
-            <Play size={15} />
-            Manual Resume
-          </Button>
-
-          <Button variant="destructive" onClick={handleKillSwitch} disabled={inFlight || !reasonReady}>
-            <ShieldWarning size={15} />
-            Emergency Kill Switch
-          </Button>
-          {killSwitchActive && (
-            <Button variant="secondary" onClick={handleKillSwitchReset} disabled={inFlight || !reasonReady}>
-              <ShieldWarning size={15} />
-              Reset Kill Switch
-            </Button>
-          )}
-        </div>
-        <div className="drain-row">
-          <label className="field">
-            <span>Strategy to drain</span>
-            <Input
-              aria-label="Strategy ID to drain"
-              autoComplete="off"
-              value={drainStrategy}
-              onChange={(event) => setDrainStrategy(event.target.value)}
-            />
-          </label>
-          <Button
-            variant="secondary"
-            onClick={handleDrain}
-            disabled={inFlight || !reasonReady || drainStrategy.trim() === ""}
-          >
-            <HandPalm size={15} />
-            Drain Strategy
-          </Button>
-        </div>
-      </section>
-
       {/* Single Outcome / Receipt Display (AC2) */}
       {receipt && (
         <section className="data-panel">
@@ -780,8 +809,8 @@ export function GuardedCommandPanel({
             <dd>{receipt.expected_revision}</dd>
             <dt>Effective Revision</dt>
             <dd>{receipt.effective_revision ?? "N/A"}</dd>
-            <dt>Executed At</dt>
-            <dd>{receipt.created_at_utc}</dd>
+            <dt>Executed At · WITA</dt>
+            <dd>{formatWitaTimestamp(receipt.created_at_utc)}</dd>
             {receipt.audit_event_id && (
               <>
                 <dt>Audit event</dt>

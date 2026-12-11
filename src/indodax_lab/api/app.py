@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -65,6 +66,8 @@ def create_app(
     readiness_reader: Callable[[], Any] | None = None,
     audit_log: Any = None,
     release_root: str | Path | None = None,
+    estimated_fee_rate: Decimal | None = None,
+    policy_pool_idr: Decimal | None = None,
 ) -> FastAPI:
     """Build Production reads from explicit Production-owned configuration.
 
@@ -72,6 +75,8 @@ def create_app(
     Production runtime. This app never reads environment credentials or creates venue clients.
     `command_scope="LOCAL_SANDBOX"` declares that guarded commands change local state only; it is
     reported to the console so sandbox controls are never mistaken for live ones.
+    `estimated_fee_rate`/`policy_pool_idr` are the trader's own reservation fee rate and policy
+    pool; approval cards show fee and pool figures only when they are given (never invented).
     """
     if command_scope not in (None, "LOCAL_SANDBOX"):
         raise ValueError("COMMAND_SCOPE_UNKNOWN")
@@ -148,6 +153,8 @@ def create_app(
     app.state.readiness_reader = readiness_reader
     app.state.audit_log = audit_log
     app.state.release_root = Path(release_root) if release_root is not None else None
+    app.state.estimated_fee_rate = estimated_fee_rate
+    app.state.policy_pool_idr = policy_pool_idr
     app.state.incident_detector = (
         IncidentDetector(incident_store, audit=audit_log) if incident_store is not None else None
     )
