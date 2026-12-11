@@ -7,6 +7,7 @@ Date: 2026-09-24. Documentation/planning only; no activation or live execution e
 ## 1. Portfolio risk and exposure
 
 - DECIDED: centralized shared cash, exclusive pair ownership, candidate-owned adaptive sizing/exits within portfolio gates; absolute IDR 100,000 drawdown from adjusted peak equity.
+- Note 2026-12-11: what runs is ADR-011 Option B (ACCEPTED 2026-10-05): several agents may share a pair, one open position per pair, owned by the agent whose entry filled. The exclusive-ownership decision above is kept as history; see [ADR-011](../decisions/ADR-011-DRAFT-multiple-agents-per-pair.md).
 - DECIDED DEFAULT FOR QUALIFICATION: IDR 4,000 maximum modeled risk/trade; IDR 10,000 global open/pending risk; IDR 8,000 combined BTC/ETH/SOL cluster risk. For these three agents the effective cluster allowance is IDR 8,000, not IDR 10,000. These are ceilings, not target usage or guaranteed realized-loss limits.
 - Risk reservations persist through submission/cancel uncertainty. Confirmed fills transfer pending risk into position risk atomically; partial fills retain risk for both filled quantity and unresolved remainder. Confirmed cancellation frees only the reconciled unfilled remainder. Exposure and risk are distinct and neither may be counted twice.
 - OPEN: freeze the conservative definition of remaining risk at stop for existing positions, cost/slippage allowance and treatment of trailing stops before activation. Stop-based loss is modeled, not worst-case gap/outage loss.
@@ -133,3 +134,52 @@ autonomous-limit breaches) blocks new entries only; exits of positions already h
 running once no order is `UNKNOWN`. A kill switch the owner triggers (console/CLI,
 `MANUAL_TRIGGER`), any other reason, an unreadable sentinel, or mode `HALTED` stops exits too.
 Code: `AUTOMATIC_HALT_REASONS` in `runtimes/production/live.py`. Neither path flattens.
+
+## 17. Owner decisions 2026-12-11
+
+This section is the tracked record of the owner's 2026-12-11 answers to the 2026-12-10 audit
+flow proposal (the CRs also cite the gitignored audit notes, which are not authoritative). No number in §1–§16 is
+edited: every v1/v1.2 limit stays binding until an implemented, independently reviewed release
+changes it. Supersession takes effect only with that release.
+
+| Date | Item | Owner answer |
+|---|---|---|
+| 2026-12-11 | Protective stop-loss while manually HALTED | Keeps firing |
+| 2026-12-11 | 5%/month target | Replaced by BTC-relative objective (reporting only) |
+| 2026-12-11 | IDR 4,000/trade sizing | Replaced by vol-target in −10%…−25% drawdown budget; vol target OPEN |
+| 2026-12-11 | Standing mandate | Direction approved; PROPOSED pending review and G6/G7 |
+| 2026-12-11 | Qualification v2 (daily candidates) | Direction approved; PROPOSED pending review |
+| 2026-12-11 | BTC DCA sleeve | Approved in principle; parameters OPEN |
+| 2026-12-11 | Retire 1h from Main / one agent per pair / fixed 07:05 WIB | Rejected for now |
+
+- DECIDED (kill switch, amends §16 and CR-20261022 §3): protective stop-loss exits keep firing
+  while the system is manually `HALTED` (owner kill switch). Everything else §16 stops still
+  stops; no flatten. Being implemented in `runtimes/production/live.py` by a separate change;
+  until that change is reviewed and deployed, §16 as written is what runs.
+- DECIDED (objective, supersedes §14 target): "follow BTC upside, lose less in crashes", a
+  reporting objective, not a sizing input. The 5%/month target is retired at that release.
+  OPEN: benchmark series and capture/drawdown-ratio definitions.
+  [CR-20261211-risk-policy-v2](../decisions/CR-20261211-risk-policy-v2-sizing-and-objective.md).
+- DECIDED (sizing, supersedes §1 IDR 4,000/trade at that release): volatility-target sizing inside
+  a percentage drawdown budget; de-risk progressively from −10% to −25% drawdown, flat at −25%.
+  OPEN: the vol target number (evidence input: pre-registered 40%/year in
+  `docs/research/regime-switch-oos-2026-12.md`, OOS not yet run; `pipelines/vol_target.py`),
+  scaler shape, whether −25% replaces or sits under the IDR 100,000 floor, re-risk after flat,
+  whether the per-pair/deployed caps and IDR 10,000/8,000 ceilings stay, and which agents it
+  applies to.
+- PROPOSED (standing mandate, effectively `AUTONOMOUS_LIMITED`): [ADR-018](../decisions/ADR-018-standing-mandate.md),
+  [CR](../decisions/CR-20261211-standing-mandate.md). Requires independent review and G6/G7
+  evidence before money moves under it.
+- PROPOSED (Qualification v2 for daily candidates; intraday keeps 90 days AND 100 trades):
+  [ADR-019](../decisions/ADR-019-qualification-v2-low-frequency.md),
+  [CR](../decisions/CR-20261211-qualification-v2-daily-candidates.md). §10's 90-day/100-trade rule
+  is unchanged until ADR-019 is accepted.
+- DECIDED IN PRINCIPLE (BTC DCA core sleeve with an IDR premium gate; size, cadence and gate OPEN;
+  depends on a daily-plan executor that does not exist):
+  [CR-20261211-btc-dca-sleeve](../decisions/CR-20261211-btc-dca-sleeve.md).
+- DECIDED NOT TO DO (for now): retire 1h strategies from Main; one agent per pair in Main; a fixed
+  07:05 WIB daily decision time. Audit rationale, noted neutrally: estimated fee drag of 1h trading
+  (~126%/year vs ~6–13% for daily), selection-by-luck when several agents race for one pair, and a
+  single closed daily bar per day. Main keeps its current 1h agents and several agents per pair
+  (ADR-011 Option B as implemented: one open position per pair, the first filled agent owns it;
+  ADR-010 shared pool unchanged; agent list in `docs/PANDUAN-PEMAKAIAN.md`). Daily plan time OPEN.
