@@ -133,6 +133,20 @@ class _C13Parameters(_PairParameters):
     desired_qty: Decimal = Field(default=Decimal("0.1"), gt=0)
 
 
+class _C14Parameters(_PairParameters):
+    # Pre-registered (docs/research/c14-daily-trend-2026-12.md): the daily table is built with
+    # these exact values, so a draft cannot change them. NOT in _PARAMETER_MODELS: the runtime
+    # wiring exists (feature join, anchored context, fixed stop) but no runtime context loader
+    # reaches the study's history anchor (catalog BLOCKERS["C14"]).
+    lookback_days: tuple[Literal[10], Literal[20], Literal[40], Literal[80]] = (10, 20, 40, 80)
+    enter_strength: Literal[0.5] = 0.5
+    exit_strength: Literal[0.25] = 0.25
+    min_hold_days: Literal[3] = 3
+    disaster_stop_pct: Literal[0.15] = 0.15
+    max_daily_age_hours: float = Field(default=36, gt=0, le=48)
+    desired_qty: Decimal = Field(default=Decimal("0.1"), gt=0)
+
+
 class _S03Parameters(_PairParameters):
     min_volume_z: float = Field(default=2.0, gt=0)
     max_24h_log_return: float = Field(default=0.25, gt=0)

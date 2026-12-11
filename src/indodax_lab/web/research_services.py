@@ -618,7 +618,9 @@ class DurableCandidateAdapter:
             "completed_experiment_ref": manifest.completed_experiment_ref.model_dump(),
             "manifest": manifest.model_dump(mode="json"),
             "events": events,
-            "is_qualified": lifecycle != "RETIRED",
+            # Lifecycle is not qualification. Decisions live per agent in the tournament store and
+            # have no reader here, so a candidate is never reported qualified (fail closed).
+            "is_qualified": False,
         }
 
     def list(
@@ -763,9 +765,34 @@ class DurableAgentAdapter:
                 key: str(value) if isinstance(value, Decimal) else value
                 for key, value in performance.items()
                 if key in {"forward_days", "closed_trades_count", "net_return", "max_drawdown",
-                           "win_rate", "marks_available", "missing_marks_reason"}
+                           "win_rate", "marks_available", "missing_marks_reason",
+                           "catch_up_bars", "catch_up_trades", "code_version", "code_segments",
+                           "code_segments_unavailable"}
             }
-        return {"performance": performance, "activity": activity}
+        return {
+            "performance": performance,
+            "activity": activity,
+            "qualification_evidence": self._qualification_evidence(record, store),
+        }
+
+    @staticmethod
+    def _qualification_evidence(record: AgentRecord, store: Any) -> dict[str, Any]:
+        """Fee samples, regime coverage and incident history from the agent's own forward
+        trades (D2/G3); every section without a source stays UNAVAILABLE with its reason."""
+        from indodax_lab.evaluation.qualification_producers import (
+            agent_qualification_evidence,
+            build_qualification_evidence,
+        )
+
+        candidate_id = record.candidate_ref.id
+        try:
+            return agent_qualification_evidence(store, candidate_id)
+        except Exception as exc:  # noqa: BLE001 - a bad row must not hide the agent page
+            evidence = build_qualification_evidence(candidate_id, closed_trades=[])
+            evidence["forward_trades_source"] = {
+                "status": "UNAVAILABLE", "reason": f"FORWARD_TRADES_UNKNOWN:{type(exc).__name__}"
+            }
+            return evidence
 
     def register_from_candidate(
         self, payload: dict[str, Any], candidates: CandidateRegistry

@@ -10,7 +10,14 @@ import pytest
 
 from indodax_lab.cli.scout import run_once
 from indodax_lab.data.indodax_candles import HttpResponse
-from indodax_lab.universe.scout import DailyBar, read_latest, scout, track_record, write_report
+from indodax_lab.universe.scout import (
+    POLICY_VERSION,
+    DailyBar,
+    read_latest,
+    scout,
+    track_record,
+    write_report,
+)
 
 AS_OF = datetime(2026, 12, 9, 6, tzinfo=UTC)
 TODAY = datetime(2026, 12, 9, tzinfo=UTC)
@@ -128,7 +135,7 @@ def test_small_caps_only_scored_on_size_float_activity_and_unknown_is_never_zero
 
 
 def test_picks_are_scored_forward_against_btc_and_missing_ones_are_counted():
-    def report(day: int, prices: dict, top: list[str], policy: str = "scout_v2") -> dict:
+    def report(day: int, prices: dict, top: list[str], policy: str = POLICY_VERSION) -> dict:
         return {"policy_version": policy, "as_of": (AS_OF + timedelta(days=day)).isoformat(),
                 "prices": prices, "prospects": [{"pair": p} for p in top]}
 
@@ -182,3 +189,50 @@ def test_a_run_stores_raw_bytes_and_writes_one_report(tmp_path):
     assert [p["pair"] for p in report["prospects"]] == ["up_idr"]
     assert any((tmp_path / "scout" / "wire" / "pairs").iterdir())
     assert "not a buy signal" in report["notice"]
+
+
+def _metrics(bars: list[DailyBar]) -> dict:
+    report = scout([row("up")], {"up_idr": bars}, AS_OF, caps("up"))
+    return report["prospects"][0]["metrics"]
+
+
+def test_returns_are_measured_over_calendar_days_not_candles():
+    """A missing day inside the week must not stretch "7d" to eight days (M6)."""
+    bars = series(0.01)
+    del bars[-4]  # three days ago: no candle
+    m = _metrics(bars)
+    assert m["return_7d"] == pytest.approx(1.01 ** 7 - 1, rel=1e-6)
+    assert m["return_30d"] == pytest.approx(1.01 ** 30 - 1, rel=1e-6)
+    assert m["unavailable"] == []
+
+
+def test_a_missing_anchor_day_makes_that_return_unavailable_never_longer():
+    bars = series(0.01)
+    del bars[-9]  # exactly 7 days before the last closed bar (bars[-2])
+    m = _metrics(bars)
+    assert m["return_7d"] is None
+    assert m["unavailable"] == ["return_7d"]
+    assert m["return_30d"] == pytest.approx(1.01 ** 30 - 1, rel=1e-6)
+
+
+def test_a_move_across_a_missing_day_is_not_a_daily_move():
+    bars = series(0.25, volume=1e9)
+    del bars[-4]
+    assert _metrics(bars)["max_day_14d"] == pytest.approx(0.25, rel=1e-6)
+
+
+def test_an_unknown_pump_input_is_flagged_unknown_never_read_as_calm():
+    bars = series(0.01)
+    del bars[-9]  # return_7d unavailable
+    flags = scout([row("up")], {"up_idr": bars}, AS_OF, caps("up"))["prospects"][0]["flags"]
+    assert "PUMP_UNKNOWN" in flags and "PUMP" not in flags
+
+
+def test_a_known_pump_wins_over_an_unknown_input():
+    bars = series(0.0, volume=5e9)
+    spike = bars[-3]
+    bars[-3] = DailyBar(spike.open_time, spike.close * 2, spike.low, spike.close * 2,
+                        spike.base_volume)
+    del bars[-9]  # return_7d unavailable, the daily spike is still known
+    flags = scout([row("up")], {"up_idr": bars}, AS_OF, caps("up"))["prospects"][0]["flags"]
+    assert "PUMP" in flags and "PUMP_UNKNOWN" not in flags

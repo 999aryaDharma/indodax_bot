@@ -27,6 +27,10 @@ BLOCKERS = {
     "entries carry no stop, so the Production allocation policy refuses them",
     "C12": "ranks relative strength across pairs: run it as a shared-cash run "
     "(python -m indodax_lab.cli.shared_cash), not in a single-pair pipeline",
+    # Wired (feature join, anchored daily table, fixed stop) but its targets need history from
+    # the study's anchor, which no Workbench dataset or forward context loader provides.
+    "C14": "C14_CONTEXT_DOES_NOT_REACH_ANCHOR: no runtime context loader reaches the study "
+    "history anchor (btc/eth 2021-01-01, sol 2022-01-01), so C14 would abstain on every bar",
     "S01": "needs order-book depth and spread, which candles do not carry",
     "S04": "needs a level-5 order book and 10 s trade imbalance, which candles do not carry",
     "S05": "needs the bid/ask spread, which candles do not carry",

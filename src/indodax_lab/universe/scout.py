@@ -1,6 +1,6 @@
 """Scout: rank Indodax small caps into a watchlist, the way crypto screeners do. Research only.
 
-Pure scoring (no network, clock or filesystem) plus an append-only report store. Policy `scout_v2`
+Pure scoring (no network, clock or filesystem) plus an append-only report store. Policy `scout_v3`
 is a fixed set of numbers chosen before any result was seen; changing one is a new version.
 
 What it borrows, and from where (docs/decisions/CR-SCOUT-01-altcoin-watchlist.md):
@@ -25,7 +25,8 @@ from pathlib import Path
 from statistics import median
 from typing import Any
 
-POLICY_VERSION = "scout_v2"
+#: v3: 7d/30d/14d/90d windows are calendar days, not candle counts (M6, 2026-12-10).
+POLICY_VERSION = "scout_v3"
 DAY = timedelta(days=1)
 #: Already raced in the Tournament, so not scouted.
 MAJORS = frozenset({"btc", "eth", "sol"})
@@ -90,33 +91,58 @@ def atr_pct(bars: list[DailyBar], span: int = 14) -> float:
     return level / float(bars[-1].close)
 
 
+def days_return(bars: list[DailyBar], days: int) -> float | None:
+    """Close-to-close over exactly `days` calendar days; None when that day has no bar."""
+    anchor = bars[-1].open_time - days * DAY
+    then = next((b for b in bars if b.open_time == anchor), None)
+    return None if then is None else float(bars[-1].close) / float(then.close) - 1
+
+
+def last_days(bars: list[DailyBar], days: int) -> list[DailyBar]:
+    """Bars of the last `days` calendar days: a missing day shortens the sample, never widens it."""
+    start = bars[-1].open_time - (days - 1) * DAY
+    return [b for b in bars if b.open_time >= start]
+
+
 def metrics(bars: list[DailyBar]) -> dict[str, Any]:
     closes = [float(b.close) for b in bars]
-    volumes = [b.volume_idr for b in bars]
     last = closes[-1]
-    prior = volumes[-37:-7]
+    recent = [b.volume_idr for b in last_days(bars, 7)]
+    prior = [b.volume_idr for b in last_days(bars, 37)][: -len(recent)]
     base = median(prior) if prior else Decimal(0)
-    surge = (sum(volumes[-7:], Decimal(0)) / 7) / base if base > 0 else None
+    surge = (sum(recent, Decimal(0)) / len(recent)) / base if base > 0 else None
     ema20, ema50 = ema(closes, 20), ema(closes, 50)
-    daily = [b / a - 1 for a, b in zip(closes[-15:], closes[-14:], strict=False)]
+    window = last_days(bars, 15)
+    daily = [
+        float(b.close) / float(a.close) - 1
+        for a, b in zip(window, window[1:], strict=False)
+        if b.open_time - a.open_time == DAY
+    ]
+    returns = {"return_7d": days_return(bars, 7), "return_30d": days_return(bars, 30)}
     return {
         "close": str(bars[-1].close),
-        "return_7d": last / closes[-8] - 1,
-        "return_30d": last / closes[-31] - 1,
-        "median_volume_idr_30d": str(median(volumes[-30:])),
+        **returns,
+        "median_volume_idr_30d": str(median(b.volume_idr for b in last_days(bars, 30))),
         "volume_surge": None if surge is None else float(surge),
         "trend": 2 if last > ema20 > ema50 else 1 if last > ema50 else 0,
         "atr_pct": atr_pct(bars[-60:]),
-        "from_high_90d": last / max(closes[-90:]) - 1,  # closes: a listing-day wick is not a high
-        "max_day_14d": max(daily),
+        # closes: a listing-day wick is not a high
+        "from_high_90d": last / max(float(b.close) for b in last_days(bars, 90)) - 1,
+        "max_day_14d": max(daily) if daily else None,
         "bars": len(bars),
+        # Metrics whose calendar window has a missing day: unknown, never a longer window.
+        "unavailable": [name for name, value in returns.items() if value is None]
+        + ([] if daily else ["max_day_14d"]),
     }
 
 
 def flags(m: dict[str, Any]) -> list[str]:
     out = []
-    if m["max_day_14d"] > PUMP_DAY or m["return_7d"] > PUMP_WEEK:
+    day, week = m["max_day_14d"], m["return_7d"]
+    if (day is not None and day > PUMP_DAY) or (week is not None and week > PUMP_WEEK):
         out.append("PUMP")
+    elif day is None or week is None:
+        out.append("PUMP_UNKNOWN")  # an input is missing: not shown as calm
     if Decimal(m["median_volume_idr_30d"]) < THIN_VOLUME_IDR:
         out.append("THIN_LIQUIDITY")
     if m["atr_pct"] > VOLATILE_ATR:
@@ -206,13 +232,17 @@ def scout(
             excluded[reason] = excluded.get(reason, 0) + 1
 
     size = _percentile({p: -math.log(m["market_cap_usd"]) for p, m in measured.items()})
-    r30 = _percentile({p: m["return_30d"] for p, m in measured.items()})
-    r7 = _percentile({p: m["return_7d"] for p, m in measured.items()})
+    # An unavailable return is ranked among none: it drops out of momentum, never counts as zero.
+    r30, r7 = (
+        _percentile({p: m[k] for p, m in measured.items() if m[k] is not None})
+        for k in ("return_30d", "return_7d")
+    )
     prospects = []
     for pair, m in measured.items():
+        known_r = [ranks[pair] for ranks in (r30, r7) if pair in ranks]
         attributes: dict[str, float | None] = {
             "size": round(size[pair], 1),
-            "momentum": round((r30[pair] + r7[pair]) / 2, 1),
+            "momentum": round(sum(known_r) / len(known_r), 1) if known_r else None,
             "float": None if m["float_ratio"] is None else round(100 * m["float_ratio"], 1),
             "activity": None if m["volume_to_cap"] is None else activity_score(m["volume_to_cap"]),
             "trend": 50.0 * m["trend"],
@@ -228,7 +258,7 @@ def scout(
         "policy_version": POLICY_VERSION,
         "as_of": as_of.isoformat(),
         "universe": {"pairs_listed": len(pairs), "evaluated": len(measured), "excluded": excluded},
-        "btc_return_30d": float(btc[-1].close / btc[-31].close - 1) if len(btc) > 30 else None,
+        "btc_return_30d": days_return(btc, 30) if btc else None,
         "weights": WEIGHTS,
         "prospects": prospects[:TOP],
         # Every pair's last close, so later reports can score this one's picks.

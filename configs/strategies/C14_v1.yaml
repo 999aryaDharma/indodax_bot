@@ -1,0 +1,27 @@
+strategy_id: "C14"
+version: "1.0.0"
+family: "daily_trend_ensemble"
+universe_tier: "top_liquid"
+timeframes:
+  - "1h"
+signal_timing: "bar_close"
+execution_timing: "next_bar_open"
+# Pre-registered 2026-12-10 before any C14 result; not tuned (docs/research/c14-daily-trend-2026-12.md).
+parameters:
+  lookback_days:
+    - 10
+    - 20
+    - 40
+    - 80
+  enter_strength: 0.5
+  exit_strength: 0.25
+  min_hold_days: 3
+  disaster_stop_pct: 0.15
+  max_daily_age_hours: 36
+  desired_qty: "0.1"
+risk_profile:
+  max_position_pct: 0.25
+  stop_loss_pct: 0.15
+split: "train"
+status: "active"
+description: "Donchian breakout ensemble on complete UTC days (10/20/40/80), long at strength >= 0.5, flat at <= 0.25, 3-day minimum hold, fixed 15% disaster stop"
