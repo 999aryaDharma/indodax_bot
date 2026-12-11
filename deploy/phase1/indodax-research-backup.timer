@@ -1,10 +1,11 @@
-# Weekly, at :20 so no hourly bar is being processed; a missed run is caught up at next boot.
-# About 0.8 GB a bundle and none deleted: ~40 GB a year on /srv/storage.
+# Daily, at :20 so no hourly bar is being processed; a missed run is caught up at next boot.
+# About 0.8 GB a bundle and none deleted: ~300 GB a year on /srv/storage (295 GiB LV), so prune
+# old bundles by hand (keep the newest week and one a month) until a retention job exists (OPS-03).
 [Unit]
-Description=Weekly Indodax L2 research root backup
+Description=Daily Indodax L2 research root backup
 
 [Timer]
-OnCalendar=Sun *-*-* 03:20:00 UTC
+OnCalendar=*-*-* 03:20:00 UTC
 Persistent=true
 
 [Install]

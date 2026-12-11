@@ -38,8 +38,11 @@ class SimulatedOutcome(BaseModel):
 ClockFn = Callable[[], datetime]
 """Injected clock port; research tests supply a fake clock."""
 
-#: An order decided this recently is live: the book now is the book its real twin would meet.
-LIVE_ORDER_AGE = timedelta(hours=2)
+#: A bar that closed this recently is live: the book now is the book its real twin would meet.
+#: About one feed poll plus processing; an older bar (warmup, catch-up after an outage) is history
+#: and fills at its limit (bar) price. Judged by the bar's close time, never the order's creation
+#: time, which the feed stamps with the fetch time (audit C1, 2026-12-10).
+LIVE_BAR_AGE = timedelta(minutes=10)
 
 
 def taker_price(book: Any, side: OrderSide, qty: Decimal) -> Decimal:
@@ -78,6 +81,11 @@ class SimulatorVenueAdapter(TradingVenue):
         self._book = book
         self._clock = clock or (lambda: datetime.now(UTC))
         self._receipts: dict[str, VenueOrder] = {}
+        self._bar_close: datetime | None = None
+
+    def at_bar(self, close_time: datetime | None) -> None:
+        """The market close time of the bar whose decisions are submitted next."""
+        self._bar_close = close_time
 
     def submit_order(self, order: OmsOrder) -> VenueOrder:
         """Submit through the injected fill model, returning a normalized fill."""
@@ -120,8 +128,9 @@ class SimulatorVenueAdapter(TradingVenue):
         return receipt
 
     def _live_price(self, order: OmsOrder) -> Decimal | None:
-        if self._book is None or self._clock() - order.created_at > LIVE_ORDER_AGE:
-            return None  # a warmup replay: no book of that moment exists
+        bar = self._bar_close
+        if self._book is None or bar is None or self._clock() - bar > LIVE_BAR_AGE:
+            return None  # a replayed bar (or none known): no book of that moment exists
         try:
             return taker_price(self._book(order.pair), order.side, order.desired_qty)
         except Exception as exc:  # noqa: BLE001 - no book, no fill (as the trader's gate)
@@ -154,6 +163,7 @@ class SimulatorVenueAdapter(TradingVenue):
 
 
 __all__ = [
+    "LIVE_BAR_AGE",
     "ClockFn",
     "SimulatedOutcome",
     "SimulatorVenueAdapter",

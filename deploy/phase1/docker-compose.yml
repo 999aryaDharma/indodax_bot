@@ -5,6 +5,8 @@ services:
     build:
       context: ../..
       dockerfile: deploy/phase1/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}  # evidence names its code: see compose-up.sh
     restart: unless-stopped
     user: "10001:10001"
     read_only: true
@@ -65,6 +67,8 @@ services:
     build:
       context: ../..
       dockerfile: deploy/phase1/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}  # evidence names its code: see compose-up.sh
     profiles: ["jobs"]
     user: "10001:10001"
     read_only: true
@@ -84,12 +88,14 @@ services:
       - ${INDODAX_STATE_DIR:-/var/lib/indodax/production}:/state
       - ${INDODAX_BACKUP_DIR:-/var/backups/indodax/production}:/backups
 
-  # Weekly verified bundle of the L2 research root (agent stores = the only G3 forward evidence).
+  # Daily verified bundle of the L2 research root (agent stores = the only G3 forward evidence).
   # Online: SQLite's backup API gives each store a consistent copy while the shadow feed writes.
   research-backup:
     build:
       context: ../..
       dockerfile: deploy/phase1/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}  # evidence names its code: see compose-up.sh
     profiles: ["jobs"]
     user: "10001:10001"
     read_only: true
@@ -101,8 +107,10 @@ services:
       - no-new-privileges:true
     network_mode: none
     mem_limit: 256m
+    # Daily on /srv/storage, the volume the live agent stores write to: refuses (the timer fails,
+    # visibly) unless max(20 GiB, 3x the last bundle) stays free. Old bundles are pruned by hand.
     command: ["python", "-m", "indodax_lab.cli.backup_state", "--source", "/state",
-              "--out-root", "/backups", "--host", "asus"]
+              "--out-root", "/backups", "--host", "asus", "--min-free-gib", "20"]
     volumes:
       # Not :ro for the same WAL reason as `backup`; sources are still opened `mode=ro`.
       - ${INDODAX_RESEARCH_DIR:?unset_see_deploy_phase1_env}:/state

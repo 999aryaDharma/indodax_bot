@@ -466,3 +466,44 @@ def test_a_bar_refetched_after_a_crash_mid_bar_does_not_halt_the_agents_that_had
     assert [a for a, _, _ in seen] == ["a-two"]
     for agent in ("a-one", "a-two"):
         assert not factory.get_store(agent).restore().halted
+
+
+def test_a_missing_hour_between_closed_bars_is_flagged_never_filled(tmp_path: Path) -> None:
+    """coverage_gap was NULL for every agent although the venue drops hours now and then."""
+    bars = {"btc_idr": hourly("btc_idr", range(3, 6))}
+    feed, factory, _, seen, clock = build(tmp_path, bars)
+    add_agent(factory, "a-btc", "indodax:public:BTC/IDR:1h")
+    assert feed.run_cycle().gaps == [] and len(seen) == 3
+
+    clock.now += timedelta(hours=3)
+    bars["btc_idr"] += hourly("btc_idr", range(7, 9))  # hour 6 never arrives
+    seen.clear()
+    report = feed.run_cycle()
+
+    after, before = T0 + timedelta(hours=5), T0 + timedelta(hours=7)
+    gap = f"btc_idr:{after.isoformat()}..{before.isoformat()}"
+    assert report.gaps == [gap]
+    assert len(seen) == 2  # bars 7 and 8 only: nothing fabricated for hour 6
+    assert factory.get("a-btc").coverage_gap.startswith(f"{gap} (seen ")
+
+
+def test_a_gap_in_a_late_joiners_warmup_is_flagged_on_that_agent_only(tmp_path: Path) -> None:
+    bars = {"btc_idr": hourly("btc_idr", range(3, 6))}
+    feed, factory, _, _, clock = build(tmp_path, bars)
+    add_agent(factory, "a-old", "indodax:public:BTC/IDR:1h")
+    feed.run_cycle()
+    del bars["btc_idr"][1]  # hour 4 is gone from the source when the newcomer warms up
+    add_agent(factory, "a-new", "indodax:public:BTC/IDR:1h")
+    report = feed.run_cycle()
+    after, before = T0 + timedelta(hours=3), T0 + timedelta(hours=5)
+    assert report.gaps == [f"btc_idr:{after.isoformat()}..{before.isoformat()}"]
+    assert factory.get("a-new").coverage_gap.startswith(report.gaps[0])
+    assert factory.get("a-old").coverage_gap is None
+
+
+def test_the_feed_state_keeps_its_interval_for_readers(tmp_path: Path) -> None:
+    bars = {"btc_idr": hourly("btc_idr", range(3, 6))}
+    feed, factory, _, _, _ = build(tmp_path, bars)
+    add_agent(factory, "a-btc", "indodax:public:BTC/IDR:1h")
+    feed.run_cycle()
+    assert FeedStateStore(tmp_path / "feed_state.json").interval == "1h"

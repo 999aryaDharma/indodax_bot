@@ -30,6 +30,7 @@ PAGE_SOURCES = {
     "audit": ("local.audit",),
     "settings": ("local.settings",),
     "notifications": ("local.notifications",),
+    "shadow": ("research.shadow-health",),
 }
 READABLE = {
     "local.host",
@@ -42,6 +43,7 @@ READABLE = {
     "local.notifications",
     "production.market-data",
     "research.market-data",
+    "research.shadow-health",
 }
 SETTINGS = {"log_level", "timezone", "environment", "api_version"}
 

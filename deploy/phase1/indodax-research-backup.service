@@ -1,4 +1,4 @@
-# Weekly verified backup bundle of the L2 research root (shadow agent stores, candidates, models).
+# Daily verified backup bundle of the L2 research root (shadow agent stores, candidates, models).
 # Runs in the Phase 1 image (see the `research-backup` service in docker-compose.yml); never
 # deletes old bundles.
 [Unit]

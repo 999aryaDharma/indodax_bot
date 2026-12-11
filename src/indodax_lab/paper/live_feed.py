@@ -10,7 +10,9 @@ Safety properties:
   deterministic, so a replay would be a no-op in the agent store);
 - every run is bounded (cycles, seconds, requests) and stops gracefully, with a named reason;
 - a failing source backs off exponentially and never advances the cursor;
-- a pair with no RUNNING agent costs no request, and one agent's fault does not stop the others.
+- a pair with no RUNNING agent costs no request, and one agent's fault does not stop the others;
+- a missing interval between two closed bars is reported, logged and kept on each agent of that
+  feed as its coverage gap; no bar is ever invented for it.
 """
 
 from __future__ import annotations
@@ -56,6 +58,7 @@ class FeedStateStore:
         self.path = Path(path)
         self.sequence = 0
         self.cursors: dict[str, datetime] = {}
+        self.interval: str | None = None  # kept so a reader can judge cursor age (health page)
         if self.path.exists():
             try:
                 raw = json.loads(self.path.read_text(encoding="utf-8"))
@@ -63,13 +66,18 @@ class FeedStateStore:
                 self.cursors = {
                     pair: datetime.fromisoformat(value) for pair, value in raw["cursors"].items()
                 }
+                self.interval = raw.get("interval")
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
                 raise ValueError("FEED_STATE_CORRUPT") from exc
 
-    def save(self, *, sequence: int, cursors: dict[str, datetime]) -> None:
+    def save(
+        self, *, sequence: int, cursors: dict[str, datetime], interval: str | None = None
+    ) -> None:
         self.sequence, self.cursors = sequence, dict(cursors)
+        self.interval = interval or self.interval
         self.path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
+            **({"interval": self.interval} if self.interval else {}),
             "sequence": sequence,
             "cursors": {pair: value.astimezone(UTC).isoformat() for pair, value in cursors.items()},
         }
@@ -91,6 +99,7 @@ class CycleReport:
     events_published: int = 0
     agent_faults: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    gaps: list[str] = field(default_factory=list)
     backoff_seconds: float = 0.0
 
 
@@ -280,6 +289,24 @@ class BoundedShadowFeed:
         self._started.add(key)
         return False
 
+    def _flag_gap(
+        self,
+        pair: str,
+        after: datetime,
+        before: datetime,
+        agents: Sequence[Any],
+        report: CycleReport,
+    ) -> None:
+        gap = f"{pair}:{after.isoformat()}..{before.isoformat()}"
+        report.gaps.append(gap)
+        logger.warning("feed gap: no closed bar between %s", gap)
+        note = getattr(self._factory, "note_coverage_gap", None)
+        for record in agents if callable(note) else ():
+            try:
+                note(record.agent_id, gap, record.version)
+            except Exception as exc:  # noqa: BLE001 - a flag write must never stop the feed
+                logger.warning("agent %s gap not recorded: %s", record.agent_id, exc)
+
     def run_cycle(self) -> CycleReport:
         report = CycleReport()
         now = self._clock()
@@ -331,15 +358,23 @@ class BoundedShadowFeed:
             else:
                 seen = [c for c in ordered if c.close_time <= cursor][-self._warmup :]
                 ordered = [c for c in ordered if c.close_time > cursor]
+                prior = None
                 for candle in seen if late else ():
+                    if prior is not None and candle.close_time - prior > self._step:
+                        self._flag_gap(pair, prior, candle.close_time, late, report)
+                    prior = candle.close_time
                     sequence += 1
                     event = self._event(candle, sequence, identity)
                     for record in late:  # context already holds these bars: not added again
                         self._process(record, event, report)
-                    self._state.save(sequence=sequence, cursors=cursors)
+                    self._state.save(sequence=sequence, cursors=cursors, interval=self._interval)
+            previous = cursor
             for candle in ordered:
                 if self._stop.is_set():
                     break  # between bars only: each bar reaches every agent or none
+                if previous is not None and candle.close_time - previous > self._step:
+                    self._flag_gap(pair, previous, candle.close_time, agents, report)
+                previous = candle.close_time
                 sequence += 1
                 event = self._event(candle, sequence, identity)
                 if self._context is not None:
@@ -347,7 +382,7 @@ class BoundedShadowFeed:
                 for record in agents:
                     self._process(record, event, report)
                 cursors[pair] = candle.close_time
-                self._state.save(sequence=sequence, cursors=cursors)
+                self._state.save(sequence=sequence, cursors=cursors, interval=self._interval)
                 report.events_published += 1
         if report.errors:
             self._failures += 1

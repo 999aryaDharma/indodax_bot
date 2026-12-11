@@ -8,6 +8,8 @@ services:
     build:
       context: ../..
       dockerfile: deploy/phase1/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}  # evidence names its code: see compose-up.sh
     command: ["python", "-m", "indodax_lab.runtimes.production.trader", "run"]
     restart: unless-stopped
     user: "10001:10001"
@@ -18,7 +20,8 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: 768m
+    # 620/768 MiB seen on 2026-12-09 with 6 agents; an OOM kill restarts the trader. Host: 11.8 GB.
+    mem_limit: 1g
     cpus: 1.0
     stop_grace_period: 30s
     # Root-owned, chmod 600, outside the repo: INDODAX_TRADE_API_KEY / INDODAX_TRADE_SECRET_KEY
@@ -36,13 +39,18 @@ services:
     # No published port: a host TCP port lets any local process forge Tailscale-User-Login and
     # get production.control. The console is a unix socket in a named volume (see `volumes`).
 
-  # L2 visibility: Research + System read APIs over the L2 research root. No credentials, no
-  # Production state, GET/HEAD only (enforced in the app and in nginx). Reachable only from this
-  # project's private network (nginx); if it is down only the Research pages fail, never trading.
+  # Research Workbench API over the L2 research root. No credentials, no Production state. It
+  # takes POST (nginx forwards every method under /api/v1/research/): it runs Workbench
+  # experiments, packages candidates and queues agent register/start/pause/retire as request files
+  # the shadow feed applies; it is the only writer of the experiment/pipeline/candidate stores.
+  # Reachable only from this project's private network (nginx, behind the trader's identity
+  # check); if it is down only the Research pages fail, never trading.
   research-console:
     build:
       context: ../..
       dockerfile: deploy/phase1/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}  # evidence names its code: see compose-up.sh
     command: ["python", "scripts/research_console.py", "--research-root", "/research"]
     restart: unless-stopped
     user: "10001:10001"
@@ -62,12 +70,15 @@ services:
       # writer of the agent stores; this process only reads them.
       - ${INDODAX_RESEARCH_DIR:-./research-root-unset}:/research
 
-  # System pages: clock, market data, backups, logs. Sees only the verified backup bundles (:ro),
-  # for their age and size; no credentials, no live state.
+  # System pages: clock, market data, backups, logs, shadow fleet health. Sees the verified backup
+  # bundles (:ro, age and size) and the live L2 shadow agent registry + feed state (:ro, opened
+  # SQLite mode=ro); no credentials, no Production state, never writes.
   system-console:
     build:
       context: ../..
       dockerfile: deploy/phase1/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}  # evidence names its code: see compose-up.sh
     command: ["python", "scripts/dev_system_server.py", "--host", "0.0.0.0", "--port", "8122"]
     restart: unless-stopped
     user: "10001:10001"
@@ -83,8 +94,11 @@ services:
     environment:
       BACKUP_DIR: /backups
       SYSTEM_STATE_DIR: /backups
+      # Shadow fleet health (lifecycle, incidents, feed cursor age): read-only, opened mode=ro.
+      SHADOW_AGENTS_DIR: /research/agents
     volumes:
       - ${INDODAX_BACKUP_DIR:-/var/backups/indodax/production}:/backups:ro
+      - ${INDODAX_RESEARCH_DIR:-./research-root-unset}/agents:/research/agents:ro
 
   web:
     image: nginx:1.27-alpine

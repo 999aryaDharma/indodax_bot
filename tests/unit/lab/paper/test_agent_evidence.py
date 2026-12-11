@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
 
@@ -155,3 +156,122 @@ def test_views_are_served_again_until_the_feed_writes_to_the_store(tmp_path: Pat
         assert len(reads) == 2
     finally:
         sqlite3.connect = original  # type: ignore[assignment]
+
+
+def _late_store(path: Path) -> None:
+    """Agent started 09:30; down 10:01-13:05, so the 11:00 and 12:00 bars came in late."""
+    ExecutionStateStore(path, namespace="ns", initial_cash=Decimal("1000"))
+    rows = [("09", "100", "09:30"), ("10", "100", "10:01"), ("11", "100", "13:05"),
+            ("12", "110", "13:05"), ("13", "120", "13:05"), ("14", "120", "14:01")]
+    fills = [("10", "1", "-100", "0"), ("11", "-1", "100", "0"),  # forward round trip
+             ("11", "1", "-100", "0"), ("13", "-1", "120", "-20")]  # entered on a late bar
+    with sqlite3.connect(path) as db:
+        for n, (hour, close, processed) in enumerate(rows):
+            data = {"observation": {"close_time": f"2026-12-08T{hour}:00:00Z", "close": close}}
+            db.execute(
+                "INSERT INTO events_inbox VALUES (?, ?, 'h', ?, 'ACKNOWLEDGED', 0, ?, ?, ?)",
+                (f"env{n}", f"evt{n}", n, json.dumps(data),
+                 f"2026-12-08T{processed}:00+00:00", "x"),
+            )
+        for n, (hour, qty, cash, pnl) in enumerate(fills):
+            postings = [{"account": "cash", "amount": cash}, {"account": "pnl", "amount": pnl}]
+            db.execute(
+                "INSERT INTO ledger_transactions (transaction_id, timestamp_utc, base_qty_delta,"
+                " postings_json, prev_hash, entry_hash) VALUES (?, ?, ?, ?, 'p', 'e')",
+                (f"tx{n}", f"2026-12-08T{hour}:00:00+00:00", qty, json.dumps(postings)),
+            )
+
+
+def test_bars_processed_long_after_they_closed_are_flagged_and_their_trades_not_counted(
+    tmp_path: Path,
+) -> None:
+    """Catch-up after an outage fills at bar prices, not the live book: not forward trades."""
+    path = tmp_path / "ns.db"
+    _late_store(path)
+    evidence = forward_evidence(path, "1000")
+    assert evidence["catch_up_bars"] == 2
+    assert evidence["catch_up_trades"] == 2  # the 10:00 trade exits on a late bar, the other enters
+    assert evidence["closed_trades_count"] == 0
+
+
+def test_evidence_is_split_into_segments_by_the_code_version_that_produced_it(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "agents"
+    (root / "stores").mkdir(parents=True)
+    path = root / "stores" / "ns.db"
+    _store(path, [("09", "100"), ("10", "110"), ("11", "100"), ("12", "130")],
+           [("10", "1", "-110", "0"), ("11", "-1", "100", "10"),
+            ("12", "1", "-130", "0")])
+    with sqlite3.connect(root / "agents.sqlite") as db:
+        db.execute(
+            "CREATE TABLE agent_code_versions (seq INTEGER PRIMARY KEY AUTOINCREMENT, namespace"
+            " TEXT, git_sha TEXT, from_bar_close_utc TEXT, recorded_at_utc TEXT)"
+        )
+        db.executemany(
+            "INSERT INTO agent_code_versions (namespace, git_sha, from_bar_close_utc,"
+            " recorded_at_utc) VALUES (?, ?, ?, 'x')",
+            [("ns", "sha-a", "2026-12-08T09:00:00+00:00"),
+             ("other", "sha-z", "2026-12-08T09:00:00+00:00"),
+             ("ns", "sha-b", "2026-12-08T12:00:00+00:00")],
+        )
+    evidence = forward_evidence(path, "1000")
+    assert evidence["code_version"] == "sha-b"
+    assert evidence["code_segments"] == [
+        {"git_sha": "sha-a", "from": "2026-12-08T09:00:00+00:00", "forward_bars": 2,
+         "closed_trades_count": 1},
+        {"git_sha": "sha-b", "from": "2026-12-08T12:00:00+00:00", "forward_bars": 1,
+         "closed_trades_count": 0},
+    ]
+    assert forward_evidence(tmp_path / "ns.db", "1000") is None  # missing store, as before
+
+
+def test_a_store_without_code_versions_says_so(tmp_path: Path) -> None:
+    path = tmp_path / "ns.db"
+    _store(path, [("09", "100"), ("10", "110")], [])
+    evidence = forward_evidence(path, "1000")
+    assert evidence["code_version"] is None and evidence["code_segments"] == []
+
+
+def _versions_root(tmp_path: Path, rows: list[tuple[str, str]]) -> Path:
+    root = tmp_path / "agents"
+    (root / "stores").mkdir(parents=True)
+    path = root / "stores" / "ns.db"
+    _store(path, [("09", "100"), ("10", "110"), ("11", "100"), ("12", "130")],
+           [("10", "1", "-110", "0"), ("11", "-1", "100", "10")])
+    with closing(sqlite3.connect(root / "agents.sqlite")) as db, db:
+        db.execute(
+            "CREATE TABLE agent_code_versions (seq INTEGER PRIMARY KEY AUTOINCREMENT, namespace"
+            " TEXT, git_sha TEXT, from_bar_close_utc TEXT, recorded_at_utc TEXT)"
+        )
+        db.executemany(
+            "INSERT INTO agent_code_versions (namespace, git_sha, from_bar_close_utc,"
+            " recorded_at_utc) VALUES ('ns', ?, ?, 'x')", rows,
+        )
+    return path
+
+
+def test_forward_bars_before_the_first_recorded_version_form_an_unrecorded_segment(
+    tmp_path: Path,
+) -> None:
+    path = _versions_root(tmp_path, [("sha-b", "2026-12-08T11:00:00+00:00")])
+    segments = forward_evidence(path, "1000")["code_segments"]
+    assert segments == [
+        {"git_sha": None, "from": "2026-12-08T10:00:00+00:00", "forward_bars": 1,
+         "closed_trades_count": 1},
+        {"git_sha": "sha-b", "from": "2026-12-08T11:00:00+00:00", "forward_bars": 2,
+         "closed_trades_count": 0},
+    ]
+    assert sum(s["forward_bars"] for s in segments) == 3  # every forward bar is in one segment
+
+
+def test_an_unreadable_version_registry_is_named_and_never_cached(tmp_path: Path) -> None:
+    path = _versions_root(tmp_path, [("sha-a", "2026-12-08T09:00:00+00:00")])
+    registry = path.parent.parent / "agents.sqlite"
+    good = registry.read_bytes()
+    registry.write_bytes(b"not a database" * 100)
+    evidence = forward_evidence(path, "1000")
+    assert evidence["code_segments"] is None
+    assert evidence["code_segments_unavailable"].startswith("AGENT_CODE_VERSIONS_UNREADABLE")
+    registry.write_bytes(good)  # the store did not change, yet the next read is fresh
+    assert forward_evidence(path, "1000")["code_version"] == "sha-a"

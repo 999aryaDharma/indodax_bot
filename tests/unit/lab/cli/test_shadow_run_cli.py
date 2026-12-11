@@ -117,3 +117,32 @@ def test_run_rejects_an_invalid_pair_without_touching_the_network(tmp_path: Path
     )
     assert code != 0 and "FEED_PAIR_INVALID" in out
     assert called == []
+
+
+def test_agents_on_one_pair_share_one_book_fetch_per_bar() -> None:
+    calls: list[str] = []
+    now = [0.0]
+
+    def fetch(pair: str) -> str:
+        calls.append(pair)
+        if pair == "bad_idr":
+            raise ValueError("DEPTH_HTTP_502")
+        return f"book-{pair}-{len(calls)}"
+
+    book = shadow.shared_book(fetch, clock=lambda: now[0])
+    assert book("btc_idr") == book("btc_idr") == "book-btc_idr-1"  # 2 agents, 1 request
+    assert book("eth_idr") == "book-eth_idr-2"
+    now[0] += 3600  # the next bar sees a fresh book
+    assert book("btc_idr") == "book-btc_idr-3"
+    for _ in range(2):  # a failure is never cached: each agent retries and is refused alone
+        try:
+            book("bad_idr")
+        except ValueError:
+            pass
+    assert calls.count("bad_idr") == 2
+
+
+def test_run_context_defaults_to_the_replay_window_of_400_days() -> None:
+    # 240 days gave forward regimes that differed from replay on 0.5-1.6% of days (audit M4).
+    args = shadow._argument_parser().parse_args(["run", "--pairs", "btc_idr", "--interval", "1h"])
+    assert args.context_days == 400

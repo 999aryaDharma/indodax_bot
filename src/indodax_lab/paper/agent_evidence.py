@@ -2,9 +2,18 @@
 
 Forward means bars that closed after the agent processed its first event. The feed's warmup
 replays older closed bars through the agent (the model gate needs them), and any virtual trade
-on them is history replayed, not a forward decision: it is left out of return, drawdown and
-trade count. The forward return starts from the equity at the last warmup bar, marked at its
-close. Equity = cash + held quantity marked at each bar's close.
+on them is history replayed, not a forward decision. The forward return starts from the equity at
+the last warmup bar, marked at its close; equity = cash + held quantity marked at each bar's close.
+So a position opened in warmup and still held then is in that base: its later price moves (and its
+forward exit) count in return and drawdown, but its round trip never counts as a trade.
+
+A forward bar processed more than LIVE_BAR_AGE after it closed (catch-up after an outage) filled at
+its bar price, not the live book: such bars are counted in `catch_up_bars`, and a trade that opened
+or closed on one is counted in `catch_up_trades` instead of `closed_trades_count`. Their price moves
+stay in return and drawdown (the wallet really held them).
+
+`code_segments` splits the forward bars and counted trades (by entry) by the code version that
+processed them, from the factory's `agent_code_versions` table next to the stores.
 """
 
 from __future__ import annotations
@@ -21,9 +30,33 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from indodax_lab.execution.simulator_venue import LIVE_BAR_AGE
+
 
 def _ts(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def _code_versions(store_path: Path) -> list[tuple[str, datetime]] | str:
+    """(git_sha, from bar close) of this store's namespace, oldest first; [] when never recorded
+    (an older root), or the named reason when the registry cannot be read now."""
+    registry = Path(store_path).parent.parent / "agents.sqlite"
+    if not registry.exists():
+        return []
+    try:
+        with closing(sqlite3.connect(f"file:{registry.as_posix()}?mode=ro", uri=True)) as db:
+            rows = db.execute(
+                "SELECT git_sha, from_bar_close_utc FROM agent_code_versions WHERE namespace = ? "
+                "ORDER BY seq",
+                (Path(store_path).stem,),
+            ).fetchall()
+    except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc):  # an older root: never recorded, not a failure
+            return []
+        return f"AGENT_CODE_VERSIONS_UNREADABLE:{exc}"
+    except sqlite3.Error as exc:
+        return f"AGENT_CODE_VERSIONS_UNREADABLE:{type(exc).__name__}"
+    return [(sha, _ts(at)) for sha, at in rows]
 
 
 def _stamp(store_path: Path) -> tuple[tuple[int, int] | None, ...]:
@@ -56,7 +89,12 @@ def _until_store_changes(read: Callable[..., Any]) -> Callable[..., Any]:
         if hit is not None and hit[0] == stamp and stamp[0] is not None:
             return copy.deepcopy(hit[1])
         value = read(store_path, *args, **kwargs)
-        if _stamp(store_path) == stamp:  # unchanged while reading: safe to keep
+        failed = isinstance(value, dict) and (
+            value.get("marks_available") is False
+            or value.get("status") == "UNAVAILABLE"
+            or value.get("code_segments_unavailable")
+        )
+        if not failed and _stamp(store_path) == stamp:  # unchanged while reading: safe to keep
             with lock:
                 cache[key] = (stamp, value)
         return copy.deepcopy(value)
@@ -86,10 +124,13 @@ def forward_evidence(store_path: Path, initial_cash: Decimal | str) -> dict[str,
         return None
 
     started = _ts(inbox[0][1])
-    bars = []
-    for data, _ in inbox:
+    bars, late = [], set()
+    for data, processed in inbox:
         observation = json.loads(data)["observation"]
-        bars.append((_ts(observation["close_time"]), Decimal(observation["close"])))
+        close_time = _ts(observation["close_time"])
+        bars.append((close_time, Decimal(observation["close"])))
+        if close_time >= started and _ts(processed) - close_time > LIVE_BAR_AGE:
+            late.add(close_time)
     fills = []
     for at, qty, postings in txs:
         entries = json.loads(postings)
@@ -112,20 +153,52 @@ def forward_evidence(store_path: Path, initial_cash: Decimal | str) -> dict[str,
         peak = max(peak, last)
         drawdown = max(drawdown, (peak - last) / peak)
     # A trade counts only when its entry was forward too; a replayed entry closed later is history.
-    closes, held, opened = [], Decimal(0), None
+    # A trade with an end on a catch-up bar was priced at the bar, not the book: counted apart.
+    closes, catch_up, held, opened = [], 0, Decimal(0), None
     for fill in fills:
         if held == 0 and fill[1] > 0:
             opened = fill[0]
         held += fill[1]
         if fill[1] < 0 and opened is not None and opened >= started:
-            closes.append(fill)
-    wins = sum(1 for f in closes if f[3] < 0)  # the ledger posts pnl as -gross_pnl: a gain is < 0
+            if opened in late or fill[0] in late:
+                catch_up += 1
+            else:
+                closes.append((opened, *fill))
+    wins = sum(1 for f in closes if f[4] < 0)  # the ledger posts pnl as -gross_pnl: a gain is < 0
+    versions = _code_versions(store_path)
+    unreadable = versions if isinstance(versions, str) else None
+    versions = [] if unreadable else versions
+    # Forward bars before the first recorded version ran on unrecorded code: a `None` segment,
+    # so the segments always add up to the totals.
+    bounds = [(sha, since) for sha, since in versions]
+    if bounds and forward and forward[0][0] < bounds[0][1]:
+        bounds.insert(0, (None, forward[0][0]))
+    segments = []
+    for n, (sha, since) in enumerate(bounds):
+        until = bounds[n + 1][1] if n + 1 < len(bounds) else None
+        first = since if n else datetime.min.replace(tzinfo=since.tzinfo)
+        stamps = [at for at, _ in forward], [c[0] for c in closes]
+        bars_in, trades_in = (
+            sum(1 for at in group if first <= at and (until is None or at < until))
+            for group in stamps
+        )
+        segments.append({
+            "git_sha": sha,
+            "from": since.isoformat(),
+            "forward_bars": bars_in,
+            "closed_trades_count": trades_in,
+        })
     return {
         "forward_days": (forward[-1][0] - started).days if forward else 0,
         "closed_trades_count": len(closes),
         "net_return": last / base - 1,
         "max_drawdown": drawdown,
         "win_rate": Decimal(wins) / len(closes) if closes else None,
+        "catch_up_bars": len(late),
+        "catch_up_trades": catch_up,
+        "code_version": versions[-1][0] if versions else None,
+        "code_segments": None if unreadable else segments,
+        "code_segments_unavailable": unreadable,
         "marks_available": True,
         "missing_marks_reason": None,
         "candidate_digest": None,

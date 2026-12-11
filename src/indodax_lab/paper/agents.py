@@ -30,6 +30,7 @@ No network / credentials / live DB. Fake clocks and tmp storage in tests.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 from collections.abc import Callable, Mapping
@@ -150,6 +151,10 @@ class AgentFactory:
         self._clock = clock
         self._lock = threading.RLock()
         self._kernels: dict[tuple[str, str], RuntimeKernel] = {}
+        self._venues: dict[tuple[str, str], Any] = {}
+        # The code that produces this process's evidence (the image's GIT_SHA build arg).
+        self._git_sha = os.environ.get("GIT_SHA", "").strip() or "unknown"
+        self._recorded_sha: dict[str, str] = {}
         self._db = sqlite3.connect(
             str(self._root / "agents.sqlite"),
             timeout=30.0,
@@ -187,6 +192,19 @@ class AgentFactory:
                     reloaded_revision INTEGER NOT NULL,
                     resumed_envelopes INTEGER NOT NULL,
                     reconciled_attempts INTEGER NOT NULL
+                )
+                """
+            )
+            # Evidence segments by code version: one row whenever a namespace's events start
+            # being processed by different code. Additive, so an older root still opens.
+            self._db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS agent_code_versions (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    namespace TEXT NOT NULL,
+                    git_sha TEXT NOT NULL,
+                    from_bar_close_utc TEXT NOT NULL,
+                    recorded_at_utc TEXT NOT NULL
                 )
                 """
             )
@@ -298,6 +316,7 @@ class AgentFactory:
             raise AgentError(f"AGENT_CANDIDATE_IDENTITY_MISMATCH:{agent_id}")
         store = self._open_store(row)
         venue = self._venue_factory(agent_id)
+        self._venues[key] = venue
         behavior = self._resolve_behavior(agent_id)
         # A gated candidate needs its model window and records its gate decisions: expose what
         # the real runtime behind the behavior offers, exactly as an experiment's kernel sees it.
@@ -635,6 +654,10 @@ class AgentFactory:
             if row["lifecycle"] != "RUNNING":
                 raise AgentError(f"AGENT_NOT_RUNNING:{agent_id}:{row['lifecycle']}")
             kernel = self._ensure_kernel(agent_id, version)
+            close_time = getattr(event.observation, "close_time", None)
+            at_bar = getattr(self._venues.get((agent_id, version)), "at_bar", None)
+            if callable(at_bar):  # a live fill is judged by the bar's close, not its fetch time
+                at_bar(close_time)
             try:
                 result = kernel.process(event)
             except EventConflictError as exc:
@@ -663,7 +686,41 @@ class AgentFactory:
                     "WHERE agent_id = ? AND version = ?",
                     (result.cursor, agent_id, version),
                 )
+            if close_time is not None:
+                self._record_code_version(row["namespace"], close_time)
             return result
+
+    def _record_code_version(self, namespace: str, close_time: datetime) -> None:
+        if self._recorded_sha.get(namespace) == self._git_sha:
+            return
+        last = self._db.execute(
+            "SELECT git_sha FROM agent_code_versions WHERE namespace = ? ORDER BY seq DESC LIMIT 1",
+            (namespace,),
+        ).fetchone()
+        if last is None or last["git_sha"] != self._git_sha:
+            with self._db:
+                self._db.execute(
+                    "INSERT INTO agent_code_versions (namespace, git_sha, from_bar_close_utc, "
+                    "recorded_at_utc) VALUES (?, ?, ?, ?)",
+                    (
+                        namespace,
+                        self._git_sha,
+                        close_time.astimezone(UTC).isoformat(),
+                        _utcnow(self._clock).isoformat(),
+                    ),
+                )
+        self._recorded_sha[namespace] = self._git_sha
+
+    def note_coverage_gap(self, agent_id: str, gap: str, version: str = "v1") -> None:
+        """Keep the feed's latest missing-bar range on the agent, stamped with when it was seen
+        (no bar is ever invented). It stays as history: a later gap replaces it, nothing clears it.
+        """
+        stamped = f"{gap} (seen {_utcnow(self._clock).isoformat()})"
+        with self._lock, self._db:
+            self._db.execute(
+                "UPDATE agents SET coverage_gap = ? WHERE agent_id = ? AND version = ?",
+                (stamped, agent_id, version),
+            )
 
     def apply_fill(self, agent_id: str, fill: Any, version: str = "v1") -> Any:
         with self._lock:

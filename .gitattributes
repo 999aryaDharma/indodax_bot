@@ -4,3 +4,5 @@ deploy/** text eol=lf
 *.service text eol=lf
 Dockerfile text eol=lf
 *.conf text eol=lf
+# `git archive` writes the commit into this file (the homelab deploy is an archive, not a checkout).
+deploy/phase1/REVISION export-subst

@@ -95,3 +95,43 @@ def test_timer_runs_the_backup_job_of_the_phase1_compose_file(unit: str, service
     backup_src = Path(__file__).resolve().parents[4] / "src/indodax_lab/operations/backup.py"
     assert "?mode=ro" in backup_src.read_text(encoding="utf-8")
     assert 'profiles: ["jobs"]' in job  # never started by a plain `docker compose up`
+
+
+def test_a_bundle_is_refused_when_it_would_eat_the_live_stores_headroom(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Daily research bundles on the agent stores' volume: refuse below max(N GiB, 3x last)."""
+    import shutil as _shutil
+    from collections import namedtuple
+
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "mode.json").write_text("{}", encoding="utf-8")
+    backups = tmp_path / "backups"
+    (backups / "asus-old").mkdir(parents=True)
+    (backups / "asus-old" / "big.bin").write_bytes(b"x" * 1000)
+    usage = namedtuple("usage", "total used free")
+    args = ["--source", str(state), "--out-root", str(backups), "--min-free-gib", "20"]
+
+    monkeypatch.setattr(_shutil, "disk_usage", lambda _p: usage(0, 0, 19 * 2**30))
+    out = io.StringIO()
+    assert main(args, stdout=out) == 2
+    assert json.loads(out.getvalue())["error"].startswith("INSUFFICIENT_FREE_SPACE")
+    assert sorted(p.name for p in backups.iterdir()) == ["asus-old"]  # nothing written
+
+    monkeypatch.setattr(_shutil, "disk_usage", lambda _p: usage(0, 0, 21 * 2**30))
+    assert main(args, stdout=io.StringIO()) == 0
+    (backups / "asus-old" / "big.bin").write_bytes(b"x" * 8 * 2**20)  # 3x last > free
+    for bundle in backups.iterdir():
+        if bundle.name != "asus-old":
+            _shutil.rmtree(bundle)
+    monkeypatch.setattr(_shutil, "disk_usage", lambda _p: usage(0, 0, 20 * 2**20))
+    assert main(args[:4] + ["--min-free-gib", "0.001"], stdout=io.StringIO()) == 2
+
+
+def test_the_research_backup_job_keeps_headroom_on_the_shared_volume() -> None:
+    import yaml
+
+    compose = yaml.safe_load((PHASE1 / "docker-compose.yml").read_text(encoding="utf-8"))
+    command = compose["services"]["research-backup"]["command"]
+    assert command[command.index("--min-free-gib") + 1] == "20"

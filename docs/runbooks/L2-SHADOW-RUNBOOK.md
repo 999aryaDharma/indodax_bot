@@ -31,12 +31,32 @@ Fixed on the way:
 The shadow tournament (Research → Tournament, Shadow arena; 6 cohorts `cohort-mvp-<pair>` and
 `cohort-ml-<pair>`) reads each agent's RUNNING version and computes return, drawdown and closed
 trades from the agent's own store (`paper/agent_evidence.py`, read-only). Bars that closed before
-the agent's first event are warmup: the virtual trades on them are not counted. Since
+the agent's first event are warmup: the virtual trades on them are not counted as trades, but a
+position opened in warmup and still held is in the starting equity, so its later price moves and
+its forward exit count in return and drawdown. Since
 2026-12-08 ~12:30Z every simulated fill pays the schedule's taker fee (`configs/costs`, buy
 0.2111% / sell 0.4211%; `run` refuses to start if the schedule cannot be read). Since the
-2026-12-08 evening redeploy a live fill (order decided within 2 h) takes the taker VWAP of the
-public Indodax book at that moment (`SimulatorVenueAdapter(book=...)`), so slippage is measured,
-not assumed; an unreadable book refuses the fill. Warmup replays keep the bar price.
+2026-12-08 evening redeploy a live fill takes the taker VWAP of the public Indodax book at that
+moment (`SimulatorVenueAdapter(book=...)`), so slippage is measured, not assumed; an unreadable book
+refuses the fill. Until 2026-12-10 "live" was judged by the order's creation time, which the feed
+stamps with the fetch time, so warmup BUYs on days-old bars filled at the current book (audit C1):
+evidence from before that fix has wrong warmup fill prices. Now "live" means the bar closed at most
+`LIVE_BAR_AGE` (10 min) before the fill; older bars (warmup, catch-up after an outage) fill at the
+bar price. Agents on one pair share one book request per bar (`cli.shadow.shared_book`).
+
+Forward evidence (`forward_evidence`) also reports `catch_up_bars` (forward bars processed more than
+10 min after they closed) and `catch_up_trades` (trades with an end on such a bar, left out of
+`closed_trades_count`), plus `code_version` and `code_segments`: each image carries its commit
+(`GIT_SHA` build arg, OCI label `org.opencontainers.image.revision`, env `GIT_SHA`), the feed records
+in `agents/agents.sqlite` table `agent_code_versions` the first bar each commit processed per agent,
+and the evidence splits forward bars and counted trades (by entry) by commit. An image built without
+the arg records `unknown`. A missing hour between two closed bars is logged (`feed gap`), returned in
+the cycle report and kept as the agent's `coverage_gap`; no bar is invented.
+
+The System API page `/api/v1/system/shadow` (source `research.shadow-health`, needs
+`SHADOW_AGENTS_DIR`, set in the trading stack's `system-console`) shows each agent's lifecycle and
+incidents and each pair's last bar age: WARN when a pair has no new bar for more than 2 intervals or
+an agent is HALTED, UNAVAILABLE when `agents.sqlite` or `feed_state.json` is missing.
 
 **TA+DL (2026-12-08):** D03 ResNet-LSTM ONNX gates for BTC and ETH (sealed-2025 AUC 0.56 / 0.51)
 were trained on Lenovo (`train_deep_model` in `scripts/train_first_models.py`), packaged, installed
@@ -47,7 +67,7 @@ agents (cohort `cohort-dl-<pair>`); existing agents are skipped. The image now c
 `docker logs indodax-shadow-shadow-1` shows one line per cycle that published bars or failed
 (quiet polls are not logged); `errors` there names the failing pair and step. Each event's
 model-gate decisions are kept in the agent store's snapshot (`state_snapshots`, key `gate`).
-A weekly verified bundle of this root goes to `/srv/storage/trading-bot/backups/research`
+A daily verified bundle of this root goes to `/srv/storage/trading-bot/backups/research`
 once the owner has run `install-backup-timer.sh`.
 
 Portfolio Shadow is one run by design: the exact
@@ -92,16 +112,27 @@ docker compose -f docker-compose.shadow.yml build
 docker compose -f docker-compose.shadow.yml run --rm --no-deps \
   -v /srv/storage/trading-bot/staging/<bundle>:/bundle:ro \
   -v /srv/storage/trading-bot/research-versions:/out \
-  shadow python -c "from indodax_lab.operations.restore import restore_snapshot_bundle as r; print(r('/bundle', '/out').target_root)"
+  shadow python -m indodax_lab.cli.restore_state --bundle /bundle --target /out
 ```
 
-It prints `/out/versions/<hash>`. That directory is the research root:
+It prints `{"ok": true, "restored_root": "/out/versions/<hash>", ...}` (exit 2 with a named error
+for a checksum mismatch, or for a target that holds anything other than earlier restores:
+`versions/` and `active.json`). A crash mid-restore can leave `/out/.active-<hex>.tmp` (and, under
+`versions/`, a `.staging-<hash>-<hex>` directory): neither is ever active. Delete them by hand
+before the next restore (a leftover `.active-*.tmp` makes the CLI refuse the target as
+`TARGET_NOT_EMPTY`); never delete `active.json` or a finished `versions/<hash>`.
+The printed `restored_root` is the research root:
 `export INDODAX_RESEARCH_DIR=/srv/storage/trading-bot/research-versions/versions/<hash>`.
+
+**Context window change (2026-12-10).** `cli.shadow run` now fetches 400 days of causal context by
+default (was 240). The daily regime of C07/C10/S06 agents (and C13) can differ from what the
+240-day window gave, so the first shadow deploy with this code starts a new evidence segment for
+those agents: do not join their forward evidence across that deploy.
 
 ## 3. Start and verify
 
 ```bash
-docker compose -f docker-compose.shadow.yml up -d
+sh compose-up.sh docker-compose.shadow.yml    # GIT_SHA from REVISION (filled by git archive) or this checkout's HEAD[-dirty]
 docker compose -f docker-compose.shadow.yml logs -f shadow     # first poll within a minute
 docker compose -f docker-compose.shadow.yml run --rm --no-deps shadow \
   python -m indodax_lab.cli.shadow --research-root /research list   # cursors advance hourly

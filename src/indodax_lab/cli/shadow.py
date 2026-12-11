@@ -13,7 +13,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from datetime import UTC, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -22,6 +23,26 @@ from typing import TextIO
 
 #: The venue's time-valid fee schedule (relative to the working directory, like configs/strategies).
 COST_SCHEDULE = Path("configs/costs/indodax_idr_v1.yaml")
+
+
+def shared_book(
+    fetch: Callable[[str], object],
+    *,
+    ttl_seconds: float = 60.0,
+    clock: Callable[[], float] = time.monotonic,
+) -> Callable[[str], object]:
+    """One order-book request per pair per bar: every agent filling on that bar meets the same
+    book. A failed fetch is not kept, so each agent's fill is refused on its own."""
+    cache: dict[str, tuple[float, object]] = {}
+
+    def book(pair: str) -> object:
+        hit = cache.get(pair)
+        if hit is None or clock() - hit[0] > ttl_seconds:
+            hit = (clock(), fetch(pair))
+            cache[pair] = hit
+        return hit[1]
+
+    return book
 
 
 def _factory_for(root: Path):
@@ -94,10 +115,10 @@ def _argument_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--context-days",
         type=int,
-        default=240,
-        help="history fetched once per pair as causal context only (the daily regime needs 200 "
-        "contiguous daily bars for EMA200, so C07/C10 need more than 200 days); never published "
-        "as events",
+        default=400,
+        help="history fetched once per pair as causal context only (EMA200 on daily bars plus "
+        "ADX warmup; 400 days matches the replay context so forward regimes equal replay "
+        "regimes); never published as events",
     )
     run.add_argument("--poll-seconds", type=float, default=60.0)
     run.add_argument("--max-cycles", type=int)
@@ -140,7 +161,7 @@ def main(
         if args.subcommand == "run":
             from indodax_lab.market.depth import public_depth_fetcher
 
-            book = public_depth_fetcher()  # public, no key: live fills walk the real book
+            book = shared_book(public_depth_fetcher())  # public, no key: fills walk the book
             # Forward evidence pays the venue's taker fees; unknown fees are a gate, not zero.
             # Resolved at start: a run lasts at most a day, the next run reads the schedule again.
             from indodax_lab.backtest.costs import OrderSide

@@ -242,3 +242,12 @@ def test_get_order_by_client_id_handles_legacy_rp_buy_amount():
     assert order.order_id == "59639504"
     assert order.status == "CANCELLED"
     assert order.original_qty == Decimal("336058") / Decimal("100207000")
+
+
+def test_the_default_session_pools_enough_connections_for_console_bursts() -> None:
+    """'Connection pool is full (10)' x192/day on the trader: console GETs arrive in bursts."""
+    client = IndodaxReadOnlyClient("k", "s")
+    adapter = client._session.get_adapter("https://tapi.indodax.com/")  # noqa: SLF001
+    assert adapter._pool_maxsize >= 32  # noqa: SLF001
+    injected = FakeSession([])
+    assert IndodaxReadOnlyClient("k", "s", session=injected)._session is injected  # noqa: SLF001

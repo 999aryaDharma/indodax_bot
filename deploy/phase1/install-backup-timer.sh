@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install the daily Production and weekly L2 research backup timers and take the first bundles
+# Install the daily Production and L2 research backup timers and take the first bundles
 # now. Run with sudo:
 #   sudo sh /srv/storage/trading-bot/repo/deploy/phase1/install-backup-timer.sh
 # The jobs read with read-only SQLite handles and write verified bundles; they never delete old ones.

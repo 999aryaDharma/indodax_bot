@@ -7,10 +7,12 @@ instead of showing a guess.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import platform
 import socket
+import sqlite3
 import struct
 import time
 from collections import deque
@@ -42,10 +44,16 @@ def _item(id_: str, label: str, text: str, detail: str | None = None) -> dict[st
 
 
 # -- host ------------------------------------------------------------------------------------
-def host_reader(state_dir: Path | None = None) -> Callable[[], SourceSnapshot]:
+def host_reader(
+    state_dir: Path | None = None, *, container: bool | None = None
+) -> Callable[[], SourceSnapshot]:
+    """Inside a container the hostname, network counters and mounts are the container's own:
+    those items say "container view" instead of passing for host facts."""
     import psutil  # a declared dependency of the API image; absence makes the source UNAVAILABLE
 
     state = Path(state_dir) if state_dir else Path.cwd()
+    in_container = Path("/.dockerenv").exists() if container is None else container
+    view = "container view" if in_container else None
 
     def read() -> SourceSnapshot:
         memory = psutil.virtual_memory()
@@ -69,9 +77,10 @@ def host_reader(state_dir: Path | None = None) -> Callable[[], SourceSnapshot]:
             ),
             _item(
                 "disk",
-                f"Disk {state.anchor or '/'}",
+                f"Disk {state}",
                 f"{disk.percent:.0f}%",
-                f"{disk.used / 2**30:.0f} / {disk.total / 2**30:.0f} GB",
+                f"{disk.used / 2**30:.0f} / {disk.total / 2**30:.0f} GB"
+                + (f" · {view}: the volume mounted here" if view else ""),
             ),
             _item(
                 "uptime",
@@ -79,7 +88,9 @@ def host_reader(state_dir: Path | None = None) -> Callable[[], SourceSnapshot]:
                 f"{days}d {rest // 3600:02d}h",
                 f"since {boot.strftime('%Y-%m-%d %H:%M')} UTC",
             ),
-            _item("host", "Host", socket.gethostname()),
+            _item("host", "Container", socket.gethostname(), f"{view}; host name not visible")
+            if view
+            else _item("host", "Host", socket.gethostname()),
             _item("os", "OS", f"{platform.system()} {platform.release()}"),
             _item("kernel", "Kernel", platform.version()[:120]),
             _item(
@@ -91,9 +102,9 @@ def host_reader(state_dir: Path | None = None) -> Callable[[], SourceSnapshot]:
             _item("python", "Python", platform.python_version()),
             _item(
                 "network",
-                "Network I/O",
+                "Network I/O (container)" if view else "Network I/O",
                 f"{net.bytes_recv / 2**20:.0f} MB in · {net.bytes_sent / 2**20:.0f} MB out",
-                "since boot",
+                "since the container started" if view else "since boot",
             ),
         ]
         return _snapshot("local.host", items)
@@ -156,16 +167,22 @@ def backup_reader(directory: Path) -> Callable[[], SourceSnapshot]:
     def read() -> SourceSnapshot:
         # A backup is a loose file or a verified bundle directory (its manifest dates the bundle).
         files = [path for path in folder.iterdir() if path.is_file()]
-        files += [manifest for manifest in folder.glob("*/transfer_manifest.json") if manifest.is_file()]
+        files += [m for m in folder.glob("*/transfer_manifest.json") if m.is_file()]
         if not files:
             raise FileNotFoundError("NO_BACKUP_FILES")
         newest = max(files, key=lambda path: path.stat().st_mtime)
-        label = newest.parent.name if newest.name == "transfer_manifest.json" else newest.name
+        bundle = newest.name == "transfer_manifest.json"
+        label = newest.parent.name if bundle else newest.name
+        size = (
+            sum(p.stat().st_size for p in newest.parent.rglob("*") if p.is_file())
+            if bundle
+            else newest.stat().st_size
+        )
         age = max(0.0, time.time() - newest.stat().st_mtime)
         minutes = int(age // 60)
         items = [
             _item("last_backup", "Last backup", f"{minutes} min ago", label),
-            _item("backup_size", "Last backup size", f"{newest.stat().st_size / 2**20:.1f} MB"),
+            _item("backup_size", "Last backup size", f"{size / 2**20:.1f} MB"),
             _item("backup_count", "Backups on disk", str(len(files))),
         ]
         return _snapshot("local.backup", items)
@@ -203,6 +220,96 @@ def public_market_reader(
                 )
             )
         return _snapshot("production.market-data", items)
+
+    return read
+
+
+# -- shadow fleet ----------------------------------------------------------------------------
+def _feed_pair(manifest_json: str) -> str | None:
+    """`indodax:public:BTC/IDR:1h` -> `btc_idr` (None when the manifest names no such feed)."""
+    try:
+        identity = json.loads(manifest_json)["canonical_feed_identity"]
+        base, quote = identity.split(":")[2].split("/")
+    except (ValueError, KeyError, IndexError, TypeError):
+        return None
+    return f"{base}_{quote}".lower()
+
+
+def shadow_health_reader(
+    agents_dir: Path,
+    *,
+    interval_seconds: int | None = None,
+    clock: Callable[[], datetime] = _now,
+) -> Callable[[], SourceSnapshot]:
+    """Shadow agents' lifecycle and incidents, and the feed's last bar per pair (read-only).
+
+    WARN when a pair with a RUNNING agent has had no new closed bar for more than two feed
+    intervals (the interval the feed saved; else `interval_seconds`), has no bar at all, or the
+    interval is unknown, and when any agent is HALTED. A pair whose agents all stopped is IDLE.
+    A missing registry or feed state raises, so the source reads UNAVAILABLE, never zero.
+    """
+    from indodax_lab.paper.live_feed import INTERVAL_SECONDS
+
+    root = Path(agents_dir)
+
+    def read() -> SourceSnapshot:
+        registry, feed = root / "agents.sqlite", root / "feed_state.json"
+        for path in (registry, feed):
+            if not path.is_file():
+                raise FileNotFoundError(f"SHADOW_HEALTH_SOURCE_MISSING:{path.name}")
+        db = sqlite3.connect(f"file:{registry.as_posix()}?mode=ro", uri=True)
+        try:
+            agents = db.execute(
+                "SELECT agent_id, version, lifecycle, coverage_gap, incidents_json, manifest_json "
+                "FROM agents ORDER BY agent_id, version"
+            ).fetchall()
+        finally:
+            db.close()
+        state = json.loads(feed.read_text(encoding="utf-8"))
+        cursors = state["cursors"]
+        step = INTERVAL_SECONDS.get(state.get("interval") or "", interval_seconds)
+        running = {_feed_pair(a[5]) for a in agents if a[2] == "RUNNING"} - {None}
+        now = clock()
+        warnings, items = [], []
+        if running and step is None:
+            warnings.append("feed interval unknown: bar age cannot be judged")
+        for pair in sorted(set(cursors) | running):
+            at = cursors.get(pair)
+            if at is None:
+                warnings.append(f"{pair} has RUNNING agents but no bar yet")
+                items.append(_item(f"feed:{pair}", f"Feed {pair}", "NO_BAR",
+                                   "RUNNING agents, the feed has published no bar for this pair"))
+                continue
+            minutes = int((now - datetime.fromisoformat(at)).total_seconds() // 60)
+            if pair not in running:
+                label = "IDLE"  # no RUNNING agent: the feed rightly skips this pair
+            elif step is None:
+                label = "UNKNOWN"
+            elif minutes * 60 > 2 * step:
+                label = "STALE"
+                warnings.append(f"{pair} no new bar for {minutes} min")
+            else:
+                label = "HEALTHY"
+            limit = f"WARN past {2 * step // 60} min" if step else "interval unknown"
+            items.append(_item(f"feed:{pair}", f"Feed {pair}",
+                               f"{label} · last bar {minutes} min ago",
+                               f"last closed bar {at} · {limit}"))
+        for agent_id, version, lifecycle, gap, incidents_json, _ in agents:
+            incidents = json.loads(incidents_json or "[]")
+            if lifecycle == "HALTED":
+                warnings.append(f"{agent_id} HALTED")
+            detail = f"incidents: {len(incidents)}"
+            if incidents:
+                detail += f" · last: {incidents[-1]}"
+            if gap:  # history: the latest gap stays until a newer one, it is not a live alarm
+                detail += f" · last coverage gap (historical): {gap}"
+            items.append(_item(f"agent:{agent_id}:{version}", f"{agent_id} {version}", lifecycle,
+                               detail))
+        summary = _item(
+            "shadow_health", "Shadow fleet", "WARN" if warnings else "HEALTHY",
+            "; ".join(warnings) or f"{len(agents)} agents · {len(cursors)} pairs",
+        )
+        return _snapshot("research.shadow-health", [summary, *items])
 
     return read
 
@@ -372,4 +479,6 @@ def build_system_readers(
         pass  # psutil missing: host stays UNAVAILABLE
     if env.get("BACKUP_DIR"):
         readers["local.backup"] = backup_reader(Path(env["BACKUP_DIR"]))
+    if env.get("SHADOW_AGENTS_DIR"):
+        readers["research.shadow-health"] = shadow_health_reader(Path(env["SHADOW_AGENTS_DIR"]))
     return readers, handler

@@ -244,7 +244,12 @@ class IndodaxReadOnlyClient:
 
         self._api_key = api_key
         self._secret_key = secret_key
-        self._session = session or requests.Session()
+        if session is None:
+            session = requests.Session()
+            # Console GETs come in bursts of parallel reads: urllib3's default 10 discarded
+            # connections ("Connection pool is full", ~192 a day on the trader).
+            session.mount("https://", requests.adapters.HTTPAdapter(pool_maxsize=32))
+        self._session = session
         self.recv_window_ms = recv_window_ms
         self.timeout_seconds = timeout_seconds
         self.max_attempts = max_attempts

@@ -12,6 +12,7 @@ from indodax_lab.web.system_readers import (
     RingLogHandler,
     backup_reader,
     clock_reader,
+    host_reader,
     logs_reader,
     notifications_reader,
     parse_probes,
@@ -180,3 +181,29 @@ def test_incident_escalation_follows_the_bot_and_its_switch(extra, state) -> Non
     assert items["incident_escalation"]["text"] == state
     assert "re-sent every 10 min" in items["incident_escalation"]["detail"] or state == "DISABLED"
     assert notifications_reader({})().items[1]["text"] == "NOT_CONFIGURED"
+
+
+def test_backup_size_of_a_bundle_is_the_whole_bundle_not_its_manifest(tmp_path: Path) -> None:
+    bundle = tmp_path / "20261002T000000Z"
+    (bundle / "data").mkdir(parents=True)
+    (bundle / "transfer_manifest.json").write_bytes(b"{}")
+    (bundle / "data" / "ledger.sqlite").write_bytes(b"x" * 3 * 2**20)
+    assert texts(backup_reader(tmp_path)())["backup_size"] == "3.0 MB"
+
+
+def labels(snapshot: SourceSnapshot) -> dict[str, str]:
+    return {item["id"]: item["label"] for item in snapshot.items}
+
+
+def test_host_reader_names_the_measured_mount_not_its_root(tmp_path: Path) -> None:
+    disk = labels(host_reader(tmp_path, container=False)())["disk"]
+    assert disk == f"Disk {tmp_path}"
+
+
+def test_host_reader_inside_a_container_labels_container_facts_honestly(tmp_path: Path) -> None:
+    snapshot = host_reader(tmp_path, container=True)()
+    names, items = labels(snapshot), {item["id"]: item for item in snapshot.items}
+    # The container's hostname and network counters are not the host's: say so.
+    assert names["host"] == "Container" and "container view" in items["host"]["detail"]
+    assert names["network"] == "Network I/O (container)"
+    assert "container view" in items["disk"]["detail"]

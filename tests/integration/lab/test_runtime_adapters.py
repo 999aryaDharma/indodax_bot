@@ -685,18 +685,19 @@ def test_a_live_shadow_fill_takes_the_order_book_not_the_bar_price() -> None:
         venue_ts=None, received_at=now,
     )
     venue = SimulatorVenueAdapter(book=lambda pair: book)
+    venue.at_bar(now)  # the bar just closed
     buy = venue.submit_order(_oms_order("ord_live", price="100"))
     assert buy.price == Decimal("101.8")  # 0.0006 @ 101 + 0.0004 @ 103
     sell = _oms_order("ord_sell", price="100").model_copy(update={"side": OrderSide.SELL})
     assert venue.submit_order(sell).price == Decimal("99")
 
-    old = _oms_order("ord_warm", price="100")
-    old = old.model_copy(update={"created_at": now - timedelta(days=3),
-                                 "updated_at": now - timedelta(days=3)})
-    assert venue.submit_order(old).price == Decimal("100")
+    venue.at_bar(now - timedelta(days=3))  # a warmup bar, whenever its order was created
+    assert venue.submit_order(_oms_order("ord_warm", price="100")).price == Decimal("100")
 
     def broken(pair):  # noqa: ANN001, ANN202
         raise ValueError("DEPTH_HTTP_502")
 
+    failing = SimulatorVenueAdapter(book=broken)
+    failing.at_bar(now)
     with pytest.raises(VenueRejectError, match="SIMULATED_BOOK_UNAVAILABLE"):
-        SimulatorVenueAdapter(book=broken).submit_order(_oms_order("ord_x", price="100"))
+        failing.submit_order(_oms_order("ord_x", price="100"))

@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 PHASE1 = Path(__file__).resolve().parents[2] / "deploy" / "phase1"
@@ -126,8 +130,10 @@ def test_trading_console_serves_research_and_system_behind_the_production_identi
     system = _trading()["services"]["system-console"]
     assert system["read_only"] is True and "ALL" in system["cap_drop"] and system["mem_limit"]
     assert not any(system.get(k) for k in ("ports", "env_file"))
-    assert set(system["environment"]) == {"BACKUP_DIR", "SYSTEM_STATE_DIR"}
-    assert [str(v).rsplit("}", 1)[-1] for v in system["volumes"]] == [":/backups:ro"]
+    assert set(system["environment"]) == {"BACKUP_DIR", "SYSTEM_STATE_DIR", "SHADOW_AGENTS_DIR"}
+    assert system["environment"]["SHADOW_AGENTS_DIR"] == "/research/agents"
+    mounts = [str(v).rsplit("}", 1)[-1] for v in system["volumes"]]
+    assert mounts == [":/backups:ro", "/agents:/research/agents:ro"]  # agents only, never the root
     assert "http://system-console:8122" in conf and "http://research-console:8121" in conf
 
 
@@ -173,3 +179,55 @@ def test_the_scout_is_research_only_credential_free_and_writes_only_the_research
 def test_the_image_switches_onnxruntime_telemetry_off() -> None:
     """onnxruntime phones home on import unless this is set (seen from ASUS, 2026-12-08)."""
     assert "ORT_DISABLE_TELEMETRY=1" in (PHASE1 / "Dockerfile").read_text(encoding="utf-8")
+
+
+def test_every_image_names_the_commit_it_was_built_from() -> None:
+    """Forward evidence must be tied to a code version (audit I1, 2026-12-10)."""
+    dockerfile = (PHASE1 / "Dockerfile").read_text(encoding="utf-8")
+    assert "ARG GIT_SHA" in dockerfile
+    assert "LABEL org.opencontainers.image.revision=$GIT_SHA" in dockerfile
+    assert "GIT_SHA=$GIT_SHA" in dockerfile  # also an env var at runtime
+    for name in ("docker-compose.yml", "docker-compose.scout.yml", "docker-compose.shadow.yml",
+                 "docker-compose.trading.yml"):
+        compose = yaml.safe_load((PHASE1 / name).read_text(encoding="utf-8"))
+        for service, spec in compose["services"].items():
+            if "build" in spec:
+                assert spec["build"]["args"]["GIT_SHA"] == "${GIT_SHA:-unknown}", (name, service)
+    assert (PHASE1 / "REVISION").read_text(encoding="utf-8").strip() == "$Format:%H$"
+    attributes = (PHASE1.parents[1] / ".gitattributes").read_text(encoding="utf-8")
+    assert "deploy/phase1/REVISION export-subst" in attributes.splitlines()
+
+
+def _compose_up(tmp_path: Path, revision: str) -> subprocess.CompletedProcess:
+    """Run compose-up.sh from an archive-like copy (no .git) with a fake `docker` on PATH."""
+    phase1 = tmp_path / "repo" / "deploy" / "phase1"
+    phase1.mkdir(parents=True)
+    shutil.copy(PHASE1 / "compose-up.sh", phase1)
+    (phase1 / "REVISION").write_text(revision + "\n", encoding="utf-8")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "docker").write_text('#!/bin/sh\necho "docker $* GIT_SHA=$GIT_SHA"\n',
+                                    encoding="utf-8", newline="\n")
+    (bin_dir / "docker").chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
+           "GIT_CEILING_DIRECTORIES": str(tmp_path)}
+    return subprocess.run([shutil.which("sh"), str(phase1 / "compose-up.sh"), "x.yml"],
+                          capture_output=True, text=True, env=env, check=False)
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="needs a POSIX sh")
+def test_compose_up_bakes_the_archived_commit_and_refuses_anything_else(tmp_path: Path) -> None:
+    """A stale or malformed sha would merge different code into one evidence segment (I1)."""
+    sha = "0123456789abcdef0123456789abcdef01234567"
+    ok = _compose_up(tmp_path / "a", sha)
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    assert f"up -d --build GIT_SHA={sha}" in ok.stdout
+    for bad in ("$Format:%H$", "abc123", sha + "x"):  # unfilled outside a checkout, short, junk
+        refused = _compose_up(tmp_path / str(abs(hash(bad))), bad)
+        assert refused.returncode == 1 and "docker" not in refused.stdout, bad
+
+
+def test_the_trader_has_headroom_and_the_research_backup_runs_daily() -> None:
+    assert _trading()["services"]["trader"]["mem_limit"] == "1g"  # 620/768 MiB seen 2026-12-09
+    timer = (PHASE1 / "indodax-research-backup.timer").read_text(encoding="utf-8")
+    assert "OnCalendar=*-*-* 03:20:00 UTC" in timer and "Persistent=true" in timer
