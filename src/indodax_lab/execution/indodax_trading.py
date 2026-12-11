@@ -26,6 +26,24 @@ from indodax_lab.execution.venue import (
 logger = logging.getLogger("indodax_trading")
 
 
+class VenueOrderNotFoundError(LookupError):
+    """The venue answered, and said it has no such order (not a transport failure)."""
+
+
+#: Exact Indodax error payloads (``error_code`` or the whole lower-cased ``error`` text) that mean
+#: "this order does not exist". Empty until the real payload is captured on the venue (J4):
+#: substring matching would also catch "Invalid credentials. API not found or session has
+#: expired.", so every other error stays an inconclusive answer.
+CONFIRMED_ORDER_NOT_FOUND_ERRORS: frozenset[str] = frozenset()
+
+
+def _raise_if_not_found(data: Mapping[str, Any], target: str) -> None:
+    codes = {str(data.get("error_code", "")).strip().lower(),
+             str(data.get("error", "")).strip().lower()} - {""}
+    if codes & CONFIRMED_ORDER_NOT_FOUND_ERRORS:
+        raise VenueOrderNotFoundError(f"VENUE_ORDER_NOT_FOUND:{target}")
+
+
 class IndodaxTradingVenue(TradingVenue):
     """Institutional write-capable Indodax venue adapter.
 
@@ -186,11 +204,7 @@ class IndodaxTradingVenue(TradingVenue):
         )
 
         if side_str is None:
-            existing = None
-            if venue_order_id:
-                existing = self.get_order(pair, venue_order_id)
-            if existing is None and client_order_id:
-                existing = self.get_order_by_client_order_id(pair, client_order_id)
+            existing = self._find_order(pair, venue_order_id, client_order_id)
             if existing is not None:
                 side_str = "buy" if existing.side == OrderSide.BUY else "sell"
             else:
@@ -247,12 +261,7 @@ class IndodaxTradingVenue(TradingVenue):
             raise VenueRejectError(f"CANCEL_REJECT:{data.get('error', 'UNKNOWN')}")
 
         # Query ground truth after cancel to capture partial fills during race
-        final_order = None
-        if venue_order_id:
-            final_order = self.get_order(pair, venue_order_id)
-        if final_order is None and client_order_id:
-            final_order = self.get_order_by_client_order_id(pair, client_order_id)
-
+        final_order = self._find_order(pair, venue_order_id, client_order_id)
         if final_order is not None:
             return final_order
 
@@ -262,6 +271,23 @@ class IndodaxTradingVenue(TradingVenue):
         raise UncertainVenueSubmissionError(
             f"CANCEL_ACKNOWLEDGED_BUT_STATE_INCONCLUSIVE:{target_id}"
         )
+
+    def _find_order(
+        self, pair: str, venue_order_id: str | None, client_order_id: str | None
+    ) -> VenueOrder | None:
+        """By venue id, then by client id; "not found" is as inconclusive as no answer here."""
+        found = None
+        try:
+            if venue_order_id:
+                found = self.get_order(pair, venue_order_id)
+        except VenueOrderNotFoundError:
+            found = None
+        if found is None and client_order_id:
+            try:
+                found = self.get_order_by_client_order_id(pair, client_order_id)
+            except VenueOrderNotFoundError:
+                found = None
+        return found
 
     def get_order(self, pair: str, venue_order_id: str) -> VenueOrder | None:
         """Lookup order state on Indodax."""
@@ -293,6 +319,7 @@ class IndodaxTradingVenue(TradingVenue):
         except Exception:
             return None
         if data.get("success") != 1:
+            _raise_if_not_found(data, venue_order_id)
             return None
         ret = data.get("return", {}).get("order", {})
         if not ret:
@@ -336,6 +363,7 @@ class IndodaxTradingVenue(TradingVenue):
         except Exception:
             return None
         if data.get("success") != 1:
+            _raise_if_not_found(data, client_order_id)
             return None
         ret = data.get("return", {}).get("order", {})
         if not ret:

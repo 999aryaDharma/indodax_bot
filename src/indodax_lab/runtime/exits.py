@@ -10,7 +10,8 @@ pure, persistible state machine:
   ``1.0 * entry_atr`` from entry, the stop moves to breakeven
   (``entry_price``) exactly once.
 - Both advances happen once per new closed bar, identified by the bar's
-  UTC ``close_time``; re-processing the same bar is a no-op.
+  UTC ``close_time``; re-processing the same or an older bar is a no-op (a
+  restart replays its warmup history through the same path).
 
 All accounting is Decimal; all timestamps are UTC-aware. The state is a
 frozen, canonically serializable pydantic model so it can be persisted and
@@ -33,7 +34,7 @@ BREAKEVEN_BARS_HELD = 14
 BREAKEVEN_ATR_MULTIPLIER = Decimal("1.0")
 # Strategies that own their exit: the stop they set stays where it is (no trailing, no breakeven);
 # they leave by their own SELL. C13 holds for weeks: a 2x 1h-ATR trail would churn it hourly.
-FIXED_STOP_COMPONENTS = frozenset({"C13"})
+FIXED_STOP_COMPONENTS = frozenset({"C13", "C14"})
 
 
 def _ensure_utc(dt: object, field_name: str) -> object:
@@ -111,8 +112,13 @@ def open_position(
     stop_loss: Decimal,
     take_profit: Decimal | None = None,
     qty: Decimal,
+    opened_at: object = None,
 ) -> ExitState:
-    """Open (or reset) a position's exit state from an entry intent."""
+    """Open (or reset) a position's exit state from an entry intent.
+
+    ``opened_at`` (UTC) is the entry fill time: bars that closed before it never advance the
+    trailing stop or the bars-held count.
+    """
     position = PositionExitState(
         pair=pair,
         strategy_id=strategy_id,
@@ -122,6 +128,7 @@ def open_position(
         take_profit=take_profit,
         highest_price=entry_price,
         qty=qty,
+        last_bar_close_time=opened_at,
     )
     others = tuple(item for item in state.positions if item.pair != pair)
     return ExitState(positions=others + (position,))
@@ -139,8 +146,9 @@ def advance_exit_state(state: ExitState, bar: MarketBar) -> ExitState:
         if position.pair != bar.pair:
             advanced.append(position)
             continue
-        if position.last_bar_close_time == bar.close_time:
-            # Same closed bar — no second advance.
+        last = position.last_bar_close_time
+        if last is not None and bar.close_time <= last:
+            # Same or older closed bar (a replay) — no second advance.
             advanced.append(position)
             continue
 
@@ -191,7 +199,8 @@ def exit_decisions(state: ExitState, bar: MarketBar) -> tuple[ExitDecision, ...]
     A bar that spans both the stop and the target is ambiguous OHLCV evidence;
     the stop is evaluated first (conservative). The exit price is the
     conservative ``min(close, trigger)`` so a gap through the trigger never
-    produces a better-than-trigger fill.
+    produces a better-than-trigger fill; a bar that opens below the stop fills
+    the stop at its open.
     """
     position = state.for_pair(bar.pair)
     if position is None:
@@ -203,7 +212,8 @@ def exit_decisions(state: ExitState, bar: MarketBar) -> tuple[ExitDecision, ...]
     )
 
     if hit_stop:
-        price = min(bar.close, position.stop_loss)
+        stop = position.stop_loss
+        price = bar.open if bar.open < stop else min(bar.close, stop)
         return (
             ExitDecision(
                 pair=position.pair,

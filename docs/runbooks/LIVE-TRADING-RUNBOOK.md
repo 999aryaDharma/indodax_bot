@@ -8,6 +8,7 @@ Status: **BELUM TERVERIFIKASI terhadap venue nyata dan Docker.** Semua jalur sud
 - **Entry (BUY)** menjadi proposal: pair, harga entry (close bar), stop loss, take profit, risiko rupiah jika SL kena, R:R. Pesan masuk ke Telegram bot approval dan halaman Approvals. **Tidak ada order sampai kamu menekan Setuju.** Proposal kedaluwarsa 10 menit.
 - Setelah disetujui: gate likuiditas (book ≤ 10 detik, spread, depth), drift harga ≤ 0,3%, cek risiko ulang, lalu order limit dikirim. Entry yang belum terisi 15 menit dibatalkan.
 - Saat entry terisi, exit dipasang dari fill nyata (stop, trailing, breakeven, take profit). **Exit berjalan otomatis tanpa approval**, sebagai SELL di harga bid terbaik, di-reprice tiap 60 detik sampai terisi. Telegram memberi kabar tiap entry terisi, exit dikirim, posisi tertutup.
+- **Bar tempat entry terisi** (bar yang dibuka sebelum fill): high/low-nya memuat harga sebelum fill, jadi untuk stop, take profit dan trailing hanya close bar itu yang dipakai. Penurunan di dalam bar itu yang pulih sebelum close **hanya** tertangkap oleh pengawas stop live (tiap sinkron 15 detik), dan itu hanya bila order book segar (< 30 detik) dan tidak crossed; jika book basi atau crossed, stop baru dinilai lagi dari bar penuh berikutnya. Waktu fill yang dipakai adalah `updated_at` order di OMS: timestamp fill dari venue (atau waktu transisi OMS terakhir sebelum exit dipasang jika itu lebih akhir, mis. pembatalan sisa order), bukan waktu bot mendeteksinya.
 - Batas: pool Rp500.000 (atau saldo IDR jika lebih kecil), risiko ≤ Rp4.000 per trade, ≤ 25% per pair, ≤ 2 posisi, rem harian 3%, drawdown 20% (latch).
 - Setiap restart: mode `RECOVERY`, entry ditahan. Exit untuk posisi terbuka tetap jalan. Entry baru hanya setelah kamu menekan **Resume** di console (gate: jurnal mode, risk state, kill switch mati, rekonsiliasi segar dan sehat).
 - **Kill switch** dari kamu (console/CLI) menghentikan semua order termasuk exit. Kill switch yang dipicu sistem sendiri (order `UNKNOWN`, rem rugi harian) hanya menahan entry; exit posisi yang sudah ada tetap jalan (keputusan owner 2026-12-07, Risk Policy §16).
@@ -54,7 +55,7 @@ Rebaseline ditolak bila masih ada order bot yang terbuka; setiap baseline tercat
 ```bash
 cd /srv/storage/trading-bot/repo/deploy/phase1
 docker compose -f docker-compose.yml down          # satu stack saja; Serve 8449 harus diarahkan ulang (lihat bawah)
-docker compose -f docker-compose.trading.yml up -d --build
+sh compose-up.sh docker-compose.trading.yml   # = up -d --build with GIT_SHA baked into each image
 docker compose -f docker-compose.trading.yml logs -f trader
 ```
 

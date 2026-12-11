@@ -83,10 +83,15 @@ class BotScopedClient:
         inner: Any,
         baseline: Callable[[], Mapping[str, Decimal] | None],
         is_bot_order: Callable[[str], bool],
+        is_bot_client_order: Callable[[str], bool] = lambda _client_order_id: False,
     ) -> None:
         self.inner = inner
         self._baseline = baseline
         self._is_bot_order = is_bot_order
+        self._is_bot_client_order = is_bot_client_order
+        #: pair -> newest fill time of the last RAW page when it came back full: the owner's fills
+        #: count against the venue's page limit too, so saturation is judged before filtering.
+        self.saturated: dict[str, Any] = {}
 
     def get_account_snapshot(self) -> VenueAccountSnapshot:
         baseline = self._baseline()
@@ -105,7 +110,20 @@ class BotScopedClient:
 
     def get_trade_fills(self, pair: str, **kwargs: Any) -> tuple[Any, ...]:
         fills = self.inner.get_trade_fills(pair, **kwargs)
-        return tuple(f for f in fills if self._is_bot_order(f.order_id))
+        limit = kwargs.get("limit")
+        if fills and limit and len(fills) >= limit:
+            self.saturated[pair] = max(f.timestamp for f in fills)
+        else:
+            self.saturated.pop(pair, None)
+        # A fill of an order whose venue id the bot never learned (an UNKNOWN submit) is still
+        # the bot's when it carries one of the bot's client order ids.
+        return tuple(
+            f for f in fills
+            if self._is_bot_order(f.order_id)
+            or bool(
+                (cid := getattr(f, "client_order_id", None)) and self._is_bot_client_order(cid)
+            )
+        )
 
     def get_order(self, pair: str, order_id: str) -> Any:
         return self.inner.get_order(pair, order_id)

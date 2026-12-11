@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -148,6 +149,7 @@ class PendingProposal(BaseModel):
     decided_by: str | None = None
     decision_reason: str | None = None
     approval_token: str | None = None
+    approval_nonce: str | None = None  # signed into approval_token; verified with it
     snapshot_digest: str | None = None
     plan: TradePlan | None = None
 
@@ -199,7 +201,10 @@ class ManualApprovalStore:
             "proposals": data,
             "integrity_sha256": digest,
         }
-        temp_path.write_text(json.dumps(wrapper, indent=2), encoding="utf-8")
+        with temp_path.open("w", encoding="utf-8") as handle:
+            handle.write(json.dumps(wrapper, indent=2))
+            handle.flush()
+            os.fsync(handle.fileno())
         temp_path.replace(self.persistence_path)
 
     def _load(self) -> None:
@@ -329,6 +334,7 @@ class ManualApprovalStore:
                 "decided_by": operator_id,
                 "decision_reason": reason,
                 "approval_token": token,
+                "approval_nonce": nonce if token else None,
             }
             if snapshot_digest is not None:
                 update_dict["snapshot_digest"] = snapshot_digest

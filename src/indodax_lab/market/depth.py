@@ -1,7 +1,8 @@
 """Public Indodax order book (`/api/depth/{symbol}`) as the J6-7 liquidity gate's book.
 
-No credentials. A malformed or empty side is refused (never read as zero liquidity); the venue
-sends no book timestamp, so the gate ages the book from the local receive time.
+No credentials. A malformed or empty side, or a crossed book (best bid >= best ask), is refused
+(never read as zero liquidity or a price); the venue sends no book timestamp, so the gate ages
+the book from the local receive time.
 """
 
 from __future__ import annotations
@@ -34,6 +35,8 @@ def parse_depth(
 ) -> OrderBookSnapshot:
     bids = sorted(_levels(payload.get("buy"), "buy"), key=lambda level: level.price, reverse=True)
     asks = sorted(_levels(payload.get("sell"), "sell"), key=lambda level: level.price)
+    if bids[0].price >= asks[0].price:
+        raise ValueError(f"DEPTH_CROSSED:{bids[0].price}>={asks[0].price}")
     return OrderBookSnapshot(
         pair=pair, asks=tuple(asks), bids=tuple(bids), venue_ts=None, received_at=received_at
     )

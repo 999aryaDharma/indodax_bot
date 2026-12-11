@@ -257,6 +257,7 @@ class VenueFillIngester:
             target_order,
             target_state,
             at=step_time,
+            venue_order_id=target_order.venue_order_id or venue_fill.order_id or None,
             filled_qty=final_qty,
             average_fill_price=avg_price,
             reason=f"VENUE_FILL_INGESTED:{norm_fill.fill_id}",
@@ -274,9 +275,34 @@ class VenueFillIngester:
         return updated_order
 
     def ingest_fills(self, venue_fills: Sequence[VenueFill]) -> tuple[FillIngestionResult, ...]:
-        """Ingest a batch of venue fills in strict chronological order."""
+        """Ingest a batch of venue fills in strict chronological order.
+
+        A fill that cannot be booked (unsupported commission asset, quote mismatch, overfill) is
+        quarantined: REJECTED with its named reason, nothing posted. Later fills of the same
+        order wait behind it; every other order keeps ingesting. Storage errors still raise.
+        """
         sorted_fills = sorted(venue_fills, key=lambda f: f.timestamp)
         results = []
+        quarantined: set[str] = set()
         for fill in sorted_fills:
-            results.append(self.ingest_fill(fill))
+            order_key = fill.order_id or fill.client_order_id or fill.fill_id
+            if order_key in quarantined:
+                results.append(FillIngestionResult(
+                    fill_id=fill.fill_id, status=FillIngestionStatus.REJECTED,
+                    error="ORDER_HAS_QUARANTINED_FILL",
+                ))
+                continue
+            try:
+                result = self.ingest_fill(fill)
+            except (ValueError, OverfillInvariantError) as exc:
+                quarantined.add(order_key)
+                logger.error("VenueFillIngester: fill %s quarantined: %s", fill.fill_id, exc)
+                results.append(FillIngestionResult(
+                    fill_id=fill.fill_id, status=FillIngestionStatus.REJECTED,
+                    error=str(exc)[:200],
+                ))
+                continue
+            if result.status == FillIngestionStatus.REJECTED:  # fail_closed=False path
+                quarantined.add(order_key)
+            results.append(result)
         return tuple(results)

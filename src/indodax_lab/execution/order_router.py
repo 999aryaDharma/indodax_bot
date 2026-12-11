@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -25,6 +25,15 @@ from indodax_lab.execution.venue import (
 
 logger = logging.getLogger("order_router")
 
+#: An UNKNOWN order the venue explicitly reports as absent is settled as REJECTED only after
+#: this many consecutive "not found" answers, at least this long after it became UNKNOWN.
+NOT_FOUND_MIN_LOOKUPS = 2
+NOT_FOUND_GRACE = timedelta(seconds=60)
+#: Off until the venue's "order not found" payload is verified (J4): until then a "not found"
+#: answer is inconclusive like any other and the owner settles the order with
+#: ``python -m indodax_lab.cli.resolve_unknown``.
+AUTO_REJECT_VENUE_NOT_FOUND = False
+
 
 class UnresolvedOrderStateError(RuntimeError):
     """Raised when an UNKNOWN order cannot be definitively reconciled with the venue."""
@@ -40,6 +49,7 @@ class OrderRouter:
         *,
         require_permit: bool = False,
         enforce_production_semantics: bool | None = None,
+        auto_reject_not_found: bool = AUTO_REJECT_VENUE_NOT_FOUND,
     ) -> None:
         from indodax_lab.execution.indodax_trading import IndodaxTradingClient
 
@@ -53,6 +63,8 @@ class OrderRouter:
         else:
             self.enforce_production_semantics = enforce_production_semantics
         self._consumed_permit_ids: set[str] = set()
+        self._not_found_seen: dict[str, int] = {}  # in memory: a restart only lengthens grace
+        self.auto_reject_not_found = auto_reject_not_found
 
     def _generate_event_id(self, prefix: str) -> str:
         return f"{prefix}_{uuid.uuid4().hex}"
@@ -359,23 +371,50 @@ class OrderRouter:
         if order.state not in {OmsOrderState.UNKNOWN, OmsOrderState.PARTIALLY_FILLED}:
             return order
 
+        from indodax_lab.execution.indodax_trading import VenueOrderNotFoundError
+
         now_utc = max(order.updated_at, now or datetime.now(UTC))
         venue_order = None
-        if order.venue_order_id:
-            venue_order = self.venue.get_order(order.pair, order.venue_order_id)
-        if venue_order is None and order.client_order_id:
-            venue_order = self.venue.get_order_by_client_order_id(order.pair, order.client_order_id)
+        lookups = not_found = 0
+        for lookup, key in (
+            (self.venue.get_order, order.venue_order_id),
+            (self.venue.get_order_by_client_order_id, order.client_order_id),
+        ):
+            if venue_order is not None or not key:
+                continue
+            lookups += 1
+            try:
+                venue_order = lookup(order.pair, key)
+            except VenueOrderNotFoundError:
+                not_found += 1
 
         if venue_order is None:
+            if self.auto_reject_not_found and order.state == OmsOrderState.UNKNOWN \
+                    and lookups and not_found == lookups:
+                return self._settle_not_found(order, now_utc)
             # Critical financial safety invariant:
             # An inconclusive lookup (None) CANNOT be treated as evidence of rejection.
             # Temporary transport drops or visibility delays could cause None.
             # The order must REMAIN in UNKNOWN state to prevent duplicate submissions.
+            self._not_found_seen.pop(order.internal_order_id, None)
             logger.warning(
                 "OrderRouter: Order %s lookup inconclusive on venue. Remaining in UNKNOWN state.",
                 order.internal_order_id,
             )
             return order
+        self._not_found_seen.pop(order.internal_order_id, None)
+
+        if venue_order.order_id and not order.venue_order_id:
+            # Learned before any check below can raise: the bot's fills on this order are
+            # recognised (and booked) by venue order id from now on.
+            learned = order.model_copy(update={
+                "venue_order_id": str(venue_order.order_id), "updated_at": now_utc,
+                "version": order.version + 1, "last_reason": "VENUE_ORDER_ID_LEARNED",
+            })
+            self.oms_store.apply_transition(
+                order, learned, event_id=self._generate_event_id("venue_id_learned")
+            )
+            order = learned
 
         status = venue_order.status.lower()
         if venue_order.executed_qty > order.filled_qty:
@@ -450,4 +489,28 @@ class OrderRouter:
             resolved,
             event_id=self._generate_event_id("resolved"),
         )
+        return resolved
+
+    def _settle_not_found(self, order: OmsOrder, now_utc: datetime) -> OmsOrder:
+        """The venue says the order does not exist: REJECTED once the grace has passed."""
+        seen = self._not_found_seen.get(order.internal_order_id, 0) + 1
+        self._not_found_seen[order.internal_order_id] = seen
+        if seen < NOT_FOUND_MIN_LOOKUPS or now_utc - order.updated_at < NOT_FOUND_GRACE:
+            logger.warning(
+                "OrderRouter: %s not found on venue (%d); still UNKNOWN within grace",
+                order.internal_order_id, seen,
+            )
+            return order
+        if order.venue_order_id or order.filled_qty > 0:
+            # The venue once acknowledged or filled it: absence now is a contradiction.
+            raise UnresolvedOrderStateError(
+                f"VENUE_ORDER_NOT_FOUND_NEEDS_OPERATOR:{order.internal_order_id}"
+            )
+        resolved = OmsStateMachine.transition(
+            order, OmsOrderState.REJECTED, at=now_utc, reason="VENUE_ORDER_NOT_FOUND"
+        )
+        self.oms_store.apply_transition(
+            order, resolved, event_id=self._generate_event_id("not_found")
+        )
+        self._not_found_seen.pop(order.internal_order_id, None)
         return resolved

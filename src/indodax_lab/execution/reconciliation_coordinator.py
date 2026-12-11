@@ -7,11 +7,15 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from indodax_lab.backtest.ledger import ResearchLedger
-from indodax_lab.execution.fill_ingestion import VenueFillIngester
+from indodax_lab.execution.fill_ingestion import FillIngestionStatus, VenueFillIngester
 from indodax_lab.execution.read_only_reconciler import (
     PrivateReadOnlyReconciliationService,
 )
-from indodax_lab.execution.reconciliation import ReconciliationReport
+from indodax_lab.execution.reconciliation import (
+    ReconciliationIssue,
+    ReconciliationReport,
+    ReconciliationStatus,
+)
 from indodax_lab.execution.reconciliation_store import (
     ReconciliationCursor,
     ReconciliationCursorStore,
@@ -32,7 +36,14 @@ class ReconciliationCycleResult:
 
 
 class DurableReconciliationCoordinator:
-    """Advance fill-history evidence only after a healthy reconciliation cycle."""
+    """Advance the fill-history cursor without ever skipping a fill that could still be booked.
+
+    Without fill ingestion the cursor moves only after a healthy cycle (an unbooked fill must stay
+    in the window). With ingestion it moves every cycle, because ingestion is idempotent and a
+    long red spell must not push the window past Indodax's 7-day history limit (I2); it then
+    stops at the newest fill of a full (saturated) page, at the oldest quarantined fill and at
+    the oldest open order the bot holds no venue id for (its fills may not be recognisable yet).
+    """
 
     def __init__(
         self,
@@ -68,19 +79,59 @@ class DurableReconciliationCoordinator:
             raise RuntimeError("RECONCILIATION_CURSOR_NOT_INITIALIZED")
 
         end_ms = int(evaluation_time.timestamp() * 1000)
+        ingester = self.fill_ingester
+        client = getattr(self.service, "client", None)
+        ingesting = (
+            auto_ingest_fills and ingester is not None and hasattr(client, "get_trade_fills")
+        )
+        hold_ms = end_ms
+        issues: list[ReconciliationIssue] = []
 
-        # Ingest fills into ledger before reconciliation if requested
-        if auto_ingest_fills and self.fill_ingester is not None:
-            if hasattr(self.service, "client") and hasattr(self.service.client, "get_trade_fills"):
-                for pair in tracked_pairs:
-                    pair_fills = self.service.client.get_trade_fills(
+        # Ingest fills into ledger before reconciliation if requested; one pair's bad fill or
+        # failed read never stops the other pairs.
+        if ingesting:
+            for pair in tracked_pairs:
+                try:
+                    pair_fills = client.get_trade_fills(
                         pair,
                         start_time_ms=cursor.next_start_ms,
                         end_time_ms=end_ms,
                         limit=history_limit,
                         sort="asc",
                     )
-                    self.fill_ingester.ingest_fills(pair_fills)
+                except Exception as exc:  # noqa: BLE001 - named below; the cursor stays put
+                    issues.append(ReconciliationIssue(
+                        "FILL_READ_FAILED", f"pair={pair} {type(exc).__name__}:{exc}"[:300]
+                    ))
+                    hold_ms = cursor.next_start_ms
+                    continue
+                # A full page proves nothing after its newest fill: the cursor may move up to it,
+                # never past it, and the report stays red until a page comes back short.
+                newest = getattr(client, "saturated", {}).get(pair)
+                if newest is None and pair_fills and len(pair_fills) >= history_limit:
+                    newest = max(fill.timestamp for fill in pair_fills)
+                if newest is not None:
+                    issues.append(ReconciliationIssue(
+                        "FILL_WINDOW_SATURATED",
+                        f"pair={pair} page of {history_limit} fills is full up to {newest}",
+                    ))
+                    hold_ms = min(hold_ms, _ms(newest))
+                by_id = {fill.fill_id: fill for fill in pair_fills}
+                for result in ingester.ingest_fills(pair_fills) or ():
+                    if result.status != FillIngestionStatus.REJECTED:
+                        continue
+                    fill = by_id[result.fill_id]
+                    issues.append(ReconciliationIssue(
+                        "FILL_QUARANTINED",
+                        f"pair={pair} fill_id={fill.fill_id} order_id={fill.order_id} "
+                        f"reason={result.error}",
+                    ))
+                    hold_ms = min(hold_ms, _ms(fill.timestamp))
+            oms_store = getattr(ingester, "oms_store", None)
+            if oms_store is not None:
+                for order in oms_store.load_nonterminal_orders():
+                    if not order.venue_order_id:
+                        hold_ms = min(hold_ms, _ms(order.created_at))
 
         # Orders the ingestion just filled are no longer open: resolve the expectation after it.
         if callable(expected_open_order_ids):
@@ -93,17 +144,22 @@ class DurableReconciliationCoordinator:
             evaluation_time=evaluation_time,
             history_limit=history_limit,
         )
-        if not report.healthy:
+        if issues:
+            report = ReconciliationReport(
+                status=ReconciliationStatus.HALT_NEW_ORDERS,
+                evaluated_at=report.evaluated_at,
+                issues=report.issues + tuple(issues),
+            )
+        if (not ingesting and not report.healthy) or hold_ms < cursor.next_start_ms:
             return ReconciliationCycleResult(
                 report=report,
                 cursor_before=cursor,
                 cursor_after=cursor,
             )
 
-        observed_end_ms = int(evaluation_time.timestamp() * 1000)
         advanced = self.cursor_store.advance_after_healthy(
             cursor,
-            observed_end_ms=observed_end_ms,
+            observed_end_ms=hold_ms,
             overlap_ms=self.overlap_ms,
             at=evaluation_time,
         )
@@ -112,3 +168,7 @@ class DurableReconciliationCoordinator:
             cursor_before=cursor,
             cursor_after=advanced,
         )
+
+
+def _ms(moment: datetime) -> int:
+    return int(moment.timestamp() * 1000)

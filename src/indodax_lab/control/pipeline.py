@@ -694,6 +694,7 @@ class TradingPipeline:
                 proposal.decided_by or "",
                 proposal.expires_at,
                 self.approval_store.signing_secret,
+                nonce=proposal.approval_nonce,
             ):
                 raise PermissionError(f"INVALID_APPROVAL_TOKEN:{proposal_id}")
 

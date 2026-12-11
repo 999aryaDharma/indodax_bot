@@ -153,11 +153,12 @@ def _agent(agent_id: str, runtime: Runtime, pair: str = PAIR) -> ReleaseAgent:
 
 
 def _bar(close_time: datetime, close: Decimal, low: Decimal | None = None,
-         pair: str = PAIR) -> CanonicalMarketEvent:
+         pair: str = PAIR, high: Decimal | None = None) -> CanonicalMarketEvent:
     low = low if low is not None else close * Decimal("0.999")
     bar = MarketBar(
         pair=pair, open_time=close_time - timedelta(hours=1), close_time=close_time,
-        open=close, high=close * Decimal("1.001"), low=low, close=close,
+        open=close, high=high if high is not None else close * Decimal("1.001"), low=low,
+        close=close,
         base_volume=Decimal("10"), quote_volume=close * 10,
     )
     return CanonicalMarketEvent(
@@ -383,23 +384,110 @@ def _filled_position(world) -> LiveTrader:
     return trader
 
 
+def test_the_approvals_poll_reads_the_book_once_and_only_the_shown_orders(world) -> None:
+    from indodax_lab.api.app import create_app
+    from indodax_lab.api.services.agents_approvals import build_approvals_view
+
+    trader = _filled_position(world)
+    app = create_app(
+        production_namespace="production", production_state_root=trader.root,
+        venue_account_source=None,
+        execution_store=trader.execution_view(), approval_store=trader.approvals,
+        mode_store=trader.mode_store,
+    )
+    view = app.state.resolve_production_service().execution_store
+    real, reads = view.restore, []
+    view.restore = lambda: reads.append(1) or real()
+    trader.oms.load_all_orders = lambda real=trader.oms.load_all_orders: [  # an old, long OMS
+        *real(), *[o.model_copy(update={"internal_order_id": f"old-{k}"})
+                   for k in range(3) for o in real()]]
+    [item] = build_approvals_view(trader.approvals, app).recent
+    assert item.execution_state == "FILLED"
+    assert item.exposure_idr == trader.ledger.positions[PAIR].cost_basis
+    assert len(reads) == 1  # positions and order states come from one read per poll
+    [approved] = trader.approvals.get_all()
+    _, states = app.state.resolve_production_service().approval_reads(
+        {approved.order.internal_order_id})
+    assert states == {approved.order.internal_order_id: "FILLED"}  # not the old-* orders
+
+
 def test_the_kill_switch_stops_even_exits(world) -> None:
     trader = _filled_position(world)
     trader.risk_engine.trigger_kill_switch("OWNER")
-    world.clock.advance(hours=1)
-    trader.process("btc-c07", _bar(START.replace(minute=0, second=0) + timedelta(hours=1),
-                                   PRICE, low=PRICE * Decimal("0.98")))
+    _stop_bar(trader, world)
     assert len(world.exchange.submitted) == 1  # only the entry
 
 
 def _stop_bar(trader: LiveTrader, world) -> None:
-    world.clock.advance(hours=1)
-    trader.process("btc-c07", _bar(START.replace(minute=0, second=0) + timedelta(hours=1),
-                                   PRICE, low=PRICE * Decimal("0.98")))
+    """The fill bar passes quietly; the first bar wholly after the fill dips through the stop."""
+    hour = START.replace(minute=0, second=0)
+    world.clock.advance(hours=2)
+    trader.process("btc-c07", _bar(hour + timedelta(hours=1), PRICE))
+    trader.process("btc-c07", _bar(hour + timedelta(hours=2), PRICE, low=PRICE * Decimal("0.98")))
 
 
 def _sells(world) -> list:
     return [o for o in world.exchange.submitted if o.side == OrderSide.SELL]
+
+
+def test_a_dip_before_the_fill_inside_the_fill_bar_does_not_stop_out(world) -> None:
+    """The fill bar's low includes trading before the entry; only bars after the fill count."""
+    trader = _filled_position(world)
+    hour = START.replace(minute=0, second=0)
+    world.clock.advance(hours=1)
+    trader.process("btc-c07", _bar(hour + timedelta(hours=1), PRICE, low=PRICE * Decimal("0.98")))
+    assert _sells(world) == [] and PAIR not in trader.book.pending
+    assert trader.book.exits.for_pair(PAIR) is not None  # still armed
+    world.clock.advance(hours=1)
+    trader.process("btc-c07", _bar(hour + timedelta(hours=2), PRICE, low=PRICE * Decimal("0.98")))
+    assert len(_sells(world)) == 1
+
+
+def test_a_spike_before_the_fill_inside_the_fill_bar_does_not_raise_the_stop(world) -> None:
+    """Review probe: a pre-fill high of 1.05x lifted the trail above the entry; sold at once."""
+    trader = _filled_position(world)
+    world.clock.advance(hours=1)
+    trader.process("btc-c07", _bar(START.replace(minute=0, second=0) + timedelta(hours=1),
+                                   PRICE, high=PRICE * Decimal("1.05")))
+    [armed] = trader.book.exits.positions
+    assert armed.highest_price == PRICE and armed.stop_loss < PRICE * Decimal("0.9995")
+    world.clock.advance(seconds=20)
+    trader.sync()  # the live stop watcher sees the bid above the stop
+    assert _sells(world) == [] and PAIR not in trader.book.pending
+
+
+def _set_fill_time(trader: LiveTrader, at: datetime | None) -> None:
+    [armed] = trader.book.exits.positions
+    trader.book.exits = ExitState(positions=(armed.model_copy(update={"last_bar_close_time": at}),))
+
+
+def test_a_fill_exactly_on_a_bar_boundary_has_the_next_bar_checked_whole(world) -> None:
+    trader = _filled_position(world)
+    hour = START.replace(minute=0, second=0)
+    _set_fill_time(trader, hour + timedelta(hours=1))  # filled at 11:00:00 sharp
+    world.clock.advance(hours=2)
+    trader.process("btc-c07", _bar(hour + timedelta(hours=1), PRICE, low=PRICE * Decimal("0.98")))
+    assert _sells(world) == []  # closed at the fill: before it, never decides
+    trader.process("btc-c07", _bar(hour + timedelta(hours=2), PRICE, low=PRICE * Decimal("0.98")))
+    assert len(_sells(world)) == 1  # opened at the fill: its whole range is post-fill
+
+
+def test_a_position_without_a_fill_time_has_the_whole_bar_checked(world) -> None:
+    trader = _filled_position(world)
+    _set_fill_time(trader, None)  # armed before fill times were recorded
+    world.clock.advance(hours=1)
+    trader.process("btc-c07", _bar(START.replace(minute=0, second=0) + timedelta(hours=1),
+                                   PRICE, low=PRICE * Decimal("0.98")))
+    assert len(_sells(world)) == 1
+
+
+def test_a_fill_bar_closing_below_the_stop_still_exits(world) -> None:
+    trader = _filled_position(world)
+    world.clock.advance(hours=1)
+    world.exchange.price[PAIR] = PRICE * Decimal("0.985")
+    trader.process("btc-c07", _bar(START.replace(minute=0, second=0) + timedelta(hours=1),
+                                   PRICE * Decimal("0.985"), low=PRICE * Decimal("0.98")))
+    assert len(_sells(world)) == 1
 
 
 def test_an_automatic_kill_switch_still_lets_the_stop_out(world) -> None:
@@ -467,9 +555,7 @@ def test_exits_still_run_while_entries_are_paused_and_reconciliation_is_red(worl
     world.clock.advance(seconds=20)
     trader.sync()
     assert not trader.report.healthy
-    world.clock.advance(hours=1)
-    trader.process("btc-c07", _bar(START.replace(minute=0, second=0) + timedelta(hours=1),
-                                   PRICE, low=PRICE * Decimal("0.98")))
+    _stop_bar(trader, world)
     assert world.exchange.submitted[-1].side == OrderSide.SELL
 
 
@@ -621,6 +707,30 @@ def test_resume_is_refused_by_the_trader_gates(staged_release: Path, tmp_path: P
     assert response.status_code == 409
     assert "RECONCILIATION_GATE_FAILED" in response.json()["detail"]["failed_gates"]
     assert app.state.command_store.is_entries_paused() is True
+
+
+def test_compose_gives_the_console_and_telegram_the_traders_fee_and_pool(
+    staged_release: Path, tmp_path: Path
+) -> None:
+    import shutil
+
+    from indodax_lab.runtimes.production.live import ESTIMATED_FEE_RATE, POOL_CASH
+    from indodax_lab.runtimes.production.trader import compose
+
+    root = tmp_path / "prod"
+    shutil.copytree(staged_release, root / "release")
+    exchange = Exchange(Clock())
+    runner = SimpleNamespace(bridge=SimpleNamespace(transport=None))
+    app, _trader, wired = compose(
+        _env(root), trading_client=exchange, read_client=exchange, gateway=Gateway(exchange),
+        depth=lambda pair: _book(exchange, pair), telegram=runner,
+    )
+    assert wired is runner
+    assert app.state.estimated_fee_rate == ESTIMATED_FEE_RATE
+    assert app.state.policy_pool_idr == POOL_CASH
+    assert runner.bridge.approval_gate is not None
+    context = runner.bridge.approval_context()
+    assert context["fee_rate"] == ESTIMATED_FEE_RATE and context["pool"] == POOL_CASH
 
 
 def test_trader_refuses_anything_but_manual_approval(tmp_path: Path) -> None:
@@ -785,8 +895,9 @@ def test_cross_pair_agent_decides_once_per_aligned_timestamp(world, tmp_path: Pa
     world.exchange.fill(sent.order_id, sent.original_qty, eth, fee=Decimal("100"))
     trader.sync()
     assert trader.book.owners["eth_idr"] == "rot-c04"
-    world.clock.advance(hours=1)
-    trader.process("rot-c04", _bar(now_bar + timedelta(hours=1), eth, low=eth * Decimal("0.97"),
+    world.clock.advance(hours=2)
+    trader.process("rot-c04", _bar(now_bar + timedelta(hours=1), eth, pair="eth_idr"))  # fill bar
+    trader.process("rot-c04", _bar(now_bar + timedelta(hours=2), eth, low=eth * Decimal("0.97"),
                                    pair="eth_idr"))
     assert world.exchange.submitted[-1].side == OrderSide.SELL
 
@@ -896,8 +1007,9 @@ def test_two_agents_share_a_pair_first_filled_owns_it_and_only_the_owner_exits(w
     rows = {row.strategy_id: row for row in trader.agents_view().data}
     assert rows["btc-c07"].owned_qty > 0 and rows["btc-c07-m01"].owned_qty == 0
 
-    world.clock.advance(hours=1)
-    stop_bar = _bar(hour + timedelta(hours=1), PRICE, low=PRICE * Decimal("0.98"))
+    world.clock.advance(hours=2)
+    trader.process("btc-c07", _bar(hour + timedelta(hours=1), PRICE))  # the fill bar
+    stop_bar = _bar(hour + timedelta(hours=2), PRICE, low=PRICE * Decimal("0.98"))
     trader.process("btc-c07-m01", stop_bar)  # not the owner: its exit rules hold nothing
     assert len(world.exchange.submitted) == 1
     trader.process("btc-c07", stop_bar)
@@ -911,11 +1023,19 @@ def test_two_agents_share_a_pair_first_filled_owns_it_and_only_the_owner_exits(w
     world.clock.advance(hours=1)
     trader.sync()  # a fresh reconciliation, as the sync loop gives every 30 s
     ml.buy = (stop, None)
-    trader.process("btc-c07-m01", _bar(hour + timedelta(hours=2), PRICE))
+    trader.process("btc-c07-m01", _bar(hour + timedelta(hours=3), PRICE))
     pending = [p for p in trader.approvals.get_all() if p.status == ProposalStatus.PENDING]
     assert [trader.book.planned_agent[p.order.internal_order_id] for p in pending] == [
         "btc-c07-m01"
     ]
+
+
+def test_the_feed_fetches_as_much_context_as_a_replay_holds() -> None:
+    from indodax_lab.runtime.live_context import DEFAULT_MAX_BARS
+    from indodax_lab.runtimes.production.trader import DEFAULT_CONTEXT_DAYS
+
+    assert DEFAULT_CONTEXT_DAYS == 400  # 240 days moved the daily regime off the replay's (M4)
+    assert DEFAULT_CONTEXT_DAYS * 24 <= DEFAULT_MAX_BARS  # the 1h history keeps all of it
 
 
 def test_the_feed_warms_up_as_many_bars_as_the_longest_model_window(world, tmp_path) -> None:
@@ -926,3 +1046,304 @@ def test_the_feed_warms_up_as_many_bars_as_the_longest_model_window(world, tmp_p
     trader = world.build([_agent("btc-c07", world.runtime), _agent("btc-c07-m01", gated)])
     assert warmup_bars(trader) == 400
     assert warmup_bars(world.build(root=tmp_path / "ta")) == 100
+
+
+# -- audit 2026-12-10 money-path fixes (C1-C3, I2-I7) --
+
+
+def _restart_replay(world, n: int = 400, high: Decimal = PRICE * Decimal("1.05")) -> LiveTrader:
+    """A restart: a new trader on the same root, fed the feed's warmup history oldest first."""
+    again = world.build()
+    last = START.replace(minute=0, second=0)
+    for k in range(n - 1, -1, -1):
+        event = _bar(last - timedelta(hours=k), PRICE)
+        bar = event.observation.model_copy(update={"high": high})
+        again.process("btc-c07", event.model_copy(update={"observation": bar}))
+    return again
+
+
+def test_a_restart_replaying_400_warmup_bars_never_moves_the_stop_or_sells(world) -> None:
+    """C1: replayed bars ratcheted the trailing stop above the market and forced a SELL."""
+    trader = _filled_position(world)
+    [before] = trader.book.exits.positions
+    again = _restart_replay(world)
+    [after] = again.book.exits.positions
+    assert after.stop_loss == before.stop_loss and after.bars_held == 0
+    world.clock.advance(hours=1)
+    again.process("btc-c07", _bar(START.replace(minute=0, second=0) + timedelta(hours=1), PRICE))
+    assert _sells(world) == []
+
+
+def test_a_faulting_strategy_still_has_its_stop_checked(world) -> None:
+    """I5: an exception in the strategy skipped the stop of the position it held."""
+    trader = _filled_position(world)
+
+    def broken(event, state):  # noqa: ANN001
+        raise RuntimeError("model file gone")
+
+    world.runtime.evaluate = broken
+    _stop_bar(trader, world)
+    assert len(_sells(world)) == 1
+    assert trader.status["btc-c07"].status == "FAULT"
+
+
+def test_the_stop_is_checked_on_the_live_bid_between_bars(world) -> None:
+    """I7: a stop was only seen on the hourly closed bar."""
+    trader = _filled_position(world)
+    world.exchange.price[PAIR] = PRICE * Decimal("0.985")  # bid below the 0.99 stop, no new bar
+    world.clock.advance(seconds=20)
+    trader.sync()
+    [sell] = _sells(world)
+    assert trader.book.pending[PAIR] == "STOP_LOSS_LIVE"
+    assert sell.price == PRICE * Decimal("0.985") * Decimal("0.9995")
+
+
+def test_a_stale_book_never_triggers_the_live_stop(world) -> None:
+    trader = _filled_position(world)
+    world.exchange.price[PAIR] = PRICE * Decimal("0.985")
+    stale = _book(world.exchange).model_copy(
+        update={"received_at": world.clock() - timedelta(minutes=5)})
+    trader.depth = lambda pair: stale
+    world.clock.advance(seconds=20)
+    trader.sync()
+    assert _sells(world) == [] and PAIR not in trader.book.pending
+
+
+def _unknown_order(trader: LiveTrader, pair: str = "eth_idr", oid: str = "stuck"):
+    from indodax_lab.execution.oms import OmsStateMachine
+
+    now = trader.clock()
+    order = OmsStateMachine.create(
+        internal_order_id=oid, client_order_id=f"c-{oid}", pair=pair, side=OrderSide.BUY,
+        desired_qty=Decimal("1"), created_at=now, limit_price=Decimal("50000000"),
+    )
+    trader.oms.create_order(order, event_id=f"init_{oid}")
+    sent = OmsStateMachine.transition(order, OmsOrderState.SUBMITTING, at=now)
+    trader.oms.apply_transition(order, sent, event_id=f"s_{oid}")
+    unknown = OmsStateMachine.transition(sent, OmsOrderState.UNKNOWN, at=now, reason="TIMEOUT")
+    trader.oms.apply_transition(sent, unknown, event_id=f"u_{oid}")
+    return unknown
+
+
+def test_an_unknown_order_on_another_pair_does_not_freeze_this_stop(world) -> None:
+    """C2: one UNKNOWN order froze every stop on every pair."""
+    trader = _filled_position(world)
+    _unknown_order(trader)
+    _stop_bar(trader, world)
+    assert len(_sells(world)) == 1
+
+
+def test_an_uncertain_entry_submit_is_booked_from_its_fill_by_client_order_id(world) -> None:
+    """C2: the fill of an UNKNOWN order was dropped (venue id never learned) for good."""
+    trader = _ready(world)
+    [proposal] = _signal(world, trader)
+    trader.approvals.approve(proposal.proposal_id, operator_id="owner", at=world.clock())
+    world.exchange.submit_scenario = "TIMEOUT_AFTER"
+    trader.sync()
+    [order] = trader.oms.load_all_orders()
+    assert order.state == OmsOrderState.UNKNOWN and order.venue_order_id is None
+    world.exchange.submit_scenario = "SUCCESS"
+    [sent] = world.exchange.submitted or list(world.exchange.orders.values())
+    world.clock.advance(seconds=20)
+    world.exchange.fill(sent.order_id, sent.original_qty, PRICE, fee=Decimal("300"))
+    trader.sync()
+    [order] = trader.oms.load_all_orders()
+    assert order.state == OmsOrderState.FILLED
+    assert trader.ledger.positions[PAIR].base_qty == sent.original_qty
+    assert trader.book.exits.positions[0].pair == PAIR  # the stop is armed
+
+
+def test_an_unknown_order_blocks_entries_without_latching_the_kill_switch(world) -> None:
+    trader = _ready(world)
+    [proposal] = _signal(world, trader)
+    trader.approvals.approve(proposal.proposal_id, operator_id="owner", at=world.clock())
+    _unknown_order(trader)
+    trader.sync()
+    assert trader.book.blocked[proposal.proposal_id] == "UNKNOWN_ORDER_PENDING"
+    assert not trader.risk_engine.is_kill_switch_active
+    assert world.exchange.submitted == []
+
+
+def test_a_crash_mid_submit_comes_back_as_unknown(world) -> None:
+    """I4: SUBMITTING/CANCEL_PENDING left by a crash were never recovered."""
+    from indodax_lab.execution.oms import OmsStateMachine
+
+    trader = world.build()
+    order = OmsStateMachine.create(
+        internal_order_id="crash", client_order_id="c-crash", pair=PAIR, side=OrderSide.SELL,
+        desired_qty=Decimal("0.001"), created_at=world.clock(), limit_price=PRICE,
+    )
+    trader.oms.create_order(order, event_id="init_crash")
+    trader.oms.apply_transition(
+        order, OmsStateMachine.transition(order, OmsOrderState.SUBMITTING, at=world.clock()),
+        event_id="s_crash",
+    )
+    again = world.build()
+    assert again.oms.load_order("crash").state == OmsOrderState.UNKNOWN
+
+
+def test_an_expired_entry_that_filled_meanwhile_is_not_cancelled(world) -> None:
+    """C3: the TTL cancelled an entry the venue had already filled (fill not yet booked)."""
+    trader = _ready(world)
+    [proposal] = _signal(world, trader)
+    trader.approvals.approve(proposal.proposal_id, operator_id="owner", at=world.clock())
+    trader.sync()
+    [sent] = world.exchange.submitted
+    world.exchange.simulate_fill(sent.order_id, sent.original_qty, PRICE)  # no fill row yet
+    world.clock.advance(seconds=901)
+    trader.sync()
+    [order] = trader.oms.load_all_orders()
+    assert order.state == OmsOrderState.ACKNOWLEDGED
+
+
+def test_the_entry_ttl_counts_from_the_approval(world) -> None:
+    trader = _ready(world)
+    [proposal] = _signal(world, trader)
+    world.clock.advance(seconds=300)
+    trader.approvals.approve(proposal.proposal_id, operator_id="owner", at=world.clock())
+    trader.sync()
+    world.clock.advance(seconds=700)  # 1000 s after the proposal, 700 s after the approval
+    trader.sync()
+    assert trader.oms.load_all_orders()[0].state == OmsOrderState.ACKNOWLEDGED
+    world.clock.advance(seconds=201)
+    trader.sync()
+    assert trader.oms.load_all_orders()[0].state == OmsOrderState.CANCELLED
+
+
+def test_dust_below_the_venue_minimum_frees_the_pair_and_is_told_once(world) -> None:
+    """I6: an unsellable remainder kept the pair PAIR_OCCUPIED forever."""
+    trader = _ready(world)
+    [proposal] = _signal(world, trader)
+    trader.approvals.approve(proposal.proposal_id, operator_id="owner", at=world.clock())
+    trader.sync()
+    [sent] = world.exchange.submitted
+    world.clock.advance(seconds=20)
+    world.exchange.fill(sent.order_id, Decimal("0.000005"), PRICE, fee=Decimal("10"))
+    trader.sync()
+    _stop_bar(trader, world)  # cancels the resting rest of the entry first
+    for _ in range(3):
+        world.clock.advance(seconds=20)
+        trader.sync()
+    assert _sells(world) == []
+    assert PAIR not in trader.book.owners and PAIR not in trader.book.pending
+    assert trader.ledger.positions[PAIR].base_qty == Decimal("0.000005")  # ledger untouched
+    assert sum("di bawah minimum" in n for n in world.notes) == 1
+    assert trader._entry_block_reason(PAIR, world.clock()) != "PAIR_OCCUPIED"
+
+
+def test_a_blocked_approval_gets_a_named_reason_and_one_note(world) -> None:
+    """UI contract: an approval that cannot run says why, once, in plain words."""
+    trader = _ready(world)
+    [proposal] = _signal(world, trader)
+    pid = proposal.proposal_id
+    trader.approvals.approve(pid, operator_id="owner", at=world.clock())
+    world.paused["value"] = True
+    trader.sync()
+    trader.sync()
+    assert trader.book.blocked[pid] == "ENTRIES_PAUSED"
+    notes = [n for n in world.notes if pid in n]
+    assert len(notes) == 1 and "di-pause" in notes[0] and "BTC/IDR" in notes[0]
+    world.clock.advance(seconds=601)
+    trader.sync()
+    assert trader.book.executed[pid] == "EXPIRED_BEFORE_EXECUTION"
+    assert len([n for n in world.notes if pid in n]) == 1
+
+
+def test_price_drift_is_named_ask_drift(world) -> None:
+    trader = _ready(world)
+    [proposal] = _signal(world, trader)
+    trader.approvals.approve(proposal.proposal_id, operator_id="owner", at=world.clock())
+    world.exchange.price[PAIR] = PRICE * Decimal("1.01")
+    trader.sync()
+    assert trader.book.blocked[proposal.proposal_id] == "ASK_DRIFT"
+
+
+def test_a_signed_approval_executes(world) -> None:
+    """I3: with a signing secret every approval failed (the nonce was not kept)."""
+    from indodax_lab.control.approval import generate_approval_token
+
+    trader = _ready(world)
+    trader.approvals.signing_secret = b"secret"
+    [proposal] = _signal(world, trader)
+    token = generate_approval_token(proposal.proposal_id, "owner", proposal.expires_at,
+                                    b"secret", nonce="req-1")
+    trader.approvals.approve(proposal.proposal_id, operator_id="owner", at=world.clock(),
+                             token=token, nonce="req-1")
+    trader.sync()
+    assert len(world.exchange.submitted) == 1, trader.book.blocked
+
+
+def test_a_venue_refusing_every_exit_is_told_once(world) -> None:
+    trader = _filled_position(world)
+    world.exchange.submit_scenario = "REJECT"
+    _stop_bar(trader, world)
+    for _ in range(3):
+        world.clock.advance(seconds=15)
+        trader.sync()
+    assert sum("ditolak venue" in n for n in world.notes) == 1
+
+
+def test_a_reconciliation_blip_opens_no_incident_until_it_repeats(world) -> None:
+    trader = _ready(world)
+    real = trader.coordinator.run
+
+    def down(**_kw):
+        raise TimeoutError("connection pool full")
+
+    trader.coordinator.run = down
+    for _ in range(2):
+        world.clock.advance(seconds=15)
+        trader.sync()
+        assert not trader.report.healthy  # entries blocked at once
+        assert trader.reconciliation_view().healthy is True
+    world.clock.advance(seconds=15)
+    trader.sync()
+    view = trader.reconciliation_view()
+    assert view.healthy is False and "connection pool full" in trader.report.issues[0].detail
+    trader.coordinator.run = real
+    trader.sync()
+    assert trader.reconciliation_view().healthy is True
+
+
+def test_fill_notes_use_indonesian_numbers_and_pair_names(world) -> None:
+    _filled_position(world)
+    [note] = [n for n in world.notes if n.startswith("Entry terisi")]
+    assert "BTC/IDR" in note and "Rp 1.000.000.000" in note and "Rp 990.000.000" in note
+
+
+# -- review round (2026-12-10) --
+
+
+def test_an_owner_kill_switch_marks_no_live_stop(world) -> None:
+    trader = _filled_position(world)
+    trader.risk_engine.trigger_kill_switch("OWNER")
+    world.exchange.price[PAIR] = PRICE * Decimal("0.985")
+    world.clock.advance(seconds=20)
+    trader.sync()
+    assert PAIR not in trader.book.pending and _sells(world) == []
+
+
+def test_a_live_stop_whose_bid_recovered_is_not_sold(world) -> None:
+    trader = _filled_position(world)
+    trader.book.pending[PAIR] = "STOP_LOSS_LIVE"  # marked, bid back above the stop before sending
+    trader._drive_exits(world.clock())
+    assert _sells(world) == [] and PAIR not in trader.book.pending
+
+
+def test_a_crossed_book_triggers_no_live_stop(world) -> None:
+    trader = _filled_position(world)
+    world.exchange.price[PAIR] = PRICE * Decimal("0.985")
+    book = _book(world.exchange)
+    trader.depth = lambda pair: book.model_copy(update={"asks": book.bids})
+    world.clock.advance(seconds=20)
+    trader.sync()
+    assert PAIR not in trader.book.pending
+
+
+def test_an_exit_waiting_on_an_unknown_order_of_its_pair_is_told_once(world) -> None:
+    trader = _filled_position(world)
+    _unknown_order(trader, pair=PAIR)
+    for _ in range(3):
+        _stop_bar(trader, world)
+    assert _sells(world) == []
+    assert sum("menunggu" in n and "BTC/IDR" in n for n in world.notes) == 1

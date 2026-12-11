@@ -10,7 +10,7 @@ Environment (all required unless marked):
     INDODAX_VIEW_API_KEY / INDODAX_VIEW_SECRET_KEY (reads), PRODUCTION_OPERATOR_ALLOWLIST,
     INDODAX_APPROVAL_BOT_TOKEN / INDODAX_APPROVAL_CHAT_IDS (optional: Telegram approvals),
     INDODAX_APPROVAL_SIGNING_SECRET (optional HMAC on approvals), PRODUCTION_API_PORT (8120),
-    PRODUCTION_FEED_INTERVAL (1h), PRODUCTION_CONTEXT_DAYS (240).
+    PRODUCTION_FEED_INTERVAL (1h), PRODUCTION_CONTEXT_DAYS (400).
 
 Every start comes back in RECOVERY with entries paused; the owner resumes from the console.
 """
@@ -85,6 +85,11 @@ class SingleWriterLock:
             self._handle = None
 
 
+#: Causal context fetched per pair at start, as long as the replay's (M4): with 240 days the
+#: forward daily regime differed from the replay on 0.5-1.6% of days.
+DEFAULT_CONTEXT_DAYS = 400
+
+
 def compose(
     env: Mapping[str, str],
     *,
@@ -97,7 +102,10 @@ def compose(
     """Build (app, trader, telegram runner) from the environment; clients injectable for tests."""
     from indodax_lab.api.app import create_app
     from indodax_lab.api.auth import tailscale_principal_resolver
-    from indodax_lab.api.services.agents_approvals import make_approval_gate
+    from indodax_lab.api.services.agents_approvals import (
+        make_approval_context,
+        make_approval_gate,
+    )
     from indodax_lab.api.services.audit_log import AuditLogStore
     from indodax_lab.api.services.incidents import IncidentStore
     from indodax_lab.api.services.observation import EquityHistoryStore, PublicTickerMarks
@@ -115,7 +123,12 @@ def compose(
     from indodax_lab.risk.engine import RiskEngine
     from indodax_lab.runtime.live_context import CausalContextHistory
     from indodax_lab.runtimes.production.control_plane import ProductionIndodaxAccountProvider
-    from indodax_lab.runtimes.production.live import LIVE_RISK_POLICY, LiveTrader
+    from indodax_lab.runtimes.production.live import (
+        ESTIMATED_FEE_RATE,
+        LIVE_RISK_POLICY,
+        POOL_CASH,
+        LiveTrader,
+    )
     from indodax_lab.runtimes.production.release_agents import (
         load_cross_pair_agent,
         load_release_agent,
@@ -178,13 +191,8 @@ def compose(
     def notify(text: str) -> None:
         logger.info("notify: %s", text)
         notify_email(text)
-        if runner is None:
-            return
-        for chat in runner.bridge.allowed_chat_ids:
-            try:
-                runner.bridge.transport.send_message(chat, runner.bridge._redact(text))
-            except Exception:  # noqa: BLE001 - a lost notification never changes a decision
-                logger.warning("telegram notify failed")
+        if runner is not None:
+            runner.bridge.broadcast(text)  # HTML-escaped and token-redacted per chat
 
     holder: dict[str, Any] = {}
     trader = LiveTrader(
@@ -220,6 +228,8 @@ def compose(
         readiness_reader=registry_reader(root),
         release_root=root,
         principal_resolver=tailscale_principal_resolver(allowlist, control=True),
+        estimated_fee_rate=ESTIMATED_FEE_RATE,
+        policy_pool_idr=POOL_CASH,
     )
     holder["app"] = app
     app.state.resume_authority = trader.resume
@@ -227,6 +237,7 @@ def compose(
     app.state.command_store.set_entries_paused(True)  # every start: entries held until Resume
     if runner is not None:
         runner.bridge.approval_gate = make_approval_gate(app)
+        runner.bridge.approval_context = make_approval_context(app)
         attach_incident_escalation(runner, incident_store, env)
     return app, trader, runner
 
@@ -275,7 +286,7 @@ def run(env: Mapping[str, str]) -> int:
         poll_seconds=60.0,
         stop=stop,
         context=trader.context,
-        context_days=int(env.get("PRODUCTION_CONTEXT_DAYS") or 240),
+        context_days=int(env.get("PRODUCTION_CONTEXT_DAYS") or DEFAULT_CONTEXT_DAYS),
     )
 
     def sync_loop() -> None:

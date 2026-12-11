@@ -19,7 +19,7 @@ import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
 
@@ -93,6 +93,11 @@ FEE_PRECISION = 0
 QTY_PRECISION = 8
 EXIT_REPRICE_SECONDS = 60
 MAX_RECONCILIATION_AGE_SECONDS = 120
+#: A stop is checked against the live best bid each sync; an older book decides nothing.
+LIVE_STOP_MAX_BOOK_AGE_SECONDS = 30
+#: Consecutive failed reconciliation reads before the console (and so an incident) shows it;
+#: entries are blocked from the first failure.
+RECONCILIATION_FAILURES_BEFORE_INCIDENT = 3
 SCOPE_ID = "production-live"
 OPEN_STATES = (OmsOrderState.ACKNOWLEDGED, OmsOrderState.PARTIALLY_FILLED)
 #: Kill-switch reasons the system trips by itself: they stop entries but never the stops of
@@ -120,7 +125,8 @@ class ExitBook(BaseModel):
     planned_agent: dict[str, str] = Field(default_factory=dict)  # proposal order id -> agent
     executed: dict[str, str] = Field(default_factory=dict)  # proposal id -> outcome
     blocked: dict[str, str] = Field(default_factory=dict)  # proposal id -> last refusal
-    dust: dict[str, str] = Field(default_factory=dict)  # pair -> qty below venue minimum
+    dust: dict[str, str] = Field(default_factory=dict)  # pair -> ledger qty below venue minimum
+    noted: list[str] = Field(default_factory=list)  # proposals whose blocked/expired note went
 
     @classmethod
     def load(cls, path: Path) -> ExitBook:
@@ -154,6 +160,64 @@ class AgentStatus:
 
 def _round_down(value: Decimal, places: int = QTY_PRECISION) -> Decimal:
     return value.quantize(Decimal(10) ** -places, rounding=ROUND_DOWN)
+
+
+def _rp(value: Decimal | None) -> str:
+    """Rupiah the Indonesian way: Rp 1.234.567 (whole rupiah)."""
+    if value is None:
+        return "-"
+    rounded = value.quantize(Decimal(1), rounding=ROUND_HALF_UP)
+    return f"Rp {'-' if rounded < 0 else ''}{abs(int(rounded)):,}".replace(",", ".")
+
+
+def _qty(value: Decimal) -> str:
+    return f"{value.normalize():f}".replace(".", ",")
+
+
+def _pair_label(pair: str) -> str:
+    return pair.replace("_", "/").upper()
+
+
+def _fill_bar(held: Any, bar: Any) -> bool:
+    """The bar the entry filled inside: it opened before the fill and closes after it."""
+    fill = held.last_bar_close_time  # the fill time until the first later bar is seen
+    return fill is not None and bar.open_time < fill < bar.close_time
+
+
+#: Named reasons an approved proposal did not reach the venue, with the owner's plain words.
+BLOCK_REASON_TEXT = {
+    "MODE_NOT_MANUAL_APPROVAL": "trader tidak dalam mode MANUAL_APPROVAL (Resume dulu)",
+    "ENTRIES_PAUSED": "entry sedang di-pause",
+    "KILL_SWITCH": "kill switch aktif",
+    "UNKNOWN_ORDER_PENDING": "ada order berstatus UNKNOWN yang belum terselesaikan",
+    "ASK_DRIFT": "harga ask naik lebih dari 0,3% di atas harga proposal",
+    "ASK_BELOW_STOP": "harga ask sudah di/bawah stop loss",
+    "ASK_UNAVAILABLE": "harga ask tidak tersedia",
+    "LIQUIDITY": "likuiditas order book tidak cukup",
+    "RECONCILIATION": "rekonsiliasi belum sehat atau sudah basi",
+    "APPROVAL_TOKEN_INVALID": "token persetujuan tidak valid",
+    "RISK_GATE": "gerbang risiko/izin menolak order",
+}
+
+
+def block_reason(exc: Exception) -> str:
+    """Map an execution refusal to a named reason (the raw text goes to the log only)."""
+    text = str(exc)
+    for marker, reason in (
+        ("ENTRY_PRICE_DRIFT", "ASK_DRIFT"),
+        ("ENTRY_ASK_AT_OR_BELOW_STOP", "ASK_BELOW_STOP"),
+        ("ENTRY_PRICE_REFERENCE_UNAVAILABLE", "ASK_UNAVAILABLE"),
+        ("LIQUIDITY", "LIQUIDITY"),
+        ("KILL_SWITCH", "KILL_SWITCH"),
+        ("UNKNOWN_ORDER", "UNKNOWN_ORDER_PENDING"),
+        ("RECONCILIATION", "RECONCILIATION"),
+        ("APPROVAL_TOKEN", "APPROVAL_TOKEN_INVALID"),
+    ):
+        if marker in text:
+            return reason
+    if isinstance(exc, PermissionError):
+        return "RISK_GATE"
+    return f"EXECUTION_ERROR:{type(exc).__name__}"
 
 
 class LiveTrader:
@@ -208,6 +272,9 @@ class LiveTrader:
         self._bars: dict[str, list[Any]] = {agent_id: [] for agent_id in self._agents}
         self.status = {agent_id: AgentStatus() for agent_id in [*self._agents, *self._cross]}
         self.report: ReconciliationReport | None = None
+        self._view_report: ReconciliationReport | None = None  # what the console shows
+        self._recon_failures = 0
+        self._exit_notes: dict[str, str] = {}  # pair -> last exit outcome announced
 
         self.oms = OmsStore(self.root / "oms.sqlite3")
         self.ledger_store = ProductionLedgerStore(self.root / "ledger.sqlite3")
@@ -217,7 +284,9 @@ class LiveTrader:
         self._book_path = self.root / "exits.json"
         self.book = ExitBook.load(self._book_path)
         self._risk_path = self.root / "risk_manager.json"
-        self.client = BotScopedClient(reader, self.baselines.load, self._is_bot_order)
+        self.client = BotScopedClient(
+            reader, self.baselines.load, self._is_bot_order, self._is_bot_client_order
+        )
         self.router = OrderRouter(oms_store=self.oms, venue=venue, require_permit=True)
         self.gate = AuthorityGate(max_reconciliation_age_seconds=MAX_RECONCILIATION_AGE_SECONDS)
         self.emitter = ProposalEmitter(approvals, clock=clock, ttl_seconds=proposal_ttl_seconds)
@@ -266,6 +335,16 @@ class LiveTrader:
                 scope_id=SCOPE_ID, start_ms=int((now - timedelta(minutes=5)).timestamp() * 1000),
                 at=now,
             )
+        for order in self.oms.load_nonterminal_orders():
+            if order.state in (OmsOrderState.SUBMITTING, OmsOrderState.CANCEL_PENDING):
+                # A crash between the durable intent and the venue answer: the venue is asked
+                # (UNKNOWN resolution), never written to again blindly.
+                orphan = OmsStateMachine.transition(
+                    order, OmsOrderState.UNKNOWN, at=max(now, order.updated_at),
+                    reason=f"RESTART_ORPHAN:{order.state.value}",
+                )
+                self.oms.apply_transition(order, orphan, event_id=f"orphan_{uuid.uuid4().hex}")
+                logger.warning("restart: %s %s -> UNKNOWN", order.internal_order_id, order.state)
         if self._risk_path.exists():
             manager = PortfolioRiskManager.load_from_json(self._risk_path)
         else:
@@ -295,6 +374,9 @@ class LiveTrader:
 
     def _is_bot_order(self, venue_order_id: str) -> bool:
         return self.oms.find_order_by_venue_id(str(venue_order_id)) is not None
+
+    def _is_bot_client_order(self, client_order_id: str) -> bool:
+        return self.oms.find_order_by_client_order_id(str(client_order_id)) is not None
 
     def _save(self) -> None:
         self.book.save(self._book_path)
@@ -331,31 +413,40 @@ class LiveTrader:
         bars = self._bars[agent_id]
         mine = self.book.owners.get(pair) == agent_id
         held = self.book.exits.for_pair(pair) if mine else None
+        # On the fill bar the runtime's own bar-range exit rules would read pre-fill prices.
+        shown = held if held is not None and not _fill_bar(held, bar) else None
         state = RuntimeState(
             runtime_plan_digest=runtime.plan_digest,
             candidate_digest=runtime.candidate_digest,
             feature_state=FeatureState(bars=tuple(bars), digest=feature_state_digest(bars)),
-            exit_state=ExitState(positions=(held,) if held is not None else ()),
+            exit_state=ExitState(positions=(shown,) if shown is not None else ()),
         )
+        fault = None
         try:
             intents = tuple(runtime.evaluate(event, state))
-        except Exception as exc:  # noqa: BLE001 - one agent's fault stops only that agent
-            status.status, status.reason = "FAULT", f"{type(exc).__name__}:{exc}"[:200]
-            return
-        window = max(50, runtime.required_window or 0)
-        bars.append(bar)
-        del bars[:-window]
-        if held is not None:
-            advanced = advance_exit_state(ExitState(positions=(held,)), bar)
-            others = tuple(p for p in self.book.exits.positions if p.pair != pair)
-            self.book.exits = ExitState(positions=others + advanced.positions)
-            self._save()
+        except Exception as exc:  # noqa: BLE001 - one agent's fault stops only its entries
+            fault, intents = f"{type(exc).__name__}:{exc}"[:200], ()
+        if fault is None:
+            window = max(50, runtime.required_window or 0)
+            bars.append(bar)
+            del bars[:-window]
+        fresh = self.clock() - bar.close_time <= self.interval * 2
+        # The held position's stop is the trader's, not the strategy's: it is checked even
+        # when the strategy raised (I5).
+        stop_hit = self._advance_held(held, bar, fresh) if held is not None else False
         status.last_bar_at = bar.close_time
-        if self.clock() - bar.close_time > self.interval * 2:
+        if fault is not None:
+            status.status, status.reason = "FAULT", fault
+        elif not fresh:
             status.status = "WARMING"  # replayed history: never a decision about the present
+        else:
+            status.status, status.reason = "RUNNING", None
+        if not fresh:
             return
-        status.status, status.reason = "RUNNING", None
-        if mine and any(i.side == OrderSide.SELL for i in intents):
+        # A bar the position already saw (or that closed before its fill) decides no exit.
+        new_bar = held is not None and (
+            held.last_bar_close_time is None or bar.close_time > held.last_bar_close_time)
+        if new_bar and (stop_hit or any(i.side == OrderSide.SELL for i in intents)):
             self.book.pending[pair] = "EXIT_RULE"
             self._save()
             self._drive_exits(self.clock())
@@ -373,16 +464,10 @@ class LiveTrader:
         windows[pair] = [*windows[pair], bar][-(DEFAULT_WINDOW_BARS + 1):]
         fresh = self.clock() - bar.close_time <= self.interval * 2
         held = self.book.exits.for_pair(pair) if self.book.owners.get(pair) == agent_id else None
-        if held is not None:
-            exits = exit_decisions(ExitState(positions=(held,)), bar)
-            advanced = advance_exit_state(ExitState(positions=(held,)), bar)
-            others = tuple(p for p in self.book.exits.positions if p.pair != pair)
-            self.book.exits = ExitState(positions=others + advanced.positions)
-            if exits and fresh:
-                self.book.pending[pair] = "EXIT_RULE"
+        if held is not None and self._advance_held(held, bar, fresh) and fresh:
+            self.book.pending[pair] = "EXIT_RULE"
             self._save()
-            if exits and fresh:
-                self._drive_exits(self.clock())
+            self._drive_exits(self.clock())
         status.last_bar_at = bar.close_time
         if not fresh:
             status.status = "WARMING"
@@ -410,6 +495,29 @@ class LiveTrader:
             })
             self._propose(agent_id, "TA", agent.strategy_id, intent, windows[raw.pair][-1],
                           windows[raw.pair])
+
+    def _advance_held(self, held: Any, bar: Any, fresh: bool) -> bool:
+        """Advance the held position's exit state on a new bar; True when the bar hit its exit.
+
+        Bars at or before the last one seen (or the entry fill) never move the stop
+        (``advance_exit_state``); a position armed before it recorded its fill time is not
+        advanced by replayed history either (C1).
+        """
+        if _fill_bar(held, bar):
+            # Its open, high and low include trading before the fill: only the close is post-fill
+            # evidence, for the exits and for the trailing stop (the live stop watcher covers the
+            # stop in between).
+            bar = bar.model_copy(update={"open": bar.close, "high": bar.close, "low": bar.close})
+        exits = bool(exit_decisions(ExitState(positions=(held,)), bar))
+        if held.last_bar_close_time is None and not fresh:
+            return False
+        advanced = advance_exit_state(ExitState(positions=(held,)), bar)
+        if advanced.positions != (held,):
+            others = tuple(p for p in self.book.exits.positions if p.pair != held.pair)
+            self.book.exits = ExitState(positions=others + advanced.positions)
+            self._save()
+        last = held.last_bar_close_time
+        return exits and (last is None or bar.close_time > last)
 
     def _global_block_reason(self) -> str | None:
         """Why no agent may enter now, whatever the pair (None: entries allowed)."""
@@ -440,8 +548,11 @@ class LiveTrader:
             and now <= p.expires_at
             for p in self.approvals.get_all()
         )
-        if (held is not None and held.base_qty > 0) or pair in self.book.owners or open_entry \
-                or live_proposal or pair in self.book.pending:
+        # Dust the venue will not sell (I6) does not occupy the pair; the ledger keeps it.
+        holds = held is not None and held.base_qty > 0 \
+            and self.book.dust.get(pair) != str(held.base_qty)
+        if holds or pair in self.book.owners or open_entry or live_proposal \
+                or pair in self.book.pending:
             return "PAIR_OCCUPIED"
         return None
 
@@ -534,10 +645,16 @@ class LiveTrader:
             if o.side == OrderSide.BUY
         }
 
-    def _snapshot(self, now: datetime, *, exit_scope: bool) -> ExecutionSnapshot:
+    def _snapshot(
+        self, now: datetime, *, exit_scope: bool, pair: str | None = None
+    ) -> ExecutionSnapshot:
         cash, positions, marks = self._book(now)
         reservations = {k: v.quantize(Decimal("1")) for k, v in self._reservations().items()}
-        unknown = sum(o.state == OmsOrderState.UNKNOWN for o in self.oms.load_nonterminal_orders())
+        # An exit is held back only by an uncertain write on its own pair (C2).
+        unknown = sum(
+            o.state == OmsOrderState.UNKNOWN and (pair is None or o.pair == pair)
+            for o in self.oms.load_nonterminal_orders()
+        )
         report = self.report
         return ExecutionSnapshot(
             snapshot_id=f"snap_{uuid.uuid4().hex[:12]}",
@@ -568,6 +685,7 @@ class LiveTrader:
             self._release_undispatched(now)
             self._track_exits()
             self._expire_entries(now)
+            self._check_live_stops(now)
             self._drive_exits(now)
             self._execute_approved(now)
             self._observe_risk(now)
@@ -582,12 +700,22 @@ class LiveTrader:
                 ledger=self.ledger, tracked_pairs=self.pairs, expected_open_order_ids=expected,
                 evaluation_time=now, auto_ingest_fills=True,
             ).report
+            self._recon_failures = 0
+            self._view_report = self.report
         except Exception as exc:  # noqa: BLE001 - an unreadable venue is an unhealthy venue
-            self.report = ReconciliationReport(
+            self._recon_failures += 1
+            detail = f"{type(exc).__name__}:{exc}"[:300]
+            logger.warning("reconciliation failed (%d in a row): %s", self._recon_failures, detail)
+            self.report = ReconciliationReport(  # entries are blocked from the first failure
                 status=ReconciliationStatus.HALT_NEW_ORDERS,
                 evaluated_at=now,
-                issues=(ReconciliationIssue("RECONCILIATION_ERROR", type(exc).__name__),),
+                issues=(ReconciliationIssue("RECONCILIATION_ERROR", detail),),
             )
+            # A blip that heals within a few syncs is not a CRITICAL incident: the console
+            # keeps the last report (it turns STALE by itself) until failures repeat.
+            if self._recon_failures >= RECONCILIATION_FAILURES_BEFORE_INCIDENT \
+                    or self._view_report is None:
+                self._view_report = self.report
         if not self.report.healthy:
             logger.warning("reconciliation: %s", [i.code for i in self.report.issues])
 
@@ -604,8 +732,10 @@ class LiveTrader:
             if order.state not in OPEN_STATES or not order.venue_order_id:
                 continue
             try:
-                venue = self.reader.get_order(order.pair, order.venue_order_id)
+                venue = self.venue.get_order(order.pair, order.venue_order_id)
             except Exception:  # noqa: BLE001 - try again next sync
+                continue
+            if venue is None:
                 continue
             status = str(getattr(venue, "status", "")).lower()
             if status.startswith("cancel") and venue.executed_qty == order.filled_qty:
@@ -650,7 +780,9 @@ class LiveTrader:
             atr = self.book.planned_atr.get(oid)
             held = self.ledger.positions.get(order.pair)
             if proposal is None or proposal.plan is None or atr is None or held is None:
-                self.notify(f"KRITIS: posisi {order.pair} terisi tanpa rencana exit ({oid})")
+                self.notify(
+                    f"KRITIS: posisi {_pair_label(order.pair)} terisi tanpa rencana exit ({oid})"
+                )
                 self.book.armed.append(oid)
                 changed = True
                 continue
@@ -662,13 +794,16 @@ class LiveTrader:
                 others, pair=order.pair, strategy_id=plan.strategy_id,
                 entry_price=order.average_fill_price or plan.entry_price, entry_atr=atr,
                 stop_loss=plan.stop_loss, take_profit=plan.take_profit, qty=held.base_qty,
+                opened_at=order.updated_at,  # bars closed before the fill never move the stop
             )
             self.book.owners[order.pair] = self.book.planned_agent.get(oid, "")
+            self.book.dust.pop(order.pair, None)
             self.book.armed.append(oid)
             changed = True
             self.notify(
-                f"Entry terisi {order.pair}: {held.base_qty} @ {order.average_fill_price}; "
-                f"stop {plan.stop_loss}, target {plan.take_profit or '-'}"
+                f"Entry terisi {_pair_label(order.pair)}: {_qty(held.base_qty)} @ "
+                f"{_rp(order.average_fill_price)}; stop {_rp(plan.stop_loss)}, "
+                f"target {_rp(plan.take_profit)}"
             )
         open_pairs = {o.pair for o in self.oms.load_nonterminal_orders()}
         for position in self.book.exits.positions:
@@ -679,7 +814,7 @@ class LiveTrader:
                 self.book.exits = ExitState(positions=others)
                 self.book.owners.pop(position.pair, None)
                 self.book.pending.pop(position.pair, None)
-                self.notify(f"Posisi {position.pair} tertutup")
+                self.notify(f"Posisi {_pair_label(position.pair)} tertutup")
                 changed = True
             elif qty > 0 and qty != position.qty:
                 self.book.exits = ExitState(positions=others + (position.model_copy(
@@ -698,11 +833,31 @@ class LiveTrader:
             logger.warning("cancel %s failed: %s", order.internal_order_id, exc)
 
     def _expire_entries(self, now: datetime) -> None:
+        approved_at = {
+            p.order.internal_order_id: p.decided_at for p in self.approvals.get_all()
+            if p.decided_at is not None
+        }
         for order in self.oms.load_nonterminal_orders():
-            age = (now - order.created_at).total_seconds()
-            if order.side == OrderSide.BUY and order.state in OPEN_STATES \
-                    and age > ENTRY_LIMIT_TTL_SECONDS:
-                self._cancel(order, now)
+            if order.side != OrderSide.BUY or order.state not in OPEN_STATES:
+                continue
+            approved = approved_at.get(order.internal_order_id, order.created_at)
+            start = max(order.created_at, approved)
+            if (now - start).total_seconds() <= ENTRY_LIMIT_TTL_SECONDS:
+                continue
+            try:  # an entry that filled meanwhile is booked by the fills, never cancelled (C3)
+                # The trade client answers order lookups; the instrumented read client has none.
+                if order.venue_order_id:
+                    venue = self.venue.get_order(order.pair, order.venue_order_id)
+                else:
+                    venue = self.venue.get_order_by_client_order_id(
+                        order.pair, order.client_order_id)
+            except Exception as exc:  # noqa: BLE001 - no venue answer, no cancel: next sync
+                logger.warning("expired entry %s not checked: %s", order.internal_order_id, exc)
+                continue
+            if venue is None or venue.executed_qty >= order.desired_qty \
+                    or str(getattr(venue, "status", "")).lower() in ("filled", "finished"):
+                continue
+            self._cancel(order, now)
 
     def _exits_allowed(self) -> bool:
         if self.mode_store.get_effective_mode() == ExecutionMode.HALTED:
@@ -712,21 +867,67 @@ class LiveTrader:
             or self.risk_engine.kill_switch_reason() in AUTOMATIC_HALT_REASONS
         )
 
+    def _check_live_stops(self, now: datetime) -> None:
+        """Between closed bars the stop is checked against the live best bid every sync (I7).
+
+        Only a fresh, uncrossed book decides; a missing, old or crossed one leaves the position to
+        the bar check. Nothing is marked while exits are not allowed (an owner kill switch).
+        """
+        if not self._exits_allowed():
+            return
+        for position in self.book.exits.positions:
+            pair = position.pair
+            if pair in self.book.pending or pair not in self.book.owners:
+                continue
+            try:
+                book = self.depth(pair)
+                bid = book.bids[0].price
+                crossed = bool(book.asks) and bid >= book.asks[0].price
+                # shortcut: Indodax's depth payload has no server timestamp, so this ages the
+                # book from its local receive time (it only catches a cached/stale provider);
+                # switch to the venue time if the feed ever carries one.
+                age = (now - (book.venue_ts or book.received_at)).total_seconds()
+            except Exception as exc:  # noqa: BLE001 - no bid: no decision this sync
+                logger.warning("live stop %s unchecked: %s", pair, exc)
+                continue
+            if crossed:
+                logger.warning("live stop %s unchecked: crossed book", pair)
+                continue
+            if age > LIVE_STOP_MAX_BOOK_AGE_SECONDS:
+                logger.warning("live stop %s unchecked: book %ss old", pair, age)
+                continue
+            if bid <= position.stop_loss:
+                self.book.pending[pair] = "STOP_LOSS_LIVE"
+                self._save()
+
+    def _exit_note(self, pair: str, outcome: str, text: str) -> None:
+        """One message per pair and outcome: a venue refusing every retry is told once."""
+        if self._exit_notes.get(pair) != outcome:
+            self._exit_notes[pair] = outcome
+            self.notify(text)
+
     def _drive_exits(self, now: datetime) -> None:
         if not self.book.pending or not self._exits_allowed():
             return
         nonterminal = self.oms.load_nonterminal_orders()
-        if any(o.state == OmsOrderState.UNKNOWN for o in nonterminal):
-            return  # an uncertain write is reconciled before anything else is sent
         for pair in list(self.book.pending):
             held = self.ledger.positions.get(pair)
             qty_held = held.base_qty if held is not None else Decimal("0")
+            # An UNKNOWN order (uncertain write) on this pair keeps it in `mine`: that pair waits
+            # for reconciliation, the other pairs' stops still run (C2).
             mine = [o for o in nonterminal if o.pair == pair]
             for order in mine:  # an exit wins over a resting entry; a stale sell is repriced
                 stale = (now - order.updated_at).total_seconds() > EXIT_REPRICE_SECONDS
                 if order.state in OPEN_STATES and (order.side == OrderSide.BUY or stale):
                     self._cancel(order, now)
             if mine:
+                if any(o.state == OmsOrderState.UNKNOWN for o in mine):
+                    self._exit_note(
+                        pair, "WAIT_UNKNOWN",
+                        f"Exit {_pair_label(pair)} ({self.book.pending.get(pair)}) menunggu: ada "
+                        "order UNKNOWN di pair ini yang belum terselesaikan; tidak ada order "
+                        "baru sampai status di venue jelas (bila perlu: cli.resolve_unknown)",
+                    )
                 continue
             if qty_held <= 0:
                 self.book.pending.pop(pair, None)
@@ -739,11 +940,32 @@ class LiveTrader:
             except Exception as exc:  # noqa: BLE001 - no balance or book: try next sync
                 logger.warning("exit %s waits: %s", pair, exc)
                 continue
+            position = self.book.exits.for_pair(pair)
+            if self.book.pending.get(pair) == "STOP_LOSS_LIVE" and position is not None \
+                    and bid > position.stop_loss:
+                self.book.pending.pop(pair, None)  # the bid recovered before the sell went out
+                continue
             qty = _round_down(min(qty_held, free))
             if qty * bid < LIVE_RISK_POLICY.min_order_notional:
-                if self.book.dust.get(pair) != str(qty):
+                if qty_held * bid < LIVE_RISK_POLICY.min_order_notional:
+                    # Dust (I6): the venue will not take it. The pair is free again; the ledger
+                    # keeps the remainder (no write-off without the owner).
+                    self.book.dust[pair] = str(qty_held)
+                    self.book.pending.pop(pair, None)
+                    self.book.owners.pop(pair, None)
+                    self.book.exits = ExitState(positions=tuple(
+                        p for p in self.book.exits.positions if p.pair != pair))
+                    self.notify(
+                        f"Sisa {_pair_label(pair)} {_qty(qty_held)} di bawah minimum order "
+                        f"({_rp(LIVE_RISK_POLICY.min_order_notional)}); dianggap tertutup untuk "
+                        "slot pair, tetap tercatat di ledger"
+                    )
+                elif self.book.dust.get(pair) != str(qty):
                     self.book.dust[pair] = str(qty)
-                    self.notify(f"Exit {pair} {qty} di bawah minimum order; perlu tindakan manual")
+                    self.notify(
+                        f"Exit {_pair_label(pair)} {_qty(qty)} di bawah minimum order; "
+                        "saldo venue lebih kecil dari ledger, perlu tindakan manual"
+                    )
                 continue
             order = OmsStateMachine.create(
                 internal_order_id=f"exit-{pair}-{uuid.uuid4().hex[:10]}",
@@ -753,67 +975,104 @@ class LiveTrader:
             try:
                 self.oms.create_order(order, event_id=f"init_{order.internal_order_id}")
                 permit = self.gate.authorize(
-                    order, self._snapshot(now, exit_scope=True), self.release_id, None, now
+                    order, self._snapshot(now, exit_scope=True, pair=pair), self.release_id,
+                    None, now,
                 )
                 submitted = self.router.submit_order(order, permit=permit, now=now)
             except Exception as exc:  # noqa: BLE001 - retried next sync, named in the log
                 logger.warning("exit %s not sent: %s", pair, exc)
                 continue
-            self.notify(
-                f"Exit {pair} ({self.book.pending.get(pair)}): jual {qty} @ {bid} -> "
-                f"{submitted.state.value}"
-            )
+            outcome = f"{submitted.state.value}:{submitted.last_reason or ''}"
+            if submitted.state == OmsOrderState.REJECTED:
+                text = (f"Exit {_pair_label(pair)} ditolak venue: {submitted.last_reason}; "
+                        "dicoba ulang tiap sync")
+            else:
+                text = (f"Exit {_pair_label(pair)} ({self.book.pending.get(pair)}): jual "
+                        f"{_qty(qty)} @ {_rp(bid)} -> {submitted.state.value}")
+            self._exit_note(pair, outcome if submitted.state == OmsOrderState.REJECTED
+                            else f"sent:{order.internal_order_id}", text)
         self._save()
 
-    def _execute_approved(self, now: datetime) -> None:
-        if self.mode_store.get_effective_mode() != ExecutionMode.MANUAL_APPROVAL \
-                or self.entries_paused() or self.risk_engine.is_kill_switch_active:
+    def _approval_note(self, proposal: Any, text: str) -> None:
+        """At most one blocked/expired note per approved proposal (persisted across restarts)."""
+        if proposal.proposal_id in self.book.noted:
             return
+        self.book.noted.append(proposal.proposal_id)
+        self.notify(text)
+
+    def _execute_approved(self, now: datetime) -> None:
+        """Send approved entries; every one that does not go gets a named reason (UI contract)."""
+        global_reason = self._global_block_reason()
+        if global_reason is not None:
+            global_reason = global_reason.split(":")[0].removesuffix("_ACTIVE")
+        unknown = any(
+            o.state == OmsOrderState.UNKNOWN for o in self.oms.load_nonterminal_orders()
+        )
         for proposal in self.approvals.get_all():
             pid = proposal.proposal_id
             if proposal.status != ProposalStatus.APPROVED or pid in self.book.executed:
                 continue
+            order = proposal.order
+            label = f"{_pair_label(order.pair)} ({pid})"
             if now > proposal.expires_at:
                 self.book.executed[pid] = "EXPIRED_BEFORE_EXECUTION"
+                last = self.book.blocked.get(pid)
+                why = f": {BLOCK_REASON_TEXT.get(last, last)}" if last else ""
+                self._approval_note(
+                    proposal, f"Approval {label} kedaluwarsa sebelum dieksekusi{why}."
+                )
                 continue
-            order = proposal.order
             existing = self.oms.load_order(order.internal_order_id)
             if existing is not None and existing.state != OmsOrderState.NEW:
                 self.book.executed[pid] = existing.state.value
                 continue
-            try:
-                book = self.depth(order.pair)
-                decision = evaluate_liquidity(
-                    book, side=order.side, order_notional_idr=order.desired_qty * order.limit_price,
-                    risk_reducing=False, bar_available_at=None, now=now,
+            reason = global_reason
+            # The pipeline would latch the kill switch on an UNKNOWN order; an uncertain write
+            # that heals before any new write must not need an owner reset.
+            if reason is None and unknown:
+                reason = "UNKNOWN_ORDER_PENDING"
+            if reason is None:
+                try:
+                    submitted = self._submit_approved(proposal, now)
+                except Exception as exc:  # noqa: BLE001 - retried until the proposal expires
+                    reason = block_reason(exc)
+                    logger.warning("approval %s not executed: %s: %s", pid, reason, exc)
+            if reason is not None:
+                self.book.blocked[pid] = reason
+                self._approval_note(
+                    proposal,
+                    f"Approval {label} belum dieksekusi: {BLOCK_REASON_TEXT.get(reason, reason)} "
+                    f"[{reason}]. Dicoba ulang sampai {proposal.expires_at:%H:%M} UTC.",
                 )
-                # CR-20261022 §3: bar age was checked when proposed; after a manual approval the
-                # book age, the drift gate and the pipeline slippage check decide.
-                reasons = [r for r in decision.reasons if r != "BAR_STALE"]
-                if reasons:
-                    raise ValueError("LIQUIDITY_INELIGIBLE:" + ",".join(reasons))
-                check_entry_price_drift(order.limit_price, book.asks[0].price)
-                self.pipeline.mode = ExecutionMode.MANUAL_APPROVAL
-                submitted = self.pipeline.execute_approved_proposal(
-                    pid, now=now,
-                    market_snapshot=self.gateway.get_market_snapshot(
-                        pair=order.pair, as_of_utc=now
-                    ),
-                    reconciliation_report=self.report,
-                    execution_snapshot=self._snapshot(now, exit_scope=False),
-                )
-            except Exception as exc:  # noqa: BLE001 - retried until the proposal expires
-                reason = f"{type(exc).__name__}:{exc}"[:300]
-                if self.book.blocked.get(pid) != reason:
-                    self.book.blocked[pid] = reason
-                    self.notify(f"Approval {pid} belum dieksekusi: {reason}")
                 continue
             self.book.executed[pid] = submitted.state.value
             self.notify(
-                f"Order {order.pair} BUY {order.desired_qty} @ {order.limit_price} -> "
-                f"{submitted.state.value}"
+                f"Order {_pair_label(order.pair)} BELI {_qty(order.desired_qty)} @ "
+                f"{_rp(order.limit_price)} -> {submitted.state.value}"
             )
         self._save()
+
+    def _submit_approved(self, proposal: Any, now: datetime) -> OmsOrder:
+        order = proposal.order
+        book = self.depth(order.pair)
+        decision = evaluate_liquidity(
+            book, side=order.side, order_notional_idr=order.desired_qty * order.limit_price,
+            risk_reducing=False, bar_available_at=None, now=now,
+        )
+        # CR-20261022 §3: bar age was checked when proposed; after a manual approval the
+        # book age, the drift gate and the pipeline slippage check decide.
+        reasons = [r for r in decision.reasons if r != "BAR_STALE"]
+        if reasons:
+            raise ValueError("LIQUIDITY_INELIGIBLE:" + ",".join(reasons))
+        stop = proposal.plan.stop_loss if proposal.plan is not None else None
+        check_entry_price_drift(order.limit_price, book.asks[0].price, stop)
+        self.pipeline.mode = ExecutionMode.MANUAL_APPROVAL
+        return self.pipeline.execute_approved_proposal(
+            proposal.proposal_id, now=now,
+            market_snapshot=self.gateway.get_market_snapshot(pair=order.pair, as_of_utc=now),
+            reconciliation_report=self.report,
+            execution_snapshot=self._snapshot(now, exit_scope=False),
+        )
 
     def _observe_risk(self, now: datetime) -> None:
         manager = getattr(self.risk_engine, "risk_manager", None)
@@ -899,7 +1158,7 @@ class LiveTrader:
         )
 
     def reconciliation_view(self) -> ReconciliationView:
-        report, now = self.report, self.clock()
+        report, now = self._view_report, self.clock()
         source = "production.reconciliation"  # the console read service accepts only this source
         if report is None:
             return ReconciliationView(evidence=ResourceEvidence(

@@ -30,14 +30,19 @@ def resolve_expired_entry(created_at: datetime, now: datetime) -> str:
     return "CANCEL" if is_entry_expired(created_at, now) else "HOLD"
 
 
-def check_entry_price_drift(proposal_price: Decimal, best_ask: Decimal | None) -> None:
+def check_entry_price_drift(
+    proposal_price: Decimal, best_ask: Decimal | None, stop_loss: Decimal | None = None
+) -> None:
     """Refuse an entry whose best ask moved > 0.3% above the proposal price.
 
-    A cheaper ask is not adverse and passes. A missing or non-positive
-    reference is unknown, never zero: the entry is refused.
+    A cheaper ask is not adverse and passes, unless it is already at or below the
+    plan's stop (the position would be stopped out on arrival). A missing or
+    non-positive reference is unknown, never zero: the entry is refused.
     """
     if best_ask is None or best_ask <= Decimal("0") or proposal_price <= Decimal("0"):
         raise ValueError("ENTRY_PRICE_REFERENCE_UNAVAILABLE")
+    if stop_loss is not None and best_ask <= stop_loss:
+        raise ValueError(f"ENTRY_ASK_AT_OR_BELOW_STOP:{best_ask}<={stop_loss}")
     drift = (best_ask - proposal_price) / proposal_price
     if drift > ENTRY_PRICE_TOLERANCE:
         raise ValueError(

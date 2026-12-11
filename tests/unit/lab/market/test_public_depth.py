@@ -51,3 +51,8 @@ def test_fetcher_calls_the_public_depth_endpoint() -> None:
     book = fetch("eth_idr")
     assert calls == ["https://indodax.com/api/depth/ethidr"]
     assert book.pair == "eth_idr" and book.bids[0].price == Decimal("99")
+
+
+def test_a_crossed_book_is_refused() -> None:
+    with pytest.raises(ValueError, match="DEPTH_CROSSED"):
+        parse_depth("btc_idr", {"buy": [["101", "1"]], "sell": [["100", "1"]]}, received_at=NOW)
