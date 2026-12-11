@@ -3,7 +3,7 @@
 Builds per-candidate qualification evidence ONLY from real forward data:
 
 - fee/slippage samples from closed forward trades (fee fields recorded at
-  execution time by the forward shadow engine);
+  execution time by the forward shadow agents);
 - regime coverage from regime labels carried by forward trades;
 - per-candidate incident history from ``IncidentStore``.
 
@@ -41,7 +41,6 @@ __all__ = [
     "check_qualification_with_evidence",
     "fee_slippage_samples",
     "forward_window_stats",
-    "load_forward_trades",
     "regime_coverage",
     "slippage_samples",
 ]
@@ -262,27 +261,6 @@ def candidate_incident_history(candidate_id: str, store: Any) -> dict[str, Any]:
     }
 
 
-def load_forward_trades(store_path: str | Path, candidate_id: str) -> dict[str, Any]:
-    """Reuse the forward shadow checkpoint as the real-forward-trade source.
-
-    Reads via ``ShadowStateStore`` (hash-verified; corruption raises fail-closed
-    instead of returning guessed trades). A missing checkpoint is UNAVAILABLE.
-    """
-    from indodax_lab.paper.shadow_store import ShadowStateStore
-
-    checkpoint = ShadowStateStore(Path(store_path)).load_checkpoint()
-    if checkpoint is None:
-        return _unavailable("FORWARD_TRADES_UNKNOWN:shadow_checkpoint_missing")
-    raw = checkpoint.get("closed_trades", [])
-    if not isinstance(raw, list):
-        return _unavailable("FORWARD_TRADES_UNKNOWN:closed_trades_not_a_list")
-    trades = [dict(t) for t in raw if isinstance(t, dict)]
-    mine = _trades_for(str(candidate_id), trades)
-    if not mine:
-        return _unavailable("FORWARD_TRADES_UNKNOWN:no_closed_trades_for_candidate")
-    return {"status": "AVAILABLE", "candidate_id": str(candidate_id), "trades": mine}
-
-
 #: Fees in an agent store are what its virtual wallet paid under the simulated cost schedule
 #: (configs/costs, `evidence_verified: false`), never venue fee evidence.
 AGENT_FEE_SOURCE = "SHADOW_SIMULATED_SCHEDULE"
@@ -401,21 +379,13 @@ def build_qualification_evidence(
     candidate_id: str,
     *,
     closed_trades: Sequence[Mapping[str, Any]] | None = None,
-    forward_store_path: str | Path | None = None,
     incident_store: Any | None = None,
 ) -> dict[str, Any]:
     """Assemble the three evidence sections for one candidate.
 
-    ``closed_trades`` wins when given; otherwise trades are loaded from the
-    forward shadow checkpoint at ``forward_store_path``. Sections without data
-    stay UNAVAILABLE with a named reason; nothing is defaulted.
+    Sections without data stay UNAVAILABLE with a named reason; nothing is defaulted.
     """
     trades: list[Mapping[str, Any]] = list(closed_trades or [])
-    trades_status: dict[str, Any] | None = None
-    if closed_trades is None and forward_store_path is not None:
-        loaded = load_forward_trades(forward_store_path, candidate_id)
-        trades_status = {"status": loaded["status"], "reason": loaded.get("reason")}
-        trades = loaded.get("trades", [])
     window = forward_window_stats(candidate_id, trades)
     fees = fee_slippage_samples(candidate_id, trades)
     slippage = slippage_samples(candidate_id, trades)
@@ -432,8 +402,6 @@ def build_qualification_evidence(
         "regime_coverage": regimes,
         "incident_history": incidents,
     }
-    if trades_status is not None:
-        evidence["forward_trades_source"] = trades_status
     return evidence
 
 

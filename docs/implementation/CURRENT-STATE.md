@@ -8,6 +8,12 @@ Classification: FACT / CURRENT IMPLEMENTATION. Baseline `fc0b4eb4bd57ae9fd5d9eda
 > feed runs on ASUS, and the `deploy/lab-*.service` units were removed in favour of
 > `deploy/phase1`. Rows below that say a runtime or service does not exist describe the baseline,
 > not today. Sprint status: `docs/sprints/sprint-manifest.json`.
+>
+> **Removed 2026-12-11 (owner decision).** The legacy flat bot (top-level `src/*.py`,
+> `deploy/ibs.service`, `deploy/setup.sh`, `deploy/logrotate.conf`), the old shadow path
+> (`run_shadow_bot.py`, `paper/live_shadow_engine.py`, `paper/shadow_store.py`), and the unused
+> `observability/`, `reporting/summary.py`, `mcp/mutation_tools.py` and `deploy/backup-lab.sh` no
+> longer exist. The "Flat bot", "Live shadow" and "Deployment" rows below describe the baseline.
 
 ## Subsystem map
 

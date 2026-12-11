@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import json
-import logging
 
 import pytest
 
-from indodax_lab.observability.logging import RedactingJsonFormatter
 from indodax_lab.security.redaction import redact_text
 
 
@@ -58,17 +56,3 @@ def test_quoted_credentials_and_authorization_are_redacted(raw, secrets):
     if raw.startswith('{"'):
         assert json.loads(clean)
     assert redact_text(clean) == clean
-
-
-def test_shared_logging_caller_redacts_message_and_exception():
-    raw = '{"password":"message-secret","api_key":"abcdefghij"}'
-    try:
-        raise ValueError('{"authorization":"Basic exception-secret"}')
-    except ValueError:
-        import sys
-
-        record = logging.LogRecord("test", logging.ERROR, __file__, 1, raw, (), sys.exc_info())
-    body = json.loads(RedactingJsonFormatter().format(record))
-    assert "message-secret" not in body["message"]
-    assert "abcdefghij" not in body["message"]
-    assert "exception-secret" not in body["exception"]

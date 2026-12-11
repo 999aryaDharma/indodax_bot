@@ -42,7 +42,7 @@ Working set per backend process after serving all routes: two backends at about 
 | B3 | Python 3.10 on host | `python3 --version` | run in a container (`python:3.11-slim`) rather than altering the host interpreter |
 | B4 | Node 12 on host | `node --version` | build the UI on the dev machine (`npm run build`) and ship `frontend/dist`; no Node needed on the host |
 | B5 | Resource headroom | `free -m`, swap in use | per-container memory limits and a measured mixed-load run |
-| B6 | Legacy `deploy/` assets assume other layouts | `ibs.service` (legacy bot, `/home/ibs`), `lab-*.service` (`/opt/conda`), `setup.sh` (apt Python) | do not reuse as-is; replace with a container-based unit |
+| B6 | Legacy `deploy/` assets assume other layouts | `ibs.service` (legacy bot, `/home/ibs`), `lab-*.service` (`/opt/conda`), `setup.sh` (apt Python) | resolved: all three deleted (`lab-*` 2026-12-10, `ibs.service`/`setup.sh` 2026-12-11); deploy is the container stacks in `deploy/phase1` |
 | B7 | Full-suite evidence is Python 3.12 on Windows, with 6 skips | session report | CI on 3.11 Linux incl. the skipped symlink/`/proc` tests |
 | B8 | Manifest says APP-12/13 DONE but their code was missing from `dev` | `validate_planning.py` exit 1 | review and commit the restored code, then repair the manifest |
 

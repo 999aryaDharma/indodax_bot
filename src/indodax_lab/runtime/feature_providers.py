@@ -7,9 +7,8 @@ produce makes the model unrunnable with a named reason; nothing is approximated.
 * `tabular_bar_v1` - the versioned registry `configs/features/tabular_bar_v1.yaml`, built by the
   governed feature builder (names such as `log_ret_1_1h`).
 * `legacy_shadow_v2` - the rolling-window features the v2 XGBoost/DL artifacts were trained on
-  (names such as `log_ret_1`, `dist_ema_200`). It reproduces `LiveShadowEngine.compute_features`
-  exactly (a test holds the two together); the legacy engine itself is not imported because it
-  carries network and trading dependencies.
+  (names such as `log_ret_1`, `dist_ema_200`). It reproduces the removed shadow engine's
+  `compute_features` exactly (a frozen copy in the tests holds the two together).
 """
 
 from __future__ import annotations
@@ -141,7 +140,7 @@ def tabular_provider(names: Sequence[str], registry: FeatureRegistry) -> Feature
 
 
 def compute_legacy_features(df: pd.DataFrame) -> pd.DataFrame:
-    """The `legacy_shadow_v2` computation, identical to `LiveShadowEngine.compute_features`."""
+    """The `legacy_shadow_v2` computation, same as the removed shadow engine's."""
     high, low, close = df["high"], df["low"], df["close"]
     prev_close = close.shift(1)
     tr = pd.concat(

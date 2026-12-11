@@ -53,12 +53,61 @@ def _ohlcv_frame(n: int = 300, seed: int = 2) -> pd.DataFrame:
     )
 
 
-def test_the_legacy_feature_set_reproduces_the_shadow_engine_exactly() -> None:
-    from indodax_lab.paper.live_shadow_engine import FEATURE_COLS, LiveShadowEngine
+# Frozen copy of the retired paper/live_shadow_engine.py (removed 2026-12-11): the oracle the
+# legacy_shadow_v2 models were trained against. Do not "fix" it; keep it AST-identical.
+_ENGINE_FEATURE_COLS = (
+    "log_ret_1", "log_ret_6", "log_ret_24", "atr_pct_14",
+    "ema_ratio_20_50", "dist_ema_200", "bb_z", "bb_width",
+    "rsi_14", "adx_14", "vol_z_20",
+)
 
-    assert tuple(FEATURE_COLS) == LEGACY_FEATURES
+
+def _engine_compute_features(df: pd.DataFrame) -> pd.DataFrame:
+    high, low, close = df["high"], df["low"], df["close"]
+    prev_close = close.shift(1)
+    tr = pd.concat(
+        [high - low, (high - prev_close).abs(), (low - prev_close).abs()], axis=1
+    ).max(axis=1)
+    df["atr_14"] = tr.rolling(14).mean().fillna(0.0)
+    df["ema_200"] = close.ewm(span=200, adjust=False).mean()
+    df["ema_20"] = close.ewm(span=20, adjust=False).mean()
+    df["ema_50"] = close.ewm(span=50, adjust=False).mean()
+    df["log_ret_1"] = np.log(close / close.shift(1)).fillna(0.0)
+    df["log_ret_6"] = np.log(close / close.shift(6)).fillna(0.0)
+    df["log_ret_24"] = np.log(close / close.shift(24)).fillna(0.0)
+    df["atr_pct_14"] = (df["atr_14"] / close).fillna(0.0)
+    df["ema_ratio_20_50"] = ((df["ema_20"] / df["ema_50"]) - 1.0).fillna(0.0)
+    df["dist_ema_200"] = ((close / df["ema_200"]) - 1.0).fillna(0.0)
+    sma20 = close.rolling(20).mean()
+    std20 = close.rolling(20).std(ddof=1)
+    df["bb_z"] = ((close - sma20) / std20).fillna(0.0)
+    df["bb_width"] = ((4 * std20) / sma20).fillna(0.0)
+    delta = close.diff()
+    gain = delta.clip(lower=0)
+    loss = -delta.clip(upper=0)
+    rs = gain.rolling(14).mean() / loss.rolling(14).mean().replace(0, np.nan)
+    df["rsi_14"] = ((100 - (100 / (1 + rs))) / 100.0).fillna(0.5)
+    up_move = high.diff()
+    down_move = -low.diff()
+    plus_dm = np.where((up_move > down_move) & (up_move > 0), up_move, 0.0)
+    minus_dm = np.where((down_move > up_move) & (down_move > 0), down_move, 0.0)
+    tr_14 = tr.rolling(14).sum().replace(0, np.nan)
+    plus_di = 100 * pd.Series(plus_dm).rolling(14).sum() / tr_14
+    minus_di = 100 * pd.Series(minus_dm).rolling(14).sum() / tr_14
+    dx = (
+        (plus_di - minus_di).abs() / (plus_di + minus_di).replace(0, np.nan) * 100
+    ).fillna(0.0)
+    df["adx_14"] = (dx.rolling(14).mean() / 100.0).fillna(0.0)
+    vol_mean = df["base_volume"].rolling(20).mean()
+    vol_std = df["base_volume"].rolling(20).std(ddof=1)
+    df["vol_z_20"] = ((df["base_volume"] - vol_mean) / vol_std).fillna(0.0)
+    return df
+
+
+def test_the_legacy_feature_set_reproduces_the_shadow_engine_exactly() -> None:
+    assert _ENGINE_FEATURE_COLS == LEGACY_FEATURES
     frame = _ohlcv_frame()
-    theirs = LiveShadowEngine.compute_features(frame.copy())
+    theirs = _engine_compute_features(frame.copy())
     ours = compute_legacy_features(frame.copy())
     for name in LEGACY_FEATURES:
         assert np.array_equal(ours[name].to_numpy(), theirs[name].to_numpy()), name

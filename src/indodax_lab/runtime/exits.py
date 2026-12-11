@@ -1,7 +1,7 @@
 """C02 trailing/breakeven exit state machine (RP-02).
 
-Exit semantics mirror the shadow engine's C02 position monitoring
-(``paper/live_shadow_engine.py`` ``check_open_positions``), reused here as a
+Exit semantics mirror the retired shadow engine's C02 position monitoring
+(``check_open_positions``, removed 2026-12-11), reused here as a
 pure, persistible state machine:
 
 - Trailing stop: ``stop_loss = max(stop_loss, highest_price - 2.0 * entry_atr)``

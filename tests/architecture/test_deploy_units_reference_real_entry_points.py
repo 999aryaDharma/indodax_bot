@@ -1,10 +1,10 @@
 """Every systemd unit must start a module that exists and can be run with `python -m`.
 
-One unit is known to be stale (its entry point was never written to match). It is
-listed explicitly so the gap stays visible and a new broken unit fails the build.
+Stale units are listed explicitly so the gap stays visible and a new broken unit fails the build.
 The bare-metal `lab-collector`, `lab-shadow` and `lab-worker` units were deleted on 2026-12-10:
 never installed, superseded by the Docker stacks in deploy/phase1 (the shadow feed runs in
-docker-compose.shadow.yml).
+docker-compose.shadow.yml). The legacy `ibs.service` (flat bot, src/main.py) was deleted with the
+bot on 2026-12-11, so no unit is known stale today.
 """
 
 from __future__ import annotations
@@ -14,9 +14,7 @@ import re
 from pathlib import Path
 
 DEPLOY = Path(__file__).resolve().parents[2] / "deploy"
-KNOWN_STALE = {
-    "ibs.service": "legacy flat bot (src/main.py), decommissioned after runtime parity",
-}
+KNOWN_STALE: dict[str, str] = {}
 
 
 def _exec_module(unit: Path) -> str | None:

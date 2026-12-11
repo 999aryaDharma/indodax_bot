@@ -21,7 +21,6 @@ from types import SimpleNamespace
 from indodax_lab.api.services.incidents import Condition, IncidentStore
 from indodax_lab.evaluation import qualification_producers as qp
 from indodax_lab.paper.promotion import check_qualification_decision
-from indodax_lab.paper.shadow_store import ShadowStateStore
 
 NOW = datetime(2026, 9, 21, 12, 0, 0, tzinfo=UTC)
 
@@ -177,41 +176,6 @@ def test_forward_window_stats_no_timestamps_is_unavailable():
         del trades[0][key]
     out = qp.forward_window_stats("cand-A", trades)
     assert out["status"] == "UNAVAILABLE"
-
-
-def test_load_forward_trades_missing_checkpoint_is_unavailable(tmp_path):
-    out = qp.load_forward_trades(tmp_path / "shadow.sqlite3", "cand-A")
-    assert out["status"] == "UNAVAILABLE"
-    assert "checkpoint" in out["reason"].lower()
-
-
-def test_load_forward_trades_filters_candidate(tmp_path):
-    path = tmp_path / "shadow.sqlite3"
-    ShadowStateStore(path).save_checkpoint(
-        {
-            "closed_trades": [
-                {
-                    "trade_id": "t1",
-                    "strategy_id": "cand-A",
-                    "pair": "btc_idr",
-                    "buy_fee": 3000.0,
-                    "sell_fee": 3030.0,
-                },
-                {
-                    "trade_id": "t2",
-                    "strategy_id": "cand-B",
-                    "pair": "eth_idr",
-                    "buy_fee": 100.0,
-                    "sell_fee": 100.0,
-                },
-            ]
-        },
-        event_id="e1",
-        event_type="PAPER_EXIT",
-    )
-    out = qp.load_forward_trades(path, "cand-A")
-    assert out["status"] == "AVAILABLE"
-    assert [t["trade_id"] for t in out["trades"]] == ["t1"]
 
 
 def test_evidence_wiring_blocks_hidden_unresolved_incident(tmp_path):

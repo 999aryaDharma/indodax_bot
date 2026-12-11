@@ -41,8 +41,6 @@ jobs:
         run: ruff check src tests --select=E9,F63,F7,F82
       - name: Strict lint new safety boundaries
         run: |
-          ruff check src/indodax_lab/paper/shadow_store.py
-          ruff check tests/unit/lab/paper/test_shadow_store.py
           ruff check tests/unit/lab/backtest/test_indodax_cost_boundaries.py
           ruff check src/indodax_lab/execution
           ruff check tests/unit/lab/execution
@@ -65,10 +63,10 @@ jobs:
           ruff check tests/integration/lab/test_portfolio_history.py
           # A5: subsystems that reached zero lint debt (2026-10-07) stay strict.
           ruff check src/indodax_lab/contracts src/indodax_lab/data src/indodax_lab/market
-          ruff check src/indodax_lab/mcp src/indodax_lab/observability src/indodax_lab/pipelines
+          ruff check src/indodax_lab/mcp src/indodax_lab/pipelines
           ruff check src/indodax_lab/portfolio src/indodax_lab/security src/indodax_lab/universe
           ruff check tests/unit/lab/api tests/unit/lab/data tests/unit/lab/market
-          ruff check tests/unit/lab/observability tests/unit/lab/portfolio tests/unit/lab/reporting
+          ruff check tests/unit/lab/portfolio tests/unit/lab/reporting
           ruff check tests/unit/lab/research tests/unit/lab/security tests/unit/lab/universe
           ruff check tests/property
 

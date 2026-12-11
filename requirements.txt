@@ -1,23 +1,9 @@
 # ==============================================================================
-# IndoBot Signal (IBS) — Requirements
-# Python 3.9+
+# Indodax Research Lab — core requirements (shared by every runtime)
+# The legacy IBS flat bot and its deps (python-telegram-bot, APScheduler,
+# pandas-ta-classic, python-dotenv, pytz) were removed on 2026-12-11.
 # ==============================================================================
 
 # --- Core HTTP & Data ---
 requests==2.33.0
 pandas>=2.2.0,<3
-
-# --- Technical Analysis (pure Python, zero C-dependency) ---
-pandas-ta-classic>=0.8.32,<0.9
-
-# --- Telegram Integration (async, v21+ supports Python 3.13) ---
-python-telegram-bot>=21.0
-
-# --- Scheduler (in-process, menjaga state antar job) ---
-APScheduler==3.10.4
-
-# --- Configuration ---
-python-dotenv==1.2.2
-
-# --- Utilities ---
-pytz==2024.1

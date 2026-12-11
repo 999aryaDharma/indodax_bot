@@ -38,7 +38,7 @@ Legend: **Component** = code + tests exist and pass. **Wired** = something start
 | Ops: host profiles, snapshot restore, retention (OPS-01…03) | yes (libraries and scripts) | `deploy/` units are stale (see above); no host has them installed | none |
 | CI/security/release evidence (PM-06) | **PLANNED**, not done | n/a | n/a |
 | Reporting and Telegram status (REPORT-01/02) | yes: read-only reporter | no sender process; my approval bridge is separate | none |
-| Legacy flat bot (`src/main.py`, `ibs.service`) | n/a | this is the only thing in the repo that was ever a live signal bot; docs plan to decommission it after parity | none |
+| Legacy flat bot (`src/main.py`, `ibs.service`) | **removed 2026-12-11** (owner decision) | deleted with its tests, `run_shadow_bot.py` and the old `LiveShadowEngine` | none |
 
 ## Manifest hygiene
 
