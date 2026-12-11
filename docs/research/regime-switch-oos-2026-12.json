@@ -1,0 +1,201 @@
+{
+ "preregistration": "docs/research/regime-switch-oos-2026-12.md",
+ "oos": {},
+ "verdict": "NOT_RUN:EXTERNAL_DATA_NOT_FETCHED",
+ "indodax_in_sample_reference": {
+  "window": [
+   "2021-09-07",
+   "2026-12-08"
+  ],
+  "days": 1919,
+  "missing_days": 0,
+  "ensemble": {
+   "turnover": 45.79883279406494,
+   "trades": 165,
+   "sharpe": 0.7482879963724242,
+   "total_return": 1.2251514269506072,
+   "max_drawdown": 0.25133200628517527,
+   "trades_per_year": 31.405028660760813
+  },
+  "ensemble_2x_cost": {
+   "turnover": 45.80226272446643,
+   "trades": 162,
+   "sharpe": 0.6335071009971922,
+   "total_return": 0.9237905649912292,
+   "max_drawdown": 0.28508503465506696
+  },
+  "buy_and_hold": {
+   "sharpe": 0.29469724623714894,
+   "total_return": 0.15481627289678457,
+   "max_drawdown": 0.7383612050950603
+  },
+  "blocks": [
+   {
+    "block": "start-2022",
+    "ensemble_sharpe": -0.3593701390482151,
+    "buy_hold_sharpe": -1.094972320848544,
+    "ensemble_better": true
+   },
+   {
+    "block": "2023-2024",
+    "ensemble_sharpe": 1.6788758760823546,
+    "buy_hold_sharpe": 2.2211175423092735,
+    "ensemble_better": false
+   },
+   {
+    "block": "2025-2026",
+    "ensemble_sharpe": -0.163604039001245,
+    "buy_hold_sharpe": -0.5006380185753802,
+    "ensemble_better": true
+   }
+  ],
+  "random_timing": {
+   "draws": 1000,
+   "share_of_draws_beaten": 0.921,
+   "random_median_sharpe": 0.22512023461077185
+  },
+  "settings": {
+   "ema100_adx0.00": {
+    "turnover": 58.70073324257856,
+    "trades": 73,
+    "sharpe": 0.7688500494098598,
+    "total_return": 1.513040474240241,
+    "max_drawdown": 0.3225582458192441
+   },
+   "ema100_adx0.10": {
+    "turnover": 58.70073324257856,
+    "trades": 73,
+    "sharpe": 0.7688500494098598,
+    "total_return": 1.513040474240241,
+    "max_drawdown": 0.3225582458192441
+   },
+   "ema100_adx0.20": {
+    "turnover": 67.27963529936494,
+    "trades": 82,
+    "sharpe": 0.7739463016599755,
+    "total_return": 1.3556429082010126,
+    "max_drawdown": 0.29873016982945144
+   },
+   "ema100_adx0.25": {
+    "turnover": 46.930735380085984,
+    "trades": 60,
+    "sharpe": 0.8035223293080298,
+    "total_return": 1.2158798736137042,
+    "max_drawdown": 0.31708273442668367
+   },
+   "ema150_adx0.00": {
+    "turnover": 56.36659125739087,
+    "trades": 74,
+    "sharpe": 0.6945185130862981,
+    "total_return": 1.2798116274199494,
+    "max_drawdown": 0.31932901891521237
+   },
+   "ema150_adx0.10": {
+    "turnover": 56.36659125739087,
+    "trades": 74,
+    "sharpe": 0.6945185130862981,
+    "total_return": 1.2798116274199494,
+    "max_drawdown": 0.31932901891521237
+   },
+   "ema150_adx0.20": {
+    "turnover": 65.30047602568644,
+    "trades": 81,
+    "sharpe": 0.7477340522691827,
+    "total_return": 1.3088045384450107,
+    "max_drawdown": 0.3549327471499588
+   },
+   "ema150_adx0.25": {
+    "turnover": 56.06892276951019,
+    "trades": 70,
+    "sharpe": 0.6959659607720259,
+    "total_return": 0.9964308392123276,
+    "max_drawdown": 0.390174394728247
+   },
+   "ema200_adx0.00": {
+    "turnover": 51.58748565045124,
+    "trades": 68,
+    "sharpe": 0.5068063417089883,
+    "total_return": 0.7368667457629634,
+    "max_drawdown": 0.3426962082819037
+   },
+   "ema200_adx0.10": {
+    "turnover": 51.58748565045124,
+    "trades": 68,
+    "sharpe": 0.5068063417089883,
+    "total_return": 0.7368667457629634,
+    "max_drawdown": 0.3426962082819037
+   },
+   "ema200_adx0.20": {
+    "turnover": 70.31870582207512,
+    "trades": 91,
+    "sharpe": 0.5648976915356305,
+    "total_return": 0.8263767484236642,
+    "max_drawdown": 0.3348501578298434
+   },
+   "ema200_adx0.25": {
+    "turnover": 59.72345999246758,
+    "trades": 74,
+    "sharpe": 0.5754265637038999,
+    "total_return": 0.7545286042360233,
+    "max_drawdown": 0.31141628417740297
+   },
+   "ema250_adx0.00": {
+    "turnover": 50.96871101695427,
+    "trades": 71,
+    "sharpe": 0.48883966160898384,
+    "total_return": 0.677403697652696,
+    "max_drawdown": 0.44623299380195114
+   },
+   "ema250_adx0.10": {
+    "turnover": 50.96871101695427,
+    "trades": 71,
+    "sharpe": 0.48883966160898384,
+    "total_return": 0.677403697652696,
+    "max_drawdown": 0.44623299380195114
+   },
+   "ema250_adx0.20": {
+    "turnover": 71.54483495873043,
+    "trades": 93,
+    "sharpe": 0.5310382299998135,
+    "total_return": 0.7276430709941626,
+    "max_drawdown": 0.3657841200478468
+   },
+   "ema250_adx0.25": {
+    "turnover": 63.12788770260457,
+    "trades": 84,
+    "sharpe": 0.5465901317074299,
+    "total_return": 0.6854516999963942,
+    "max_drawdown": 0.317108172929925
+   }
+  },
+  "settings_positive_share": 1.0,
+  "selection": {
+   "trials_counted": 34,
+   "deflated_sharpe": {
+    "status": "ESTIMATED",
+    "probability": 0.8784806610971989,
+    "positive": true,
+    "sharpe_per_period": 0.039167183828842586,
+    "sharpe_variance_source": "cross_trial:17"
+   },
+   "pbo": {
+    "status": "ESTIMATED",
+    "value": 0.45454545454545453
+   }
+  },
+  "turnover_hurdle": {
+   "round_trips_per_year": 4.358526231900005,
+   "hurdle_per_year": 0.027545885785608033,
+   "plausible_gross_edge_per_year": 0.1,
+   "verdict": "OK"
+  },
+  "criteria": {
+   "1_block_sharpe": true,
+   "2_drawdown": true,
+   "3_random_timing": true,
+   "4_settings_positive": true,
+   "5_deflated_sharpe": true
+  },
+  "verdict": "PASS"
+ }
+}
