@@ -33,7 +33,7 @@ Direct consumers: DATA-06
 
 ## Unlocks
 
-DATA-06
+DATA-06, SCOUT-01
 
 ## Required Reading
 

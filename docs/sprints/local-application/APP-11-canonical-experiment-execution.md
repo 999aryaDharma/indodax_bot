@@ -22,7 +22,7 @@ Prior experiment execution relied on stub event sources, empty trials, or hardco
 
 ## Unlocks
 
-APP-12
+APP-12, C13-01, MVP-01
 
 ## Required Reading
 

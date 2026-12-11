@@ -8,7 +8,7 @@ Central catalog/config, manifest/status/index, SQLite migrations, CI/pyproject, 
 
 ## Computed initial queue
 
-APP-12. Verify external gates and shared-file ownership before claim.
+None. Verify external gates and shared-file ownership before claim.
 
 ## Wave 0
 
@@ -59,6 +59,7 @@ APP-12. Verify external gates and shared-file ownership before claim.
 - DATA-06 — Provider-derived reproducible snapshot [DONE; CORE]
 - SIM-01 — Conservative execution simulator [DONE; CORE]
 - API-01 — Production service-derived read models [DONE; CORE]
+- SCOUT-01 — Altcoin scout watchlist [REVIEW; CORE]
 
 ## Wave 7
 
@@ -115,6 +116,7 @@ APP-12. Verify external gates and shared-file ownership before claim.
 - S08-01 — Passive mean reversion [DONE; EXPERIMENTAL]
 - S09-01 — Research tail-risk gate and breach history [DONE; EXTENSION]
 - RW2-01 — Durable versioned strategy registry [DONE; CORE]
+- C14-01 — Daily trend ensemble [REVIEW; CORE]
 
 ## Wave 12
 
@@ -180,6 +182,7 @@ APP-12. Verify external gates and shared-file ownership before claim.
 - SHADOW-03 — Champion replacement gate [DONE; CORE]
 - QA-01 — Wave 1 tournament checkpoint [DONE; CORE]
 - RP-02 — Shared candidate feature and exit evaluation [DONE; CORE]
+- AUD-05 — Audit 2026-12 research entry gates and vol-target sizing [REVIEW; CORE]
 
 ## Wave 23
 
@@ -220,6 +223,7 @@ APP-12. Verify external gates and shared-file ownership before claim.
 
 - RW5-02 — Tournament cohorts leaderboard and qualification [DONE; CORE]
 - PM-07 — Reviewed account portfolio adoption [DONE; CORE]
+- MCP-01 — QuantOps MCP stdio transport [REVIEW; CORE]
 
 ## Wave 28
 
@@ -244,11 +248,14 @@ APP-12. Verify external gates and shared-file ownership before claim.
 - APP-02 — Active Research read pages [DONE; CORE]
 - APP-04 — Isolated local stack and shell integration [DONE; CORE]
 - APP-10 — Guarded command authority [DONE; CORE]
+- PM-10 — Live trading with manual approval [REVIEW; CORE]
 
 ## Wave 32
 
 - PM-06 — CI security and operational release evidence [PLANNED; CORE]
 - APP-01 — Research catalog and durable pipeline API [DONE; CORE]
+- AUD-01 — Audit 2026-12 money-path fixes [REVIEW; CORE]
+- AUD-04 — Audit 2026-12 operator flows in the console [REVIEW; CORE]
 
 ## Wave 33
 
@@ -266,4 +273,17 @@ APP-12. Verify external gates and shared-file ownership before claim.
 
 ## Wave 36
 
-- APP-12 — Durable experiment API and UI [READY; CORE]
+- APP-12 — Durable experiment API and UI [DONE; CORE]
+- C13-01 — Regime trend hold [REVIEW; CORE]
+- MVP-01 — Research to forward shadow on real data [REVIEW; CORE]
+
+## Wave 37
+
+- APP-13 — Research lifecycle adapters and UI [DONE; CORE]
+- MVP-02 — Sized shared kernel and Production backup [REVIEW; CORE]
+- MKT-01 — Shared market feed journal [REVIEW; CORE]
+
+## Wave 38
+
+- AUD-02 — Audit 2026-12 forward evidence and ops [REVIEW; CORE]
+- AUD-03 — Audit 2026-12 judge next-bar-open and selection statistics [REVIEW; CORE]

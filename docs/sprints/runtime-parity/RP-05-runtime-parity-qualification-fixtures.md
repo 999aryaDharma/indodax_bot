@@ -59,7 +59,7 @@ Purpose: Runtime parity qualification fixtures. Gap: Evidence of shared decision
 
 ## Unlocks
 
-RW5-01, PM-06
+RW5-01, PM-06, MVP-02
 
 ## Required Reading
 

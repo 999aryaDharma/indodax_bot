@@ -60,6 +60,7 @@ CORE is initial paper/research scope; EXTENSION/EXPERIMENTAL require owner activ
 - [DATA-05 — Reliable forward market collection](market-data\DATA-05-reliable-forward-market-collection.md) — CORE; Collector mempertahankan bukti sequence gap dan reconnect tanpa menganggap event hilang sebagai normal.
 - [DATA-06 — Provider-derived reproducible snapshot](market-data\DATA-06-provider-derived-reproducible-snapshot.md) — CORE; Pipeline offline benar-benar menghubungkan wire sampai final snapshot melalui artifact yang diverifikasi.
 - [DATA-07 — Selectable public collection and coverage workflow](market-data\DATA-07-selectable-public-collection-and-coverage-workflow.md) — CORE; Selectable public collection and coverage workflow
+- [MKT-01 — Shared market feed journal](market-data\MKT-01-shared-market-feed-journal.md) — CORE; Smallest slice of the Shared Market Runtime: one feed owner journals closed bars and Research consumers read by cursor.
 
 ## microstructure
 
@@ -86,6 +87,7 @@ CORE is initial paper/research scope; EXTENSION/EXPERIMENTAL require owner activ
 - [OPS-01 — Host profiles and service lifecycle](operations\OPS-01-host-profiles-and-service-lifecycle.md) — CORE; Production Main and Research Runtime dapat dikelola sebagai service terpisah pada ASUS dengan resource headroom Production terukur; ML/DL training dan tuning berjalan pada profil Lenovo terukur.
 - [OPS-02 — Snapshot transfer and restore](operations\OPS-02-snapshot-transfer-and-restore.md) — CORE; Dataset antar-host ditransfer dan dipulihkan melalui staging yang diverifikasi.
 - [OPS-03 — Storage retention and integrity maintenance](operations\OPS-03-storage-retention-and-integrity-maintenance.md) — CORE; Cleanup hanya menghapus artifact tidak direferensikan setelah retention dan dry-run audit.
+- [AUD-02 — Audit 2026-12 forward evidence and ops](operations\AUD-02-audit-2026-12-forward-evidence-and-ops.md) — CORE; Forward shadow evidence is priced, dated and attributed honestly, and the homelab ops jobs that protect it actually run.
 
 ## orchestration
 
@@ -103,6 +105,7 @@ CORE is initial paper/research scope; EXTENSION/EXPERIMENTAL require owner activ
 - [SHADOW-01 — Auditable forward paper decisions](shadow\SHADOW-01-auditable-forward-paper-decisions.md) — CORE; Forecast forward dan keputusan risiko tersimpan sebelum outcome tanpa callback selection bias.
 - [SHADOW-02 — Shared capital reconciliation](shadow\SHADOW-02-shared-capital-reconciliation.md) — CORE; Satu ledger bersama Rp500k menyelesaikan konflik kas dan restart secara konsisten.
 - [SHADOW-03 — Champion replacement gate](shadow\SHADOW-03-champion-replacement-gate.md) — CORE; Challenger menggantikan champion hanya setelah historical dan forward evidence cukup.
+- [MVP-01 — Research to forward shadow on real data](shadow\MVP-01-research-to-forward-shadow.md) — CORE; The owner's candidates go from real candles to forward shadow agents that receive the same causal context as replay.
 
 ## simulation
 
@@ -112,6 +115,7 @@ CORE is initial paper/research scope; EXTENSION/EXPERIMENTAL require owner activ
 - [SIM-02 — Portfolio risk and circuit breakers](simulation\SIM-02-portfolio-risk-and-circuit-breakers.md) — CORE; Sizing menghormati modal bersama, exposure dan batas rugi sebelum order dibuat.
 - [SIM-03 — Deterministic replay judge](simulation\SIM-03-deterministic-replay-judge.md) — CORE; Replay market memproduksi fill, posting dan equity identik pada input identik.
 - [SIM-04 — Net-cost risk and capacity metrics](simulation\SIM-04-net-cost-risk-and-capacity-metrics.md) — CORE; Report menghitung performa dari ledger dan menunjukkan batas data serta kapasitas.
+- [AUD-03 — Audit 2026-12 judge next-bar-open and selection statistics](simulation\AUD-03-audit-2026-12-judge-next-bar-open.md) — CORE; Workbench replays fill when the strategy spec says (next bar open), fees follow the schedule valid on the fill date, and research reports count trials with DSR/PBO.
 
 ## strategies
 
@@ -137,10 +141,13 @@ CORE is initial paper/research scope; EXTENSION/EXPERIMENTAL require owner activ
 - [S08-01 — Passive mean reversion](strategies\S08-01-passive-mean-reversion.md) — EXPERIMENTAL; Kandidat S08 menghasilkan intent yang dapat dibandingkan dengan baseline pada judge yang sama.
 - [S09-01 — Research tail-risk gate and breach history](strategies\S09-01-tail-risk-abstention.md) — EXTENSION; Integrate a Research-only tail-risk gate through the existing risk authority; preserve breach periods and keep eligible exits available.
 - [STRAT-01 — Declarative strategy protocol](strategies\STRAT-01-declarative-strategy-protocol.md) — CORE; Strategi terdaftar hanya menghasilkan intent dan tidak memiliki otoritas fill atau ledger.
+- [C13-01 — Regime trend hold](strategies\C13-01-regime-trend-hold.md) — CORE; C13 holds while the causal daily regime is bull and is in cash otherwise.
+- [C14-01 — Daily trend ensemble](strategies\C14-01-daily-trend-ensemble.md) — CORE; C14: pre-registered Donchian trend ensemble (10/20/40/80 complete UTC days) with turnover control.
 
 ## universe
 
 - [UNIV-01 — Point-in-time investable universe](universe\UNIV-01-point-in-time-investable-universe.md) — CORE; Universe pada tanggal tertentu memakai hanya listing, cap dan likuiditas yang tersedia saat itu.
+- [SCOUT-01 — Altcoin scout watchlist](universe\SCOUT-01-altcoin-scout-watchlist.md) — CORE; A daily, immutable scout report that screens Indodax small caps (policy scout_v2) and scores its past picks forward against BTC.
 
 ## verification
 
@@ -160,6 +167,7 @@ CORE is initial paper/research scope; EXTENSION/EXPERIMENTAL require owner activ
 - [RP-03 — Shared portfolio sizing and risk semantics](runtime-parity\RP-03-shared-portfolio-sizing-and-risk-semantics.md) — CORE; Deterministic allocation preserving lineage, costs, exits and order semantics.
 - [RP-04 — Canonical feed and environment runtime adapters](runtime-parity\RP-04-canonical-feed-and-environment-runtime-adapters.md) — CORE; One production-shaped core with simulated adapters and credential-free research wiring.
 - [RP-05 — Runtime parity qualification fixtures](runtime-parity\RP-05-runtime-parity-qualification-fixtures.md) — CORE; Evidence of shared decisions, risk, OMS and accounting before tournament qualification.
+- [MVP-02 — Sized shared kernel and Production backup](runtime-parity\MVP-02-sized-kernel-and-production-backup.md) — CORE; Experiments and forward shadow agents size, settle and exit positions like a real portfolio; Production state has a verified daily backup.
 
 ## research-workbench
 
@@ -178,6 +186,8 @@ CORE is initial paper/research scope; EXTENSION/EXPERIMENTAL require owner activ
 - [RW8-01 — Research read models and dashboard navigation](research-workbench\RW8-01-research-read-models-and-dashboard-navigation.md) — CORE; Service-derived views with provenance and explicit qualification state.
 - [RW8-02 — Workbench form and graph editors](research-workbench\RW8-02-workbench-form-and-graph-editors.md) — CORE; Synchronized form/visual editing of one backend-validated pipeline draft.
 - [RW9-01 — Promotion request and production export bridge](research-workbench\RW9-01-promotion-request-and-production-export-bridge.md) — CORE; Immutable export and governed request only; production owns release approval.
+- [MCP-01 — QuantOps MCP stdio transport](research-workbench\MCP-01-quantops-mcp-stdio-transport.md) — CORE; An MCP client can call the existing allowlisted QuantOps read tools over stdio.
+- [AUD-05 — Audit 2026-12 research entry gates and vol-target sizing](research-workbench\AUD-05-audit-2026-12-entry-gates-and-vol-target.md) — CORE; Research pipelines can veto costly or crowded entries and size by volatility target, without touching Production sizing.
 
 ## production-main
 
@@ -202,6 +212,9 @@ CORE is initial paper/research scope; EXTENSION/EXPERIMENTAL require owner activ
 - [API-07 — Tailscale-authenticated Production read composition](production-main\API-07-tailscale-authenticated-production-read-composition.md) — CORE; Authenticate allow-listed Tailscale operators and compose the real Indodax view-only provider for Production reads.
 - [UI-09 — Same-origin Production API access](production-main\UI-09-same-origin-production-api.md) — CORE; Route Production dashboard requests through same-origin /api/v1 and configure a local Vite development proxy.
 - [API-08 — Production operational read composition](production-main\API-08-operational-read-composition.md) — CORE; Inject Production-owned operational readers without granting trading authority.
+- [PM-10 — Live trading with manual approval](production-main\PM-10-live-trading-with-manual-approval.md) — CORE; A Production process that turns closed bars into owner-approved real orders and books their fills, with exits armed from real fills.
+- [AUD-01 — Audit 2026-12 money-path fixes](production-main\AUD-01-audit-2026-12-money-path-fixes.md) — CORE; The live trader's exit and UNKNOWN paths cannot lose money through replay, a single uncertain order or a misread venue error.
+- [AUD-04 — Audit 2026-12 operator flows in the console](production-main\AUD-04-audit-2026-12-operator-flows.md) — CORE; The owner can see what became of each approval and always reach Halt, with copy that matches what the trader does.
 
 ## local-application
 
@@ -217,3 +230,4 @@ CORE is initial paper/research scope; EXTENSION/EXPERIMENTAL require owner activ
 - [APP-10 — Guarded command authority](local-application\APP-10-guarded-command-authority.md) — CORE; Fail closed on missing malformed command authority in approved sandbox tests only.
 - [APP-11 — Canonical experiment execution and causal regime runtime](local-application\APP-11-canonical-experiment-execution.md) — CORE; Execute canonical backtest experiments from verified dataset candles and dependency bytes through ExperimentService and CandidateRuntime, with causal C07 regime contract and missing-regime abstention.
 - [APP-12 — Durable experiment API and UI](local-application\APP-12-durable-experiment-api-and-ui.md) — CORE; Expose durable ExperimentService lifecycle, validation, execution, results, order traces, and downloads to HTTP API and frontend UI without memory-only stubs.
+- [APP-13 — Research lifecycle adapters and UI](local-application\APP-13-research-lifecycle-adapters.md) — CORE; Wire durable domain owners (CandidateRegistry, AgentFactory, TournamentService, PortfolioShadowService, PromotionService) to HTTP API and frontend read/action pages without memory-only stubs, fake qualification, or live authority.

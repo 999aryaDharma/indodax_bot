@@ -2,6 +2,18 @@
 
 Date: 2026-10-02. Method: `docs/sprints/sprint-manifest.json` (the status authority) was read mechanically (148 sprints), every file a sprint names was checked for existence, the full test suites were run (backend 2494 passed / 6 skipped, frontend 305 passed / 32 skipped), entry points and service units were searched for what actually *runs*, and the research API was driven end to end on a seeded temporary root. Nothing was read from `.env`, no order was placed, and `asus-server` was not touched.
 
+> **Correction 2026-12-10 (audit, read-only ASUS inspection).** Several "not built / not running"
+> statements below are no longer true; they are kept as the 2026-10-02 record. Now true:
+> the Production agent runtime exists (`runtimes/production/{live,trader}.py`, sprint PM-10,
+> status REVIEW, no independent merge review) and composes closed bar → candidate → Risk Policy
+> sizing → proposal → owner approval → `TradingPipeline` → Indodax venue → ledger/OMS/reconciliation.
+> It is deployed on ASUS (`deploy/phase1/docker-compose.trading.yml`) in MANUAL_APPROVAL and was in
+> RECOVERY (never resumed) from 2026-12-07 at the audit. The L2 shadow feed runs on ASUS
+> (`docker-compose.shadow.yml`, 26 agents) with 1 closed forward trade fleet-wide. The bare-metal
+> `deploy/lab-*.service` units were deleted 2026-12-10 (superseded by `deploy/phase1`). None of
+> this is "production ready": no candidate has shown an edge after fees, G3 is not met, the venue
+> facts (J4) are unproven and the trader is in RECOVERY.
+
 ## Verdict in one paragraph
 
 The **libraries are real and tested**: the manifest's 145 DONE sprints are backed by code and passing tests. What does **not** exist is the long-running system that wires them together. There is no process that runs strategy agents against a live feed, turns signals into approval proposals, and (after approval) sends orders through the Production pipeline. So "feature X works" is true as a tested component, but the end-to-end behaviours the owner described (24/7 agents, Telegram approval of a real signal, live shadow wallets, a live tournament) are **not running anywhere**. Research on historical data does run end to end.

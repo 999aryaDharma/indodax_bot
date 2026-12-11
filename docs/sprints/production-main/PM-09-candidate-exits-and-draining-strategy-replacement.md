@@ -27,7 +27,7 @@ Candidate exit semantics are owned by RP-02; OMS and fill recovery exist. This t
 
 ## Unlocks
 
-PM-06, API-04, APP-10
+PM-06, API-04, APP-10, PM-10
 
 ## Required Reading
 

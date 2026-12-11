@@ -2,6 +2,13 @@
 
 Classification: FACT / CURRENT IMPLEMENTATION. Baseline `fc0b4eb4bd57ae9fd5d9edac4237645fba72aed4`, 2026-09-21. Inspection of tracked source, configuration, deployment files and test definitions; not a fresh product test run or host audit. [Source inventory](SOURCE-INVENTORY.md) enumerates files and symbols. Binary model artifacts were not deserialized. No private account or live dataset was accessed.
 
+> **Correction 2026-12-10 (audit).** This page is the 2026-09-21 baseline. Since then a
+> Production agent runtime was built and deployed (`runtimes/production/{live,trader}.py`, PM-10,
+> REVIEW; on ASUS in MANUAL_APPROVAL, RECOVERY since 2026-12-07 at the audit), the L2 shadow
+> feed runs on ASUS, and the `deploy/lab-*.service` units were removed in favour of
+> `deploy/phase1`. Rows below that say a runtime or service does not exist describe the baseline,
+> not today. Sprint status: `docs/sprints/sprint-manifest.json`.
+
 ## Subsystem map
 
 Paths below are repository-relative. IMPLEMENTED applies only to the described primitive.

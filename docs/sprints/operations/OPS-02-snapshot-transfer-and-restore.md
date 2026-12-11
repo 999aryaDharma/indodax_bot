@@ -33,7 +33,7 @@ Direct consumers: OPS-03, QA-02
 
 ## Unlocks
 
-OPS-03, QA-02
+OPS-03, QA-02, MVP-02
 
 ## Required Reading
 

@@ -25,7 +25,7 @@ Reuse existing pages.tsx, route.tsx, typed client, Kumo and Geist. Read Impeccab
 
 ## Unlocks
 
-PM-06
+PM-06, AUD-04
 
 ## Required Reading
 

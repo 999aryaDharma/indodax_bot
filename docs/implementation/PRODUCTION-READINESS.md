@@ -2,6 +2,16 @@
 
 Date: 2026-10-02. This is the single place that says what "ready for production" means here and how far the project is. It is not a sign-off: the manifest remains the status authority and AGENTS.md requires independent review.
 
+> **Correction 2026-12-10 (audit).** The ladder table below is the 2026-10-02 view. Facts the
+> audit proved different: L2 runs on ASUS (shadow feed, 26 agents, 1 closed forward trade, G3 not
+> met); the Production agent runtime (L3/L4 row "not started") is built (PM-10, REVIEW, no
+> independent merge review) and deployed in MANUAL_APPROVAL under owner override, in RECOVERY
+> since 2026-12-07 at the audit; the Production backup job runs daily. The Production baseline
+> excludes the owner's own holdings; the bot's pool follows Risk Policy v1. Still true: not
+> production ready: no strategy has shown an edge after fees, G3 (90 days AND 100 trades) is not
+> met, the venue facts (J4) are unproven without a real minimum trade, and the trader is in
+> RECOVERY.
+
 ## Why there is no single "ready"
 
 Production Main trades real money. The frozen rules (`docs/production/FROZEN-SYSTEMS.md`) require, before any real order, a candidate with at least 90 days of forward evidence and 100 closed trades with clean operations (G0–G7), an independently reviewed release, a durable ledger/command/audit path and an owner decision. None of that can be produced by writing code in a session. So readiness is staged:

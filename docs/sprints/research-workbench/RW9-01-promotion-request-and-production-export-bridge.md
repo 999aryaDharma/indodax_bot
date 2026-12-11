@@ -60,7 +60,7 @@ Purpose: Promotion request and production export bridge. Gap: Immutable export a
 
 ## Unlocks
 
-RW7-02
+RW7-02, PM-10
 
 ## Required Reading
 

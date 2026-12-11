@@ -59,7 +59,7 @@ Purpose: Isolated durable forward-shadow agents. Gap: Candidate-bound isolated a
 
 ## Unlocks
 
-RW5-02, RW6-01, PM-06
+RW5-02, RW6-01, PM-06, MVP-01
 
 ## Required Reading
 

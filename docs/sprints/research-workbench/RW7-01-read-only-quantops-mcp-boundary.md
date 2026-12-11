@@ -61,7 +61,7 @@ Purpose: Read-only QuantOps MCP boundary. Gap: Allowlisted read-only discovery o
 
 ## Unlocks
 
-RW7-02
+RW7-02, MCP-01
 
 ## Required Reading
 

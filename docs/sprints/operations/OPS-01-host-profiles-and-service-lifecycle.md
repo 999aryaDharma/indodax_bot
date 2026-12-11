@@ -33,7 +33,7 @@ Direct consumers: QA-03
 
 ## Unlocks
 
-QA-03, PM-06
+QA-03, PM-06, AUD-02
 
 ## Required Reading
 

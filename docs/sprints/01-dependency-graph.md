@@ -149,6 +149,20 @@ Full edge list; prerequisite → consumer. Manifest is authoritative.
 | APP-10 | API-04, PM-09 |
 | APP-11 | APP-07, APP-08, APP-09 |
 | APP-12 | APP-07, APP-11 |
+| APP-13 | APP-01, APP-02, APP-12 |
+| PM-10 | PM-09, API-04, RW9-01 |
+| C13-01 | STRAT-01, APP-11 |
+| C14-01 | STRAT-01 |
+| SCOUT-01 | UNIV-01 |
+| MVP-01 | RW5-01, APP-11 |
+| MVP-02 | MVP-01, RP-05, OPS-02 |
+| MCP-01 | RW7-01 |
+| MKT-01 | DATA-05, MVP-01 |
+| AUD-01 | PM-10 |
+| AUD-02 | MVP-02, OPS-01 |
+| AUD-03 | SIM-01, EVAL-02, MVP-02 |
+| AUD-04 | PM-10, UI-03 |
+| AUD-05 | RW2-03 |
 
 ## Selected critical boundaries
 
@@ -168,4 +182,4 @@ flowchart TD
   EVAL_03["EVAL-03 sealed lifecycle"] --> SHADOW_03
 ```
 
-Nodes: 147. Edges: 308. Cycles must equal 0; enforced by validator. Counts do not certify missing historical evidence.
+Nodes: 161. Edges: 335. Cycles must equal 0; enforced by validator. Counts do not certify missing historical evidence.

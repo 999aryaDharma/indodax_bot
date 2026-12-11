@@ -33,7 +33,7 @@ Direct consumers: SIM-02, LABEL-01, ML-02
 
 ## Unlocks
 
-LABEL-01, ML-02, SIM-02
+LABEL-01, ML-02, SIM-02, AUD-03
 
 ## Required Reading
 

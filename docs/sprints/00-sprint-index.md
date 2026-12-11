@@ -148,4 +148,18 @@ Derived from manifest. Historical DONE does not imply fresh test execution.
 | APP-09 | Causal dataset reader | local-application | P1 | corrective | APP-08, DATA-07 | DONE | [Spec](local-application\APP-09-causal-dataset-reader.md) |
 | APP-10 | Guarded command authority | local-application | P0 | corrective | API-04, PM-09 | DONE | [Spec](local-application\APP-10-guarded-command-authority.md) |
 | APP-11 | Canonical experiment execution and causal regime runtime | local-application | P0 | integration | APP-07, APP-08, APP-09 | DONE | [Spec](local-application\APP-11-canonical-experiment-execution.md) |
-| APP-12 | Durable experiment API and UI | local-application | P0 | integration | APP-07, APP-11 | READY | [Spec](local-application\APP-12-durable-experiment-api-and-ui.md) |
+| APP-12 | Durable experiment API and UI | local-application | P0 | integration | APP-07, APP-11 | DONE | [Spec](local-application\APP-12-durable-experiment-api-and-ui.md) |
+| APP-13 | Research lifecycle adapters and UI | local-application | P0 | integration | APP-01, APP-02, APP-12 | DONE | [Spec](local-application\APP-13-research-lifecycle-adapters.md) |
+| PM-10 | Live trading with manual approval | production-main | P0 | integration | PM-09, API-04, RW9-01 | REVIEW | [Spec](production-main\PM-10-live-trading-with-manual-approval.md) |
+| C13-01 | Regime trend hold | strategies | P1 | feature | STRAT-01, APP-11 | REVIEW | [Spec](strategies\C13-01-regime-trend-hold.md) |
+| C14-01 | Daily trend ensemble | strategies | P1 | feature | STRAT-01 | REVIEW | [Spec](strategies\C14-01-daily-trend-ensemble.md) |
+| SCOUT-01 | Altcoin scout watchlist | universe | P2 | feature | UNIV-01 | REVIEW | [Spec](universe\SCOUT-01-altcoin-scout-watchlist.md) |
+| MVP-01 | Research to forward shadow on real data | shadow | P0 | integration | RW5-01, APP-11 | REVIEW | [Spec](shadow\MVP-01-research-to-forward-shadow.md) |
+| MVP-02 | Sized shared kernel and Production backup | runtime-parity | P0 | corrective | MVP-01, RP-05, OPS-02 | REVIEW | [Spec](runtime-parity\MVP-02-sized-kernel-and-production-backup.md) |
+| MCP-01 | QuantOps MCP stdio transport | research-workbench | P2 | integration | RW7-01 | REVIEW | [Spec](research-workbench\MCP-01-quantops-mcp-stdio-transport.md) |
+| MKT-01 | Shared market feed journal | market-data | P2 | integration | DATA-05, MVP-01 | REVIEW | [Spec](market-data\MKT-01-shared-market-feed-journal.md) |
+| AUD-01 | Audit 2026-12 money-path fixes | production-main | P0 | corrective | PM-10 | REVIEW | [Spec](production-main\AUD-01-audit-2026-12-money-path-fixes.md) |
+| AUD-02 | Audit 2026-12 forward evidence and ops | operations | P0 | corrective | MVP-02, OPS-01 | REVIEW | [Spec](operations\AUD-02-audit-2026-12-forward-evidence-and-ops.md) |
+| AUD-03 | Audit 2026-12 judge next-bar-open and selection statistics | simulation | P0 | corrective | SIM-01, EVAL-02, MVP-02 | REVIEW | [Spec](simulation\AUD-03-audit-2026-12-judge-next-bar-open.md) |
+| AUD-04 | Audit 2026-12 operator flows in the console | production-main | P0 | corrective | PM-10, UI-03 | REVIEW | [Spec](production-main\AUD-04-audit-2026-12-operator-flows.md) |
+| AUD-05 | Audit 2026-12 research entry gates and vol-target sizing | research-workbench | P2 | feature | RW2-03 | REVIEW | [Spec](research-workbench\AUD-05-audit-2026-12-entry-gates-and-vol-target.md) |

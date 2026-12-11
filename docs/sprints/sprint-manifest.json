@@ -1791,7 +1791,8 @@
         "confidence": "reconstructed-not-approved"
       },
       "unlocks": [
-        "EVAL-03"
+        "EVAL-03",
+        "AUD-03"
       ]
     },
     {
@@ -3081,7 +3082,8 @@
         "BAR-01",
         "SHADOW-01",
         "UNIV-01",
-        "DATA-07"
+        "DATA-07",
+        "MKT-01"
       ],
       "requirements": [
         "FR-02"
@@ -4538,9 +4540,8 @@
         "Operator absence for up to 12 hours does not bypass entry blocks recovery or manual resume after stale feed exchange disconnection process death or uncertain orders"
       ],
       "files": [
-        "deploy/lab-collector.service",
-        "deploy/lab-shadow.service",
-        "deploy/lab-worker.service",
+        "deploy/phase1/docker-compose.shadow.yml",
+        "deploy/phase1/docker-compose.trading.yml",
         "configs/schedules/host_profiles.yaml",
         "tests/integration/lab/test_service_lifecycle.py"
       ],
@@ -4559,7 +4560,8 @@
       "current_context": "New capability; dependencies must be DONE before implementation.\n\n- Dependency JOB-02 supplies: Injected resource probes + LOW/MEDIUM/HIGH/GPU profile -> admit/defer with reasons.\n- Dependency SHADOW-02 supplies: durable event IDs + risk policy -> reconciled postings, independent vs shared reports.",
       "unlocks": [
         "QA-03",
-        "PM-06"
+        "PM-06",
+        "AUD-02"
       ],
       "requirements": [
         "FR-15"
@@ -4673,7 +4675,8 @@
       "current_context": "New capability; dependencies must be DONE before implementation.\n\n- Dependency DATA-06 supplies: Typed loaders -> recomputed sentry decisions -> fixed cutoff -> immutable snapshot with 45 source references.\n- Dependency JOB-01 supplies: SQLite WAL local queue: PENDING/RUNNING/SUCCESS/FAILED_RETRYABLE/FAILED_FINAL/BLOCKED_DATA/BLOCKED_POLICY/CANCELLED/STALE.",
       "unlocks": [
         "OPS-03",
-        "QA-02"
+        "QA-02",
+        "MVP-02"
       ],
       "requirements": [
         "FR-15"
@@ -5854,7 +5857,8 @@
       "unlocks": [
         "LABEL-01",
         "ML-02",
-        "SIM-02"
+        "SIM-02",
+        "AUD-03"
       ],
       "requirements": [
         "FR-06"
@@ -8189,7 +8193,9 @@
         "S06-01",
         "S08-01",
         "S09-01",
-        "RW2-01"
+        "RW2-01",
+        "C13-01",
+        "C14-01"
       ],
       "requirements": [
         "FR-08"
@@ -8285,7 +8291,8 @@
       ],
       "current_context": "Existing committed implementation; preserve and reverify only when affected.\n\n- Dependency DATA-04 supplies: validate_snapshot(snapshot, coverage, as_of) -> canonical quality report, CLI exit 0/3/4.\n- Dependency DATA-05 supplies: DISCONNECTED -> SYNCING -> RELIABLE; gap -> GAP -> RECOVERING; bounded durable writer.",
       "unlocks": [
-        "DATA-06"
+        "DATA-06",
+        "SCOUT-01"
       ],
       "requirements": [
         "FR-03"
@@ -9384,7 +9391,8 @@
         "RW7-01",
         "RW8-02",
         "APP-01",
-        "APP-06"
+        "APP-06",
+        "AUD-05"
       ],
       "requirements": [
         "FR-19"
@@ -10221,7 +10229,8 @@
       "current_context": "Unit suites prove individual components; no cross-environment parity suite.",
       "unlocks": [
         "RW5-01",
-        "PM-06"
+        "PM-06",
+        "MVP-02"
       ],
       "requirements": [
         "FR-20"
@@ -10563,7 +10572,8 @@
       "unlocks": [
         "RW5-02",
         "RW6-01",
-        "PM-06"
+        "PM-06",
+        "MVP-01"
       ],
       "requirements": [
         "FR-19"
@@ -10910,7 +10920,8 @@
       ],
       "current_context": "Dependencies RW1-01, RW2-03, RW4-01, DATA-07 are DONE. Unlocked and ready for implementation.",
       "unlocks": [
-        "RW7-02"
+        "RW7-02",
+        "MCP-01"
       ],
       "requirements": [
         "FR-19",
@@ -11424,8 +11435,9 @@
       ],
       "files": [
         ".github/workflows/ci.yml",
-        "deploy/lab-shadow.service",
-        "deploy/lab-worker.service",
+        "deploy/phase1/docker-compose.trading.yml",
+        "deploy/phase1/docker-compose.shadow.yml",
+        "tests/architecture/test_deploy_units_reference_real_entry_points.py",
         "deploy/release-lab.sh",
         "docs/quality/production-release-evidence.md",
         "tests/integration/lab/test_service_entrypoints.py"
@@ -11544,7 +11556,8 @@
       ],
       "current_context": "Dependencies RW4-01, RW5-02, PM-05 are DONE. Unlocked and ready for implementation.",
       "unlocks": [
-        "RW7-02"
+        "RW7-02",
+        "PM-10"
       ],
       "requirements": [
         "FR-19",
@@ -12662,7 +12675,8 @@
       "unlocks": [
         "PM-06",
         "API-04",
-        "APP-10"
+        "APP-10",
+        "PM-10"
       ],
       "requirements": [
         "FR-23"
@@ -12800,7 +12814,8 @@
       "unlocks": [
         "PM-06",
         "UI-03",
-        "APP-10"
+        "APP-10",
+        "PM-10"
       ],
       "requirements": [
         "FR-23"
@@ -12931,7 +12946,8 @@
       ],
       "current_context": "Reuse existing pages.tsx, route.tsx, typed client, Kumo and Geist. Read Impeccable before frontend implementation; dashboard.pen remains read-only.",
       "unlocks": [
-        "PM-06"
+        "PM-06",
+        "AUD-04"
       ],
       "requirements": [
         "FR-23"
@@ -14025,7 +14041,9 @@
         "Local isolated implementation only; no live credentials, network, ASUS host modification, or deployment."
       ],
       "unlocks": [
-        "APP-12"
+        "APP-12",
+        "C13-01",
+        "MVP-01"
       ],
       "requirements": [
         "FR-19"
@@ -14234,6 +14252,1040 @@
         "path": "docs/sprints/handoffs/APP-13-HANDOFF.md",
         "code_target": "24aa0008fbe0761c368bdd7c547c9d3016a16773",
         "review": "Independent comprehensive review PASS. DurableCandidateAdapter, DurableAgentAdapter, DurableTournamentAdapter, DurablePortfolioShadowAdapter, and DurablePromotionAdapter connect SQLite domain persistence to REST API and frontend UI. Fail-closed 503 verified when lifecycle backend unconfigured. Core invariants enforced: Rank != qualification, 90-day/100-trade/0-incident gates, promotion export governance artifact with NO_DEPLOYMENT_AUTHORITY banner. 62 Python tests PASS, 137 frontend tests PASS, production build PASS, ruff and diff clean."
+      }
+    },
+    {
+      "id": "PM-10",
+      "title": "Live trading with manual approval",
+      "domain": "production-main",
+      "legacy_tasks": [],
+      "dependencies": [
+        "PM-09",
+        "API-04",
+        "RW9-01"
+      ],
+      "goal": "A Production process that turns closed bars into owner-approved real orders and books their fills, with exits armed from real fills.",
+      "contract": "trader run: closed 1h bar -> released CandidateRuntime -> Risk Policy v1.2 sizing -> plan-bearing proposal -> owner approval (Telegram or console) -> liquidity/drift gates -> TradingPipeline.execute_approved_proposal -> Indodax venue -> fills to ledger/OMS -> reconciliation; exits run without approval; every start enters RECOVERY with entries paused; one writer (OS lock).",
+      "checks": [
+        "No entry is proposed while the trader is in RECOVERY or entries are paused",
+        "An entry waits for owner approval; its stop exit runs without approval",
+        "Replayed warmup bars never produce a proposal",
+        "A second agent on an occupied pair is skipped (one position per pair)"
+      ],
+      "files": [
+        "src/indodax_lab/runtimes/production/live.py",
+        "src/indodax_lab/runtimes/production/trader.py",
+        "src/indodax_lab/runtimes/production/release_agents.py",
+        "src/indodax_lab/runtimes/production/baseline.py",
+        "src/indodax_lab/cli/export_release.py",
+        "src/indodax_lab/cli/resolve_unknown.py",
+        "deploy/phase1/docker-compose.trading.yml",
+        "deploy/phase1/nginx-trading.conf",
+        "tests/integration/lab/test_production_live_trader.py",
+        "tests/integration/lab/test_production_release_agents.py"
+      ],
+      "type": "integration",
+      "tier": "CORE",
+      "spec": "docs/sprints/production-main/PM-10-live-trading-with-manual-approval.md",
+      "path": "docs/sprints/production-main/PM-10-live-trading-with-manual-approval.md",
+      "priority": "P0",
+      "status": "REVIEW",
+      "implementation_owner": "agent sessions (see evidence)",
+      "independent_reviewer": "UNASSIGNED",
+      "recommended_branch": "feat/pm-10-live-trading-with-manual-approval",
+      "external_gates": [
+        "Real money. MANUAL_APPROVAL only; G0-G7 and the owner decide any change of mode."
+      ],
+      "current_context": "Built 2026-10-22 (handoff PM-10, REVIEW, no independent reviewer). Deployed on ASUS with `deploy/phase1/docker-compose.trading.yml` in MANUAL_APPROVAL; at the 2026-12-10 audit it was in RECOVERY from 2026-12-07 and had not been resumed. The owner-UNKNOWN resolution CLI was added by the 2026-12-10 audit (see AUD-01).",
+      "unlocks": [
+        "AUD-01",
+        "AUD-04"
+      ],
+      "requirements": [
+        "FR-23"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/decisions/CR-20261022-manual-approval-live-trading.md",
+        "docs/implementation/PRODUCTION-RISK-POLICY-V1.md",
+        "docs/production/main/SOP-AND-GATES.md",
+        "docs/runbooks/LIVE-TRADING-RUNBOOK.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "PM-10-AC0",
+          "test_case": "tests/integration/lab/test_production_live_trader.py::test_no_entry_is_proposed_before_the_owner_resumes",
+          "behavior": "No entry is proposed while the trader is in RECOVERY or entries are paused",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "PM-10-AC1",
+          "test_case": "tests/integration/lab/test_production_live_trader.py::test_entry_waits_for_approval_then_fills_and_the_stop_exits_without_approval",
+          "behavior": "An entry waits for owner approval; its stop exit runs without approval",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "PM-10-AC2",
+          "test_case": "tests/integration/lab/test_production_live_trader.py::test_replayed_history_never_proposes",
+          "behavior": "Replayed warmup bars never produce a proposal",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "PM-10-AC3",
+          "test_case": "tests/integration/lab/test_production_live_trader.py::test_a_second_agent_on_an_occupied_pair_is_skipped",
+          "behavior": "A second agent on an occupied pair is skipped (one position per pair)",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        }
+      ],
+      "risk_level": "high",
+      "security_critical": true,
+      "data_migration": false,
+      "implementation_status_note": "Implemented; not independently merge-reviewed. REVIEW means: the code and tests exist in the repository (paths below), nothing here is DONE until an independent reviewer passes it and the owner authorizes the merge.",
+      "evidence": {
+        "kind": "unverified_handoff",
+        "path": "docs/sprints/handoffs/PM-10-HANDOFF.md",
+        "review": "Pending independent review; handoff written by the implementer."
+      }
+    },
+    {
+      "id": "C13-01",
+      "title": "Regime trend hold",
+      "domain": "strategies",
+      "legacy_tasks": [],
+      "dependencies": [
+        "STRAT-01",
+        "APP-11"
+      ],
+      "goal": "C13 holds while the causal daily regime is bull and is in cash otherwise.",
+      "contract": "regime in hold_regimes -> BUY with a fixed disaster stop below the close; another known regime -> SELL capped to what is held; missing, stale or unknown regime -> abstain (no entry, no forced exit). The stop never trails (FIXED_STOP_COMPONENTS).",
+      "checks": [
+        "A bull regime buys with a fixed disaster stop",
+        "A known non-bull regime sells what is held",
+        "An unknown, missing or stale regime does nothing"
+      ],
+      "files": [
+        "src/indodax_lab/strategies/c13.py",
+        "configs/strategies/C13_v1.yaml",
+        "tests/unit/lab/strategies/test_c13.py"
+      ],
+      "type": "feature",
+      "tier": "CORE",
+      "spec": "docs/sprints/strategies/C13-01-regime-trend-hold.md",
+      "path": "docs/sprints/strategies/C13-01-regime-trend-hold.md",
+      "priority": "P1",
+      "status": "REVIEW",
+      "implementation_owner": "agent sessions (see evidence)",
+      "independent_reviewer": "UNASSIGNED",
+      "recommended_branch": "feat/c13-01-regime-trend-hold",
+      "external_gates": [
+        "No activation implied; data/policy validity and G0-G7 still apply."
+      ],
+      "current_context": "Committed (`117b77e`); runnable in the Research runtime; Tournament cohort named. Evidence: `docs/research/swing-models-2026-12.md` and the out-of-sample report.",
+      "unlocks": [],
+      "requirements": [
+        "FR-08"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/research/swing-models-2026-12.md",
+        "docs/research/regime-switch-oos-2026-12.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "C13-01-AC0",
+          "test_case": "tests/unit/lab/strategies/test_c13.py::test_bull_buys_with_a_fixed_disaster_stop",
+          "behavior": "A bull regime buys with a fixed disaster stop",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "C13-01-AC1",
+          "test_case": "tests/unit/lab/strategies/test_c13.py::test_a_known_non_bull_regime_asks_to_sell_everything",
+          "behavior": "A known non-bull regime sells what is held",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "C13-01-AC2",
+          "test_case": "tests/unit/lab/strategies/test_c13.py::test_unknown_missing_or_old_regime_does_nothing",
+          "behavior": "An unknown, missing or stale regime does nothing",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        }
+      ],
+      "risk_level": "medium",
+      "security_critical": false,
+      "data_migration": false,
+      "implementation_status_note": "Implemented; not independently merge-reviewed. REVIEW means: the code and tests exist in the repository (paths below), nothing here is DONE until an independent reviewer passes it and the owner authorizes the merge."
+    },
+    {
+      "id": "C14-01",
+      "title": "Daily trend ensemble",
+      "domain": "strategies",
+      "legacy_tasks": [],
+      "dependencies": [
+        "STRAT-01"
+      ],
+      "goal": "C14: pre-registered Donchian trend ensemble (10/20/40/80 complete UTC days) with turnover control.",
+      "contract": "Per lookback: up-trend starts on a close above the previous L-day high and ends below the channel midpoint; a missing day restarts the channels; strength unknown until the longest lookback is warm; buys only on the day-close bar with a fixed disaster stop; hysteresis with a minimum hold (`strategies/turnover.py`).",
+      "checks": [
+        "Donchian state enters above the channel and leaves below its midpoint",
+        "A missing day restarts the channels instead of bridging the hole",
+        "Strength is unknown until the longest lookback is warm",
+        "Hysteresis holds in the band and respects the minimum hold"
+      ],
+      "files": [
+        "src/indodax_lab/strategies/c14.py",
+        "src/indodax_lab/strategies/turnover.py",
+        "configs/strategies/C14_v1.yaml",
+        "tests/unit/lab/strategies/test_c14.py",
+        "docs/research/c14-daily-trend-2026-12.md"
+      ],
+      "type": "feature",
+      "tier": "CORE",
+      "spec": "docs/sprints/strategies/C14-01-daily-trend-ensemble.md",
+      "path": "docs/sprints/strategies/C14-01-daily-trend-ensemble.md",
+      "priority": "P1",
+      "status": "REVIEW",
+      "implementation_owner": "agent sessions (see evidence)",
+      "independent_reviewer": "UNASSIGNED",
+      "recommended_branch": "feat/c14-01-daily-trend-ensemble",
+      "external_gates": [
+        "No activation implied; data/policy validity and G0-G7 still apply."
+      ],
+      "current_context": "Added by audit wave 1 (Feature), working tree. Pre-registration and first evidence in `docs/research/c14-daily-trend-2026-12.md`. Making C14 runnable in the forward runtime with a replay/live parity test is wave-2 Quant work.",
+      "unlocks": [],
+      "requirements": [
+        "FR-08"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/research/c14-daily-trend-2026-12.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "C14-01-AC0",
+          "test_case": "tests/unit/lab/strategies/test_c14.py::test_donchian_state_enters_above_the_channel_and_leaves_below_its_midpoint",
+          "behavior": "Donchian state enters above the channel and leaves below its midpoint",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "C14-01-AC1",
+          "test_case": "tests/unit/lab/strategies/test_c14.py::test_a_missing_day_restarts_the_channels_instead_of_bridging_the_hole",
+          "behavior": "A missing day restarts the channels instead of bridging the hole",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "C14-01-AC2",
+          "test_case": "tests/unit/lab/strategies/test_c14.py::test_strength_is_unknown_until_the_longest_lookback_is_warm",
+          "behavior": "Strength is unknown until the longest lookback is warm",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "C14-01-AC3",
+          "test_case": "tests/unit/lab/strategies/test_c14.py::test_hysteresis_holds_in_the_band_and_respects_the_minimum_hold",
+          "behavior": "Hysteresis holds in the band and respects the minimum hold",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        }
+      ],
+      "risk_level": "medium",
+      "security_critical": false,
+      "data_migration": false,
+      "implementation_status_note": "Audit 2026-12-10 wave 1: implemented in the working tree, agent review plus one fix round and a delta re-review returned APPROVE. That is not the independent merge review AGENTS.md requires; no commit or deploy is implied.",
+      "evidence": {
+        "kind": "audit_wave_review",
+        "date": "2026-12-10",
+        "path": "docs/implementation/GAP-REGISTER.md",
+        "review": "Agent review + delta re-review APPROVE (audit wave 1); not an independent merge review."
+      }
+    },
+    {
+      "id": "SCOUT-01",
+      "title": "Altcoin scout watchlist",
+      "domain": "universe",
+      "legacy_tasks": [],
+      "dependencies": [
+        "UNIV-01"
+      ],
+      "goal": "A daily, immutable scout report that screens Indodax small caps (policy scout_v2) and scores its past picks forward against BTC.",
+      "contract": "Public /api/pairs + daily candles -> pure scoring (no network, clock or filesystem) -> one immutable report per run; today's partial bar never counts; unknown is never zero; picks are scored forward and missing ones counted.",
+      "checks": [
+        "Today's partial bar never counts",
+        "Reports are immutable and the newest is served",
+        "Picks are scored forward against BTC and missing ones are counted"
+      ],
+      "files": [
+        "src/indodax_lab/universe/scout.py",
+        "src/indodax_lab/cli/scout.py",
+        "deploy/phase1/docker-compose.scout.yml",
+        "tests/unit/lab/universe/test_scout.py",
+        "tests/integration/lab/test_scout_route.py"
+      ],
+      "type": "feature",
+      "tier": "CORE",
+      "spec": "docs/sprints/universe/SCOUT-01-altcoin-scout-watchlist.md",
+      "path": "docs/sprints/universe/SCOUT-01-altcoin-scout-watchlist.md",
+      "priority": "P2",
+      "status": "REVIEW",
+      "implementation_owner": "agent sessions (see evidence)",
+      "independent_reviewer": "UNASSIGNED",
+      "recommended_branch": "feat/scout-01-altcoin-scout-watchlist",
+      "external_gates": [
+        "No activation implied; data/policy validity and G0-G7 still apply."
+      ],
+      "current_context": "Committed (`e63b3f0`); runs as `deploy/phase1/docker-compose.scout.yml`; served on the Scout page. Research only: a watchlist, never an order. Audit M6 (days vs candles) is wave-2 Feature work.",
+      "unlocks": [],
+      "requirements": [
+        "FR-03"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/decisions/CR-SCOUT-01-altcoin-watchlist.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "SCOUT-01-AC0",
+          "test_case": "tests/unit/lab/universe/test_scout.py::test_todays_partial_bar_never_counts",
+          "behavior": "Today's partial bar never counts",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "SCOUT-01-AC1",
+          "test_case": "tests/unit/lab/universe/test_scout.py::test_reports_are_immutable_and_the_newest_is_served",
+          "behavior": "Reports are immutable and the newest is served",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "SCOUT-01-AC2",
+          "test_case": "tests/unit/lab/universe/test_scout.py::test_picks_are_scored_forward_against_btc_and_missing_ones_are_counted",
+          "behavior": "Picks are scored forward against BTC and missing ones are counted",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        }
+      ],
+      "risk_level": "low",
+      "security_critical": false,
+      "data_migration": false,
+      "implementation_status_note": "Implemented; not independently merge-reviewed. REVIEW means: the code and tests exist in the repository (paths below), nothing here is DONE until an independent reviewer passes it and the owner authorizes the merge."
+    },
+    {
+      "id": "MVP-01",
+      "title": "Research to forward shadow on real data",
+      "domain": "shadow",
+      "legacy_tasks": [],
+      "dependencies": [
+        "RW5-01",
+        "APP-11"
+      ],
+      "goal": "The owner's candidates go from real candles to forward shadow agents that receive the same causal context as replay.",
+      "contract": "CausalContextHistory keeps closed bars per pair and derives exactly the replay context (daily regime, MTF, first-seen), bounded window; the live feed warms it from history never published as events; candidate -> agent registration over the API.",
+      "checks": [
+        "Live context equals the replay context of the same closed bars",
+        "The live context window is bounded and keeps the earliest first-seen",
+        "An in-progress bar is never published"
+      ],
+      "files": [
+        "src/indodax_lab/runtime/live_context.py",
+        "src/indodax_lab/paper/live_feed.py",
+        "src/indodax_lab/runtime/candidate.py",
+        "tests/unit/lab/runtime/test_live_context.py",
+        "tests/unit/lab/paper/test_live_feed.py"
+      ],
+      "type": "integration",
+      "tier": "CORE",
+      "spec": "docs/sprints/shadow/MVP-01-research-to-forward-shadow.md",
+      "path": "docs/sprints/shadow/MVP-01-research-to-forward-shadow.md",
+      "priority": "P0",
+      "status": "REVIEW",
+      "implementation_owner": "agent sessions (see evidence)",
+      "independent_reviewer": "UNASSIGNED",
+      "recommended_branch": "feat/mvp-01-research-to-forward-shadow",
+      "external_gates": [
+        "No activation implied; data/policy validity and G0-G7 still apply."
+      ],
+      "current_context": "Implemented 2026-10-09, handoff MVP-01, not independently reviewed.",
+      "unlocks": [
+        "MVP-02",
+        "MKT-01"
+      ],
+      "requirements": [
+        "FR-12"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/implementation/MVP.md",
+        "docs/implementation/RUNTIME-PARITY.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "MVP-01-AC0",
+          "test_case": "tests/unit/lab/runtime/test_live_context.py::test_live_context_equals_the_replay_context_of_the_same_closed_bars",
+          "behavior": "Live context equals the replay context of the same closed bars",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "MVP-01-AC1",
+          "test_case": "tests/unit/lab/runtime/test_live_context.py::test_live_context_window_is_bounded_and_keeps_the_earliest_first_seen",
+          "behavior": "The live context window is bounded and keeps the earliest first-seen",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "MVP-01-AC2",
+          "test_case": "tests/unit/lab/paper/test_live_feed.py::test_an_in_progress_bar_is_never_published",
+          "behavior": "An in-progress bar is never published",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        }
+      ],
+      "risk_level": "medium",
+      "security_critical": false,
+      "data_migration": false,
+      "implementation_status_note": "Implemented; not independently merge-reviewed. REVIEW means: the code and tests exist in the repository (paths below), nothing here is DONE until an independent reviewer passes it and the owner authorizes the merge.",
+      "evidence": {
+        "kind": "unverified_handoff",
+        "path": "docs/sprints/handoffs/MVP-01-HANDOFF.md",
+        "review": "Pending independent review; handoff written by the implementer."
+      }
+    },
+    {
+      "id": "MVP-02",
+      "title": "Sized shared kernel and Production backup",
+      "domain": "runtime-parity",
+      "legacy_tasks": [],
+      "dependencies": [
+        "MVP-01",
+        "RP-05",
+        "OPS-02"
+      ],
+      "goal": "Experiments and forward shadow agents size, settle and exit positions like a real portfolio; Production state has a verified daily backup.",
+      "contract": "RuntimeKernel(keep_positions=True) sizes entries with the SIM-02 risk manager at Risk Policy v1.2 numbers, settles fills in the store ledger, arms/clears exit state from fills and stamps orders in market time; cross-pair shared cash; `cli/backup_state.py` writes OPS-02 bundles from a read-only source.",
+      "checks": [
+        "An entry is sized by the risk policy and settled in the ledger",
+        "A stop hit sells the held quantity and closes the exit state",
+        "Order and fill times are market time, not collection time",
+        "A backup bundle holds a consistent copy of every state file"
+      ],
+      "files": [
+        "src/indodax_lab/runtime/research_risk.py",
+        "src/indodax_lab/runtime/kernel.py",
+        "src/indodax_lab/evaluation/shared_cash.py",
+        "src/indodax_lab/cli/backup_state.py",
+        "tests/unit/lab/runtime/test_position_keeping.py",
+        "tests/unit/lab/evaluation/test_shared_cash.py",
+        "tests/unit/lab/cli/test_backup_state.py"
+      ],
+      "type": "corrective",
+      "tier": "CORE",
+      "spec": "docs/sprints/runtime-parity/MVP-02-sized-kernel-and-production-backup.md",
+      "path": "docs/sprints/runtime-parity/MVP-02-sized-kernel-and-production-backup.md",
+      "priority": "P0",
+      "status": "REVIEW",
+      "implementation_owner": "agent sessions (see evidence)",
+      "independent_reviewer": "UNASSIGNED",
+      "recommended_branch": "feat/mvp-02-sized-kernel-and-production-backup",
+      "external_gates": [
+        "No activation implied; data/policy validity and G0-G7 still apply."
+      ],
+      "current_context": "Implemented 2026-10-09, handoff MVP-02, not independently reviewed. The judge's next-bar-open fill came later (AUD-03).",
+      "unlocks": [
+        "AUD-02",
+        "AUD-03"
+      ],
+      "requirements": [
+        "FR-20"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/implementation/RUNTIME-PARITY.md",
+        "docs/implementation/PRODUCTION-RISK-POLICY-V1.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "MVP-02-AC0",
+          "test_case": "tests/unit/lab/runtime/test_position_keeping.py::test_entry_is_sized_by_the_risk_policy_and_settled_in_the_ledger",
+          "behavior": "An entry is sized by the risk policy and settled in the ledger",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "MVP-02-AC1",
+          "test_case": "tests/unit/lab/runtime/test_position_keeping.py::test_stop_hit_sells_the_held_quantity_and_closes_the_exit_state",
+          "behavior": "A stop hit sells the held quantity and closes the exit state",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "MVP-02-AC2",
+          "test_case": "tests/unit/lab/runtime/test_position_keeping.py::test_order_and_fill_times_are_market_time_not_collection_time",
+          "behavior": "Order and fill times are market time, not collection time",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "MVP-02-AC3",
+          "test_case": "tests/unit/lab/cli/test_backup_state.py::test_backup_bundle_holds_a_consistent_copy_of_every_state_file",
+          "behavior": "A backup bundle holds a consistent copy of every state file",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        }
+      ],
+      "risk_level": "high",
+      "security_critical": false,
+      "data_migration": false,
+      "implementation_status_note": "Implemented; not independently merge-reviewed. REVIEW means: the code and tests exist in the repository (paths below), nothing here is DONE until an independent reviewer passes it and the owner authorizes the merge.",
+      "evidence": {
+        "kind": "unverified_handoff",
+        "path": "docs/sprints/handoffs/MVP-02-HANDOFF.md",
+        "review": "Pending independent review; handoff written by the implementer."
+      }
+    },
+    {
+      "id": "MCP-01",
+      "title": "QuantOps MCP stdio transport",
+      "domain": "research-workbench",
+      "legacy_tasks": [],
+      "dependencies": [
+        "RW7-01"
+      ],
+      "goal": "An MCP client can call the existing allowlisted QuantOps read tools over stdio.",
+      "contract": "Newline-delimited JSON-RPC 2.0 on stdin/stdout; tools/list and tools/call map onto the read dispatcher; no new tool, no mutation, no Production reach; every call audited (redacted) to <research_root>/mcp/audit.jsonl; 256 KiB cap.",
+      "checks": [
+        "initialize, tools/list and tools/call map onto the read dispatcher",
+        "Forbidden and unknown tools are errors, not actions",
+        "Unwired services answer UNAVAILABLE, never invented data"
+      ],
+      "files": [
+        "src/indodax_lab/mcp/stdio_server.py",
+        "tests/unit/lab/research/test_mcp_stdio_server.py"
+      ],
+      "type": "integration",
+      "tier": "CORE",
+      "spec": "docs/sprints/research-workbench/MCP-01-quantops-mcp-stdio-transport.md",
+      "path": "docs/sprints/research-workbench/MCP-01-quantops-mcp-stdio-transport.md",
+      "priority": "P2",
+      "status": "REVIEW",
+      "implementation_owner": "agent sessions (see evidence)",
+      "independent_reviewer": "UNASSIGNED",
+      "recommended_branch": "feat/mcp-01-quantops-mcp-stdio-transport",
+      "external_gates": [
+        "No activation implied; data/policy validity and G0-G7 still apply."
+      ],
+      "current_context": "Committed with the PM-10 batch; read tools only. `mcp/mutation_tools.py` (RW7-02) is not exposed over this transport.",
+      "unlocks": [],
+      "requirements": [
+        "FR-21"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/production/research-workbench/QUANTOPS-MCP.md",
+        "docs/decisions/CR-20261007-quantops-mcp-transport-and-console-gaps.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "MCP-01-AC0",
+          "test_case": "tests/unit/lab/research/test_mcp_stdio_server.py::test_initialize_list_and_call_map_onto_the_read_dispatcher",
+          "behavior": "initialize, tools/list and tools/call map onto the read dispatcher",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "MCP-01-AC1",
+          "test_case": "tests/unit/lab/research/test_mcp_stdio_server.py::test_forbidden_and_unknown_tools_are_errors_not_actions",
+          "behavior": "Forbidden and unknown tools are errors, not actions",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "MCP-01-AC2",
+          "test_case": "tests/unit/lab/research/test_mcp_stdio_server.py::test_unwired_services_answer_unavailable_never_invented",
+          "behavior": "Unwired services answer UNAVAILABLE, never invented data",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        }
+      ],
+      "risk_level": "medium",
+      "security_critical": true,
+      "data_migration": false,
+      "implementation_status_note": "Implemented; not independently merge-reviewed. REVIEW means: the code and tests exist in the repository (paths below), nothing here is DONE until an independent reviewer passes it and the owner authorizes the merge."
+    },
+    {
+      "id": "MKT-01",
+      "title": "Shared market feed journal",
+      "domain": "market-data",
+      "legacy_tasks": [],
+      "dependencies": [
+        "DATA-05",
+        "MVP-01"
+      ],
+      "goal": "Smallest slice of the Shared Market Runtime: one feed owner journals closed bars and Research consumers read by cursor.",
+      "contract": "`cli/market_runtime.py` polls public closed bars once per interval and appends them to a journal (one owner per journal, OS lock; first run backfills); a revised bar never rewrites history; a torn line is invisible; `cli.shadow run --journal` reads the journal instead of the venue.",
+      "checks": [
+        "The owner backfills, then appends only new closed bars",
+        "A revised bar never rewrites history",
+        "Only one owner per journal",
+        "Shadow consumers read the journal, not the venue"
+      ],
+      "files": [
+        "src/indodax_lab/market/bar_journal.py",
+        "src/indodax_lab/cli/market_runtime.py",
+        "tests/unit/lab/market/test_bar_journal.py"
+      ],
+      "type": "integration",
+      "tier": "CORE",
+      "spec": "docs/sprints/market-data/MKT-01-shared-market-feed-journal.md",
+      "path": "docs/sprints/market-data/MKT-01-shared-market-feed-journal.md",
+      "priority": "P2",
+      "status": "REVIEW",
+      "implementation_owner": "agent sessions (see evidence)",
+      "independent_reviewer": "UNASSIGNED",
+      "recommended_branch": "feat/mkt-01-shared-market-feed-journal",
+      "external_gates": [
+        "No activation implied; data/policy validity and G0-G7 still apply."
+      ],
+      "current_context": "Code and tests exist; NOT WIRED on ASUS: the deployed shadow feed still polls the venue itself (audit 2026-12-10, GELOMBANG-2 'NOT WIRED').",
+      "unlocks": [],
+      "requirements": [
+        "FR-02"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/decisions/ADR-008-shared-market-runtime-and-asus-edge.md",
+        "docs/production/research-workbench/SHARED-MARKET-RUNTIME.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "MKT-01-AC0",
+          "test_case": "tests/unit/lab/market/test_bar_journal.py::test_owner_backfills_then_appends_only_new_closed_bars",
+          "behavior": "The owner backfills, then appends only new closed bars",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "MKT-01-AC1",
+          "test_case": "tests/unit/lab/market/test_bar_journal.py::test_a_revised_bar_never_rewrites_history",
+          "behavior": "A revised bar never rewrites history",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "MKT-01-AC2",
+          "test_case": "tests/unit/lab/market/test_bar_journal.py::test_only_one_owner_per_journal",
+          "behavior": "Only one owner per journal",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "MKT-01-AC3",
+          "test_case": "tests/unit/lab/market/test_bar_journal.py::test_shadow_consumers_read_the_journal_not_the_venue",
+          "behavior": "Shadow consumers read the journal, not the venue",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        }
+      ],
+      "risk_level": "medium",
+      "security_critical": false,
+      "data_migration": false,
+      "implementation_status_note": "Implemented; not independently merge-reviewed. REVIEW means: the code and tests exist in the repository (paths below), nothing here is DONE until an independent reviewer passes it and the owner authorizes the merge."
+    },
+    {
+      "id": "AUD-01",
+      "title": "Audit 2026-12 money-path fixes",
+      "domain": "production-main",
+      "legacy_tasks": [],
+      "dependencies": [
+        "PM-10"
+      ],
+      "goal": "The live trader's exit and UNKNOWN paths cannot lose money through replay, a single uncertain order or a misread venue error.",
+      "contract": "Replayed bars older than the last seen bar or the entry fill never advance exit state; a bar that gaps through the stop fills at its open; an entry whose ask is at or below its stop is refused; venue 'not found' is inconclusive until verified and a credential error is never read as not-found; a transport failure never counts as not-found; UNKNOWN freezes only its pair; owner resolution via an audited CLI that needs venue evidence.",
+      "checks": [
+        "Bars older than the last seen bar or the fill never advance the stop",
+        "Venue not-found is inconclusive until the payload is verified",
+        "A transport failure never counts as not-found",
+        "A credential error is never read as order not-found"
+      ],
+      "files": [
+        "src/indodax_lab/runtime/exits.py",
+        "src/indodax_lab/runtimes/production/live.py",
+        "src/indodax_lab/execution/order_router.py",
+        "src/indodax_lab/execution/indodax_trading.py",
+        "src/indodax_lab/execution/reconciliation_coordinator.py",
+        "src/indodax_lab/cli/resolve_unknown.py",
+        "tests/unit/lab/execution/test_audit_2026_12_money_path.py",
+        "tests/unit/lab/cli/test_resolve_unknown_cli.py",
+        "tests/integration/lab/test_production_live_trader.py"
+      ],
+      "type": "corrective",
+      "tier": "CORE",
+      "spec": "docs/sprints/production-main/AUD-01-audit-2026-12-money-path-fixes.md",
+      "path": "docs/sprints/production-main/AUD-01-audit-2026-12-money-path-fixes.md",
+      "priority": "P0",
+      "status": "REVIEW",
+      "implementation_owner": "agent sessions (see evidence)",
+      "independent_reviewer": "UNASSIGNED",
+      "recommended_branch": "feat/aud-01-audit-2026-12-money-path-fixes",
+      "external_gates": [
+        "Real money. No resume is implied; venue facts (J4) need one supervised minimum trade."
+      ],
+      "current_context": "Audit wave 1 (Production), working tree.",
+      "unlocks": [],
+      "requirements": [
+        "FR-23"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/runbooks/LIVE-TRADING-RUNBOOK.md",
+        "docs/implementation/PRODUCTION-RISK-POLICY-V1.md",
+        "docs/implementation/GAP-REGISTER.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "AUD-01-AC0",
+          "test_case": "tests/unit/lab/execution/test_audit_2026_12_money_path.py::test_bars_older_than_the_last_seen_or_the_fill_never_advance_the_stop",
+          "behavior": "Bars older than the last seen bar or the fill never advance the stop",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "AUD-01-AC1",
+          "test_case": "tests/unit/lab/execution/test_audit_2026_12_money_path.py::test_not_found_is_inconclusive_until_the_payload_is_verified",
+          "behavior": "Venue not-found is inconclusive until the payload is verified",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "AUD-01-AC2",
+          "test_case": "tests/unit/lab/execution/test_audit_2026_12_money_path.py::test_a_transport_failure_never_counts_as_not_found",
+          "behavior": "A transport failure never counts as not-found",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "AUD-01-AC3",
+          "test_case": "tests/unit/lab/cli/test_resolve_unknown_cli.py::test_a_credential_error_is_never_read_as_order_not_found",
+          "behavior": "A credential error is never read as order not-found",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        }
+      ],
+      "risk_level": "high",
+      "security_critical": true,
+      "data_migration": false,
+      "implementation_status_note": "Audit 2026-12-10 wave 1: implemented in the working tree, agent review plus one fix round and a delta re-review returned APPROVE. That is not the independent merge review AGENTS.md requires; no commit or deploy is implied.",
+      "evidence": {
+        "kind": "audit_wave_review",
+        "date": "2026-12-10",
+        "path": "docs/implementation/GAP-REGISTER.md",
+        "review": "Agent review + delta re-review APPROVE (audit wave 1); not an independent merge review."
+      }
+    },
+    {
+      "id": "AUD-02",
+      "title": "Audit 2026-12 forward evidence and ops",
+      "domain": "operations",
+      "legacy_tasks": [],
+      "dependencies": [
+        "MVP-02",
+        "OPS-01"
+      ],
+      "goal": "Forward shadow evidence is priced, dated and attributed honestly, and the homelab ops jobs that protect it actually run.",
+      "contract": "A replayed (catch-up) bar fills at its limit, never at the live book; the venue is told the bar close time, not the fetch time; each code version is recorded from the first bar it processed (GIT_SHA via compose-up.sh/REVISION); feed gaps are kept on the agent; research backup timer daily with a free-space floor; shadow fleet health on the System page; stale bare-metal units removed.",
+      "checks": [
+        "An old replayed bar fills at its limit even when fetched just now",
+        "The venue is told the bar close time, not the fetch time",
+        "Each code version is recorded from the first bar it processed"
+      ],
+      "files": [
+        "src/indodax_lab/execution/simulator_venue.py",
+        "src/indodax_lab/paper/agent_evidence.py",
+        "src/indodax_lab/paper/agents.py",
+        "src/indodax_lab/web/system_readers.py",
+        "deploy/phase1/compose-up.sh",
+        "deploy/phase1/indodax-research-backup.timer",
+        "tests/unit/lab/execution/test_simulator_venue_live_pricing.py",
+        "tests/unit/lab/paper/test_agent_forward_ops.py",
+        "tests/unit/lab/web/test_shadow_health_reader.py"
+      ],
+      "type": "corrective",
+      "tier": "CORE",
+      "spec": "docs/sprints/operations/AUD-02-audit-2026-12-forward-evidence-and-ops.md",
+      "path": "docs/sprints/operations/AUD-02-audit-2026-12-forward-evidence-and-ops.md",
+      "priority": "P0",
+      "status": "REVIEW",
+      "implementation_owner": "agent sessions (see evidence)",
+      "independent_reviewer": "UNASSIGNED",
+      "recommended_branch": "feat/aud-02-audit-2026-12-forward-evidence-and-ops",
+      "external_gates": [
+        "No activation implied; data/policy validity and G0-G7 still apply."
+      ],
+      "current_context": "Audit wave 1 (Ops/Evidence), working tree. Restore CLI and System page labels are wave 2 (`cli/restore_state.py`, `web/system_readers.py`).",
+      "unlocks": [],
+      "requirements": [
+        "FR-15"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/runbooks/L2-SHADOW-RUNBOOK.md",
+        "docs/runbooks/backup-and-incidents.md",
+        "docs/implementation/GAP-REGISTER.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "AUD-02-AC0",
+          "test_case": "tests/unit/lab/execution/test_simulator_venue_live_pricing.py::test_an_old_replayed_bar_fills_at_its_limit_even_when_fetched_just_now",
+          "behavior": "An old replayed bar fills at its limit even when fetched just now",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "AUD-02-AC1",
+          "test_case": "tests/unit/lab/paper/test_agent_forward_ops.py::test_the_venue_is_told_the_bar_close_time_not_the_fetch_time",
+          "behavior": "The venue is told the bar close time, not the fetch time",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "AUD-02-AC2",
+          "test_case": "tests/unit/lab/paper/test_agent_forward_ops.py::test_each_code_version_is_recorded_from_the_first_bar_it_processed",
+          "behavior": "Each code version is recorded from the first bar it processed",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        }
+      ],
+      "risk_level": "medium",
+      "security_critical": false,
+      "data_migration": false,
+      "implementation_status_note": "Audit 2026-12-10 wave 1: implemented in the working tree, agent review plus one fix round and a delta re-review returned APPROVE. That is not the independent merge review AGENTS.md requires; no commit or deploy is implied.",
+      "evidence": {
+        "kind": "audit_wave_review",
+        "date": "2026-12-10",
+        "path": "docs/implementation/GAP-REGISTER.md",
+        "review": "Agent review + delta re-review APPROVE (audit wave 1); not an independent merge review."
+      }
+    },
+    {
+      "id": "AUD-03",
+      "title": "Audit 2026-12 judge next-bar-open and selection statistics",
+      "domain": "simulation",
+      "legacy_tasks": [],
+      "dependencies": [
+        "SIM-01",
+        "EVAL-02",
+        "MVP-02"
+      ],
+      "goal": "Workbench replays fill when the strategy spec says (next bar open), fees follow the schedule valid on the fill date, and research reports count trials with DSR/PBO.",
+      "contract": "ReplayVenue fills at the next bar's open; no next bar or a hole means no fill (never the decision close); known slippage applied adversely, otherwise NOT_MODELLED is stated; research scripts report trials counted and DSR/PBO or NOT_ESTIMABLE; OOS script gives a verdict only on complete pre-registered data.",
+      "checks": [
+        "Fills at the next bar open, not the signal close",
+        "A hole after the signal bar means no fill",
+        "Too few returns or trials is NOT_ESTIMABLE, never zero",
+        "The turnover hurdle rejects high-frequency candidates"
+      ],
+      "files": [
+        "src/indodax_lab/evaluation/replay_venue.py",
+        "src/indodax_lab/evaluation/research_stats.py",
+        "src/indodax_lab/evaluation/experiment_service.py",
+        "src/indodax_lab/backtest/costs.py",
+        "scripts/research_regime_switch_oos.py",
+        "tests/unit/lab/evaluation/test_replay_venue.py",
+        "tests/unit/lab/evaluation/test_research_stats.py",
+        "tests/research/test_regime_switch_oos.py"
+      ],
+      "type": "corrective",
+      "tier": "CORE",
+      "spec": "docs/sprints/simulation/AUD-03-audit-2026-12-judge-next-bar-open.md",
+      "path": "docs/sprints/simulation/AUD-03-audit-2026-12-judge-next-bar-open.md",
+      "priority": "P0",
+      "status": "REVIEW",
+      "implementation_owner": "agent sessions (see evidence)",
+      "independent_reviewer": "UNASSIGNED",
+      "recommended_branch": "feat/aud-03-audit-2026-12-judge-next-bar-open",
+      "external_gates": [
+        "No activation implied; data/policy validity and G0-G7 still apply."
+      ],
+      "current_context": "Audit wave 1 (Quant), working tree.",
+      "unlocks": [],
+      "requirements": [
+        "FR-06"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/research/selection-stats-2026-12.md",
+        "docs/implementation/GAP-REGISTER.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "AUD-03-AC0",
+          "test_case": "tests/unit/lab/evaluation/test_replay_venue.py::test_fills_at_next_bar_open_not_signal_close",
+          "behavior": "Fills at the next bar open, not the signal close",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "AUD-03-AC1",
+          "test_case": "tests/unit/lab/evaluation/test_replay_venue.py::test_a_hole_after_the_signal_bar_means_no_fill",
+          "behavior": "A hole after the signal bar means no fill",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "AUD-03-AC2",
+          "test_case": "tests/unit/lab/evaluation/test_research_stats.py::test_too_few_returns_or_trials_is_not_estimable_never_zero",
+          "behavior": "Too few returns or trials is NOT_ESTIMABLE, never zero",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "AUD-03-AC3",
+          "test_case": "tests/unit/lab/evaluation/test_research_stats.py::test_turnover_hurdle_rejects_high_frequency",
+          "behavior": "The turnover hurdle rejects high-frequency candidates",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        }
+      ],
+      "risk_level": "high",
+      "security_critical": false,
+      "data_migration": false,
+      "implementation_status_note": "Audit 2026-12-10 wave 1: implemented in the working tree, agent review plus one fix round and a delta re-review returned APPROVE. That is not the independent merge review AGENTS.md requires; no commit or deploy is implied.",
+      "evidence": {
+        "kind": "audit_wave_review",
+        "date": "2026-12-10",
+        "path": "docs/implementation/GAP-REGISTER.md",
+        "review": "Agent review + delta re-review APPROVE (audit wave 1); not an independent merge review."
+      }
+    },
+    {
+      "id": "AUD-04",
+      "title": "Audit 2026-12 operator flows in the console",
+      "domain": "production-main",
+      "legacy_tasks": [],
+      "dependencies": [
+        "PM-10",
+        "UI-03"
+      ],
+      "goal": "The owner can see what became of each approval and always reach Halt, with copy that matches what the trader does.",
+      "contract": "Approval items carry their execution outcome; Halt card renders even when the overview fails; reject needs a reason; the Resume checklist reports unknown as unknown and failures as failures; kill-switch copy says positions are not sold and stops do not run during HALT; Pause Entry is recommended.",
+      "checks": [
+        "The console labels what became of each approval",
+        "The kill switch card renders although the overview failed",
+        "The Resume checklist reports unknown as unknown and failures as failures"
+      ],
+      "files": [
+        "frontend/src/features/production/Today.tsx",
+        "frontend/src/features/production/approvals.tsx",
+        "frontend/src/features/production/commands.tsx",
+        "frontend/src/features/production/pages.tsx",
+        "src/indodax_lab/api/services/agents_approvals.py",
+        "frontend/src/features/production/audit-ui.test.tsx"
+      ],
+      "type": "corrective",
+      "tier": "CORE",
+      "spec": "docs/sprints/production-main/AUD-04-audit-2026-12-operator-flows.md",
+      "path": "docs/sprints/production-main/AUD-04-audit-2026-12-operator-flows.md",
+      "priority": "P0",
+      "status": "REVIEW",
+      "implementation_owner": "agent sessions (see evidence)",
+      "independent_reviewer": "UNASSIGNED",
+      "recommended_branch": "feat/aud-04-audit-2026-12-operator-flows",
+      "external_gates": [
+        "No activation implied; data/policy validity and G0-G7 still apply."
+      ],
+      "current_context": "Audit wave 1 (UI/UX), working tree.",
+      "unlocks": [],
+      "requirements": [
+        "FR-22"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "DESIGN.md",
+        "docs/runbooks/LIVE-TRADING-RUNBOOK.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "AUD-04-AC0",
+          "test_case": "frontend/src/features/production/audit-ui.test.tsx::labels what became of each approval",
+          "behavior": "The console labels what became of each approval",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "AUD-04-AC1",
+          "test_case": "frontend/src/features/production/audit-ui.test.tsx::renders the kill switch card although the overview failed",
+          "behavior": "The kill switch card renders although the overview failed",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "AUD-04-AC2",
+          "test_case": "frontend/src/features/production/audit-ui.test.tsx::checklist reports unknown as unknown and failures as failures",
+          "behavior": "The Resume checklist reports unknown as unknown and failures as failures",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        }
+      ],
+      "risk_level": "medium",
+      "security_critical": false,
+      "data_migration": false,
+      "implementation_status_note": "Audit 2026-12-10 wave 1: implemented in the working tree, agent review plus one fix round and a delta re-review returned APPROVE. That is not the independent merge review AGENTS.md requires; no commit or deploy is implied.",
+      "evidence": {
+        "kind": "audit_wave_review",
+        "date": "2026-12-10",
+        "path": "docs/implementation/GAP-REGISTER.md",
+        "review": "Agent review + delta re-review APPROVE (audit wave 1); not an independent merge review."
+      }
+    },
+    {
+      "id": "AUD-05",
+      "title": "Audit 2026-12 research entry gates and vol-target sizing",
+      "domain": "research-workbench",
+      "legacy_tasks": [],
+      "dependencies": [
+        "RW2-03"
+      ],
+      "goal": "Research pipelines can veto costly or crowded entries and size by volatility target, without touching Production sizing.",
+      "contract": "Rule gates only remove BUYs, SELLs always pass (ADR-015 rule applied to rule gates); missing/stale/cold input blocks with *_UNAVAILABLE; cost gate needs expected move >= multiple x round-trip cost; IDR premium gate; vol-target weight = min(cap, target / realized vol) with a rebalance band; unknown vol gives no entry.",
+      "checks": [
+        "A gate removes entries only; a missing verdict blocks the entry",
+        "The IDR premium gate blocks above p90 and when the premium is unknown",
+        "The vol-target weight caps at one and is unknown in warmup"
+      ],
+      "files": [
+        "src/indodax_lab/pipelines/entry_gates.py",
+        "src/indodax_lab/pipelines/vol_target.py",
+        "tests/unit/lab/pipelines/test_entry_gates.py"
+      ],
+      "type": "feature",
+      "tier": "CORE",
+      "spec": "docs/sprints/research-workbench/AUD-05-audit-2026-12-entry-gates-and-vol-target.md",
+      "path": "docs/sprints/research-workbench/AUD-05-audit-2026-12-entry-gates-and-vol-target.md",
+      "priority": "P2",
+      "status": "REVIEW",
+      "implementation_owner": "agent sessions (see evidence)",
+      "independent_reviewer": "UNASSIGNED",
+      "recommended_branch": "feat/aud-05-audit-2026-12-entry-gates-and-vol-target",
+      "external_gates": [
+        "No activation implied; data/policy validity and G0-G7 still apply."
+      ],
+      "current_context": "Audit wave 1 (Feature), working tree. Research only: Risk Policy v1 still sizes Production.",
+      "unlocks": [],
+      "requirements": [
+        "FR-19"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/production/FROZEN-SYSTEMS.md",
+        "docs/decisions/ADR-015-model-veto-gate-and-artifact-formats.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "AUD-05-AC0",
+          "test_case": "tests/unit/lab/pipelines/test_entry_gates.py::test_veto_removes_buys_only_and_a_missing_verdict_blocks",
+          "behavior": "A gate removes entries only; a missing verdict blocks the entry",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "AUD-05-AC1",
+          "test_case": "tests/unit/lab/pipelines/test_entry_gates.py::test_idr_premium_gate_blocks_above_p90_and_when_unknown",
+          "behavior": "The IDR premium gate blocks above p90 and when the premium is unknown",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "AUD-05-AC2",
+          "test_case": "tests/unit/lab/pipelines/test_entry_gates.py::test_vol_target_weight_caps_at_one_and_is_unknown_in_warmup",
+          "behavior": "The vol-target weight caps at one and is unknown in warmup",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        }
+      ],
+      "risk_level": "medium",
+      "security_critical": false,
+      "data_migration": false,
+      "implementation_status_note": "Audit 2026-12-10 wave 1: implemented in the working tree, agent review plus one fix round and a delta re-review returned APPROVE. That is not the independent merge review AGENTS.md requires; no commit or deploy is implied.",
+      "evidence": {
+        "kind": "audit_wave_review",
+        "date": "2026-12-10",
+        "path": "docs/implementation/GAP-REGISTER.md",
+        "review": "Agent review + delta re-review APPROVE (audit wave 1); not an independent merge review."
       }
     }
   ],

@@ -148,9 +148,11 @@ Modify:
 
 - `.github/workflows/ci.yml`
 
-- `deploy/lab-shadow.service`
+- `deploy/phase1/docker-compose.trading.yml`
 
-- `deploy/lab-worker.service`
+- `deploy/phase1/docker-compose.shadow.yml`
+
+- `tests/architecture/test_deploy_units_reference_real_entry_points.py`
 
 - `deploy/release-lab.sh`
 
@@ -330,7 +332,7 @@ Execute checkbox steps above in order with behavioral RED/GREEN and compatibilit
 
 ### FILES
 
-`.github/workflows/ci.yml`, `deploy/lab-shadow.service`, `deploy/lab-worker.service`, `deploy/release-lab.sh`, `docs/quality/production-release-evidence.md`, `tests/integration/lab/test_service_entrypoints.py`
+`.github/workflows/ci.yml`, `deploy/phase1/docker-compose.trading.yml`, `deploy/phase1/docker-compose.shadow.yml`, `tests/architecture/test_deploy_units_reference_real_entry_points.py`, `deploy/release-lab.sh`, `docs/quality/production-release-evidence.md`, `tests/integration/lab/test_service_entrypoints.py`
 
 ### TESTS
 
