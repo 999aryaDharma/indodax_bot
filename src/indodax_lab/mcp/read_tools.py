@@ -407,7 +407,23 @@ def _run(tool: str, args: dict[str, Any], caps: ReadCapabilities) -> dict[str, A
         }
     if tool == "get_backtest_result":
         service = _require(caps.experiment_service, "experiment_service", tool)
-        return {"result": _jsonable(service.result(args["experiment_id"]))}
+        payload = {"result": _jsonable(service.result(args["experiment_id"]))}
+        if hasattr(service, "trade_report"):
+            # Counts and statuses only: the fill list would outgrow the 256 KiB message cap.
+            report = service.trade_report(args["experiment_id"])
+            payload["trade_summary"] = _jsonable({
+                "fills": len(report.fills),
+                "closed_trades": len(report.closed_trades),
+                "open_orders": len(report.open_orders),
+                "fee_status": report.fee_status,
+                "fee_reason": report.fee_reason,
+                "win_rate": report.win_rate,
+                "win_rate_status": report.win_rate_status,
+                "win_rate_reason": report.win_rate_reason,
+                "window_start": report.window_start,
+                "window_end": report.window_end,
+            })
+        return payload
     if tool == "compare_experiments":
         service = _require(caps.experiment_service, "experiment_service", tool)
         return {"comparison": _jsonable(service.compare(list(args["experiment_ids"])))}

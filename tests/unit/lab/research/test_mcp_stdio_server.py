@@ -1,13 +1,34 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import json
+import sqlite3
 import subprocess
 import sys
+from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
+import pytest
+
+from indodax_lab.contracts.identity import ArtifactRef
+from indodax_lab.evaluation.experiment_service import (
+    ExperimentManifest,
+    ExperimentReader,
+    ExperimentRecord,
+    ExperimentStatus,
+    ExperimentStore,
+    ResultArtifact,
+)
+from indodax_lab.mcp.read_tools import ToolError, execute
 from indodax_lab.mcp.server import QuantOpsReadServer, ReadCapabilities
-from indodax_lab.mcp.stdio_server import MAX_MESSAGE_BYTES, handle, serve
+from indodax_lab.mcp.stdio_server import (
+    MAX_MESSAGE_BYTES,
+    handle,
+    research_capabilities,
+    serve,
+)
 
 
 def _rpc(method: str, rid: int | None = 1, **params) -> str:
@@ -74,3 +95,61 @@ def test_the_module_runs_as_a_stdio_process(tmp_path: Path) -> None:
     )
     assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout.splitlines()[0])["result"]["tools"]
+
+
+def _record(root: Path, experiment_id: str, *, done: bool) -> ExperimentRecord:
+    ref = ArtifactRef(kind="dataset", id="ds1", version="v1", sha256="cd" * 32)
+    manifest = ExperimentManifest(
+        name="mcp-probe", dataset_ref=ref,
+        pipeline_ref=ArtifactRef(kind="pipeline", id="p1", version="v1", sha256="cd" * 32),
+        policy_version="1.0.0", seed=7, pairs=("btc_idr",), capital=Decimal("1000000"),
+    )
+    result = None
+    if done:
+        artifact = root / experiment_id / "results" / "result.json"
+        artifact.parent.mkdir(parents=True)
+        artifact.write_bytes(b'{"net_return": "0.01"}')
+        result = ResultArtifact(
+            experiment_id=experiment_id, status="SUCCESS", result_digest="ee" * 32,
+            runtime_plan_digest="ab" * 32, artifact_path=str(artifact),
+            artifact_sha256=hashlib.sha256(artifact.read_bytes()).hexdigest(),
+        )
+    return ExperimentRecord(
+        experiment_id=experiment_id, manifest=manifest,
+        status=ExperimentStatus.SUCCESS if done else ExperimentStatus.DRAFT, result=result,
+    )
+
+
+def test_backtest_tools_read_experiments_without_writing(tmp_path: Path) -> None:
+    runs = tmp_path / "experiments"
+    store = ExperimentStore(runs / "experiments.sqlite")
+    at = datetime(2026, 12, 11, tzinfo=UTC)
+    for experiment_id, done in (("exp-a", True), ("exp-b", True), ("exp-draft", False)):
+        store.insert(_record(runs, experiment_id, done=done), at)
+    caps = research_capabilities(tmp_path)
+    assert isinstance(caps.experiment_service, ExperimentReader)
+
+    status = execute("get_backtest_status", {"experiment_id": "exp-a"}, caps)
+    assert status["status"] == "SUCCESS"
+    result = execute("get_backtest_result", {"experiment_id": "exp-a"}, caps)["result"]
+    assert result["result_digest"] == "ee" * 32
+    summary = execute("get_backtest_result", {"experiment_id": "exp-a"}, caps)["trade_summary"]
+    assert summary["closed_trades"] == 0 and summary["win_rate"] is None  # unknown, not zero
+    assert summary["fee_status"] == "FEES_UNKNOWN"
+    comparison = execute("compare_experiments", {"experiment_ids": ["exp-a", "exp-b"]}, caps)
+    assert comparison["comparison"]["equal"] is True
+    with pytest.raises(ToolError) as not_terminal:
+        execute("get_backtest_result", {"experiment_id": "exp-draft"}, caps)
+    assert not_terminal.value.code == "DATA_INVALID"
+    assert "NOT_TERMINAL" in not_terminal.value.message
+    with pytest.raises(ToolError) as missing:
+        execute("get_backtest_status", {"experiment_id": "exp-missing"}, caps)
+    assert missing.value.code == "NOT_FOUND"
+    with pytest.raises(sqlite3.OperationalError):  # the reader's connection is read-only
+        caps.experiment_service._experiments._conn.execute("DELETE FROM experiments")
+
+
+def test_backtest_tools_stay_unavailable_without_an_experiment_store(tmp_path: Path) -> None:
+    caps = research_capabilities(tmp_path)
+    assert caps.experiment_service is None
+    assert not (tmp_path / "experiments").exists()  # reading never creates the store

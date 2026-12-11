@@ -292,10 +292,16 @@ def _locked(method: Callable[..., Any]) -> Callable[..., Any]:
 class ExperimentStore:
     """Single-writer SQLite lifecycle store (test namespaces are temp dirs)."""
 
-    def __init__(self, db_path: Path | str) -> None:
+    def __init__(self, db_path: Path | str, *, read_only: bool = False) -> None:
         self._db_path = Path(db_path)
-        self._db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        if read_only:
+            # A reader (QuantOps MCP) never creates, migrates or writes the store.
+            uri = self._db_path.resolve().as_uri() + "?mode=ro"
+            self._conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
+            self._conn.row_factory = sqlite3.Row
+            return
+        self._db_path.parent.mkdir(parents=True, exist_ok=True)
         # A worker thread runs backtests while callers cancel/query, so the
         # connection is shared and every operation is serialized by _lock.
         self._conn = sqlite3.connect(str(self._db_path), check_same_thread=False)
@@ -1325,3 +1331,21 @@ class ExperimentService:
         if self._legacy is None:
             raise ValueError("LEGACY_REGISTRY_UNCONFIGURED")
         return self._legacy.get_trial_count(**filters)
+
+
+class ExperimentReader:
+    """Read-only view of a run root: status, result and compare without the job queue.
+
+    ExperimentService opens its queue and store for writing; a reader must not.
+    """
+
+    def __init__(self, run_root: Path | str) -> None:
+        self._root = Path(run_root)
+        self._experiments = ExperimentStore(self._root / "experiments.sqlite", read_only=True)
+
+    def get(self, experiment_id: str) -> ExperimentRecord:
+        return self._experiments.get(experiment_id)
+
+    result = ExperimentService.result
+    compare = ExperimentService.compare
+    trade_report = ExperimentService.trade_report

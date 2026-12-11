@@ -1,5 +1,7 @@
 # Research Workbench — QuantOps MCP Contract
 
+> **Implemented today (2026-12-11):** `python -m indodax_lab.mcp.stdio_server --research-root <root>` serves 12 read tools over stdio (pairs, datasets, strategies, models, pipelines, backtest status/result/compare), audited to `<root>/mcp/audit.jsonl`; project config in `.mcp.json`. Every mutation, candidate, tournament and `request_promotion` tool listed below is the design target and does **not** exist: the draft-mutation module (RW7-02) was removed on 2026-12-11 and `request_promotion` was never built. Adding any of them needs a CR.
+
 ## Purpose
 
 QuantOps MCP lets an AI coding/research assistant operate Research Workbench safely from conversation or automation.

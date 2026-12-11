@@ -118,19 +118,24 @@ def serve(server: QuantOpsReadServer, lines: Iterable[str], out: TextIO,
 
 def research_capabilities(root: Path) -> ReadCapabilities:
     from indodax_lab.data.dataset_registry import DatasetRegistry
+    from indodax_lab.evaluation.experiment_service import ExperimentReader
     from indodax_lab.models.registry import ModelRegistry
     from indodax_lab.pipelines.registry import PipelineService
     from indodax_lab.strategies.store import StrategyService, StrategyStore
 
     strategies = StrategyService(StrategyStore(root / "strategies.sqlite"))
     models = ModelRegistry(root / "models")
-    # shortcut: no experiment service (its constructor opens the run queue for writing), so the
-    # backtest tools answer SERVICE_UNAVAILABLE; wire a read-only experiment reader to upgrade.
+    experiments = root / "experiments"
     return ReadCapabilities(
         dataset_registry=DatasetRegistry(root / "datasets"),
         strategy_service=strategies,
         model_registry=models,
         pipeline_service=PipelineService(root / "pipelines.sqlite", strategies, models),
+        # No experiment store yet: the backtest tools answer SERVICE_UNAVAILABLE.
+        experiment_service=(
+            ExperimentReader(experiments)
+            if (experiments / "experiments.sqlite").is_file() else None
+        ),
     )
 
 

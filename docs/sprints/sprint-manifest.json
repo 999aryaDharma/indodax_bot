@@ -11016,7 +11016,7 @@
       "external_gates": [
         "No production activation; verify source/license/cost/resource evidence before real-data or host runs."
       ],
-      "current_context": "Mutation wrappers absent; service behavior must exist first.",
+      "current_context": "Delivered, then removed on 2026-12-11 by owner decision with the other unused modules: `mcp/mutation_tools.py` and its test no longer exist, and no MCP transport exposes a mutation. Reviving draft mutations needs a new CR.",
       "unlocks": [],
       "requirements": [
         "FR-19",
@@ -14767,7 +14767,7 @@
       "external_gates": [
         "No activation implied; data/policy validity and G0-G7 still apply."
       ],
-      "current_context": "Committed with the PM-10 batch; read tools only. `mcp/mutation_tools.py` (RW7-02) is not exposed over this transport.",
+      "current_context": "Committed with the PM-10 batch; read tools only. The draft-mutation module (RW7-02) was removed on 2026-12-11. Since 2026-12-11 the backtest tools read the experiment store through the read-only `ExperimentReader` (no job queue opened) and `get_backtest_result` adds a trade summary; before that they answered SERVICE_UNAVAILABLE.",
       "unlocks": [],
       "requirements": [
         "FR-21"

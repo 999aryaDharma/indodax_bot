@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "indodax-quantops": {
+      "command": "${INDODAX_PYTHON:-C:/Users/User/miniconda3/envs/ML/python.exe}",
+      "args": [
+        "-m",
+        "indodax_lab.mcp.stdio_server",
+        "--research-root",
+        "${INDODAX_RESEARCH_ROOT:-.local-app/research}"
+      ],
+      "env": {
+        "PYTHONPATH": "src"
+      }
+    }
+  }
+}
