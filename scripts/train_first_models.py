@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -283,12 +284,13 @@ def train_regime_gate(pair: str, state_root: Path, round_trip_cost: float) -> di
 def train_meta_label(pair: str, state_root: Path, round_trip_cost: float) -> dict:
     """M05: TAKE/SKIP filter for C02 entries, trained on what C02's own trades did (2021-2023).
 
-    The trades come from `labels/base_trades.py` (C02's rule, its ATR stop, a 24-bar horizon,
+    The trades come from `labels/base_trades.py` (C02's rule, its ATR stop, a 24 h wall-clock
+    horizon: label semantics C02_META_LABEL_VERSION 1.1.0, trades across a data hole excluded,
     net of cost). 2024 is the holdout, 2025 is scored once afterwards and never shown to the
     trainer. The report compares the base and the filtered trades on the identical sealed candidates.
     """
     from indodax_lab.contracts.workbench import ModelManifest
-    from indodax_lab.labels.base_trades import c02_meta_samples
+    from indodax_lab.labels.base_trades import C02_META_LABEL_VERSION, c02_meta_samples
     from indodax_lab.models.m05_meta_label import M05Config, M05MetaLabelTrainer
     from indodax_lab.strategies.c02 import load_c02_specification
 
@@ -297,7 +299,9 @@ def train_meta_label(pair: str, state_root: Path, round_trip_cost: float) -> dic
     frame = build_feature_frame(bars, registry=registry_yaml, dataset_snapshot_id=f"local-{pair}-1h")
     atr_multiplier = float(load_c02_specification(ROOT / "configs" / "strategies" / "C02_v1.yaml").parameters.get("atr_multiplier", 1.5))
     samples = c02_meta_samples(
-        bars, frame, list(FEATURES), atr_multiplier=atr_multiplier, horizon=HORIZON_BARS,
+        # GAP C2: a wall-clock horizon (1.1.0), never a bar count that drifts across holes.
+        bars, frame, list(FEATURES), atr_multiplier=atr_multiplier,
+        horizon=timedelta(hours=HORIZON_BARS),
         round_trip_cost=round_trip_cost,
     )
     # Train on trades that were fully resolved before 2024; hold out 2024; seal 2025.
@@ -307,7 +311,7 @@ def train_meta_label(pair: str, state_root: Path, round_trip_cost: float) -> dic
     if len(train) < 100 or not sealed:
         return {"pair": pair, "skipped": f"too few trades (train {len(train)}, sealed {len(sealed)})"}
     trainer = M05MetaLabelTrainer(
-        M05Config(model_id=f"M05_{pair}", version="1.0.0", take_threshold=0.5, n_estimators=100, max_depth=4, seed=42)
+        M05Config(model_id=f"M05_{pair}", version="1.1.0", take_threshold=0.5, n_estimators=100, max_depth=4, seed=42)
     )
     trainer.train(train)
     names = trainer.bundle.feature_names  # the trainer sorts them; the manifest must match
@@ -316,16 +320,17 @@ def train_meta_label(pair: str, state_root: Path, round_trip_cost: float) -> dic
         feature_set="tabular_bar_v1",
         parity_rows=parity,
         provenance={
-            "base_strategy": "C02", "train_trades": len(train), "horizon_bars": HORIZON_BARS,
-            "label": "net return of the C02 trade (ATR stop, 24-bar horizon) > 0",
+            "base_strategy": "C02", "train_trades": len(train), "horizon_hours": HORIZON_BARS,
+            "label_version": C02_META_LABEL_VERSION,
+            "label": "net return of the C02 trade (ATR stop, 24 h horizon) > 0",
             "train_window": "exit before 2024-01-01",
         },
     )
     registry = ModelRegistry(state_root / "models")
-    bundle_ref = registry.put_bytes(data, kind="model", artifact_id=f"M05_{pair}_bundle", version="1.0.0")
+    bundle_ref = registry.put_bytes(data, kind="model", artifact_id=f"M05_{pair}_bundle", version="1.1.0")
     ref = registry.register(
         ModelManifest(
-            model_id=f"M05_{pair}", architecture="m05_meta_label", version="1.0.0",
+            model_id=f"M05_{pair}", architecture="m05_meta_label", version="1.1.0",
             artifact_refs=(bundle_ref,), ordered_feature_schema=tuple(names), universe=(pair,),
             runtime_requirements={"feature_set": "tabular_bar_v1", "base_strategy": "C02"},
         )

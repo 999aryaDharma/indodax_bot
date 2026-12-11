@@ -1,0 +1,603 @@
+{
+ "rules": "Regime switch study (owner request 2026-12-09): does \"only go long in a bull regime\" keep money?\n\nThe rule is fixed before any result and is the runtime's own (`runtime/regime_source.py`,\nregime-daily-adx-ema200-v1): long is allowed only while the latest daily observation, at most\n36 h old, is ``bull`` (ADX(14) >= 0.20 and close > EMA200). No parameter is chosen here.\n\nReported per calendar year, each year starting flat in cash; 2026 is shown but was already seen\nby the swing study, so it is evidence of nothing new.\n\n  a) switch: hold the coin while the regime allows it, cash otherwise, taker fee on every switch;\n  b) C02 trades (labels/base_trades.py, 24-bar exits) with and without the regime at entry;\n  c) random baseline for the swing study: random entries with the chosen model's trade count and\n     hold on the same 2026 outcomes; did the model lose less than luck would?\n\n    python scripts/research_regime_switch.py --out docs/research/regime-switch-2026-12.json\n",
+ "fees": {
+  "time_valid_taker_intervals": {
+   "indodax_idr_2026_current_buy_taker": true,
+   "indodax_idr_2026_current_sell_taker": true,
+   "indodax_idr_pre_pmk68_buy_taker": false,
+   "indodax_idr_pre_pmk68_sell_taker": false,
+   "indodax_idr_pmk68_buy_taker": false,
+   "indodax_idr_pmk68_sell_taker": false,
+   "indodax_idr_cfx2024_buy_taker": false,
+   "indodax_idr_cfx2024_sell_taker": false,
+   "indodax_idr_2025h1_buy_taker": false,
+   "indodax_idr_2025h1_sell_taker": false,
+   "indodax_idr_pmk50_buy_taker": false,
+   "indodax_idr_pmk50_sell_taker": false,
+   "indodax_idr_2026_buy_taker": false,
+   "indodax_idr_2026_sell_taker": false
+  }
+ },
+ "pairs": {
+  "btc_idr": {
+   "switch": {
+    "2021": {
+     "switch_net": 0.19018867166604791,
+     "buy_and_hold": 0.6393652632302271,
+     "share_of_time_long": 0.31232876712328766,
+     "switches": 10
+    },
+    "2022": {
+     "switch_net": 0.0,
+     "buy_and_hold": -0.6151275603999383,
+     "share_of_time_long": 0.0,
+     "switches": 0
+    },
+    "2023": {
+     "switch_net": 0.7963869405317823,
+     "buy_and_hold": 1.5555812430162215,
+     "share_of_time_long": 0.6712328767123288,
+     "switches": 15
+    },
+    "2024": {
+     "switch_net": 0.28558241607252755,
+     "buy_and_hold": 1.3029833258224426,
+     "share_of_time_long": 0.7131147540983607,
+     "switches": 29
+    },
+    "2025": {
+     "switch_net": -0.23655784208202735,
+     "buy_and_hold": -0.041883990893966105,
+     "share_of_time_long": 0.5452054794520548,
+     "switches": 22
+    },
+    "2026": {
+     "switch_net": 0.10486336181404354,
+     "buy_and_hold": -0.4100964618478813,
+     "share_of_time_long": 0.22807017543859648,
+     "switches": 4
+    }
+   },
+   "c02": {
+    "2021": {
+     "c02": {
+      "trades": 210,
+      "net": -0.6481640598556413
+     },
+     "c02_bull_only": {
+      "trades": 75,
+      "net": -0.3861115593970369
+     },
+     "turnover_hurdle": {
+      "round_trips_per_year": 210.0,
+      "hurdle_per_year": 1.3272,
+      "plausible_gross_edge_per_year": 0.1,
+      "verdict": "REJECT_TURNOVER"
+     }
+    },
+    "2022": {
+     "c02": {
+      "trades": 171,
+      "net": -0.4774857179530364
+     },
+     "c02_bull_only": {
+      "trades": 0,
+      "net": 0.0
+     },
+     "turnover_hurdle": {
+      "round_trips_per_year": 171.0,
+      "hurdle_per_year": 1.0807200000000001,
+      "plausible_gross_edge_per_year": 0.1,
+      "verdict": "REJECT_TURNOVER"
+     }
+    },
+    "2023": {
+     "c02": {
+      "trades": 199,
+      "net": -0.7218112577328781
+     },
+     "c02_bull_only": {
+      "trades": 140,
+      "net": -0.6116598915689346
+     },
+     "turnover_hurdle": {
+      "round_trips_per_year": 199.0,
+      "hurdle_per_year": 1.25768,
+      "plausible_gross_edge_per_year": 0.1,
+      "verdict": "REJECT_TURNOVER"
+     }
+    },
+    "2024": {
+     "c02": {
+      "trades": 224,
+      "net": -0.6265864651244921
+     },
+     "c02_bull_only": {
+      "trades": 164,
+      "net": -0.5273098100759538
+     },
+     "turnover_hurdle": {
+      "round_trips_per_year": 224.0,
+      "hurdle_per_year": 1.41568,
+      "plausible_gross_edge_per_year": 0.1,
+      "verdict": "REJECT_TURNOVER"
+     }
+    },
+    "2025": {
+     "c02": {
+      "trades": 210,
+      "net": -0.7354018918697491
+     },
+     "c02_bull_only": {
+      "trades": 114,
+      "net": -0.5149852549376773
+     },
+     "turnover_hurdle": {
+      "round_trips_per_year": 210.0,
+      "hurdle_per_year": 1.3272,
+      "plausible_gross_edge_per_year": 0.1,
+      "verdict": "REJECT_TURNOVER"
+     }
+    },
+    "2026": {
+     "c02": {
+      "trades": 183,
+      "net": -0.6158582529557335
+     },
+     "c02_bull_only": {
+      "trades": 38,
+      "net": -0.2225556295048885
+     },
+     "turnover_hurdle": {
+      "round_trips_per_year": 183.0,
+      "hurdle_per_year": 1.15656,
+      "plausible_gross_edge_per_year": 0.1,
+      "verdict": "REJECT_TURNOVER"
+     }
+    }
+   }
+  },
+  "eth_idr": {
+   "switch": {
+    "2021": {
+     "switch_net": 0.3972101687966467,
+     "buy_and_hold": 4.1372340425531915,
+     "share_of_time_long": 0.3917808219178082,
+     "switches": 5
+    },
+    "2022": {
+     "switch_net": -0.15583790571395706,
+     "buy_and_hold": -0.6508583770900831,
+     "share_of_time_long": 0.057534246575342465,
+     "switches": 4
+    },
+    "2023": {
+     "switch_net": 0.31921955889855624,
+     "buy_and_hold": 0.9109127832407011,
+     "share_of_time_long": 0.4657534246575342,
+     "switches": 18
+    },
+    "2024": {
+     "switch_net": -0.00446460932400905,
+     "buy_and_hold": 0.5221349816237888,
+     "share_of_time_long": 0.639344262295082,
+     "switches": 15
+    },
+    "2025": {
+     "switch_net": 0.09536692644450495,
+     "buy_and_hold": -0.09187812642110049,
+     "share_of_time_long": 0.4328767123287671,
+     "switches": 16
+    },
+    "2026": {
+     "switch_net": -0.04540514639776083,
+     "buy_and_hold": -0.4744196259257041,
+     "share_of_time_long": 0.23391812865497075,
+     "switches": 8
+    }
+   },
+   "c02": {
+    "2021": {
+     "c02": {
+      "trades": 214,
+      "net": -0.103831679065018
+     },
+     "c02_bull_only": {
+      "trades": 83,
+      "net": -0.46587594812930444
+     },
+     "turnover_hurdle": {
+      "round_trips_per_year": 214.0,
+      "hurdle_per_year": 1.3524800000000001,
+      "plausible_gross_edge_per_year": 0.1,
+      "verdict": "REJECT_TURNOVER"
+     }
+    },
+    "2022": {
+     "c02": {
+      "trades": 152,
+      "net": -0.3597825359221859
+     },
+     "c02_bull_only": {
+      "trades": 14,
+      "net": -0.17186144029369466
+     },
+     "turnover_hurdle": {
+      "round_trips_per_year": 152.0,
+      "hurdle_per_year": 0.96064,
+      "plausible_gross_edge_per_year": 0.1,
+      "verdict": "REJECT_TURNOVER"
+     }
+    },
+    "2023": {
+     "c02": {
+      "trades": 210,
+      "net": -0.5979001578605825
+     },
+     "c02_bull_only": {
+      "trades": 110,
+      "net": -0.4766489865438902
+     },
+     "turnover_hurdle": {
+      "round_trips_per_year": 210.0,
+      "hurdle_per_year": 1.3272,
+      "plausible_gross_edge_per_year": 0.1,
+      "verdict": "REJECT_TURNOVER"
+     }
+    },
+    "2024": {
+     "c02": {
+      "trades": 201,
+      "net": -0.6962656930544586
+     },
+     "c02_bull_only": {
+      "trades": 126,
+      "net": -0.5875670562813323
+     },
+     "turnover_hurdle": {
+      "round_trips_per_year": 201.0,
+      "hurdle_per_year": 1.2703200000000001,
+      "plausible_gross_edge_per_year": 0.1,
+      "verdict": "REJECT_TURNOVER"
+     }
+    },
+    "2025": {
+     "c02": {
+      "trades": 203,
+      "net": -0.669205393440736
+     },
+     "c02_bull_only": {
+      "trades": 93,
+      "net": -0.2901324559909031
+     },
+     "turnover_hurdle": {
+      "round_trips_per_year": 203.0,
+      "hurdle_per_year": 1.28296,
+      "plausible_gross_edge_per_year": 0.1,
+      "verdict": "REJECT_TURNOVER"
+     }
+    },
+    "2026": {
+     "c02": {
+      "trades": 177,
+      "net": -0.6956682975123769
+     },
+     "c02_bull_only": {
+      "trades": 43,
+      "net": -0.37395584384543445
+     },
+     "turnover_hurdle": {
+      "round_trips_per_year": 177.0,
+      "hurdle_per_year": 1.11864,
+      "plausible_gross_edge_per_year": 0.1,
+      "verdict": "REJECT_TURNOVER"
+     }
+    }
+   }
+  },
+  "sol_idr": {
+   "switch": {
+    "2022": {
+     "switch_net": 0.0,
+     "buy_and_hold": -0.9374852505781773,
+     "share_of_time_long": 0.0,
+     "switches": 0
+    },
+    "2023": {
+     "switch_net": 2.7929386243982606,
+     "buy_and_hold": 9.204887650502313,
+     "share_of_time_long": 0.3452054794520548,
+     "switches": 5
+    },
+    "2024": {
+     "switch_net": -0.23267419546442736,
+     "buy_and_hold": 0.9380112850818305,
+     "share_of_time_long": 0.6147540983606558,
+     "switches": 23
+    },
+    "2025": {
+     "switch_net": -0.12726403824632337,
+     "buy_and_hold": -0.33338204098176827,
+     "share_of_time_long": 0.4465753424657534,
+     "switches": 16
+    },
+    "2026": {
+     "switch_net": 0.04045404819971288,
+     "buy_and_hold": -0.47740923107648336,
+     "share_of_time_long": 0.2046783625730994,
+     "switches": 2
+    }
+   },
+   "c02": {
+    "2022": {
+     "c02": {
+      "trades": 156,
+      "net": -0.5558816613413219
+     },
+     "c02_bull_only": {
+      "trades": 0,
+      "net": 0.0
+     },
+     "turnover_hurdle": {
+      "round_trips_per_year": 156.0,
+      "hurdle_per_year": 0.98592,
+      "plausible_gross_edge_per_year": 0.1,
+      "verdict": "REJECT_TURNOVER"
+     }
+    },
+    "2023": {
+     "c02": {
+      "trades": 174,
+      "net": -0.22280555754891795
+     },
+     "c02_bull_only": {
+      "trades": 67,
+      "net": -0.01880676669894399
+     },
+     "turnover_hurdle": {
+      "round_trips_per_year": 174.0,
+      "hurdle_per_year": 1.09968,
+      "plausible_gross_edge_per_year": 0.1,
+      "verdict": "REJECT_TURNOVER"
+     }
+    },
+    "2024": {
+     "c02": {
+      "trades": 201,
+      "net": -0.6787446425424521
+     },
+     "c02_bull_only": {
+      "trades": 123,
+      "net": -0.644036847586396
+     },
+     "turnover_hurdle": {
+      "round_trips_per_year": 201.0,
+      "hurdle_per_year": 1.2703200000000001,
+      "plausible_gross_edge_per_year": 0.1,
+      "verdict": "REJECT_TURNOVER"
+     }
+    },
+    "2025": {
+     "c02": {
+      "trades": 201,
+      "net": -0.7192999012971817
+     },
+     "c02_bull_only": {
+      "trades": 91,
+      "net": -0.4361557917625041
+     },
+     "turnover_hurdle": {
+      "round_trips_per_year": 201.0,
+      "hurdle_per_year": 1.2703200000000001,
+      "plausible_gross_edge_per_year": 0.1,
+      "verdict": "REJECT_TURNOVER"
+     }
+    },
+    "2026": {
+     "c02": {
+      "trades": 173,
+      "net": -0.7226740684240456
+     },
+     "c02_bull_only": {
+      "trades": 36,
+      "net": -0.26345540475661855
+     },
+     "turnover_hurdle": {
+      "round_trips_per_year": 173.0,
+      "hurdle_per_year": 1.09336,
+      "plausible_gross_edge_per_year": 0.1,
+      "verdict": "REJECT_TURNOVER"
+     }
+    }
+   }
+  }
+ },
+ "selection": {
+  "trials_counted": 21,
+  "common_days": 1803,
+  "pbo": {
+   "status": "ESTIMATED",
+   "value": 0.6
+  },
+  "btc_idr": {
+   "status": "ESTIMATED",
+   "probability": 0.8247670017681601,
+   "positive": true,
+   "sharpe_per_period": 0.03362249313724836
+  },
+  "eth_idr": {
+   "status": "ESTIMATED",
+   "probability": 0.6373794664131042,
+   "positive": true,
+   "sharpe_per_period": 0.021375476248488404
+  },
+  "sol_idr": {
+   "status": "ESTIMATED",
+   "probability": 0.8108482447446207,
+   "positive": true,
+   "sharpe_per_period": 0.03408766767300184
+  }
+ },
+ "random_baseline_2026": {
+  "M01_logistic": {
+   "btc_idr": {
+    "model_median_net": -0.3346333481840139,
+    "trades": 40,
+    "random_median_net": -0.25139932922984826,
+    "share_of_random_draws_worse_than_model": 0.182
+   },
+   "eth_idr": {
+    "model_median_net": -0.1192318747746578,
+    "trades": 16,
+    "random_median_net": -0.12966766415036624,
+    "share_of_random_draws_worse_than_model": 0.5375
+   },
+   "sol_idr": {
+    "model_median_net": -0.11436486156604597,
+    "trades": 25,
+    "random_median_net": -0.17854026373400367,
+    "share_of_random_draws_worse_than_model": 0.684
+   }
+  },
+  "M02_xgboost": {
+   "btc_idr": {
+    "model_median_net": -0.5092452634699682,
+    "trades": 71,
+    "random_median_net": -0.3813994940409437,
+    "share_of_random_draws_worse_than_model": 0.091
+   },
+   "eth_idr": {
+    "model_median_net": -0.13810656323472215,
+    "trades": 28,
+    "random_median_net": -0.19895354109311347,
+    "share_of_random_draws_worse_than_model": 0.6885
+   },
+   "sol_idr": {
+    "model_median_net": -0.3301720539841677,
+    "trades": 25,
+    "random_median_net": -0.18187453292428818,
+    "share_of_random_draws_worse_than_model": 0.109
+   }
+  },
+  "M03_random_forest": {
+   "btc_idr": {
+    "model_median_net": -0.49005000590982173,
+    "trades": 60,
+    "random_median_net": -0.3391499560294302,
+    "share_of_random_draws_worse_than_model": 0.0595
+   },
+   "eth_idr": {
+    "model_median_net": -0.316291409961165,
+    "trades": 32,
+    "random_median_net": -0.22816166255034132,
+    "share_of_random_draws_worse_than_model": 0.2145
+   },
+   "sol_idr": {
+    "model_median_net": -0.15373981147135152,
+    "trades": 27,
+    "random_median_net": -0.1922605139794903,
+    "share_of_random_draws_worse_than_model": 0.6155
+   }
+  },
+  "M06_anomaly": {
+   "btc_idr": {
+    "model_median_net": -0.10101847557856591,
+    "trades": 39,
+    "random_median_net": -0.27454663250897055,
+    "share_of_random_draws_worse_than_model": 0.8695
+   },
+   "eth_idr": {
+    "model_median_net": -0.2521748342891156,
+    "trades": 35,
+    "random_median_net": -0.2884056583452742,
+    "share_of_random_draws_worse_than_model": 0.5825
+   },
+   "sol_idr": {
+    "model_median_net": -0.15736220643394994,
+    "trades": 25,
+    "random_median_net": -0.22080663361175284,
+    "share_of_random_draws_worse_than_model": 0.635
+   }
+  },
+  "D01_mlp": {
+   "btc_idr": {
+    "model_median_net": -0.28752463024317443,
+    "trades": 27,
+    "random_median_net": -0.22258005434552014,
+    "share_of_random_draws_worse_than_model": 0.3235
+   },
+   "eth_idr": {
+    "model_median_net": -0.2580345049789847,
+    "trades": 18,
+    "random_median_net": -0.17714526620835191,
+    "share_of_random_draws_worse_than_model": 0.3035
+   },
+   "sol_idr": {
+    "model_median_net": -0.26247611823230743,
+    "trades": 21,
+    "random_median_net": -0.20423648242867715,
+    "share_of_random_draws_worse_than_model": 0.3545
+   }
+  },
+  "D02_tcn": {
+   "btc_idr": {
+    "model_median_net": -0.4391857927319124,
+    "trades": 38,
+    "random_median_net": -0.2726059338953208,
+    "share_of_random_draws_worse_than_model": 0.109
+   },
+   "eth_idr": {
+    "model_median_net": -0.28498484592683415,
+    "trades": 12,
+    "random_median_net": -0.1332841029753875,
+    "share_of_random_draws_worse_than_model": 0.1275
+   },
+   "sol_idr": {
+    "model_median_net": -0.37479060420340427,
+    "trades": 32,
+    "random_median_net": -0.26416670984880347,
+    "share_of_random_draws_worse_than_model": 0.266
+   }
+  },
+  "D03_resnet_lstm": {
+   "btc_idr": {
+    "model_median_net": -0.36071858109848876,
+    "trades": 40,
+    "random_median_net": -0.25441386493146684,
+    "share_of_random_draws_worse_than_model": 0.1315
+   },
+   "eth_idr": {
+    "model_median_net": -0.06735370954910713,
+    "trades": 9,
+    "random_median_net": -0.07755059381019891,
+    "share_of_random_draws_worse_than_model": 0.5445
+   },
+   "sol_idr": {
+    "model_median_net": -0.266273055581116,
+    "trades": 30,
+    "random_median_net": -0.2089958719592332,
+    "share_of_random_draws_worse_than_model": 0.327
+   }
+  },
+  "D04_itransformer": {
+   "btc_idr": {
+    "model_median_net": -0.3250759868305174,
+    "trades": 22,
+    "random_median_net": -0.18408877676799928,
+    "share_of_random_draws_worse_than_model": 0.143
+   },
+   "eth_idr": {
+    "model_median_net": -0.3909806105009841,
+    "trades": 42,
+    "random_median_net": -0.3204583495541595,
+    "share_of_random_draws_worse_than_model": 0.3305
+   },
+   "sol_idr": {
+    "model_median_net": -0.0914322343249544,
+    "trades": 22,
+    "random_median_net": -0.20544445968036584,
+    "share_of_random_draws_worse_than_model": 0.715
+   }
+  }
+ }
+}

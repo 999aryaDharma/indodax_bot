@@ -33,7 +33,10 @@ import research_swing_models as swing  # noqa: E402
 
 from indodax_lab.backtest.events import MarketBar  # noqa: E402
 from indodax_lab.runtime.regime_source import REGIME_MAX_AGE, regimes_for_intraday_bars  # noqa: E402
-from indodax_lab.web.fee_rates import resolve_fee_rates  # noqa: E402
+from indodax_lab.evaluation.research_stats import (  # noqa: E402
+    selection_statistics,
+    turnover_hurdle,
+)
 
 YEARS = (2021, 2022, 2023, 2024, 2025, 2026)
 
@@ -57,20 +60,23 @@ def allowed_series(pair: str, h1: pd.DataFrame) -> pd.Series:
     return pd.Series((state == "bull") & fresh, index=h1.index)
 
 
-def switch_by_year(h1: pd.DataFrame, allowed: pd.Series, buy: float, sell: float) -> dict:
+def switch_by_year(h1: pd.DataFrame, allowed: pd.Series, buy: pd.Series, sell: pd.Series) -> dict:
+    """``buy``/``sell``: taker rate in force at each bar (time-valid schedule)."""
     ret = h1["close"].pct_change().fillna(0.0)
     held = allowed.shift(1, fill_value=False)  # decided at the previous close, held through this bar
-    out = {}
+    out = {"_hourly": {}}
     for year in YEARS:
         m = h1.index.year == year
         if not m.any():
             continue
         r, h = ret[m].to_numpy(), held[m].to_numpy()
+        b, s_ = buy[m].to_numpy(), sell[m].to_numpy()
         prev = np.concatenate([[False], h[:-1]])
         factor = np.where(h, 1 + r, 1.0)
-        factor = factor * np.where(h & ~prev, 1 - buy, 1.0) * np.where(~h & prev, 1 - sell, 1.0)
+        factor = factor * np.where(h & ~prev, 1 - b, 1.0) * np.where(~h & prev, 1 - s_, 1.0)
+        out["_hourly"][year] = factor - 1
         out[year] = {
-            "switch_net": float(np.prod(factor) * (1 - sell if h[-1] else 1) - 1),
+            "switch_net": float(np.prod(factor) * (1 - s_[-1] if h[-1] else 1) - 1),
             "buy_and_hold": float(h1["close"][m].iloc[-1] / h1["close"][m].iloc[0] - 1),
             "share_of_time_long": float(h.mean()),
             "switches": int((h != prev).sum()),
@@ -79,6 +85,7 @@ def switch_by_year(h1: pd.DataFrame, allowed: pd.Series, buy: float, sell: float
 
 
 def c02_by_year(pair: str, h1: pd.DataFrame, allowed: pd.Series, cost: float) -> dict:
+    """``cost`` labels the samples; each trade's money uses the schedule at entry and exit."""
     from indodax_lab.features.builder import build_feature_frame
     from indodax_lab.features.registry import load_feature_registry
     from indodax_lab.labels.base_trades import c02_meta_samples
@@ -102,10 +109,12 @@ def c02_by_year(pair: str, h1: pd.DataFrame, allowed: pd.Series, cost: float) ->
         keep = [s for s in rows if bool(ok_at_close.asof(pd.Timestamp(s.entry_time)))]
 
         def comp(sel):
-            r = np.array([s.realized_return for s in sel])
+            r = np.array([s.realized_return + cost - swing.round_trip_at(s.entry_time, s.exit_time)
+                          for s in sel])
             return {"trades": len(r), "net": float(np.prod(1 + r) - 1) if len(r) else 0.0}
 
-        out[year] = {"c02": comp(rows), "c02_bull_only": comp(keep)}
+        out[year] = {"c02": comp(rows), "c02_bull_only": comp(keep),
+                     "turnover_hurdle": turnover_hurdle(len(rows))}
     return out
 
 
@@ -134,26 +143,55 @@ def random_baseline(data: dict, swing_report: dict, draws: int = 2000) -> dict:
     return out
 
 
+# Every regime rule tried on this data: the fixed runtime rule (3 pairs) and the 16 EMA/ADX
+# settings looked at on Indodax (docs/research/regime-switch-oos-2026-12.md), C02 +/- regime.
+TRIALS_COUNTED = 3 + 16 + 2
+
+
+def selection(daily: dict) -> dict:
+    """DSR of each pair's switch on daily net returns, deflated by every rule tried; PBO over
+    the pairs' switches with calendar half-years as partitions (rows): a weak PBO, 3 columns."""
+    # Pairs' timestamps differ in unit/tz across datasets: align on calendar dates.
+    daily = {p: pd.Series(d.to_numpy(), index=pd.DatetimeIndex(d.index.date))
+             for p, d in daily.items()}
+    sharpes = [float(d.mean() / d.std(ddof=1)) for d in daily.values()]
+    frame = pd.DataFrame(daily).dropna()
+    halves = frame.groupby([frame.index.year, frame.index.month > 6]).mean().to_numpy()
+    out = {"trials_counted": TRIALS_COUNTED, "common_days": len(frame),
+           "pbo": selection_statistics([], [], 2, halves)["pbo"]}
+    for pair, d in daily.items():
+        out[pair] = selection_statistics(d.to_numpy(), sharpes, TRIALS_COUNTED)["deflated_sharpe"]
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    fees = resolve_fee_rates(ROOT / "configs/costs/indodax_idr_v1.yaml")
-    if "blocked" in fees:
-        raise SystemExit(f"cost schedule unusable: {fees['blocked']}")
-    buy, sell = float(fees["buy_rate"]), float(fees["sell_rate"])
-    report = {"rules": __doc__, "fees": fees, "pairs": {}}
+    now = pd.DatetimeIndex([pd.Timestamp.now(tz="UTC")])
+    label_cost = float(sum(r.iloc[-1] for r in swing.taker_rates(now)))
+    report = {"rules": __doc__, "fees": {"time_valid_taker_intervals": swing.FEE_INTERVALS},
+              "pairs": {}}
+    daily = {}
     for pair in swing.PAIRS:
         h1 = swing.load_1h(pair)
         allowed = allowed_series(pair, h1)
-        report["pairs"][pair] = {"switch": switch_by_year(h1, allowed, buy, sell),
-                                 "c02": c02_by_year(pair, h1, allowed, buy + sell)}
+        buy, sell = swing.taker_rates(pd.DatetimeIndex(h1.index))
+        switch = switch_by_year(h1, allowed, buy, sell)
+        hourly = pd.Series(np.concatenate(list(switch.pop("_hourly").values())),
+                           index=h1.index[h1.index.year.isin(YEARS)])
+        daily[pair] = (1 + hourly).resample("1D").prod() - 1
+        report["pairs"][pair] = {"switch": switch,
+                                 "c02": c02_by_year(pair, h1, allowed, label_cost)}
         print(pair, json.dumps(report["pairs"][pair], default=float)[:2000], flush=True)
+    report["selection"] = selection(daily)
+    print(json.dumps(report["selection"], default=float), flush=True)
     btc4 = swing.to_4h(swing.load_1h("btc_idr"))
-    data = {p: swing.build_pair(p, btc4, buy, sell) for p in swing.PAIRS}
+    data = {p: swing.build_pair(p, btc4) for p in swing.PAIRS}
     swing_report = json.loads((ROOT / "docs/research/swing-models-2026-12.json").read_text(encoding="utf-8"))
     report["random_baseline_2026"] = random_baseline(data, swing_report)
     print(json.dumps(report["random_baseline_2026"], indent=1), flush=True)
+    report["fees"]["time_valid_taker_intervals"] = swing.FEE_INTERVALS
     args.out.write_text(json.dumps(report, indent=1, default=float), encoding="utf-8")
 
 

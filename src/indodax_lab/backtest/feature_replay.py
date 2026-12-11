@@ -13,6 +13,8 @@ to the ReplayBacktestEngine interface.  All temporal invariants are enforced:
 
 from __future__ import annotations
 
+import logging
+import math
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -29,6 +31,7 @@ from indodax_lab.strategies.base import DecisionFrame, create_decision_frame
 from indodax_lab.strategies.multitimeframe import align_closed_context
 
 UTC = UTC
+logger = logging.getLogger(__name__)
 
 # C02 feature columns computed by ``build_c02_feature_rows`` (RP-02).
 C02_FEATURE_COLUMNS = ("ema_fast", "ema_slow", "atr_14")
@@ -316,36 +319,46 @@ def load_bars_from_parquet(
 
     df = df.sort_values("open_time").reset_index(drop=True)
 
-    def _to_dec_str(val) -> str:
-        """Convert a parquet field value to a clean Decimal string."""
-        if val is None or (hasattr(val, '__class__') and val.__class__.__name__ == 'NaTType'):
-            return "0"
-        import math
+    def _to_dec_str(val) -> str | None:
+        """A parquet field as a clean Decimal string; None when missing or not finite."""
+        if val is None or val is pd.NaT:
+            return None
         try:
-            f = float(val)
-            if math.isnan(f) or math.isinf(f):
-                return "0"
+            if not math.isfinite(float(val)):
+                return None
         except (TypeError, ValueError):
             pass
-        s = str(val).strip()
-        if not s or s.lower() in ("none", "nan", "inf", "-inf", "nat"):
-            return "0"
-        return s
+        text = str(val).strip()
+        if not text or text.lower() in ("none", "nan", "inf", "-inf", "nat"):
+            return None
+        return text
 
     bars: list[MarketBar] = []
     for _, row in df.iterrows():
-        bar = MarketBar(
-            pair=pair,
-            open_time=row["open_time"].to_pydatetime(),
-            close_time=row["close_time"].to_pydatetime(),
-            open=_to_dec_str(row["open"]),
-            high=_to_dec_str(row["high"]),
-            low=_to_dec_str(row["low"]),
-            close=_to_dec_str(row["close"]),
-            base_volume=_to_dec_str(row["base_volume"]),
-            quote_volume=_to_dec_str(row.get("quote_volume")),
+        fields = {
+            name: _to_dec_str(row.get(name))
+            for name in ("open", "high", "low", "close", "base_volume")
+        }
+        missing = sorted(name for name, value in fields.items() if value is None)
+        # shortcut: quote_volume is null in every local candle dataset and MarketBar requires a
+        # Decimal, so a missing value stays "0" as before (same as paper/live_feed.py); make
+        # MarketBar.quote_volume Optional before any decision path reads it.
+        fields["quote_volume"] = _to_dec_str(row.get("quote_volume")) or "0"
+        if missing:
+            # Unknown is never zero: the bar is left out with a named reason, not priced at 0.
+            logger.warning(
+                "BAR_EXCLUDED_NON_FINITE_FIELD:%s:%s:%s",
+                pair, row["open_time"].isoformat(), ",".join(missing),
+            )
+            continue
+        bars.append(
+            MarketBar(
+                pair=pair,
+                open_time=row["open_time"].to_pydatetime(),
+                close_time=row["close_time"].to_pydatetime(),
+                **fields,
+            )
         )
-        bars.append(bar)
 
     return bars
 
@@ -657,11 +670,13 @@ STRATEGY_FEATURE_COLUMNS: dict[str, tuple[str, ...]] = {
         "four_hour_ema_fast",
         "four_hour_ema_slow",
     ),
+    # C14 reads the anchored daily trend table (`mtf_context["c14"]`, runtime/context_features).
+    "C14": ("atr_14", "c14_strength", "c14_target"),
 }
 
 #: Components whose features need context the bar window alone cannot supply (listing age,
-#: higher-timeframe EMA tables): the runtime must be given that context explicitly.
-CONTEXT_COMPONENTS = frozenset({"S06", "C08"})
+#: higher-timeframe EMA tables, the C14 daily table): the runtime must be given that context.
+CONTEXT_COMPONENTS = frozenset({"S06", "C08", "C14"})
 
 
 #: S03 pump-manipulation rule (owner decision 2026-10-07): a bar is raw-flagged when its 1-bar
@@ -676,11 +691,15 @@ TRIGGER_LOOKBACK_BARS = 20
 _MTF_PREFIXES = ("daily", "four_hour")
 _MTF_VALUE_NAMES = ("close", "ema_fast", "ema_slow")
 _MTF_FEATURES = frozenset(f"{p}_{n}" for p in _MTF_PREFIXES for n in _MTF_VALUE_NAMES)
+#: C14 columns joined from `mtf_context["c14"]` by `strategies.c14.join_c14_context`.
+_C14_FEATURES = frozenset({"c14_strength", "c14_target"})
+#: Features filled by an as-of join after the per-bar pass.
+_JOINED_FEATURES = _MTF_FEATURES | _C14_FEATURES
 #: Features that need bar timestamps or external context, not just OHLCV arrays.
 _BAR_AWARE_FEATURES = frozenset(
     {"pump_manipulation_flag", "bar_completeness_24_1h", "log_listing_age_days"}
     | {f"lower_prev_{TRIGGER_LOOKBACK_BARS}_high"}
-    | _MTF_FEATURES
+    | _JOINED_FEATURES
 )
 
 
@@ -793,7 +812,8 @@ def build_strategy_feature_rows(
 
     Context-bound features (E1): ``log_listing_age_days`` needs ``listing_first_seen`` and the
     ``daily_*`` / ``four_hour_*`` features need ``mtf_context`` (see
-    ``runtime/context_features.py``); without that context they are NaN and the row is
+    ``runtime/context_features.py``), and ``c14_*`` its ``"c14"`` table (joined by
+    ``strategies.c14.join_c14_context``); without that context they are NaN and the row is
     ineligible, never a default.
     """
     import math
@@ -846,7 +866,7 @@ def build_strategy_feature_rows(
                 .max()
                 .to_numpy(dtype="float64")
             )
-        elif name in _MTF_FEATURES:
+        elif name in _JOINED_FEATURES:
             values[name] = np.full(len(bars), np.nan, dtype="float64")  # filled by the as-of join
         else:
             values[name] = np.asarray(
@@ -864,7 +884,7 @@ def build_strategy_feature_rows(
         eligible = all(
             (v is not None) if name == "pump_manipulation_flag" else math.isfinite(v)
             for name, v in row_values.items()
-            if name not in _MTF_FEATURES
+            if name not in _JOINED_FEATURES
         ) and (row_values.get("atr_14", 1.0) > 0)
         rows.append(
             {
@@ -885,6 +905,15 @@ def build_strategy_feature_rows(
     if mtf_requested:
         frame = _attach_mtf_context(frame, mtf_context)
         joined = np.isfinite(frame[mtf_requested].to_numpy(dtype="float64")).all(axis=1)
+        frame["eligible"] = frame["eligible"].to_numpy(dtype=bool) & joined
+    c14_requested = [name for name in features if name in _C14_FEATURES]
+    if c14_requested:
+        from indodax_lab.strategies.c14 import join_c14_context
+
+        frame = join_c14_context(frame, (mtf_context or {}).get("c14"))
+        joined = np.isfinite(
+            frame[c14_requested].apply(pd.to_numeric, errors="coerce").to_numpy(dtype="float64")
+        ).all(axis=1)
         frame["eligible"] = frame["eligible"].to_numpy(dtype=bool) & joined
     return frame
 

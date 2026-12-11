@@ -341,8 +341,12 @@ class TournamentService:
                 record = None
         evidence = self._evidence_records.get(agent_id, {})
         if record is not None and self._evidence_source is not None:
+            # A real agent is judged by its own store only: never by recorded (seeded) evidence.
             try:
-                evidence = self._evidence_source(record) or evidence
+                evidence = self._evidence_source(record) or {
+                    "marks_available": False,
+                    "missing_marks_reason": "AGENT_FORWARD_EVIDENCE_UNAVAILABLE",
+                }
             except Exception as exc:  # noqa: BLE001 - one unreadable store must not blank the board
                 reason = f"AGENT_EVIDENCE_UNREADABLE:{type(exc).__name__}"
                 evidence = {"marks_available": False, "missing_marks_reason": reason}

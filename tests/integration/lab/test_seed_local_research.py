@@ -23,7 +23,10 @@ def test_seed_research_workspace(tmp_path: Path) -> None:
     assert results["promotion_request"]
 
     # Verify that Research API serves all collections from this seeded root
-    app = create_local_research_app(state_root, enable_experiments=True, enable_lifecycle=True)
+    # The demo path loads the seed's sample evidence; the deployed console never does (I2).
+    app = create_local_research_app(
+        state_root, enable_experiments=True, enable_lifecycle=True, seeded_evidence=True
+    )
     with TestClient(app) as client:
         # Strategies
         strats_resp = client.get("/research/strategies")
@@ -73,8 +76,12 @@ def test_seed_research_workspace(tmp_path: Path) -> None:
         lb_resp = client.get("/research/tournament/cohort-alpha/leaderboard")
         assert lb_resp.status_code == 200
         lb = lb_resp.json()["data"]
-        assert len(lb["entries"]) >= 1
-        assert len(lb["excluded_entries"]) >= 1
+        # The seeded agent has a real record but no forward data: UNAVAILABLE, never its seeded
+        # numbers. The benchmark has no agent record; its recorded drawdown exceeds the limit.
+        assert lb["entries"] == []
+        reasons = {row["agent_id"]: row["reason"] for row in lb["excluded_entries"]}
+        assert "AGENT_FORWARD_EVIDENCE_UNAVAILABLE" in reasons["agent-c07-shadow-01"]
+        assert "agent-benchmark-02" in reasons
 
         # Portfolio Shadow
         shadow_resp = client.get("/research/portfolio-shadow")

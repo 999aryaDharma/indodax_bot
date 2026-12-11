@@ -484,3 +484,54 @@ def test_fr18_missing_row_ready_at_column_rejected():
     df["decision_ts"] = pd.to_datetime(df["decision_ts"], utc=True)
     with pytest.raises(ValueError, match="row_ready_at"):
         validate_no_future_leakage(df)
+
+
+def test_fr11b_a_bar_with_nan_volume_is_excluded_with_a_reason_never_zero(tmp_path, caplog):
+    """M5 (audit 2026-12-10): NaN volume used to become volume 0 silently."""
+    import logging
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    ts = [BASE_5M + INTERVAL_5M * i for i in range(3)]
+    table = pa.table({
+        "open_time": ts,
+        "close_time": [t + INTERVAL_5M for t in ts],
+        "open": [500.0, 501.0, 502.0],
+        "high": [502.0, 503.0, 504.0],
+        "low": [498.0, 499.0, 500.0],
+        "close": [501.0, float("nan"), 503.0],
+        "base_volume": [1.0, 1.1, float("nan")],
+        "quote_volume": [500.0, 501.0, 502.0],
+    })
+    parquet_path = tmp_path / "nan_bars.parquet"
+    pq.write_table(table, parquet_path)
+
+    with caplog.at_level(logging.WARNING):
+        bars = load_bars_from_parquet(parquet_path, pair="btc_idr")
+    assert [b.open_time for b in bars] == [ts[0]]
+    assert "BAR_EXCLUDED_NON_FINITE_FIELD" in caplog.text
+    assert "base_volume" in caplog.text and "close" in caplog.text
+
+
+def test_load_bars_keeps_bars_when_quote_volume_column_is_all_null(tmp_path):
+    """Every local candle dataset has a null quote_volume: its bars must still load."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    ts = [BASE_5M + INTERVAL_5M * i for i in range(2)]
+    table = pa.table({
+        "open_time": ts,
+        "close_time": [t + INTERVAL_5M for t in ts],
+        "open": [500.0, 501.0],
+        "high": [502.0, 503.0],
+        "low": [498.0, 499.0],
+        "close": [501.0, 502.0],
+        "base_volume": [1.0, 1.1],
+        "quote_volume": pa.array([None, None], type=pa.float64()),
+    })
+    parquet_path = tmp_path / "null_quote.parquet"
+    pq.write_table(table, parquet_path)
+
+    bars = load_bars_from_parquet(parquet_path, pair="btc_idr")
+    assert [b.open_time for b in bars] == ts

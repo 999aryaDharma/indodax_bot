@@ -85,7 +85,10 @@ def create_local_research_app(
     enable_lifecycle: bool = False,
     recover_experiments: bool = True,
     queue_agent_writes: bool = False,
+    seeded_evidence: bool = False,
 ) -> FastAPI:
+    """``seeded_evidence`` loads hand-seeded ``tournaments/evidence.json`` (written by
+    ``seed_local_research.py``): local demo only, never the deployed console."""
     if state_root is None:
         state_root = Path(tempfile.gettempdir()) / "indodax-local-app" / "research"
     root = Path(state_root).resolve()
@@ -198,7 +201,7 @@ def create_local_research_app(
                 ),
             )
             evidence_file = root / "tournaments" / "evidence.json"
-            if evidence_file.exists():
+            if seeded_evidence and evidence_file.exists():
                 ev_data = json.loads(evidence_file.read_text(encoding="utf-8"))
                 for aid, ev in ev_data.items():
                     net_ret = (
@@ -368,6 +371,7 @@ if __name__ == "__main__":
             args.state_root,
             enable_experiments=args.experiments,
             enable_lifecycle=args.lifecycle,
+            seeded_evidence=True,  # the local dev/demo server shows the seed's sample evidence
         ),
         host="127.0.0.1",
         port=args.port,

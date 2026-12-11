@@ -58,3 +58,18 @@ def test_observed_current_pro_minimum_boundary() -> None:
     assert before.min_notional == Decimal("10000")
     assert current.min_notional == Decimal("25000")
     assert current.evidence_verified
+
+
+def test_research_lookup_returns_unverified_interval_flagged_never_silently() -> None:
+    import pytest
+
+    from indodax_lab.backtest.costs import UnverifiedCostScheduleError, lookup_cost
+
+    ts = datetime(2022, 6, 1, tzinfo=UTC)
+    with pytest.raises(UnverifiedCostScheduleError):
+        lookup_cost(TABLE, market="spot_idr", side="sell", role="taker", fee_basis_ts=ts)
+    got = lookup_cost(TABLE, market="spot_idr", side="sell", role="taker", fee_basis_ts=ts,
+                      allow_unverified=True)
+    assert got.schedule_id == "indodax_idr_pmk68_sell_taker"
+    assert got.evidence_verified is False
+    assert got.total_rate == Decimal("0.004")

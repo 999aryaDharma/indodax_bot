@@ -306,3 +306,107 @@ def test_unavailable_evidence_projects_to_none_not_zero():
     assert fields.elapsed_days is None
     assert fields.closed_forward_trades is None
     assert fields.incidents_unknown is True
+
+
+# -- I4 (audit 2026-12-10): wired to the AgentFactory stores ------------------------------------
+
+
+def _agent_store(path, fills, late_hours=()):
+    import json
+    import sqlite3
+
+    from indodax_lab.execution.state_store import ExecutionStateStore
+
+    ExecutionStateStore(path, namespace="ns", initial_cash=Decimal("1000"))
+    with sqlite3.connect(path) as db:
+        data = {"observation": {"close_time": "2026-12-08T09:00:00Z", "close": "100"}}
+        db.execute(
+            "INSERT INTO events_inbox VALUES ('env0', 'evt0', 'h', 0, 'ACKNOWLEDGED', 0, ?, ?, ?)",
+            (json.dumps(data), "2026-12-08T09:30:00+00:00", "x"),
+        )
+        for n, hour in enumerate(sorted({h for h, _, _ in fills if h >= "10"}), start=1):
+            # Forward bars: processed a minute after the close, or hours later (catch-up).
+            data = {"observation": {"close_time": f"2026-12-08T{hour}:00:00Z", "close": "100"}}
+            processed = f"2026-12-08T{hour}:01:00+00:00"
+            if hour in late_hours:
+                processed = "2026-12-08T23:00:00+00:00"
+            db.execute(
+                "INSERT INTO events_inbox VALUES (?, ?, 'h', ?, 'ACKNOWLEDGED', 0, ?, ?, ?)",
+                (f"env{n}", f"evt{n}", n, json.dumps(data), processed, "x"),
+            )
+        for n, (hour, qty, fee) in enumerate(fills):
+            db.execute(
+                "INSERT INTO ledger_transactions (transaction_id, timestamp_utc, pair,"
+                " base_qty_delta, postings_json, prev_hash, entry_hash)"
+                " VALUES (?, ?, 'btc_idr', ?, ?, 'p', 'e')",
+                (f"tx{n}", f"2026-12-08T{hour}:00:00+00:00", qty,
+                 json.dumps([{"account": "fee", "amount": fee}])),
+            )
+
+
+def test_agent_store_forward_round_trips_feed_fee_samples(tmp_path):
+    path = tmp_path / "ns.db"
+    _agent_store(path, [
+        ("08", "1", "10"), ("10", "-1", "11"),  # warmup entry: not a forward trade
+        ("11", "2", "5"), ("12", "-1", "3"), ("13", "-1", "2"),  # forward, closed in two sells
+        ("14", "1", "4"),  # still open: not a closed trade
+    ])
+    loaded = qp.agent_forward_trades(path, "cand-A")
+    assert loaded["status"] == "AVAILABLE"
+    # Two closing sells, two trades (the Tournament's count); the entry fee is shared pro rata.
+    assert [(t["buy_fee"], t["sell_fee"]) for t in loaded["trades"]] == [("2.5", "3"), ("2.5", "2")]
+    evidence = qp.agent_qualification_evidence(path, "cand-A")
+    assert evidence["fee_samples"]["samples"][0]["total_fee"] == "5.5"
+    # Virtual-wallet fees from the simulated schedule, never venue fee evidence.
+    assert evidence["fee_samples"]["source"] == "SHADOW_SIMULATED_SCHEDULE"
+    # Nothing in the store says which regime a trade lived in, or what price was intended.
+    assert evidence["regime_coverage"]["reason"] == "REGIME_COVERAGE_UNKNOWN:no_regime_labels"
+    assert evidence["slippage_samples"]["status"] == "UNAVAILABLE"
+    assert evidence["incident_history"]["reason"] == "INCIDENT_HISTORY_UNKNOWN:no_store"
+
+
+def test_agent_store_without_forward_trades_is_unavailable(tmp_path):
+    assert qp.agent_forward_trades(tmp_path / "missing.db", "c")["reason"] == (
+        "FORWARD_TRADES_UNKNOWN:agent_store_missing"
+    )
+    path = tmp_path / "ns.db"
+    _agent_store(path, [("08", "1", "10"), ("10", "-1", "11")])
+    assert qp.agent_forward_trades(path, "c")["reason"] == (
+        "FORWARD_TRADES_UNKNOWN:no_closed_forward_trades"
+    )
+
+
+def test_the_agent_detail_view_carries_qualification_evidence(tmp_path):
+    from indodax_lab.web.research_services import DurableAgentAdapter
+    from tests.unit.lab.paper.test_tournament_qualification import (
+        SHA_A,
+        _agent_manifest,
+        _make_factory,
+    )
+
+    factory = _make_factory(tmp_path / "agents")
+    factory.register(_agent_manifest("agent_eth", candidate_id="cand_1", sha=SHA_A))
+    detail = DurableAgentAdapter(factory).get("agent_eth")
+    evidence = detail["qualification_evidence"]
+    assert evidence["candidate_id"] == "cand_1"
+    for section in ("fee_samples", "regime_coverage", "incident_history", "forward_window"):
+        assert evidence[section]["status"] == "UNAVAILABLE"
+    assert evidence["forward_trades_source"]["status"] == "UNAVAILABLE"
+
+
+def test_agent_trades_on_catch_up_bars_are_counted_apart_like_the_tournament(tmp_path):
+    """Review fix: one G3 count per page, the same rule as paper.agent_evidence."""
+    from indodax_lab.paper.agent_evidence import forward_evidence
+
+    path = tmp_path / "ns.db"
+    _agent_store(path, [
+        ("10", "1", "1"), ("11", "-1", "1"),  # live round trip: counted
+        ("12", "1", "2"), ("13", "-1", "2"),  # exit filled on a catch-up bar: apart
+        ("14", "2", "2"), ("15", "-1", "1"), ("16", "-1", "1"),  # two closing sells: two trades
+    ], late_hours={"13"})
+    loaded = qp.agent_forward_trades(path, "cand-A")
+    assert [t["entry_ts"][11:13] for t in loaded["trades"]] == ["10", "14", "14"]
+    assert loaded["catch_up_trades"] == 1
+    tournament = forward_evidence(path, "1000")
+    assert tournament["closed_trades_count"] == len(loaded["trades"])
+    assert tournament["catch_up_trades"] == loaded["catch_up_trades"]

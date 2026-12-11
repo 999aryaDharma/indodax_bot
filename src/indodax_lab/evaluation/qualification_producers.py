@@ -33,6 +33,9 @@ from typing import Any
 from indodax_lab.paper.promotion import check_qualification_decision
 
 __all__ = [
+    "AGENT_FEE_SOURCE",
+    "agent_forward_trades",
+    "agent_qualification_evidence",
     "build_qualification_evidence",
     "candidate_incident_history",
     "check_qualification_with_evidence",
@@ -278,6 +281,120 @@ def load_forward_trades(store_path: str | Path, candidate_id: str) -> dict[str, 
     if not mine:
         return _unavailable("FORWARD_TRADES_UNKNOWN:no_closed_trades_for_candidate")
     return {"status": "AVAILABLE", "candidate_id": str(candidate_id), "trades": mine}
+
+
+#: Fees in an agent store are what its virtual wallet paid under the simulated cost schedule
+#: (configs/costs, `evidence_verified: false`), never venue fee evidence.
+AGENT_FEE_SOURCE = "SHADOW_SIMULATED_SCHEDULE"
+
+
+def agent_forward_trades(store_path: str | Path, candidate_id: str) -> dict[str, Any]:
+    """Closed FORWARD round trips of one AgentFactory store, in the producers' trade shape.
+
+    Read-only. A trade is a position opened (from flat) at or after the agent's first event and
+    back to flat, one trade per closing sell; fees are the ledger's ``fee`` postings (the entry
+    fee shared pro rata). As in ``paper.agent_evidence.forward_evidence`` (the Tournament's G3
+    count), a trade whose entry or exit is on a catch-up bar (processed more than ``LIVE_BAR_AGE``
+    after it closed, priced at the bar and not the live book) is left out and counted in
+    ``catch_up_trades``. The store records neither a
+    regime label nor an intended price, so those sections stay UNAVAILABLE downstream.
+    """
+    import sqlite3
+    from contextlib import closing
+
+    from indodax_lab.execution.simulator_venue import LIVE_BAR_AGE
+
+    path = Path(store_path)
+    if not path.exists():
+        return _unavailable("FORWARD_TRADES_UNKNOWN:agent_store_missing")
+    try:
+        with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as db:
+            inbox = db.execute(
+                "SELECT event_data_json, created_at_utc FROM events_inbox ORDER BY sequence_num"
+            ).fetchall()
+            txs = db.execute(
+                "SELECT timestamp_utc, pair, base_qty_delta, postings_json "
+                "FROM ledger_transactions ORDER BY sequence_num"
+            ).fetchall()
+    except sqlite3.Error as exc:
+        return _unavailable(f"FORWARD_TRADES_UNKNOWN:agent_store_unreadable:{type(exc).__name__}")
+
+    def at(text: Any) -> datetime | None:
+        return _moment(str(text).replace("Z", "+00:00"))
+
+    started = at(inbox[0][1]) if inbox else None
+    if started is None:
+        return _unavailable("FORWARD_TRADES_UNKNOWN:no_events")
+    late = set()
+    for data, processed in inbox:
+        close_time = at(json.loads(data)["observation"]["close_time"])
+        processed_at = at(processed)
+        if close_time is None or processed_at is None:
+            return _unavailable("FORWARD_TRADES_UNKNOWN:event_time_unreadable")
+        if close_time >= started and processed_at - close_time > LIVE_BAR_AGE:
+            late.add(close_time)
+    trades: list[dict[str, Any]] = []
+    catch_up = 0
+    held, opened = Decimal(0), None
+    for at_text, pair, qty_text, postings in txs:
+        moment, qty = at(at_text), Decimal(qty_text)
+        fee = sum(
+            (Decimal(p["amount"]) for p in json.loads(postings) if p["account"] == "fee"),
+            Decimal(0),
+        )
+        if held == 0 and qty > 0:
+            opened = {"entry_ts": moment, "bought": Decimal(0), "buy_fee": Decimal(0)}
+        held += qty
+        if opened is None:
+            continue
+        if qty > 0:
+            opened["bought"] += qty
+            opened["buy_fee"] += fee
+            continue
+        # One trade per closing sell, as the Tournament counts them; the entry fee is shared
+        # pro rata by the quantity each sell closes.
+        entry = opened["entry_ts"]
+        if entry is not None and entry >= started and qty < 0:
+            if entry in late or moment in late:
+                catch_up += 1
+            else:
+                trades.append({
+                    "trade_id": f"{pair}:{entry.isoformat()}:{moment.isoformat()}",
+                    "candidate_id": str(candidate_id),
+                    "pair": pair,
+                    "entry_ts": entry.isoformat(),
+                    "exit_ts": moment.isoformat() if moment else None,
+                    "buy_fee": str(opened["buy_fee"] * -qty / opened["bought"]),
+                    "sell_fee": str(fee),
+                })
+        if held <= 0:
+            held, opened = Decimal(0), None
+    if not trades:
+        out = _unavailable("FORWARD_TRADES_UNKNOWN:no_closed_forward_trades")
+        out["catch_up_trades"] = catch_up
+        return out
+    return {
+        "status": "AVAILABLE",
+        "candidate_id": str(candidate_id),
+        "trades": trades,
+        "catch_up_trades": catch_up,
+    }
+
+
+def agent_qualification_evidence(store_path: str | Path, candidate_id: str) -> dict[str, Any]:
+    """``build_qualification_evidence`` over one agent store's forward trades.
+
+    Fee samples are labelled ``AGENT_FEE_SOURCE`` (simulated schedule, not venue evidence).
+    """
+    loaded = agent_forward_trades(store_path, candidate_id)
+    evidence = build_qualification_evidence(candidate_id, closed_trades=loaded.get("trades", []))
+    evidence["fee_samples"]["source"] = AGENT_FEE_SOURCE
+    evidence["forward_trades_source"] = {
+        "status": loaded["status"],
+        "reason": loaded.get("reason"),
+        "catch_up_trades": loaded.get("catch_up_trades"),
+    }
+    return evidence
 
 
 def build_qualification_evidence(

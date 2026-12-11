@@ -22,6 +22,7 @@ trades exited before 2025, threshold chosen on 2025 net PnL, 2026 scored once.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import math
 import sys
@@ -33,7 +34,11 @@ sys.path.insert(0, str(ROOT / "src"))
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from indodax_lab.web.fee_rates import resolve_fee_rates  # noqa: E402
+from indodax_lab.backtest.costs import load_cost_schedule_table, lookup_cost  # noqa: E402
+from indodax_lab.evaluation.research_stats import (  # noqa: E402
+    selection_statistics,
+    turnover_hurdle,
+)
 
 PAIRS = ("btc_idr", "eth_idr", "sol_idr")
 VAL_START = pd.Timestamp("2025-01-01", tz="UTC")
@@ -43,6 +48,36 @@ SEQ = 42  # 7 days of 4h bars for the sequence models
 MIN_VAL_TRADES = 20
 MIN_TEST_TRADES = 30
 MAX_TRIALS = 30
+THRESHOLD_GRID = (0.4, 0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95)
+COSTS = ROOT / "configs/costs/indodax_idr_v1.yaml"
+FEE_INTERVALS: dict[str, bool] = {}  # schedule_id -> evidence_verified, for the report
+
+
+@functools.cache
+def _table():
+    return load_cost_schedule_table(COSTS)
+
+
+def taker_rates(times: pd.DatetimeIndex) -> tuple[pd.Series, pd.Series]:
+    """Taker buy/sell rate in force at each time (time-valid schedule, not today's for all years).
+    Unverified intervals are used but recorded in FEE_INTERVALS; no interval at all fails closed."""
+    table = _table()
+    buy, sell = [], []
+    for t in times:
+        b, s_ = (lookup_cost(table, market="spot_idr", side=side, role="taker",
+                             fee_basis_ts=t.to_pydatetime(), allow_unverified=True)
+                 for side in ("buy", "sell"))
+        FEE_INTERVALS[b.schedule_id], FEE_INTERVALS[s_.schedule_id] = (
+            b.evidence_verified, s_.evidence_verified)
+        buy.append(float(b.total_rate))
+        sell.append(float(s_.total_rate))
+    return pd.Series(buy, index=times), pd.Series(sell, index=times)
+
+
+def round_trip_at(entry, exit_) -> float:
+    b, _ = taker_rates(pd.DatetimeIndex([pd.Timestamp(entry)]))
+    _, s_ = taker_rates(pd.DatetimeIndex([pd.Timestamp(exit_)]))
+    return float(b.iloc[0] + s_.iloc[0])
 
 
 def load_1h(pair: str) -> pd.DataFrame:
@@ -88,10 +123,13 @@ def features(b: pd.DataFrame, btc: pd.DataFrame) -> pd.DataFrame:
     return f.replace([np.inf, -np.inf], np.nan)
 
 
-def outcomes(b: pd.DataFrame, horizon: int, buy: float, sell: float) -> pd.Series:
-    """Net return of a trade decided at bar i's close: buy at i+1 open, sell at i+H close."""
+def outcomes(b: pd.DataFrame, horizon: int, buy, sell) -> pd.Series:
+    """Net return of a trade decided at bar i's close: buy at i+1 open, sell at i+H close.
+    ``buy``/``sell``: a rate, or a Series of the rate in force at each bar (aligned to ``b``)."""
     entry = b["open"].shift(-1)
     exit_ = b["close"].shift(-horizon)
+    if isinstance(buy, pd.Series):
+        buy, sell = buy.shift(-1), sell.shift(-horizon)  # fee at the entry and exit bar
     # The hold must be contiguous 4h bars: a hole inside it makes the outcome unknown, not zero.
     span = b.index.to_series().shift(-horizon) - b.index.to_series()
     ok = span == pd.Timedelta(hours=4 * horizon)
@@ -100,25 +138,27 @@ def outcomes(b: pd.DataFrame, horizon: int, buy: float, sell: float) -> pd.Serie
 
 def simulate(p: np.ndarray, net: np.ndarray, horizon: int, threshold: float) -> dict:
     """One position, flat -> long at p >= threshold, held H bars. Compounded on the decision grid."""
-    trades, i = [], 0
+    trades, at, i = [], [], 0
     while i < len(p):
         if p[i] >= threshold and np.isfinite(net[i]):
             trades.append(net[i])
+            at.append(i)
             i += horizon
         else:
             i += 1
     t = np.array(trades)
     if len(t) == 0:
-        return {"trades": 0, "net_return": 0.0, "win_rate": None, "max_drawdown": 0.0}
+        return {"trades": 0, "net_return": 0.0, "win_rate": None, "max_drawdown": 0.0,
+                "_returns": [], "_at": []}
     eq = np.cumprod(1 + t)
     dd = float(np.max(1 - eq / np.maximum.accumulate(np.concatenate([[1.0], eq]))[1:]))
     return {"trades": len(t), "net_return": float(eq[-1] - 1), "win_rate": float((t > 0).mean()),
-            "max_drawdown": dd, "mean_trade": float(t.mean())}
+            "max_drawdown": dd, "mean_trade": float(t.mean()), "_returns": t.tolist(), "_at": at}
 
 
 def pick_threshold(p: np.ndarray, net: np.ndarray, horizon: int) -> tuple[float, dict]:
     best = None
-    for q in (0.4, 0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95):
+    for q in THRESHOLD_GRID:
         thr = float(np.quantile(p, q))
         r = simulate(p, net, horizon, thr)
         if r["trades"] < MIN_VAL_TRADES:
@@ -127,7 +167,7 @@ def pick_threshold(p: np.ndarray, net: np.ndarray, horizon: int) -> tuple[float,
         if best is None or score > best[0]:
             best = (score, thr, r)
     if best is None:
-        return math.inf, {"trades": 0, "net_return": 0.0}
+        return math.inf, {"trades": 0, "net_return": 0.0, "_returns": [], "_at": []}
     return best[1], best[2]
 
 
@@ -305,9 +345,11 @@ def factor_features(pair: str, b: pd.DataFrame, h1: pd.DataFrame) -> pd.DataFram
 WITH_FACTORS = False
 
 
-def build_pair(pair: str, btc4: pd.DataFrame, buy: float, sell: float):
+def build_pair(pair: str, btc4: pd.DataFrame, buy=None, sell=None):
     h1 = load_1h(pair)
     b = to_4h(h1)
+    if buy is None:
+        buy, sell = taker_rates(b.index)
     f = features(b, btc4)
     if WITH_FACTORS:
         f = f.join(factor_features(pair, b, h1))
@@ -363,15 +405,24 @@ def run_family(kind: str, data: dict) -> dict:
                             m.fit(xtr, y[itr])
                             pv, pt = m.predict_proba(xva)[:, 1], m.predict_proba(xte)[:, 1]
                     thr, val_r = pick_threshold(pv, n[iva], horizon)
+                    val_r["_at"] = [ts[iva][k] for k in val_r["_at"]]
                     seeds.append({"seed": seed, "threshold": thr, "val": val_r, "_pt": pt, "_nt": n[ite]})
                     if kind in ("M01_logistic",):
                         break  # deterministic: one seed is all three
                 per_pair[pair] = seeds
             val_med = float(np.median([s["val"]["net_return"] for ss in per_pair.values() for s in ss]))
-            results.append({"horizon": horizon, "params": params, "val_median": val_med, "per_pair": per_pair})
+            pooled = [(sd["seed"], t, r) for ss in per_pair.values() for sd in ss
+                      for t, r in zip(sd["val"]["_at"], sd["val"]["_returns"], strict=True)]
+            results.append({"horizon": horizon, "params": params, "val_median": val_med,
+                            "per_pair": per_pair, "_pooled": pooled})
     # Choose the config on 2025 only, then open 2026 for it alone.
     chosen = max(results, key=lambda r: r["val_median"])
+    n_seed_pair = sum(len(ss) for ss in chosen["per_pair"].values())
     report = {"family": kind, "trials": trials, "chosen": {"horizon": chosen["horizon"], "params": chosen["params"]},
+              "_trial_validation": [r["_pooled"] for r in results],
+              "_chosen_index": results.index(chosen),
+              # Pre-backtest rule: validation trades per pair-seed over one year (2025) -> hurdle.
+              "turnover_hurdle": turnover_hurdle(len(chosen["_pooled"]) / max(1, n_seed_pair)),
               "validation_by_trial": [{"horizon": r["horizon"], "params": r["params"], "val_median_net": r["val_median"]}
                                       for r in results], "pairs": {}}
     for pair, seeds in chosen["per_pair"].items():
@@ -383,8 +434,10 @@ def run_family(kind: str, data: dict) -> dict:
         trades = int(np.median([t["trades"] for t in tests]))
         passed = med > 0 and worst > 0 and med > always["net_return"] and trades >= MIN_TEST_TRADES
         report["pairs"][pair] = {
-            "validation_2025": [s["val"] | {"seed": s["seed"], "threshold": s["threshold"]} for s in seeds],
-            "test_2026": tests, "test_2026_median_net": med, "test_2026_worst_net": worst,
+            "validation_2025": [{k: v for k, v in s["val"].items() if not k.startswith("_")}
+                                | {"seed": s["seed"], "threshold": s["threshold"]} for s in seeds],
+            "test_2026": [{k: v for k, v in t.items() if not k.startswith("_")} for t in tests],
+            "test_2026_median_net": med, "test_2026_worst_net": worst,
             "test_2026_enter_every_chance": always, "verdict": "PASS" if passed else "FAIL",
         }
     return report
@@ -416,7 +469,9 @@ def meta_label_c02(buy: float, sell: float) -> dict:
         te = [s for s in samples if s.entry_time >= TEST_START.to_pydatetime()]
 
         def pnl(sel):
-            r = np.array([s.realized_return for s in sel])
+            # Labels keep the flat `cost`; money uses the schedule in force at entry and exit.
+            r = np.array([s.realized_return + cost - round_trip_at(s.entry_time, s.exit_time)
+                          for s in sel])
             return {"trades": len(r), "net_return": float(np.prod(1 + r) - 1) if len(r) else 0.0,
                     "win_rate": float((r > 0).mean()) if len(r) else None}
 
@@ -447,6 +502,7 @@ def meta_label_c02(buy: float, sell: float) -> dict:
         out[pair] = {"train_trades": len(tr), "val_trades": len(va), "test_trades": len(te), "trials": len(trials),
                      "chosen": {"depth": chosen["depth"], "n_estimators": chosen["n_estimators"]},
                      "validation_2025": [s["val"] | {"seed": s["seed"], "threshold": s["threshold"]} for s in chosen["seeds"]],
+                     "trials_counted": len(trials) * 6,  # configs x the 6-quantile threshold search
                      "test_2026_base_c02": base, "test_2026_filtered": tests,
                      "verdict": "PASS" if passed else "FAIL"}
     return out
@@ -474,15 +530,14 @@ def main() -> None:
     parser.add_argument("--skip-meta", action="store_true")
     parser.add_argument("--with-factors", action="store_true")
     args = parser.parse_args()
-    fees = resolve_fee_rates(ROOT / "configs/costs/indodax_idr_v1.yaml")
-    if "blocked" in fees:
-        raise SystemExit(f"cost schedule unusable: {fees['blocked']}")
-    buy, sell = float(fees["buy_rate"]), float(fees["sell_rate"])
     btc4 = to_4h(load_1h("btc_idr"))
     global WITH_FACTORS
     WITH_FACTORS = args.with_factors
-    data = {pair: build_pair(pair, btc4, buy, sell) for pair in PAIRS}
-    report = {"fees": fees, "rules": __doc__, "families": {}, "c02_meta_label": None}
+    data = {pair: build_pair(pair, btc4) for pair in PAIRS}
+    # Today's verified taker round trip labels the C02 meta trades; money is time-valid per trade.
+    buy, sell = (float(r.iloc[-1]) for r in taker_rates(pd.DatetimeIndex([pd.Timestamp.now(tz="UTC")])))
+    report = {"fees": {"time_valid_taker_intervals": FEE_INTERVALS}, "rules": __doc__,
+              "families": {}, "c02_meta_label": None}
     if args.families == "none":
         report = json.loads(args.out.read_text(encoding="utf-8"))
     for kind in [] if args.families == "none" else args.families.split(","):
@@ -491,14 +546,66 @@ def main() -> None:
         for pair, r in report["families"][kind]["pairs"].items():
             print(f"  {pair} {r['verdict']} test median {r['test_2026_median_net']:+.1%} worst {r['test_2026_worst_net']:+.1%}"
                   f" always {r['test_2026_enter_every_chance']['net_return']:+.1%}", flush=True)
-        args.out.write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
+        args.out.write_text(json.dumps(strip(report), indent=1, default=str), encoding="utf-8")
+    if report["families"] and "_trial_validation" in next(iter(report["families"].values())):
+        report["selection"] = family_selection(report["families"])
+        print("== selection", json.dumps(report["selection"]["by_family"], default=str)[:3000], flush=True)
     if not args.skip_meta:
         print("== C02 meta-label", flush=True)
         report["c02_meta_label"] = meta_label_c02(buy, sell)
         for pair, r in report["c02_meta_label"].items():
             print(f"  {pair} {r['verdict']} base {r['test_2026_base_c02']['net_return']:+.1%} filtered "
                   f"{sorted(t['net_return'] for t in r['test_2026_filtered'])}", flush=True)
-    args.out.write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
+    report["fees"]["time_valid_taker_intervals"] = FEE_INTERVALS
+    args.out.write_text(json.dumps(strip(report), indent=1, default=str), encoding="utf-8")
+
+
+def strip(report: dict) -> dict:
+    """The report without in-memory series (keys starting with '_')."""
+    out = dict(report)
+    out["families"] = {k: {kk: vv for kk, vv in v.items() if not kk.startswith("_")}
+                       for k, v in report["families"].items()}
+    return out
+
+
+def family_selection(families: dict) -> dict:
+    """DSR of each family's chosen config on its 2025 validation trades, deflated by EVERY trial
+    of every family x the threshold grid; PBO over all trials with 2025 months as partitions."""
+    trials = [t for f in families.values() for t in f["_trial_validation"]]
+    counted = len(trials) * len(THRESHOLD_GRID)
+
+    def by_seed(pooled) -> dict:
+        """One series per seed (pairs pooled): seeds are repeats, never extra observations."""
+        out: dict = {}
+        for seed, t, x in sorted(pooled, key=lambda z: z[1]):
+            out.setdefault(seed, []).append(x)
+        return out
+
+    def sharpe(x) -> float:
+        r = np.array(x)
+        return float(r.mean() / r.std(ddof=1)) if len(r) > 1 and r.std(ddof=1) > 0 else float("nan")
+
+    trial_sharpes = [float(np.nanmedian([sharpe(x) for x in by_seed(t).values()] or [np.nan]))
+                     for t in trials]
+    months = range(1, 13)
+    matrix = np.array([[float(np.mean([x for _, t, x in tr if t.month == m] or [0.0]))
+                        for tr in trials] for m in months])  # a month with no trade is flat: 0
+    by_family = {}
+    for kind, f in families.items():
+        seeds = by_seed(f["_trial_validation"][f["_chosen_index"]])
+        dsr = {seed: selection_statistics(x, trial_sharpes, counted)["deflated_sharpe"]
+               for seed, x in seeds.items()}
+        probs = [d["probability"] for d in dsr.values()]
+        known = [x for x in probs if x is not None]
+        by_family[kind] = {
+            "status": "ESTIMATED" if known and len(known) == len(probs) else "NOT_ESTIMABLE",
+            "median_seed_probability": float(np.median(known)) if known else None,
+            "worst_seed_probability": min(known) if known else None,
+            "positive": bool(known) and len(known) == len(probs) and min(known) > 0.5,
+            "per_seed": dsr, "validation_trades_per_seed": {k: len(v) for k, v in seeds.items()},
+        }
+    return {"trials_counted": counted, "trial_configs": len(trials),
+            "pbo": selection_statistics([], [], counted, matrix)["pbo"], "by_family": by_family}
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ Fake clocks/candidates/transports, temporary state only. No network,
 no credentials, no live DB. Candidate doubles are explicit test fixtures;
 the default path calls the real CandidateRuntime.load_plan (AC5).
 """
+import json
 import threading
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -433,7 +434,8 @@ def test_rw3_01_program_8(tmp_path: Path) -> None:
     )
     exp = service.create(_manifest())
     service.validate(exp.experiment_id)
-    service.event_source = lambda pair: _events(pair, ["100", "110"])
+    # next_bar_open: BUY@1 fills at bar 2 open (100), SELL@2 at bar 3 open (110).
+    service.event_source = lambda pair: _events(pair, ["100", "100", "110"])
     service.run_backtest(exp.experiment_id)
 
     report = service.trade_report(exp.experiment_id)
@@ -467,7 +469,8 @@ def test_the_trade_report_carries_market_time_for_fills_and_the_window(tmp_path:
     )
     exp = service.create(_manifest())
     service.validate(exp.experiment_id)
-    service.event_source = lambda pair: _events(pair, ["100", "110"])
+    # next_bar_open: BUY@1 fills at bar 2 open (100), SELL@2 at bar 3 open (110).
+    service.event_source = lambda pair: _events(pair, ["100", "100", "110"])
     service.run_backtest(exp.experiment_id)
 
     report = service.trade_report(exp.experiment_id)
@@ -477,7 +480,12 @@ def test_the_trade_report_carries_market_time_for_fills_and_the_window(tmp_path:
     assert by_side["SELL"].decision_ts == second
     trade = report.closed_trades[0]
     assert (trade.opened_at, trade.closed_at) == (first, second)
-    assert (report.window_start, report.window_end) == (first, second)
+    assert (report.window_start, report.window_end) == (first, BASE_TS + timedelta(minutes=3))
+    # The last bar's BUY has no next bar: no fill, never the decision close (GAP I3).
+    assert sorted(f.side.upper() for f in report.fills) == ["BUY", "SELL"]
+    evidence = json.loads(next(tmp_path.rglob("*btc_idr.evidence.json")).read_text("utf-8"))
+    assert evidence["execution"]["fill_timing"] == "next_bar_open"
+    assert evidence["execution"]["slippage"].startswith("NOT_MODELLED")
 
 
 def _orphan_running(service, exp_id: str):

@@ -980,7 +980,8 @@ class ExperimentService:
         attempt: int,
         heartbeat: Callable[[], Any] | None = None,
     ) -> tuple[list[ChildResult], dict[str, dict[str, Any]]]:
-        from indodax_lab.execution.simulator_venue import SimulatorVenueAdapter
+        from indodax_lab.backtest.events import MarketBar
+        from indodax_lab.evaluation.replay_venue import NextBarOpenVenue
 
         manifest = record.manifest
         plan = self._pipeline_resolver(manifest.pipeline_ref)
@@ -1018,15 +1019,23 @@ class ExperimentService:
                     durability="replay",  # scratch evidence of a re-runnable replay
                 )
                 candidate = self._candidate_for(plan, pair, events)
+                # Specs say execution_timing: next_bar_open; filling at the signal close was GAP I3.
+                # This changes every run's fill prices, hence its evidence digest (2026-12-10).
+                venue = NextBarOpenVenue(clock=self._clock)
+                bars = [
+                    e.observation if isinstance(e.observation, MarketBar) else None
+                    for e in events
+                ]
                 kernel = RuntimeKernel(
                     candidate_runtime=candidate,
                     store=store,
-                    venue=SimulatorVenueAdapter(clock=self._clock),
+                    venue=venue,
                     venue_name="simulator",
                     risk_stage=self._risk_stage_factory(share),
                     keep_positions=True,
                 )
                 for index, event in enumerate(events):
+                    venue.arm(bars[index], bars[index + 1] if index + 1 < len(bars) else None)
                     kernel.process(event)
                     # A long replay must keep its lease: without this a run over 60 s was fenced out
                     # at publication and the experiment stayed RUNNING forever.
@@ -1041,7 +1050,7 @@ class ExperimentService:
                 )
                 evidence_by_child[child_id] = self._persist_child_evidence(
                     attempt_dir, child, snapshot, kernel._venue, kernel.gate_audit,
-                    kernel.order_times, kernel.window,
+                    kernel.order_times, kernel.window, venue.execution_evidence(),
                 )
             except Exception as exc:
                 child = ChildResult(
@@ -1061,6 +1070,7 @@ class ExperimentService:
         gate_audit: list[dict[str, Any]] | None = None,
         order_times: dict[str, str] | None = None,
         window: dict[str, str] | None = None,
+        execution: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         receipts: list[dict[str, Any]] = []
         held = getattr(venue, "_receipts", None)
@@ -1091,6 +1101,8 @@ class ExperimentService:
             evidence["order_times"] = order_times
         if window:
             evidence["window"] = window
+        if execution:
+            evidence["execution"] = execution  # fill timing + named slippage limitation
         path = attempt_dir / f"{child.child_id.replace(':', '_')}.evidence.json"
         path.write_bytes(_canon(evidence))
         # Round-trip through canonical JSON so the digest input is exactly

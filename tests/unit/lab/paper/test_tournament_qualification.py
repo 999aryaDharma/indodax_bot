@@ -634,3 +634,29 @@ def test_viewing_a_board_decides_qualification_without_writing_it(tmp_path: Path
     assert stored() == 0
     service.qualify("agent_view")
     assert stored() == 1
+
+
+def test_an_agent_without_forward_evidence_is_unavailable_never_its_seeded_record(
+    tmp_path: Path,
+) -> None:
+    """I2 (audit 2026-12-10): seeded evidence.json must never stand in for a real agent."""
+    factory = _make_factory(tmp_path / "agents")
+    factory.register(_agent_manifest("agent_eth", candidate_id="cand_1", sha=SHA_A))
+    factory.start("agent_eth", "v1")
+    service = TournamentService(
+        root=tmp_path / "tournament", agent_factory=factory, evidence_source=lambda _r: None
+    )
+    service.record_agent_evidence(  # what the old console loaded from a seed file
+        "agent_eth", forward_days=45, closed_trades_count=65, net_return=Decimal("0.185"),
+        max_drawdown=Decimal("0.072"), candidate_digest=SHA_A,
+    )
+    service.create(CohortManifest(
+        cohort_id="cohort_live", agent_ids=("agent_eth",), initial_virtual_cash=Decimal("1000000"),
+        feed_id="feed-indodax-btc", max_drawdown_limit=Decimal("0.20"),
+    ))
+
+    board = service.leaderboard("cohort_live")
+
+    assert board.entries == ()
+    [excluded] = board.excluded_entries
+    assert "AGENT_FORWARD_EVIDENCE_UNAVAILABLE" in excluded.reason

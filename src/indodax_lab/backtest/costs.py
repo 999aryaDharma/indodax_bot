@@ -170,11 +170,14 @@ def lookup_cost(
     side: OrderSide | str,
     role: OrderRole | str,
     fee_basis_ts: datetime,
+    allow_unverified: bool = False,
 ) -> CostScheduleResolution:
     """Resolve costs at the time the venue binds fees to the order.
 
     Use order creation time for limit orders and execution time for market
-    orders. An unverified matching interval is never returned as a success.
+    orders. An unverified matching interval is never returned as a success,
+    except to research scripts that pass ``allow_unverified=True`` and must then
+    report the returned ``evidence_verified: False`` (never for a trading decision).
     """
     _ensure_utc(fee_basis_ts, "fee_basis_ts")
 
@@ -191,7 +194,7 @@ def lookup_cost(
             if interval.valid_from <= fee_basis_ts and (
                 interval.valid_to is None or fee_basis_ts < interval.valid_to
             ):
-                if not interval.evidence_verified:
+                if not interval.evidence_verified and not allow_unverified:
                     raise UnverifiedCostScheduleError(
                         f"UNVERIFIED_COST_SCHEDULE:{interval.schedule_id}"
                     )

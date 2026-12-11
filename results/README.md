@@ -4,6 +4,8 @@ Dokumen ini menyajikan rekapitulasi, perbandingan performa, dan analisis struktu
 
 ---
 
+> **Catatan audit 2026-12-10:** hasil positif di §11–§19 TIDAK kredibel (fee maker, threshold di-tune pada periode yang dilaporkan, 14–29 trade) dan sudah SUPERSEDED oleh `docs/research/swing-models-2026-12.md` dan `docs/research/regime-switch-2026-12*.json` / `regime-switch-oos-2026-12.md`. Sejak 2026-12-10 replay Workbench mengisi order di open bar berikutnya (bukan close bar sinyal), jadi digest bukti run lama tidak sebanding. Aturan turnover: tolak kandidat bila round trip/tahun × 0,632% > 10%/tahun.
+
 ## 1. Struktur Folder & Hasil Backtest
 
 Semua berkas output JSON bersifat **immutable (append-only)**, dilengkapi dengan *lossless Decimal*, verifikasi *double-entry postings hash*, dan *artifact SHA-256*:
@@ -235,6 +237,8 @@ Pengujian hybrid dilakukan pada rentang 2 tahun terakhir (2024–2025, 17.544 ba
 
 ## 11. Eksperimen Gabungan: C07 (RSI Mean Reversion) + Dual Model (M02 XGBoost + D01 MLP)
 
+> **SUPERSEDED (2026-12-10)** oleh docs/research/swing-models-2026-12.md (+ .json) dan docs/research/regime-switch-2026-12*.json. Alasan: fee maker 0,4322% (fill maker tidak dijamin; taker+PPh 0,632%), filter M02+D01 dan threshold dipilih pada periode yang sama yang dilaporkan. Riwayat dipertahankan, jangan dikutip sebagai bukti edge.
+
 Pengujian komprehensif mengintegrasikan strategi **C07 Mean Reversion** dengan **Dua Model AI Sekaligus** (M02 XGBoost + D01 PyTorch MLP) pada **seluruh riwayat data dan seluruh pair** (Total: 123.931 bar 1H):
 - **BTC/IDR**: 5 Tahun (2021–2025, 43.824 bar 1H)
 - **ETH/IDR**: 5 Tahun (2021–2025, 43.824 bar 1H)
@@ -283,6 +287,8 @@ Pengujian komprehensif mengintegrasikan strategi **C07 Mean Reversion** dengan *
 
 ## 12. Simulasi Gabungan: Portofolio Multi-Asset (BTC+ETH+SOL) + Dual AI Gating + Dynamic Position Sizing
 
+> **SUPERSEDED (2026-12-10)** oleh docs/research/swing-models-2026-12.md (+ .json) dan docs/research/regime-switch-2026-12*.json. Alasan: dibangun di atas §11 (fee maker, threshold gate 0,38/0,42 di-tune pada periode yang dilaporkan); tanpa DSR atas semua trial. Riwayat dipertahankan, jangan dikutip sebagai bukti edge.
+
 Pengujian pamungkas menggabungkan **seluruh komponen sekaligus**:
 1. **Multi-Asset Shared Ledger**: 1 dompet kas bersama (Rp 500.000) dialokasikan secara simultan untuk **BTC, ETH, dan SOL**.
 2. **Dual-Model AI Consensus Gate**: M02 (XGBoost) + D01 (PyTorch MLP) menyaring sinyal masuk ($P_{ens} \ge 0.38$).
@@ -317,6 +323,8 @@ Pengujian pamungkas menggabungkan **seluruh komponen sekaligus**:
 
 ## 13. Pelatihan & Evaluasi Model Sequence Deep Learning (D03 ResNet-LSTM CUDA)
 
+> **SUPERSEDED (2026-12-10)** oleh docs/research/swing-models-2026-12.md (+ .json) dan docs/research/regime-switch-2026-12*.json. Alasan: metrik AUC/kalibrasi, bukan uang bersih; pada uji ulang 4h dengan fee taker semua family DL FAIL. Riwayat dipertahankan, jangan dikutip sebagai bukti edge.
+
 Sesuai permintaan untuk mengeksplorasi model sekuensial temporal, dibangun model **D03 ResNet-LSTM** yang memproses data tidak lagi per-bar terisolasi, melainkan membaca jendela **24 jam beruntun** ($N \times 24 \times 11$):
 
 ### Arsitektur D03 ResNet-LSTM:
@@ -341,6 +349,8 @@ Sesuai permintaan untuk mengeksplorasi model sekuensial temporal, dibangun model
 ---
 
 ## 14. The Grand Model Tournament: Pelatihan, Evaluasi OOS, & Benchmark Backtest Seluruh 6 Arsitektur AI (M01 s/d D04)
+
+> **SUPERSEDED (2026-12-10)** oleh docs/research/swing-models-2026-12.md (+ .json) dan docs/research/regime-switch-2026-12*.json. Alasan: peringkat AUC 2025 (~0,56) bukan bukti profit; uji ulang net-fee 2026: tidak ada family yang PASS. Riwayat dipertahankan, jangan dikutip sebagai bukti edge.
 
 Seluruh arsitektur model AI yang disiapkan di repositori telah berhasil dilatih menggunakan akselerasi **GPU NVIDIA GeForce RTX 3050 Laptop (CUDA)**, dievaluasi pada pengujian masa depan murni (**2025 Out-of-Sample**), dan diuji dalam turnamen backtest deterministik pada periode **2024–2025 (17.544 bar 1 jam)** dengan modal Rp 500.000 dan fee Maker:
 
@@ -380,6 +390,8 @@ Seluruh arsitektur model AI yang disiapkan di repositori telah berhasil dilatih 
 ---
 
 ## 15. The Grand Model Tournament V2: Hyperparameter Fine-Tuning & Re-Benchmark Seluruh Arsitektur AI
+
+> **SUPERSEDED (2026-12-10)** oleh docs/research/swing-models-2026-12.md (+ .json) dan docs/research/regime-switch-2026-12*.json. Alasan: hyperparameter di-tune ulang lalu di-benchmark pada data yang sudah terlihat; jumlah trial tidak dihitung/dideflasi. Riwayat dipertahankan, jangan dikutip sebagai bukti edge.
 
 Mengikuti karakter matematis dan algoritmik dari masing-masing model, dilakukan fine-tuning terarah untuk mengoptimalkan kapasitas representasi, regulasi noise, serta kalibrasi probabilitas sinyal:
 
@@ -459,6 +471,8 @@ Mengikuti karakter matematis dan algoritmik dari masing-masing model, dilakukan 
 
 ## 16. The Overnight Quantitative Breakthrough: Multi-Asset AI Training (BTC, ETH, SOL), Omni-Asset Cross-Training, & Unified Portfolio Simulation
 
+> **SUPERSEDED (2026-12-10)** oleh docs/research/swing-models-2026-12.md (+ .json) dan docs/research/regime-switch-2026-12*.json. Alasan: hasil portofolio 'breakthrough' memakai fee maker dan threshold yang dipilih pada periode laporan; tidak bertahan di uji ulang taker. Riwayat dipertahankan, jangan dikutip sebagai bukti edge.
+
 Menindaklanjuti program riset otonom skala penuh (*overnight autonomous goal*), pipeline kecerdasan buatan telah diperluas ke **seluruh pasangan aset yang tersedia (BTC/IDR, ETH/IDR, SOL/IDR)** dengan total lebih dari **120.000 bar 1 jam**, menghasilkan model spesifik per aset serta model **Omni-Asset Cross-Pooled**:
 
 ### A. Rangkuman Pelatihan & Metrik Out-of-Sample 2025 Lintas Aset:
@@ -498,6 +512,8 @@ Menindaklanjuti program riset otonom skala penuh (*overnight autonomous goal*), 
 ---
 
 ## 17. Terobosan Spesialisasi Altcoin: Trend-Following Momentum C02 Menembus Net PnL Positif (HIJAU MURNI)
+
+> **SUPERSEDED (2026-12-10)** oleh docs/research/swing-models-2026-12.md (+ .json) dan docs/research/regime-switch-2026-12*.json. Alasan: 'Net PnL positif' ETH C02+M02 hanya +Rp 7.494 dari 14-29 trade, fee maker, threshold di-tune pada periode yang dilaporkan; filter C02 di uji ulang tetap FAIL (-1..-12%). Riwayat dipertahankan, jangan dikutip sebagai bukti edge.
 
 Menindaklanjuti keputusan strategis untuk mengunci BTC dan memfokuskan ETH/SOL pada strategi momentum, dilakukan pelatihan model AI khusus (*Breakout & Momentum Continuation*) untuk menyaring sinyal pada 3 strategi: **C01 (Donchian Breakout)**, **C02 (EMA 20/50 Trend Pullback & Recovery)**, dan **C03 (Time-Series Momentum)** sepanjang siklus historis 2021–2025:
 
@@ -551,6 +567,8 @@ Kini kita memiliki kombinasi strategi kuantitatif yang sempurna dan terbukti sec
 
 ## 18. Arsitektur Agen Produksi, Pembelajaran Berkelanjutan, dan Desain Position Sizing
 
+> **SUPERSEDED (2026-12-10)** oleh docs/research/swing-models-2026-12.md (+ .json) dan docs/research/regime-switch-2026-12*.json. Alasan: desain arsitektur yang mengandaikan edge §11-17 dan eksekusi maker; edge itu tidak terbukti. Riwayat dipertahankan, jangan dikutip sebagai bukti edge.
+
 Berdasarkan konsolidasi desain untuk fase transisi produksi, ditetapkan arsitektur agen dan manajemen risiko terstruktur (Rujukan lengkap di `docs/research/agent-architecture-and-position-sizing.md`):
 
 ### A. Definisi Agen Kuantitatif Otonom (4 Organ Sistem):
@@ -577,6 +595,8 @@ Berdasarkan konsolidasi desain untuk fase transisi produksi, ditetapkan arsitekt
 ---
 
 ## 19. Simulasi Empiris Continual Learning: Evolusi Performa & Win Rate Kuartal demi Kuartal (2024–2025)
+
+> **SUPERSEDED (2026-12-10)** oleh docs/research/swing-models-2026-12.md (+ .json) dan docs/research/regime-switch-2026-12*.json. Alasan: walk-forward continual learning dengan fee maker dan trade sedikit; tidak ada DSR/hitungan trial, tidak direplikasi oleh studi 2026-12. Riwayat dipertahankan, jangan dikutip sebagai bukti edge.
 
 Untuk menguji secara ilmiah hipotesis *"Apakah agen bisa dibuat makin pintar setelah melakukan trade dan menghindari kesalahan masa lalu?"*, telah dijalankan simulasi Walk-Forward 8 Kuartal (Januari 2024 s/d Desember 2025) dengan skema:
 1. **Post-Trade Attribution**: Setiap trade yang selesai dievaluasi.
