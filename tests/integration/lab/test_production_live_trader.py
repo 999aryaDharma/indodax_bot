@@ -853,6 +853,30 @@ def test_trader_refuses_anything_but_manual_approval(tmp_path: Path) -> None:
         compose(env, telegram=None)
 
 
+def test_the_trader_composes_the_env_selected_venue_and_reader(
+    staged_release: Path, tmp_path: Path
+) -> None:
+    import shutil
+
+    from indodax_lab.execution.indodax_readonly import IndodaxReadOnlyClient
+    from indodax_lab.execution.indodax_trading import IndodaxTradingVenue
+    from indodax_lab.execution.indodax_v2 import IndodaxV2ReadClient, IndodaxV2TradingVenue
+    from indodax_lab.runtimes.production.trader import compose
+
+    root = tmp_path / "prod"
+    shutil.copytree(staged_release, root / "release")
+    keys = {"INDODAX_TRADE_API_KEY": "t", "INDODAX_TRADE_SECRET_KEY": "ts",
+            "INDODAX_VIEW_API_KEY": "v", "INDODAX_VIEW_SECRET_KEY": "vs"}
+    kwargs = {"gateway": object(), "depth": lambda pair: None, "telegram": None}
+    _, v2_trader, _ = compose({**_env(root), **keys}, **kwargs)
+    assert isinstance(v2_trader.venue, IndodaxV2TradingVenue)
+    assert isinstance(v2_trader.reader._inner, IndodaxV2ReadClient)
+    legacy = {**_env(root), **keys, "INDODAX_API_VERSION": "legacy"}
+    _, old_trader, _ = compose(legacy, **kwargs)
+    assert type(old_trader.venue) is IndodaxTradingVenue
+    assert type(old_trader.reader._inner) is IndodaxReadOnlyClient
+
+
 def test_a_second_trader_on_the_same_root_is_refused(tmp_path: Path) -> None:
     from indodax_lab.runtimes.production.trader import SingleWriterLock, TraderConfigError
 

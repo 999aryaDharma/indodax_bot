@@ -16,11 +16,11 @@ from indodax_lab.backtest.ledger import ResearchLedger
 from indodax_lab.execution.fake_venue import DeterministicFakeVenue
 from indodax_lab.execution.fill_ingestion import VenueFillIngester
 from indodax_lab.execution.indodax_readonly import (
-    IndodaxReadOnlyClient,
     VenueAccountSnapshot,
     VenueBalance,
     VenueReadError,
 )
+from indodax_lab.execution.indodax_v2 import make_read_client
 from indodax_lab.execution.read_only_reconciler import (
     PrivateReadOnlyReconciliationService,
 )
@@ -218,7 +218,7 @@ def main(argv: Sequence[str] | None = None, *, stdout: TextIO = sys.stdout) -> i
                 + "\n"
             )
             return 2
-        client = IndodaxReadOnlyClient(api_key=api_key, secret_key=secret_key)
+        client = make_read_client(api_key, secret_key)
 
     service = PrivateReadOnlyReconciliationService(client=client)
 

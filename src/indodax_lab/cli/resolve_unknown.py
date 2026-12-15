@@ -32,10 +32,10 @@ from indodax_lab.execution.oms_store import OmsStore
 
 
 def _view_reader(env: Mapping[str, str]) -> Any:
-    from indodax_lab.execution.indodax_readonly import IndodaxReadOnlyClient
+    from indodax_lab.execution.indodax_v2 import make_read_client
 
-    return IndodaxReadOnlyClient(
-        api_key=env["INDODAX_VIEW_API_KEY"], secret_key=env["INDODAX_VIEW_SECRET_KEY"]
+    return make_read_client(
+        env["INDODAX_VIEW_API_KEY"], env["INDODAX_VIEW_SECRET_KEY"], env=env
     )
 
 

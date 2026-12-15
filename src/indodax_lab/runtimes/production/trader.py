@@ -116,8 +116,7 @@ def compose(
     from indodax_lab.control.approval_telegram import attach_incident_escalation, telegram_from_env
     from indodax_lab.control.email_notify import EmailNotifier
     from indodax_lab.control.mode import DurableModeStore, ExecutionMode
-    from indodax_lab.execution.indodax_readonly import IndodaxReadOnlyClient
-    from indodax_lab.execution.indodax_trading import IndodaxTradingClient
+    from indodax_lab.execution.indodax_v2 import make_read_client, make_trading_venue
     from indodax_lab.market.depth import public_depth_fetcher
     from indodax_lab.market.gateway import MarketGateway
     from indodax_lab.risk.engine import RiskEngine
@@ -157,14 +156,15 @@ def compose(
     cross_agents = [load_cross_pair_agent(root, spec) for spec in release.cross_pair]
 
     if trading_client is None:
-        trading_client = IndodaxTradingClient(
-            _require(env, "INDODAX_TRADE_API_KEY"), _require(env, "INDODAX_TRADE_SECRET_KEY")
+        trading_client = make_trading_venue(
+            _require(env, "INDODAX_TRADE_API_KEY"), _require(env, "INDODAX_TRADE_SECRET_KEY"),
+            env=env,
         )
     health = VenueHealthRecorder()
     if read_client is None:
-        read_client = IndodaxReadOnlyClient(
-            api_key=_require(env, "INDODAX_VIEW_API_KEY"),
-            secret_key=_require(env, "INDODAX_VIEW_SECRET_KEY"),
+        read_client = make_read_client(
+            _require(env, "INDODAX_VIEW_API_KEY"), _require(env, "INDODAX_VIEW_SECRET_KEY"),
+            env=env,
         )
     reader = InstrumentedVenueClient(read_client, health)
     signing = (env.get("INDODAX_APPROVAL_SIGNING_SECRET") or "").strip() or None

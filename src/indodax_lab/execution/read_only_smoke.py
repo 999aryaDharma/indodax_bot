@@ -20,6 +20,7 @@ from indodax_lab.execution.indodax_readonly import (
     IndodaxReadOnlyClient,
     VenueReadError,
 )
+from indodax_lab.execution.indodax_v2 import make_read_client
 
 
 def run_read_only_smoke(
@@ -101,7 +102,7 @@ def main() -> int:
         )
         return 2
 
-    client = IndodaxReadOnlyClient(api_key=api_key, secret_key=secret_key)
+    client = make_read_client(api_key, secret_key)
     try:
         result = run_read_only_smoke(client, args.pairs)
     except (VenueReadError, ValueError) as exc:

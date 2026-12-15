@@ -26,7 +26,8 @@ from indodax_lab.api.services.observed_reconciliation import ObservedReconciler,
 from indodax_lab.api.services.readiness import registry_reader
 from indodax_lab.api.services.venue_fills import VenueFillsReader
 from indodax_lab.api.services.venue_health import InstrumentedVenueClient, VenueHealthRecorder
-from indodax_lab.execution.indodax_readonly import IndodaxReadOnlyClient, VenueAccountSnapshot
+from indodax_lab.execution.indodax_readonly import VenueAccountSnapshot
+from indodax_lab.execution.indodax_v2 import make_read_client
 from indodax_lab.runtimes.production.read_sources import (
     TRADING_CREDENTIAL_NAMES,
     discover_read_only_sources,
@@ -55,7 +56,7 @@ class ProductionIndodaxAccountProvider:
 def create_production_app_from_env(
     environ: Mapping[str, str] | None = None,
     *,
-    client_factory: Callable[..., Any] = IndodaxReadOnlyClient,
+    client_factory: Callable[..., Any] | None = None,
     mode_store: Any = None,
     execution_store: Any = None,
     risk_engine: Any = None,
@@ -111,7 +112,8 @@ def create_production_app_from_env(
     risk_engine = risk_engine if risk_engine is not None else observed.get("risk_engine")
 
     health = VenueHealthRecorder()
-    client = InstrumentedVenueClient(client_factory(api_key=api_key, secret_key=secret_key), health)
+    factory = client_factory or (lambda **kw: make_read_client(env=env, **kw))
+    client = InstrumentedVenueClient(factory(api_key=api_key, secret_key=secret_key), health)
     if fills_reader is None and callable(getattr(client._inner, "get_trade_fills", None)):
         fills_reader = VenueFillsReader(client)
     account_provider = ProductionIndodaxAccountProvider(client)
