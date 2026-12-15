@@ -860,7 +860,8 @@ def test_the_trader_composes_the_env_selected_venue_and_reader(
 
     from indodax_lab.execution.indodax_readonly import IndodaxReadOnlyClient
     from indodax_lab.execution.indodax_trading import IndodaxTradingVenue
-    from indodax_lab.execution.indodax_v2 import IndodaxV2ReadClient, IndodaxV2TradingVenue
+    from indodax_lab.execution.indodax_v2 import IndodaxV2ReadClient
+    from indodax_lab.execution.indodax_v2_trading import IndodaxV2TradingVenue
     from indodax_lab.runtimes.production.trader import compose
 
     root = tmp_path / "prod"

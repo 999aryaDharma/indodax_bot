@@ -35,6 +35,7 @@ RESEARCH_ENTRIES = [
 LIVE_WRITER_MODULES = {
     "indodax_lab.execution.indodax_trading",
     "indodax_lab.execution.indodax_v2",
+    "indodax_lab.execution.indodax_v2_trading",
 }
 
 WRITER_ATTR_MARKERS = ("_api_key", "_secret_key", "submit_live_order", "place_live_order")
@@ -105,7 +106,8 @@ def test_rp_05_4_fresh_interpreter_imports_no_live_trading() -> None:
         "import sys; "
         "sys.path.insert(0, 'src'); "
         f"import {entries}; "
-        "writers = ('indodax_lab.execution.indodax_trading', 'indodax_lab.execution.indodax_v2'); "
+        "writers = ('indodax_lab.execution.indodax_trading', "
+        "'indodax_lab.execution.indodax_v2_trading'); "
         "live = [m for m in sys.modules if m in writers]; "
         "assert not live, live; "
         "print('NO_LIVE_WRITER_IMPORT_OK')"

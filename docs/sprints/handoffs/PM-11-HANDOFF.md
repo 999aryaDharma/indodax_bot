@@ -6,7 +6,8 @@ Spec: `docs/decisions/CR-20261215-indodax-tapi-v2.md`. Owner: implementation age
 
 | Path | Change |
 |---|---|
-| `src/indodax_lab/execution/indodax_v2.py` | new: `IndodaxV2ReadClient`, `IndodaxV2TradingVenue`, `make_read_client`, `make_trading_venue` |
+| `src/indodax_lab/execution/indodax_v2.py` | new: `IndodaxV2ReadClient`, `make_read_client`, `make_trading_venue` (fix cycle 1 moved the venue out, see below) |
+| `src/indodax_lab/execution/indodax_v2_trading.py` | new in fix cycle 1: `IndodaxV2TradingVenue`, imported lazily by the factory |
 | `src/indodax_lab/runtimes/production/trader.py` | `compose()` builds venue/reader through the factory (`env=env`) |
 | `src/indodax_lab/runtimes/production/control_plane.py` | default `client_factory` is now `None` -> `make_read_client(env=env, ...)`; injected factories unchanged |
 | `src/indodax_lab/cli/reconcile.py`, `cli/resolve_unknown.py`, `execution/read_only_smoke.py` | client built through `make_read_client` |
@@ -75,3 +76,23 @@ TDD note: the tests were written before the module, but the first run was agains
 6. Not switched (outside the CR's list of 5): `scripts/g5_view_only_smoke.py` (`build_client`) and `scripts/dev_server.py` still construct the legacy read client directly; `tests/unit/lab/cli/test_g5_smoke.py` fakes legacy responses. Use `execution.read_only_smoke` for the v2 smoke.
 7. The legacy read-only client's `_legacy_view_call` stays inherited on the v2 read client but is unreachable from any v2 method.
 8. CR text says env `INDODAX_API_VERSION` any other value -> `ValueError`; empty string is treated as unset (default v2).
+
+
+## Fix cycle 1 (review `PM-11-REVIEW.md`, SHA reviewed `10b58e0`)
+
+Tests were written first and run RED against `10b58e0` for the behavior reasons below (27 failures, e.g. `INVALID_TIMESTAMP:submitTime`, `message=request_failed`, "Exceeded 30 redirects", numeric id accepted by `get_trade_fills`, writer module present in `sys.modules`), then the code was changed. The invented fixtures were replaced by the addendum's real shapes (`_order_row` = GET /order and openOrders with int `orderId`, `time`, `stopPrice`, `origQty`, `fullOrderId`; `_history_row` = histories with full id, `oriQty`, `submitTime`, `finishTime`).
+
+| Finding | Change | Tests |
+|---|---|---|
+| R1 Critical | `IndodaxV2ReadClient._parse_v2_order`: `submitTime` falls back to `time`; int `orderId` accepted; histories shape still parsed | `test_order_router_cancel_reaches_cancelled_with_the_real_get_shape`, `test_order_router_resolves_unknown_with_the_real_get_shape[CANCELLED/NEW]`, `test_resolve_unknown_by_client_id_with_the_real_get_shape`, `test_cli_mark_cancelled_succeeds_when_the_v2_venue_shows_it_cancelled`, `test_open_orders_row_with_time_and_int_order_id_parses`, `test_a_row_with_neither_submit_time_nor_time_is_a_protocol_error`, plus every get/open-order/cancel ground-truth test now on the real fixtures |
+| R2 Important | `_error_text()` = `msg` or `error`, used by the read client's `_raise_api_error` (lookup WARNING) and by `_write` (reject and uncertain messages, log line) | `test_lookup_warning_carries_the_error_key_text`, `test_submit_reject_carries_the_error_key_text`, `test_cancel_reject_carries_the_error_key_text`, `test_an_uncertain_4xx_still_names_the_venue_text`, `test_msg_wins_over_error_when_both_are_present` |
+| R6 | writes pass `allow_redirects=False`; a 3xx on a write is `UncertainVenueSubmissionError` (`*_REDIRECT_<n>`); on a read a 3xx is `VenueReadError`, and the read client sets `session.max_redirects = 0` so a real `Session` raises instead of following | `test_writes_pass_allow_redirects_false`, `test_a_redirect_on_a_write_is_uncertain_even_with_a_body[301/302/307/308]`, `test_a_redirect_on_a_read_is_a_read_error`, `test_a_real_session_never_follows_a_redirect_on_reads_or_writes` (real `requests.Session` with a stub 302 adapter, no network) |
+| R5 | venue moved to `indodax_v2_trading.py`; `make_trading_venue` imports it (and the legacy venue) lazily; `indodax_v2.py` imports only `indodax_readonly` at load. Firewall test now lists both writer modules | `test_read_only_processes_and_the_read_factory_do_not_import_a_writer` (fresh interpreter: control_plane, cli.reconcile, cli.resolve_unknown, read_only_smoke and both `make_read_client` branches leave `indodax_trading` and `indodax_v2_trading` out of `sys.modules`); `tests/architecture/test_research_write_firewall.py` |
+| R3 | `get_trade_fills(order_id=<numeric>)` raises `ValueError("ORDER_ID_FILTER_NEEDS_THE_FULL_ORDER_ID")` before any HTTP; a full id is sent as is | `test_trade_fills_refuses_a_numeric_order_id_and_sends_a_full_one` |
+| R4 | `_canonical_order_id`: number = last dash part (`isdecimal`), prefix symbol checked against the pair, a non-empty type required | `test_a_full_id_with_a_dashed_type_normalises_and_a_foreign_one_is_refused` |
+| R7 | `_lookup` also catches `ValueError` (invalid pair): `None` + WARNING, as the legacy venue never raised. `_signed_request()` on the read client now builds the signed GET/DELETE/POST (`_get` and `_write` share it; `_v2_get` stays inherited from the legacy module, untouched) | `test_a_lookup_with_an_invalid_pair_is_none_not_an_exception`; the existing signing tests cover the shared builder |
+| R8, R9 | backlog per the orchestrator (scripts still on the legacy read client; RED was observed this cycle) | - |
+
+Other effects: flag 5 above is resolved (read-only processes no longer import the writer), flag 2 is resolved (R3), flag 1 is partly resolved: get/openOrders/histories/myTrades/error shapes now follow the CR addendum; the shape of the create (POST) and cancel (DELETE) success bodies is still only assumed to carry `orderId`.
+
+Commands (fix cycle): `pytest -q -p no:warnings tests/unit/lab/execution/test_indodax_v2.py tests/architecture tests/unit/lab/cli tests/unit/lab/models/test_runtime_import_closure.py` + the trader composition test -> 211 passed; strict `ruff check` on `src/indodax_lab/execution`, `cli/reconcile.py`, `cli/resolve_unknown.py`, `runtimes/production`, the touched tests -> clean; full suite `pytest -q -p no:warnings` 3546 passed, 7 skipped (same Windows skips), exit 0, 483 s; `compileall -q src` exit 0; `ruff check src tests --select=E9,F63,F7,F82` clean.

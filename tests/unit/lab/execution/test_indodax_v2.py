@@ -14,7 +14,7 @@ import pytest
 import requests
 
 from indodax_lab.backtest.costs import OrderRole, OrderSide
-from indodax_lab.execution import indodax_v2
+from indodax_lab.execution import indodax_v2, indodax_v2_trading
 from indodax_lab.execution.indodax_readonly import (
     IndodaxReadOnlyClient,
     VenueAuthenticationError,
@@ -23,10 +23,10 @@ from indodax_lab.execution.indodax_readonly import (
 )
 from indodax_lab.execution.indodax_v2 import (
     IndodaxV2ReadClient,
-    IndodaxV2TradingVenue,
     make_read_client,
     make_trading_venue,
 )
+from indodax_lab.execution.indodax_v2_trading import IndodaxV2TradingVenue
 from indodax_lab.execution.oms import OmsOrder, OmsOrderState
 from indodax_lab.execution.venue import (
     TradingVenue,
@@ -58,9 +58,10 @@ class FakeSession:
         self.responses = list(responses)
         self.calls: list[dict] = []
 
-    def request(self, method, url, *, headers, data, timeout):
+    def request(self, method, url, *, headers, data, timeout, allow_redirects=True):
         self.calls.append(
-            {"method": method, "url": url, "headers": headers, "data": data, "timeout": timeout}
+            {"method": method, "url": url, "headers": headers, "data": data, "timeout": timeout,
+             "allow_redirects": allow_redirects}
         )
         item = self.responses.pop(0)
         if isinstance(item, Exception):
@@ -99,12 +100,25 @@ def _order(**over) -> OmsOrder:
     return OmsOrder(**base)
 
 
-def _order_row(order_id="6423", status="NEW", executed="0", **over) -> dict:
+def _order_row(order_id=6423, status="NEW", executed="0", **over) -> dict:
+    """GET /api/v2/order and openOrders row, as probed on a real order (CR addendum)."""
     row = {
-        "orderId": order_id, "fullOrderId": f"btcidr-limit-{order_id}", "symbol": "btcidr",
-        "clientOrderId": "c-1", "side": "BUY", "type": "LIMIT", "status": status,
-        "price": "1500000000", "origQty": "0.001", "executedQty": executed,
-        "submitTime": 1_765_767_600_000, "finishTime": 0,
+        "symbol": "btcidr", "orderId": int(order_id), "clientOrderId": "c-1", "side": "BUY",
+        "price": "1500000000", "stopPrice": "0", "origQty": "0.001", "executedQty": executed,
+        "status": status, "type": "LIMIT", "time": 1_765_767_600_000,
+        "fullOrderId": f"btcidr-limit-{order_id}",
+    }
+    row.update(over)
+    return row
+
+
+def _history_row(order_id="btcidr-limit-6423", status="FILLED", executed="0.001", **over) -> dict:
+    """GET /api/v2/order/histories row: full id, oriQty, submitTime and finishTime."""
+    row = {
+        "orderId": order_id, "clientOrderId": "c-1", "symbol": "btcidr", "side": "BUY",
+        "type": "LIMIT", "status": status, "price": "1500000000", "oriQty": "0.001",
+        "executedQty": executed, "submitTime": 1_765_767_600_000,
+        "finishTime": 1_765_767_900_000,
     }
     row.update(over)
     return row
@@ -215,6 +229,7 @@ def test_open_orders_parse_bare_list_and_data_wrapper_with_numeric_ids() -> None
     assert (a.order_id, b.order_id) == ("11", "12")
     assert a.original_qty == Decimal("0.001") and a.remaining_qty == Decimal("0.001")
     assert a.status == "NEW" and a.side == OrderSide.BUY and a.finished_at is None
+    assert a.submitted_at == datetime.fromtimestamp(1_765_767_600, tz=UTC)
 
 
 def test_get_order_by_id_and_by_client_id() -> None:
@@ -233,9 +248,7 @@ def test_get_order_by_id_and_by_client_id() -> None:
 
 
 def test_history_and_fills_normalise_full_order_ids_to_the_numeric_id() -> None:
-    history_row = _order_row(orderId="btcidr-limit-6423", oriQty="0.001", status="FILLED",
-                             executedQty="0.001")
-    history_row.pop("origQty")
+    history_row = _history_row()
     fill_row = {
         "tradeId": "t-1", "orderId": "btcidr-limit-6423", "symbol": "btcidr", "isBuyer": True,
         "isMaker": False, "qty": "0.001", "quoteQty": "1500000", "price": "1500000000",
@@ -245,6 +258,7 @@ def test_history_and_fills_normalise_full_order_ids_to_the_numeric_id() -> None:
     (order,) = client.get_order_history("btc_idr", limit=10)
     (fill,) = client.get_trade_fills("btc_idr", limit=10)
     assert order.order_id == "6423" and order.status == "FILLED"
+    assert order.finished_at == datetime.fromtimestamp(1_765_767_900, tz=UTC)
     assert fill.order_id == "6423" and fill.role == OrderRole.TAKER
     assert fill.commission_asset == "btc" and fill.side == OrderSide.BUY
 
@@ -572,8 +586,294 @@ def test_the_v2_venue_is_still_a_real_writer_for_the_permit_and_shadow_gates(tmp
 
 
 def test_module_has_no_withdraw_capital_or_fiat_surface() -> None:
-    source = Path(indodax_v2.__file__).read_text(encoding="utf-8").lower()
+    modules = (indodax_v2, indodax_v2_trading)
+    source = "".join(Path(m.__file__).read_text(encoding="utf-8").lower() for m in modules)
     assert "/capital/" not in source and "/fiat/" not in source
     assert "withdraw" not in source
     for cls in (IndodaxV2ReadClient, IndodaxV2TradingVenue):
         assert not [n for n in dir(cls) if "withdraw" in n.lower() or "fiat" in n.lower()]
+
+
+# --------------------------------------------------------------------------- fix cycle 1 (R1-R7)
+
+
+def _history_and_fill_rows(order_id: str) -> tuple[dict, dict]:
+    fill = {
+        "tradeId": "t-1", "orderId": order_id, "clientOrderId": "c-1", "symbol": "btcidr",
+        "isBuyer": True, "isMaker": False, "qty": "0.001", "quoteQty": "1500000",
+        "price": "1500000000", "commission": "0.000003", "commissionAsset": "BTC",
+        "time": 1_765_767_700_000,
+    }
+    return _history_row(order_id), fill
+
+
+def _ack_order(store, *, client_id="c-1", venue_id="6423", unknown=False):
+    """An OMS order that rests on the venue (ACKNOWLEDGED) or lost its answer (UNKNOWN)."""
+    from indodax_lab.execution.oms import OmsStateMachine
+
+    order = _order(client_order_id=client_id)
+    store.create_order(order, event_id="e0")
+    sub = OmsStateMachine.transition(order, OmsOrderState.SUBMITTING, at=_T0)
+    store.apply_transition(order, sub, event_id="e1")
+    if unknown:
+        end = OmsStateMachine.transition(
+            sub, OmsOrderState.UNKNOWN, at=_T0, venue_order_id=venue_id
+        )
+    else:
+        end = OmsStateMachine.transition(
+            sub, OmsOrderState.ACKNOWLEDGED, at=_T0, venue_order_id=venue_id
+        )
+    store.apply_transition(sub, end, event_id="e2")
+    return end
+
+
+def _cancel_permit(order):
+    from datetime import timedelta
+
+    from indodax_lab.control.authority import WritePermit
+
+    return WritePermit(
+        permit_id="p1", order_internal_id=order.internal_order_id, order_digest="d",
+        candidate_ref="c", snapshot_digest="s", action="CANCEL", created_at=_T0,
+        expires_at=_T0 + timedelta(hours=1),
+    )
+
+
+def test_order_router_cancel_reaches_cancelled_with_the_real_get_shape(tmp_path) -> None:
+    from indodax_lab.execution.oms_store import OmsStore
+    from indodax_lab.execution.order_router import OrderRouter
+
+    venue, _ = _venue(
+        FakeResponse({"orderId": 6423, "fullOrderId": "btcidr-limit-6423"}),
+        FakeResponse(_order_row(status="CANCELLED")),
+    )
+    store = OmsStore(tmp_path / "oms.db")
+    acked = _ack_order(store)
+    router = OrderRouter(oms_store=store, venue=venue)
+    result = router.cancel_order(acked, permit=_cancel_permit(acked), now=_T0)
+    assert result.state == OmsOrderState.CANCELLED, result.last_reason
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [("CANCELLED", OmsOrderState.CANCELLED), ("NEW", OmsOrderState.ACKNOWLEDGED)],
+)
+def test_order_router_resolves_unknown_with_the_real_get_shape(tmp_path, status, expected) -> None:
+    from indodax_lab.execution.oms_store import OmsStore
+    from indodax_lab.execution.order_router import OrderRouter
+
+    venue, _ = _venue(FakeResponse(_order_row(status=status)))
+    store = OmsStore(tmp_path / "oms.db")
+    unknown = _ack_order(store, unknown=True)
+    resolved = OrderRouter(oms_store=store, venue=venue).resolve_unknown_order(unknown, now=_T0)
+    assert resolved.state == expected, resolved.last_reason
+
+
+def test_resolve_unknown_by_client_id_with_the_real_get_shape(tmp_path) -> None:
+    from indodax_lab.execution.oms import OmsStateMachine
+    from indodax_lab.execution.oms_store import OmsStore
+    from indodax_lab.execution.order_router import OrderRouter
+
+    venue, session = _venue(FakeResponse(_order_row(status="NEW")))
+    store = OmsStore(tmp_path / "oms.db")
+    order = _order()
+    store.create_order(order, event_id="e0")
+    sub = OmsStateMachine.transition(order, OmsOrderState.SUBMITTING, at=_T0)
+    store.apply_transition(order, sub, event_id="e1")
+    unknown = OmsStateMachine.transition(sub, OmsOrderState.UNKNOWN, at=_T0)
+    store.apply_transition(sub, unknown, event_id="e2")
+    resolved = OrderRouter(oms_store=store, venue=venue).resolve_unknown_order(unknown, now=_T0)
+    assert resolved.state == OmsOrderState.ACKNOWLEDGED and resolved.venue_order_id == "6423"
+    assert "origClientOrderId" in session.calls[0]["url"]
+
+
+def test_cli_mark_cancelled_succeeds_when_the_v2_venue_shows_it_cancelled(tmp_path) -> None:
+    import io
+    import json
+    from types import SimpleNamespace
+
+    from indodax_lab.cli.resolve_unknown import main
+    from indodax_lab.execution.oms_store import OmsStore
+
+    store = OmsStore(tmp_path / "oms.sqlite3")
+    _ack_order(store, unknown=True)
+    reader, _ = _reader(FakeResponse(_order_row(status="CANCELLED")))
+    out = io.StringIO()
+    code = main(
+        ["--state-root", str(tmp_path), "mark", "--order-id", "ord_1", "--as", "CANCELLED",
+         "--reason", "venue shows it cancelled", "--operator", "owner"],
+        stdout=out, env={}, reader_factory=lambda _env: reader,
+        lock=lambda _root: SimpleNamespace(release=lambda: None), clock=lambda: _T0,
+    )
+    assert code == 0, out.getvalue()
+    assert json.loads(out.getvalue())["ok"] is True
+    assert store.load_order("ord_1").state == OmsOrderState.CANCELLED
+
+
+def test_open_orders_row_with_time_and_int_order_id_parses() -> None:
+    row = _order_row(6423, executed="0.0004", status="PARTIALLY_FILLED")
+    client, _ = _reader(FakeResponse([row]))
+    (order,) = client.get_open_orders("btc_idr")
+    assert order.order_id == "6423" and order.remaining_qty == Decimal("0.0006")
+
+
+def test_a_row_with_neither_submit_time_nor_time_is_a_protocol_error() -> None:
+    row = _order_row()
+    row.pop("time")
+    client, _ = _reader(FakeResponse(row))
+    with pytest.raises(VenueProtocolError, match="submitTime"):
+        client.get_order("btc_idr", "6423")
+
+
+# R2: error text lives in ``msg`` OR ``error``; positive codes exist
+
+
+def test_lookup_warning_carries_the_error_key_text(caplog) -> None:
+    venue, _ = _venue(FakeResponse({"code": 1109, "error": "Invalid orderId format"}, 400))
+    with caplog.at_level(logging.WARNING):
+        assert venue.get_order("btc_idr", "6423") is None
+    assert "code=1109" in caplog.text and "Invalid orderId format" in caplog.text
+
+
+def test_submit_reject_carries_the_error_key_text() -> None:
+    venue, _ = _venue(FakeResponse({"code": 1109, "error": "Invalid parameter value"}, 400))
+    with pytest.raises(VenueRejectError, match="1109:Invalid parameter value"):
+        venue.submit_order(_order())
+
+
+def test_cancel_reject_carries_the_error_key_text() -> None:
+    venue, _ = _venue(FakeResponse({"code": -2010, "error": "balance too low"}, 400))
+    with pytest.raises(VenueRejectError, match="-2010:balance too low"):
+        venue.cancel_order(pair="btc_idr", venue_order_id="6423")
+
+
+def test_an_uncertain_4xx_still_names_the_venue_text() -> None:
+    venue, _ = _venue(FakeResponse({"code": -1099, "error": "resource missing"}, 404))
+    with pytest.raises(UncertainVenueSubmissionError, match="resource missing"):
+        venue.submit_order(_order())
+
+
+def test_msg_wins_over_error_when_both_are_present() -> None:
+    venue, _ = _venue(FakeResponse({"code": 1109, "msg": "from msg", "error": "from error"}, 400))
+    with pytest.raises(VenueRejectError, match="from msg"):
+        venue.submit_order(_order())
+
+
+# R6: redirects are never followed on a write; a redirect is uncertain
+
+
+def test_writes_pass_allow_redirects_false() -> None:
+    venue, session = _venue(
+        FakeResponse({"orderId": 1}), FakeResponse({"orderId": 1}), FakeResponse(_order_row())
+    )
+    venue.submit_order(_order())
+    venue.cancel_order(pair="btc_idr", venue_order_id="1")
+    assert [c["allow_redirects"] for c in session.calls[:2]] == [False, False]
+
+
+@pytest.mark.parametrize("status", [301, 302, 307, 308])
+def test_a_redirect_on_a_write_is_uncertain_even_with_a_body(status) -> None:
+    venue, session = _venue(FakeResponse({"orderId": 1}, status))
+    with pytest.raises(UncertainVenueSubmissionError, match="REDIRECT"):
+        venue.submit_order(_order())
+    assert len(session.calls) == 1
+
+
+def test_a_redirect_on_a_read_is_a_read_error() -> None:
+    client, _ = _reader(FakeResponse([], 302))
+    with pytest.raises(VenueReadError, match="REDIRECT"):
+        client.get_open_orders("btc_idr")
+
+
+class _RedirectAdapter(requests.adapters.BaseAdapter):
+    """Answers every request with a 302 so a real Session would follow it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.requests: list[str] = []
+
+    def send(self, request, **kwargs):  # noqa: ANN001, ANN003
+        self.requests.append(f"{request.method} {request.url}")
+        resp = requests.Response()
+        resp.status_code = 302
+        resp.headers["Location"] = "https://evil.example/api/v2/order"
+        resp.url = request.url
+        resp.request = request
+        resp._content = b"{}"
+        return resp
+
+    def close(self) -> None:
+        pass
+
+
+def test_a_real_session_never_follows_a_redirect_on_reads_or_writes() -> None:
+    session = requests.Session()
+    adapter = _RedirectAdapter()
+    session.mount("https://", adapter)
+    venue = IndodaxV2TradingVenue(_KEY, _SECRET, http_session=session, clock_ms=lambda: _CLOCK)
+    venue._reader.max_attempts = 1
+    with pytest.raises(UncertainVenueSubmissionError):
+        venue.submit_order(_order())
+    assert venue.get_order("btc_idr", "1") is None
+    assert all("evil.example" not in r for r in adapter.requests)
+    assert len(adapter.requests) == 2
+
+
+# R3: myTrades filters by the FULL id only
+
+
+def test_trade_fills_refuses_a_numeric_order_id_and_sends_a_full_one() -> None:
+    client, session = _reader(FakeResponse({"data": []}))
+    with pytest.raises(ValueError, match="FULL"):
+        client.get_trade_fills("btc_idr", order_id="6423", limit=10)
+    assert session.calls == []
+    client.get_trade_fills("btc_idr", order_id="btcidr-limit-6423", limit=10)
+    query = dict(parse_qsl(urlparse(session.calls[0]["url"]).query))
+    assert query["orderId"] == "btcidr-limit-6423"
+
+
+# R4: the number is the last dash-separated part; the prefix must be this pair's symbol
+
+
+def test_a_full_id_with_a_dashed_type_normalises_and_a_foreign_one_is_refused() -> None:
+    from indodax_lab.execution.indodax_v2 import _canonical_order_id
+
+    assert _canonical_order_id("btcidr-stop-limit-5", "btc_idr", "x") == "5"
+    assert _canonical_order_id("BTCIDR-limit-77", "btc_idr", "x") == "77"
+    for bad in ("ethidr-stop-limit-5", "btcidr-5", "btcidr-limit-x", "limit-5"):
+        with pytest.raises(VenueProtocolError):
+            _canonical_order_id(bad, "btc_idr", "x")
+
+
+# R7: a bad pair is an inconclusive lookup, as on the legacy venue
+
+
+def test_a_lookup_with_an_invalid_pair_is_none_not_an_exception(caplog) -> None:
+    venue, session = _venue()
+    with caplog.at_level(logging.WARNING):
+        assert venue.get_order("btcidr", "1") is None
+        assert venue.get_order_by_client_order_id("btcidr", "c-1") is None
+    assert session.calls == [] and caplog.records
+
+
+# R5: the read-only processes never load a writer
+
+
+def test_read_only_processes_and_the_read_factory_do_not_import_a_writer() -> None:
+    import subprocess
+    import sys
+
+    code = (
+        "import sys; sys.path.insert(0, 'src'); "
+        "import indodax_lab.runtimes.production.control_plane, indodax_lab.cli.reconcile; "
+        "import indodax_lab.execution.read_only_smoke, indodax_lab.cli.resolve_unknown; "
+        "from indodax_lab.execution.indodax_v2 import make_read_client; "
+        "make_read_client('k', 's', env={}); "
+        "make_read_client('k', 's', env={'INDODAX_API_VERSION': 'legacy'}); "
+        "bad = sorted(m for m in sys.modules if m.startswith('indodax_lab.execution.indodax_') "
+        "and m.endswith(('_trading', '_v2_trading'))); "
+        "assert not bad, bad; print('NO_WRITER_OK')"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=".")
+    assert proc.returncode == 0, proc.stderr[-600:]
+    assert "NO_WRITER_OK" in proc.stdout
