@@ -60,3 +60,10 @@ Gates: focused tests; strict `ruff check` on `src/indodax_lab/execution` and new
 ## Acceptance
 
 All the above green, handoff `docs/sprints/handoffs/PM-11-HANDOFF.md` with SHA and commands, independent review PASS. The live smoke (owner-approved, after deploy) is read-only `read_only_smoke` on v2 + the trader leaving RECOVERY only on the owner's Resume; first live order = G6 manual micro-live.
+
+## Addendum — probes on a real historical order (2026-12-15 ~15:10Z, read-only)
+
+- `GET /api/v2/order?symbol=btcidr&orderId=<numeric>` → 200 bare object: `symbol` str, `orderId` **int**, `clientOrderId` str, `side`, `price`, `stopPrice`, `origQty`, `executedQty`, `status` (e.g. `FILLED`), `type` (`LIMIT`), `time` **int ms** (no `submitTime`), `fullOrderId` str. Same shape by `origClientOrderId`. By the full id → 400 `-1130`.
+- `GET /api/v2/order/histories` rows: `orderId` = full id str (`btcidr-limit-<n>`), `clientOrderId`, `symbol`, `side`, `type`, `status`, `price`, `oriQty`, `executedQty`, `submitTime` int, `finishTime` int.
+- `GET /api/v2/myTrades` rows: `tradeId` str, `orderId` full id str, `clientOrderId`, `symbol`, `price`, `qty`, `quoteQty`, `commission`, `commissionAsset`, `isBuyer`, `isMaker`, `time`. Filtering by the numeric id → 400 `{"code": 1109, "error": "Invalid parameter value. ... invalid orderId format"}`: **error bodies use `msg` or `error`**, and positive codes (1109) exist.
+- `openOrders` → bare list (`[]` when empty); histories/myTrades → `{"data": [...]}`.
