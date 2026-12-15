@@ -335,6 +335,8 @@ class BoundedShadowFeed:
             # An agent registered after this pair's feed started gets the warmup bars on its own;
             # the others already saw them (resending would conflict with their stored events).
             late = [r for r in agents if cursor is not None and self._fresh(r)]
+            if cursor is not None and not late and now < cursor + self._step:
+                continue  # the next bar has not closed: a request would only store a repeat
             start = cursor if cursor is not None else horizon - self._step * self._warmup
             if late and self._warmup:
                 start = cursor - self._step * self._warmup

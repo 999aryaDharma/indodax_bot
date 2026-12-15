@@ -12,4 +12,6 @@ WorkingDirectory=/srv/storage/trading-bot/repo/deploy/phase1
 ExecStart=/usr/bin/docker compose -f docker-compose.yml --profile jobs run --rm backup
 Nice=10
 IOSchedulingClass=idle
-TimeoutStartSec=30min
+# 8 min on 2026-12-08, 62 min on 2026-12-15 (wire/ grew ~50 MB/day until the feed stopped
+# re-polling unclosed bars): 30 min failed it daily.
+TimeoutStartSec=120min

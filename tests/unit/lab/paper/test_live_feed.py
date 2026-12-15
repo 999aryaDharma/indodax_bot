@@ -143,6 +143,24 @@ def test_new_closed_bars_reach_only_running_agents_of_that_feed(tmp_path: Path) 
     assert [r[0] for r in source.requests] == ["btc_idr"]  # no agent on ETH: no ETH request
 
 
+def test_no_request_until_the_next_bar_can_have_closed(tmp_path: Path) -> None:
+    # Every response is stored as wire bytes: polling an hourly bar each minute grew the
+    # Production state ~50 MB/day and slowed its daily backup past the systemd timeout.
+    bars = {"btc_idr": hourly("btc_idr", range(1, 6))}
+    feed, factory, source, seen, clock = build(tmp_path, bars)
+    add_agent(factory, "a-btc", "indodax:public:BTC/IDR:1h")
+    feed.run_cycle()  # 05:02, cursor = bar closing 05:00
+
+    clock.now = T0 + timedelta(hours=5, minutes=59)
+    assert feed.run_cycle().requests == 0 and len(source.requests) == 1
+
+    clock.now = T0 + timedelta(hours=6, minutes=1)
+    bars["btc_idr"].append(candle("btc_idr", T0 + timedelta(hours=6)))
+    report = feed.run_cycle()
+    assert report.requests == 1 and report.events_published == 1
+    assert seen[-1][1].endswith(str(int((T0 + timedelta(hours=6)).timestamp())))
+
+
 def test_the_cursor_persists_so_a_restart_never_replays_or_skips(tmp_path: Path) -> None:
     bars = {"btc_idr": hourly("btc_idr", range(1, 6))}
     feed, factory, _, seen, clock = build(tmp_path, bars)
@@ -269,7 +287,8 @@ def test_a_cycle_that_publishes_or_fails_is_logged(tmp_path: Path, caplog) -> No
     add_agent(factory, "a-btc", "indodax:public:BTC/IDR:1h")
     with caplog.at_level(logging.INFO, logger="indodax_lab.paper.live_feed"):
         feed.run()  # cycle 1 publishes, cycle 2 is a quiet poll
-        failing, _f, broken, _s, _c = build(tmp_path, bars, max_cycles=1)
+        failing, _f, broken, _s, clock = build(tmp_path, bars, max_cycles=1)
+        clock.now += timedelta(hours=1)  # the shared cursor is at 05:00: bar 06:00 is due
         broken.fail = TimeoutError()
         failing.run()
     lines = [r.getMessage() for r in caplog.records]

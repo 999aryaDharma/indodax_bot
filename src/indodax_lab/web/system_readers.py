@@ -161,8 +161,21 @@ def clock_reader(
 
 
 # -- backups ---------------------------------------------------------------------------------
+def _bundle_bytes(manifest: Path) -> int:
+    # The manifest's total spares walking every member (~40k wire files) on each request.
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = None
+    total = data.get("total_bytes") if isinstance(data, dict) else None
+    if isinstance(total, int):
+        return total
+    return sum(p.stat().st_size for p in manifest.parent.rglob("*") if p.is_file())
+
+
 def backup_reader(directory: Path) -> Callable[[], SourceSnapshot]:
     folder = Path(directory)
+    sizes: dict[Path, int] = {}  # a published bundle never changes: size it once
 
     def read() -> SourceSnapshot:
         # A backup is a loose file or a verified bundle directory (its manifest dates the bundle).
@@ -173,11 +186,12 @@ def backup_reader(directory: Path) -> Callable[[], SourceSnapshot]:
         newest = max(files, key=lambda path: path.stat().st_mtime)
         bundle = newest.name == "transfer_manifest.json"
         label = newest.parent.name if bundle else newest.name
-        size = (
-            sum(p.stat().st_size for p in newest.parent.rglob("*") if p.is_file())
-            if bundle
-            else newest.stat().st_size
-        )
+        if bundle:
+            if newest not in sizes:
+                sizes[newest] = _bundle_bytes(newest)
+            size = sizes[newest]
+        else:
+            size = newest.stat().st_size
         age = max(0.0, time.time() - newest.stat().st_mtime)
         minutes = int(age // 60)
         items = [

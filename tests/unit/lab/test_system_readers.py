@@ -191,6 +191,18 @@ def test_backup_size_of_a_bundle_is_the_whole_bundle_not_its_manifest(tmp_path: 
     assert texts(backup_reader(tmp_path)())["backup_size"] == "3.0 MB"
 
 
+def test_backup_size_comes_from_the_manifest_once_per_bundle(tmp_path: Path) -> None:
+    """Walking ~40k wire files per request pushed the System API past nginx's timeout (504)."""
+    bundle = tmp_path / "20261002T000000Z"
+    bundle.mkdir()
+    manifest = bundle / "transfer_manifest.json"
+    manifest.write_text('{"total_bytes": 5242880}', encoding="utf-8")
+    read = backup_reader(tmp_path)
+    assert texts(read())["backup_size"] == "5.0 MB"
+    manifest.write_text('{"total_bytes": 1}', encoding="utf-8")  # bundles are immutable
+    assert texts(read())["backup_size"] == "5.0 MB"
+
+
 def labels(snapshot: SourceSnapshot) -> dict[str, str]:
     return {item["id"]: item["label"] for item in snapshot.items}
 

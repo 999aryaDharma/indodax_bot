@@ -36,3 +36,5 @@ GIT_SHA=$sha
 export GIT_SHA
 echo "building $file at $GIT_SHA"
 docker compose -f "$file" up -d --build "$@"
+# The backup timers only `run --rm` these: unbuilt here, they ran week-old code (2026-12-15).
+docker compose -f docker-compose.yml --profile jobs build backup research-backup
