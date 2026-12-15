@@ -14299,7 +14299,8 @@
       "current_context": "Built 2026-10-22 (handoff PM-10, REVIEW, no independent reviewer). Deployed on ASUS with `deploy/phase1/docker-compose.trading.yml` in MANUAL_APPROVAL; at the 2026-12-10 audit it was in RECOVERY from 2026-12-07 and had not been resumed. The owner-UNKNOWN resolution CLI was added by the 2026-12-10 audit (see AUD-01).",
       "unlocks": [
         "AUD-01",
-        "AUD-04"
+        "AUD-04",
+        "PM-11"
       ],
       "requirements": [
         "FR-23"
@@ -15286,6 +15287,84 @@
         "date": "2026-12-10",
         "path": "docs/implementation/GAP-REGISTER.md",
         "review": "Agent review + delta re-review APPROVE (audit wave 1); not an independent merge review."
+      }
+    },
+    {
+      "id": "PM-11",
+      "title": "Indodax venue adapter on TAPIv2",
+      "domain": "production-main",
+      "legacy_tasks": [],
+      "dependencies": [
+        "PM-10"
+      ],
+      "goal": "Production reads and writes Indodax with the TAPIv2 keys the venue now issues (legacy /tapi keys can no longer be created).",
+      "contract": "INDODAX_API_VERSION=v2 (default) | legacy selects the adapter at every composition point; v2 signs HMAC-SHA256 with X-APIKEY/Sign on https://api.indodax.com; uncertain writes -> UncertainVenueSubmissionError (OMS UNKNOWN, never retried), documented 4xx codes -> VenueRejectError; -2013 stays inconclusive; canonical venue order id = numeric orderId; no redirects on writes; no withdraw/capital/fiat surface.",
+      "checks": [
+        "Every uncertain submit/cancel outcome leaves the order UNKNOWN; documented rejects are definitive",
+        "Order rows in the live exchange shape (time, int orderId) parse; cancel reaches CANCELLED; resolve_unknown resolves",
+        "Read-only paths never import a writer module"
+      ],
+      "files": [
+        "src/indodax_lab/execution/indodax_v2.py",
+        "src/indodax_lab/execution/indodax_v2_trading.py",
+        "src/indodax_lab/runtimes/production/trader.py",
+        "src/indodax_lab/runtimes/production/control_plane.py",
+        "src/indodax_lab/cli/reconcile.py",
+        "src/indodax_lab/cli/resolve_unknown.py",
+        "src/indodax_lab/execution/read_only_smoke.py",
+        "tests/unit/lab/execution/test_indodax_v2.py"
+      ],
+      "type": "integration",
+      "tier": "CORE",
+      "spec": "docs/sprints/production-main/PM-11-indodax-venue-adapter-on-tapiv2.md",
+      "path": "docs/sprints/production-main/PM-11-indodax-venue-adapter-on-tapiv2.md",
+      "priority": "P0",
+      "status": "REVIEW",
+      "implementation_owner": "agent session (Sonnet implementer, commits 10b58e0, e685172)",
+      "independent_reviewer": "agent session (separate Opus reviewer subagent)",
+      "recommended_branch": "dev",
+      "external_gates": [
+        "Real money. Deploy and live smoke need the owner's authorization; the first live order is G6 manual micro-live."
+      ],
+      "current_context": "2026-12-15: Indodax issues only TAPIv2 keys; the owner's legacy keys were deleted and the live trader was stopped until this ships.",
+      "unlocks": [],
+      "requirements": [
+        "FR-23"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/decisions/CR-20261215-indodax-tapi-v2.md",
+        "docs/sprints/handoffs/PM-11-HANDOFF.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "PM-11-AC0",
+          "test_case": "tests/unit/lab/execution/test_indodax_v2.py",
+          "behavior": "Write error mapping: uncertain -> UNKNOWN, documented 4xx -> reject, 3xx -> uncertain",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "PM-11-AC1",
+          "test_case": "tests/unit/lab/execution/test_indodax_v2.py",
+          "behavior": "Live-shape order rows parse; OrderRouter cancel and resolve_unknown_order succeed",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "PM-11-AC2",
+          "test_case": "tests/unit/lab/execution/test_indodax_v2.py",
+          "behavior": "Read-only composition loads no writer module",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        }
+      ],
+      "risk_level": "high",
+      "security_critical": true,
+      "data_migration": false,
+      "implementation_status_note": "Implemented on dev (10b58e0 + fix cycle e685172). A separate Opus reviewer subagent returned CHANGES_REQUIRED (1 Critical, 1 Important), then PASS on delta re-review of e685172. That is an agent review, not an external merge review; the owner authorizes merge and deploy. Backlog: R8 (scripts/g5_view_only_smoke.py, scripts/dev_server.py still use the legacy client). Unverified live: openOrders row and create/cancel success body shapes (parser and fallbacks fail closed).",
+      "evidence": {
+        "kind": "agent_review",
+        "date": "2026-12-15",
+        "path": "docs/sprints/handoffs/PM-11-REVIEW.md",
+        "review": "Opus reviewer subagent: CHANGES_REQUIRED on 10b58e0, PASS on delta re-review of e685172."
       }
     }
   ],

@@ -34,7 +34,7 @@ Recorded after the fact (audit 2026-12-10, finding I3): the manifest did not des
 
 ## Unlocks
 
-AUD-01, AUD-04
+AUD-01, AUD-04, PM-11
 
 ## Required Reading
 

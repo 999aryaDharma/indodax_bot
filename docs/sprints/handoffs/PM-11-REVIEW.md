@@ -96,3 +96,44 @@ The handoff says RED was never observed as a separate run, and the module did no
 - Factory: default v2, `legacy`, an invalid value raises `ValueError`, and an empty value means v2. All five call sites are switched. `control_plane` still refuses trading credentials before building the client.
 - No withdraw, capital or fiat surface exists, and a test asserts it.
 - Commands: focused tests (`test_indodax_v2.py`, `test_production_live_trader.py`, `test_research_write_firewall.py`, `tests/unit/lab/cli`) gave 225 passed. Runtime import closure, production API requirements, runtime adapters, order router and shadow isolation gave 31 passed. `ruff check src/indodax_lab/execution tests/unit/lab/execution/test_indodax_v2.py` is clean.
+
+## Delta re-review of e685172
+
+Scope: `git diff 10b58e0 e685172 -- src tests docs/sprints/handoffs/PM-11-HANDOFF.md`. This checks the accepted batch (R1, R2 blocking; R3-R7 Minor pulled in) and the contracts the fix touched. It is not a new full audit.
+
+### Verdict: PASS
+
+No new blocking finding.
+
+### RED evidence (checked independently)
+
+I extracted the `10b58e0` source into a scratch dir and added a one-line shim `indodax_v2_trading.py` that re-exports `IndodaxV2TradingVenue` from the old `indodax_v2`. The shim stops an ImportError from passing as RED. Running the new `test_indodax_v2.py` against that source gives 27 failed, 96 passed. Every new R1-R7 test is among the failures, plus the existing tests whose fixture moved to the real shape. This matches the implementer's report.
+
+### Per finding
+
+| ID | Status | Evidence |
+|---|---|---|
+| R1 | fixed | `_parse_v2_order` (`indodax_v2.py`, v2 override only) falls back from `submitTime` to `time`. Fixtures use the addendum's shape (int `orderId`, `time`, `stopPrice`, `fullOrderId`); histories have their own `_history_row`. New tests cover `OrderRouter.cancel_order` reaching CANCELLED, `resolve_unknown_order` by venue id (CANCELLED to CANCELLED, NEW to ACKNOWLEDGED) and by client id, `cli.resolve_unknown mark --as CANCELLED` succeeding, an openOrders row with `time`, and a row with neither timestamp being a protocol error. My original probe now parses GET /order and openOrders, and `cancel_order` returns the CANCELLED ground truth. |
+| R2 | fixed | `_error_text` takes `msg`, else `error`. It is used by `_raise_api_error` and by `_write` (both reject and uncertain messages). Tests cover a lookup WARNING, submit and cancel rejects, an uncertain 4xx carrying the venue text, and `msg` winning over `error`. Probe: `SUBMIT_REJECT:-2010:Insufficient balance`. |
+| R3 | fixed | The v2 `get_trade_fills` raises `ORDER_ID_FILTER_NEEDS_THE_FULL_ORDER_ID` for a numeric id before any HTTP call, and passes a full id through. Tested. |
+| R4 | fixed | `rpartition` and `isdecimal`. `btcidr-stop-limit-5` gives `5`; foreign, short and non-numeric ids are refused. Tested. |
+| R5 | fixed | The writer moved to `execution/indodax_v2_trading.py`, and `make_trading_venue` imports it (and the legacy writer) lazily. A fresh-interpreter test shows that `control_plane`, `cli.reconcile`, `read_only_smoke`, `cli.resolve_unknown` and both read factories load no `*_trading` module. The firewall test now forbids `indodax_v2_trading` for Research and in the fresh-interpreter check. |
+| R6 | fixed | Writes pass `allow_redirects=False` and treat a 3xx as `UncertainVenueSubmissionError` (`*_REDIRECT_<status>`), even when the body has an `orderId`. The reader sets `max_redirects=0`, so a real Session raises `TooManyRedirects` instead of following, and `_json_payload` turns a 3xx into a `VenueReadError`. A real-Session test with a 302 adapter shows exactly 2 requests and none to the redirect host. |
+| R7 | fixed | One `_signed_request` helper serves the read `_get` and `_write`; the inherited `_v2_get` still has its own copy (acceptable). `_lookup` also catches `ValueError` and returns None with a WARNING. Tested with an invalid pair. |
+
+### Adjacent contracts
+
+- **isinstance gates:** `IndodaxV2TradingVenue` still subclasses `IndodaxTradingVenue`, so the permit and SHADOW gates still apply (`test_the_v2_venue_is_still_a_real_writer_for_the_permit_and_shadow_gates` passes). All four protocol methods and `_find_order` are overridden in the new module. The legacy `/tapi` path (`_sign_payload`, the legacy get/cancel) cannot be reached.
+- **Legacy client:** `indodax_readonly.py` and `indodax_trading.py` are untouched by the fix (empty diff). The `time` fallback lives only in the `IndodaxV2ReadClient` override, so the legacy client's v2 history path is unchanged. Legacy tests (`test_indodax_readonly`, `test_readonly_retry_resigning`, `test_read_only_reconciler`, `test_read_only_smoke`, `test_fill_ingestion`) gave 23 passed.
+- **`max_redirects = 0`:** it is set on the session the v2 reader receives. In the venue that is the venue's own session, which writes already use with `allow_redirects=False`. The legacy clients build their own sessions and are not affected. Production composition injects no shared session. Non-blocking note: a caller that injected a session shared with other code would have it changed too.
+- **`_lookup` catching `ValueError`:** this wraps only the read lookups `get_order` / `get_order_by_client_order_id`. On the cancel path, a None from it leads to `CANCEL_ACKNOWLEDGED_BUT_STATE_INCONCLUSIVE`, which is uncertain and fail-closed. Submit and the DELETE call `_write` directly; there a `ValueError` (unsupported semantics, missing id) still propagates, and the router books it as UNKNOWN or the pre-check refuses it. No write outcome is masked.
+- **Create or cancel success body without `orderId`:** it raises `*_MISSING_ORDER_ID`, which is uncertain, so the OMS goes UNKNOWN. With R1 fixed, `resolve_unknown_order` can now resolve the order by client id (tested). This is fail-closed.
+
+### Commands
+
+- `pytest` over `test_indodax_v2.py`, `test_production_live_trader.py`, `test_research_write_firewall.py`, `tests/unit/lab/cli`, `test_order_router.py`, `test_audit_2026_12_money_path.py`, `test_venue_semantics_contract.py`, `test_mode_durability_and_shadow_isolation.py`, `test_runtime_adapters.py`, `test_runtime_import_closure.py` and `test_production_api_requirements.py`: 299 passed.
+- Legacy read-path tests: 23 passed.
+- `ruff check src/indodax_lab/execution` plus the touched tests: clean.
+- Full suite not rerun (delta review).
+
+R8 and R9 stay in the backlog. Still open outside this sprint: the live response shape of `openOrders` rows and of create/cancel bodies is unprobed. The parser accepts both `time` and `submitTime`, and a missing `orderId` is fail-closed. The owner's read-only smoke after deploy is the check.
