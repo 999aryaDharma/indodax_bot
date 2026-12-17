@@ -261,7 +261,9 @@ def _reconciliation_authority(service: ProductionReadService) -> ReconciliationR
     )
 
 
-def _execution_authority(service: ProductionReadService) -> ExecutionSnapshot:
+def _execution_authority(
+    service: ProductionReadService, *, allow_halted: bool = False
+) -> ExecutionSnapshot:
     restore = getattr(service.execution_store, "restore", None)
     if not callable(restore):
         raise CommandAuthorityError("EXECUTION_AUTHORITY_UNAVAILABLE")
@@ -269,7 +271,8 @@ def _execution_authority(service: ProductionReadService) -> ExecutionSnapshot:
     if (
         not isinstance(snapshot, ExecutionSnapshot)
         or snapshot.namespace != service.production_namespace
-        or snapshot.halted is not False
+        or not isinstance(snapshot.halted, bool)
+        or (snapshot.halted and not allow_halted)
         or not isinstance(snapshot.positions, dict)
         or not isinstance(snapshot.orders, dict)
         or not isinstance(snapshot.reservations, dict)
@@ -1669,7 +1672,9 @@ def reset_kill_switch(
     try:
         if service is None:
             raise CommandAuthorityError("EXECUTION_AUTHORITY_UNAVAILABLE")
-        _execution_authority(service)
+        # The live trader reports halted=True while the kill switch is engaged: that is the
+        # halt this command clears, so it cannot be a precondition.
+        _execution_authority(service, allow_halted=True)
     except CommandAuthorityError as exc:
         unknown = str(exc) == "UNKNOWN_ORDERS_EXIST"
         issues.append("UNKNOWN_ORDERS_EXIST" if unknown else "EXECUTION_GATE_FAILED")

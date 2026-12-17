@@ -21,9 +21,10 @@ NAMESPACE = "production_main"
 class Store:
     namespace = NAMESPACE
 
-    def __init__(self, root: Path, orders: dict | None = None) -> None:
+    def __init__(self, root: Path, orders: dict | None = None, halted: bool = False) -> None:
         self.db_path = root / "production.sqlite3"
         self.orders = orders or {}
+        self.halted = halted
 
     def restore(self, **_kwargs):
         return ExecutionSnapshot(
@@ -35,6 +36,7 @@ class Store:
             orders=self.orders,
             reservations={},
             last_transaction_id=None,
+            halted=self.halted,
         )
 
 
@@ -46,7 +48,10 @@ class ModeStore:
         return self.ok
 
 
-def build(tmp_path: Path, *, healthy=True, stale=False, orders=None, mode_ok=True, secret=b"k"):
+def build(
+    tmp_path: Path, *, healthy=True, stale=False, orders=None, mode_ok=True, secret=b"k",
+    halted=False,
+):
     engine = RiskEngine(
         kill_switch_path=tmp_path / "kill.sentinel", reset_confirmation_secret=secret
     )
@@ -67,7 +72,7 @@ def build(tmp_path: Path, *, healthy=True, stale=False, orders=None, mode_ok=Tru
         venue_account_source=FakeVenue(),
         risk_engine=engine,
         mode_store=ModeStore(mode_ok),
-        execution_store=Store(tmp_path, orders),
+        execution_store=Store(tmp_path, orders, halted),
         reconciliation_reader=reconciliation,
         enable_commands=True,
     )
@@ -96,6 +101,17 @@ def test_reset_disarms_the_kill_switch_when_every_gate_passes(tmp_path: Path) ->
     assert receipt["audit_event_id"]
     assert receipt["data"]["kill_switch_active"] is False
     assert "resume" in receipt["data"]["next_step"].lower()
+
+
+def test_reset_works_when_the_execution_snapshot_reports_the_halt(tmp_path: Path) -> None:
+    # The live trader's snapshot sets halted=True while the kill switch is engaged
+    # (runtimes/production/live.py); the reset must not require the halt it clears.
+    client, engine = build(tmp_path, halted=True)
+
+    receipt = client.post(RESET, json=body()).json()
+
+    assert receipt["status"] == "APPLIED", receipt
+    assert not engine.is_kill_switch_active
 
 
 def test_reset_does_not_resume_trading(tmp_path: Path) -> None:
