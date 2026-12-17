@@ -13,5 +13,6 @@ ExecStart=/usr/bin/docker compose -f docker-compose.yml --profile jobs run --rm 
 Nice=10
 IOSchedulingClass=idle
 # 8 min on 2026-12-08, 62 min on 2026-12-15 (wire/ grew ~50 MB/day until the feed stopped
-# re-polling unclosed bars): 30 min failed it daily.
-TimeoutStartSec=120min
+# re-polling unclosed bars): 30 min failed it daily. 2026-12-16 took ~163 min (66k small
+# files under wire/, idle I/O class on a busy host), so 120 min would still fail.
+TimeoutStartSec=240min
