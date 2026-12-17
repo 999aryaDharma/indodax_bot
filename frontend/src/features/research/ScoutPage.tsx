@@ -41,7 +41,7 @@ const SOURCES: [string, string, string][] = [
   ["Token unlock", "Keyrock, What 16,000+ Token Unlocks Teach Us", "https://keyrock.com/from-locked-to-liquidity-what-16000-token-unlocks-teach-us/"],
 ];
 const asOf = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Makassar", dateStyle: "medium", timeStyle: "short" });
-const usd = new Intl.NumberFormat("id-ID", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 });
+const usd = new Intl.NumberFormat("id-ID", { style: "currency", currency: "USD", notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 1 });
 const dash = (value: number | null | undefined, show: (v: number) => string) => (value === null || value === undefined ? "—" : show(value));
 const upDown = (value: number | null) => (value === null ? undefined : value >= 0 ? "is-up" : "is-down");
 
