@@ -7,11 +7,13 @@ Contract:
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import json
 import os
 import shutil
 import sqlite3
+import sys
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
@@ -76,22 +78,40 @@ def _assert_no_symlink_path(root: Path, relative_path: str) -> Path:
     return current
 
 
+def _load_syncfs():
+    """syncfs(2) from libc on Linux, else None. Since Linux 5.8 it reports writeback errors (EIO)
+    seen since the fd was opened, which plain sync(2) swallows."""
+    if not sys.platform.startswith("linux"):
+        return None
+    syncfs = getattr(ctypes.CDLL(None, use_errno=True), "syncfs", None)
+    if syncfs is not None:
+        syncfs.argtypes = [ctypes.c_int]
+        syncfs.restype = ctypes.c_int
+    return syncfs
+
+
+_SYNCFS = _load_syncfs()
+
+
 def _copy_file(source: Path, destination: Path) -> None:
-    """Copy without fsync: _flush_staged_members makes the whole staging tree durable at once."""
+    """Copy a bundle member. Durable only together with _flush_staged_members when syncfs exists:
+    never reuse it alone."""
     destination.parent.mkdir(parents=True, exist_ok=True)
     with source.open("rb") as source_stream, destination.open("xb") as destination_stream:
         shutil.copyfileobj(source_stream, destination_stream)
-        if not hasattr(os, "sync"):
+        if _SYNCFS is None:
             destination_stream.flush()
             os.fsync(destination_stream.fileno())
 
 
-def _flush_staged_members() -> None:
+def _flush_staged_members(staging_fd: int | None) -> None:
     # One fsync per file took ~3 h for 66k small wire files on the ASUS HDD (2026-12-18); one
-    # sync(2) flushes them all (data and the new directories) before the bundle is published.
-    # Windows has no os.sync, so _copy_file fsyncs each file there instead.
-    if hasattr(os, "sync"):
-        os.sync()
+    # syncfs flushes them all (data and the new directories) and still reports a disk error.
+    if staging_fd is None:
+        return  # no syncfs: _copy_file already fsynced every member
+    if _SYNCFS(staging_fd) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, f"BACKUP_SYNCFS_FAILED:{os.strerror(error)}")
 
 
 def _fsync_directory(path: Path) -> None:
@@ -353,6 +373,8 @@ def create_backup_bundle(
     bundle_dir.parent.mkdir(parents=True, exist_ok=True)
     staging_dir = bundle_dir.parent / f".{bundle_dir.name}.staging.{uuid.uuid4().hex}"
     staging_dir.mkdir()
+    # Opened before the first write: syncfs reports only the errors seen since this fd was opened.
+    staging_fd = os.open(staging_dir, os.O_RDONLY) if _SYNCFS is not None else None
     try:
         file_checksums: dict[str, str] = {}
         total_bytes = 0
@@ -368,7 +390,7 @@ def create_backup_bundle(
             file_checksums[file_rel] = sha
             total_bytes += file_dest.stat().st_size
 
-        _flush_staged_members()
+        _flush_staged_members(staging_fd)
 
         # Write transfer manifest last, so a member is never visible at the
         # published path before the manifest that makes it verifiable.
@@ -398,5 +420,8 @@ def create_backup_bundle(
         shutil.rmtree(staging_dir, ignore_errors=True)
         _fsync_directory(bundle_dir.parent)
         raise
+    finally:
+        if staging_fd is not None:
+            os.close(staging_fd)
 
     return bundle_dir

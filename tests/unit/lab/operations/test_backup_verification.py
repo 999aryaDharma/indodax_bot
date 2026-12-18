@@ -340,17 +340,27 @@ def test_existing_non_empty_bundle_output_is_still_rejected(tmp_path: Path) -> N
     assert (bundle_dir / "leftover.bin").read_bytes() == b"stale"
 
 
-def test_bundle_syncs_once_instead_of_once_per_file(tmp_path: Path, monkeypatch) -> None:
-    """2026-12-18: one fsync per file took ~3 h for 66k wire files on the ASUS HDD. Members are
-    flushed with one sync before the manifest; nothing is published before that sync."""
+
+def _wire_source(tmp_path: Path, count: int = 40) -> Path:
     source = tmp_path / "source"
     (source / "wire").mkdir(parents=True)
-    for index in range(40):
+    for index in range(count):
         (source / "wire" / f"{index}.bin").write_bytes(b"x" * 16)
+    return source
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a directory fd for syncfs")
+def test_bundle_syncfs_once_after_the_last_copy(tmp_path: Path, monkeypatch) -> None:
+    """2026-12-18: one fsync per file took ~3 h for 66k wire files on the ASUS HDD. Members are
+    flushed with one syncfs after the last copy; nothing is published before it."""
+    source = _wire_source(tmp_path)
     events: list[str] = []
-    real_publish = backup_mod._publish_bundle_dir
+    real_copy, real_publish = backup_mod._copy_file, backup_mod._publish_bundle_dir
     monkeypatch.setattr(backup_mod.os, "fsync", lambda fd: events.append("fsync"))
-    monkeypatch.setattr(backup_mod.os, "sync", lambda: events.append("sync"), raising=False)
+    monkeypatch.setattr(backup_mod, "_SYNCFS", lambda fd: events.append("syncfs") or 0)
+    monkeypatch.setattr(
+        backup_mod, "_copy_file", lambda s, d: (events.append("copy"), real_copy(s, d))
+    )
     monkeypatch.setattr(
         backup_mod,
         "_publish_bundle_dir",
@@ -359,7 +369,40 @@ def test_bundle_syncs_once_instead_of_once_per_file(tmp_path: Path, monkeypatch)
 
     bundle_dir = create_backup_bundle(source, ["wire"], tmp_path / "bundle")
 
-    assert events.count("sync") == 1
+    assert events.count("syncfs") == 1
     assert events.count("fsync") < 5, events
-    assert events.index("sync") < events.index("publish")
+    last_copy = len(events) - 1 - events[::-1].index("copy")
+    assert last_copy < events.index("syncfs") < events.index("publish")
     assert len(list((bundle_dir / "wire").iterdir())) == 40
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a directory fd for syncfs")
+def test_a_disk_write_error_publishes_no_bundle(tmp_path: Path, monkeypatch) -> None:
+    """os.sync() swallows EIO; syncfs reports it, so a failing disk fails the backup visibly."""
+    import ctypes
+
+    def failing_syncfs(fd: int) -> int:
+        ctypes.set_errno(5)
+        return -1
+
+    monkeypatch.setattr(backup_mod, "_SYNCFS", failing_syncfs)
+    bundle_dir = tmp_path / "bundle"
+
+    with pytest.raises(OSError) as raised:
+        create_backup_bundle(_wire_source(tmp_path), ["wire"], bundle_dir)
+
+    assert raised.value.errno == 5
+    assert not bundle_dir.exists()
+    assert not _strays(tmp_path, ignore={"source"})
+
+
+def test_without_syncfs_every_member_is_fsynced(tmp_path: Path, monkeypatch) -> None:
+    """Off Linux there is no syncfs: each copied member is fsynced on its own."""
+    fsyncs: list[int] = []
+    real_fsync = os.fsync
+    monkeypatch.setattr(backup_mod, "_SYNCFS", None)
+    monkeypatch.setattr(backup_mod.os, "fsync", lambda fd: (fsyncs.append(fd), real_fsync(fd)))
+
+    create_backup_bundle(_wire_source(tmp_path, 10), ["wire"], tmp_path / "bundle")
+
+    assert len(fsyncs) >= 10
