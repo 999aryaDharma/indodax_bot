@@ -1673,7 +1673,9 @@ def reset_kill_switch(
         if service is None:
             raise CommandAuthorityError("EXECUTION_AUTHORITY_UNAVAILABLE")
         # The live trader reports halted=True while the kill switch is engaged: that is the
-        # halt this command clears, so it cannot be a precondition.
+        # halt this command clears, so it cannot be a precondition. Sound only where halted
+        # means the kill switch: ExecutionStateStore's halted is a ledger fault latch (overfill,
+        # conflicting fill) and must not be waved through if that store ever gets commands.
         _execution_authority(service, allow_halted=True)
     except CommandAuthorityError as exc:
         unknown = str(exc) == "UNKNOWN_ORDERS_EXIST"

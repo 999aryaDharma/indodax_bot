@@ -150,7 +150,8 @@ def test_unknown_orders_block_the_reset(tmp_path: Path) -> None:
             "state": "UNKNOWN",
         }
     }
-    client, engine = build(tmp_path, orders=orders)
+    # halted=True as on the live trader (the 2026-12-13 ETH incident): the UNKNOWN gate must hold.
+    client, engine = build(tmp_path, orders=orders, halted=True)
     receipt = client.post(RESET, json=body()).json()
     assert receipt["status"] == "BLOCKED"
     assert "UNKNOWN_ORDERS_EXIST" in receipt["validation_issues"]

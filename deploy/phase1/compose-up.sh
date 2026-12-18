@@ -36,5 +36,10 @@ GIT_SHA=$sha
 export GIT_SHA
 echo "building $file at $GIT_SHA"
 docker compose -f "$file" up -d --build "$@"
+# web joins the trader's network namespace (network_mode: service:trader): after the trader is
+# recreated it is left on the old one and nginx answers 502 until web is recreated too (2026-12-17).
+if grep -q 'network_mode: "service:trader"' "$file" 2>/dev/null; then
+  docker compose -f "$file" up -d --no-deps --force-recreate web
+fi
 # The backup timers only `run --rm` these: unbuilt here, they ran week-old code (2026-12-15).
 docker compose -f docker-compose.yml --profile jobs build backup research-backup

@@ -198,11 +198,15 @@ def test_every_image_names_the_commit_it_was_built_from() -> None:
     assert "deploy/phase1/REVISION export-subst" in attributes.splitlines()
 
 
-def _compose_up(tmp_path: Path, revision: str) -> subprocess.CompletedProcess:
+def _compose_up(
+    tmp_path: Path, revision: str, compose: str = "x.yml"
+) -> subprocess.CompletedProcess:
     """Run compose-up.sh from an archive-like copy (no .git) with a fake `docker` on PATH."""
     phase1 = tmp_path / "repo" / "deploy" / "phase1"
     phase1.mkdir(parents=True)
     shutil.copy(PHASE1 / "compose-up.sh", phase1)
+    if (PHASE1 / compose).exists():
+        shutil.copy(PHASE1 / compose, phase1)
     (phase1 / "REVISION").write_text(revision + "\n", encoding="utf-8")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -211,7 +215,7 @@ def _compose_up(tmp_path: Path, revision: str) -> subprocess.CompletedProcess:
     (bin_dir / "docker").chmod(0o755)
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
            "GIT_CEILING_DIRECTORIES": str(tmp_path)}
-    return subprocess.run([shutil.which("sh"), str(phase1 / "compose-up.sh"), "x.yml"],
+    return subprocess.run([shutil.which("sh"), str(phase1 / "compose-up.sh"), compose, "trader"],
                           capture_output=True, text=True, env=env, check=False)
 
 
@@ -221,10 +225,24 @@ def test_compose_up_bakes_the_archived_commit_and_refuses_anything_else(tmp_path
     sha = "0123456789abcdef0123456789abcdef01234567"
     ok = _compose_up(tmp_path / "a", sha)
     assert ok.returncode == 0, ok.stdout + ok.stderr
-    assert f"up -d --build GIT_SHA={sha}" in ok.stdout
+    assert f"up -d --build trader GIT_SHA={sha}" in ok.stdout
     for bad in ("$Format:%H$", "abc123", sha + "x"):  # unfilled outside a checkout, short, junk
         refused = _compose_up(tmp_path / str(abs(hash(bad))), bad)
         assert refused.returncode == 1 and "docker" not in refused.stdout, bad
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="needs a POSIX sh")
+def test_compose_up_recreates_web_with_the_trader(tmp_path: Path) -> None:
+    """web shares the trader's network namespace: left on the old one, nginx 502s (2026-12-17)."""
+    sha = "0123456789abcdef0123456789abcdef01234567"
+    recreate = "-f docker-compose.trading.yml up -d --no-deps --force-recreate web"
+    trading = _compose_up(tmp_path / "t", sha, "docker-compose.trading.yml")
+    assert trading.returncode == 0, trading.stdout + trading.stderr
+    lines = trading.stdout.splitlines()
+    up = next(i for i, line in enumerate(lines) if "up -d --build trader" in line)
+    assert any(recreate in line for line in lines[up + 1:]), trading.stdout
+    shadow = _compose_up(tmp_path / "s", sha, "docker-compose.shadow.yml")
+    assert shadow.returncode == 0 and "--force-recreate web" not in shadow.stdout
 
 
 def test_the_trader_has_headroom_and_the_research_backup_runs_daily() -> None:

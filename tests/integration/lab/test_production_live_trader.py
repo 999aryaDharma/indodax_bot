@@ -1083,11 +1083,11 @@ def test_the_trader_feeds_incidents_equity_and_audit_while_it_serves(monkeypatch
     monkeypatch.setattr(live_feed, "public_candle_fetcher", lambda *a, **k: None)
 
     def serve(app_, **_kw):
-        for handler in app_.router.on_startup:
-            handler()
-        assert [(a, s) for a, s, _ in started] == [(app, 30.0)]
-        for handler in app_.router.on_shutdown:
-            handler()
+        async def lifespan() -> None:  # what uvicorn runs around serving
+            async with app_.router.lifespan_context(app_):
+                assert [(a, s) for a, s, _ in started] == [(app, 30.0)]
+
+        __import__("asyncio").run(lifespan())
 
     monkeypatch.setattr(uvicorn, "run", serve)
     monkeypatch.setattr(module, "state_root_from_env", lambda env: tmp_path)

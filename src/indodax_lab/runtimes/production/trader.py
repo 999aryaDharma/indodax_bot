@@ -23,7 +23,8 @@ import os
 import sys
 import tempfile
 import threading
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -263,6 +264,24 @@ def keep_running(work: Callable[[], object], stop: threading.Event, retry_second
         stop.wait(retry_seconds)
 
 
+def attach_lifecycle(app: Any, start: Callable[[], None], stop: Callable[[], None]) -> None:
+    """Run `start` before the first request and `stop` at shutdown, chained inside the app's own
+    lifespan. Replaces app.on_event, which Starlette 1.x dropped and FastAPI only still emulates:
+    if it stopped firing, the feed, sync and stop-watcher threads would never start."""
+    previous = app.router.lifespan_context
+
+    @asynccontextmanager
+    async def lifespan(owner: Any) -> AsyncIterator[Any]:
+        async with previous(owner) as state:
+            start()
+            try:
+                yield state
+            finally:
+                stop()
+
+    app.router.lifespan_context = lifespan
+
+
 def run(env: Mapping[str, str]) -> int:
     import uvicorn
 
@@ -303,7 +322,6 @@ def run(env: Mapping[str, str]) -> int:
 
     observers: list[threading.Event] = []
 
-    @app.on_event("startup")
     def _start() -> None:
         for thread in threads:
             thread.start()
@@ -314,7 +332,6 @@ def run(env: Mapping[str, str]) -> int:
         seconds = float(env.get("OBSERVATION_SAMPLE_SECONDS") or 30)
         observers.append(start_observation_thread(app, seconds)[1])
 
-    @app.on_event("shutdown")
     def _stop() -> None:
         stop.set()
         for observer in observers:
@@ -325,6 +342,7 @@ def run(env: Mapping[str, str]) -> int:
             thread.join(timeout=10)
         lock.release()
 
+    attach_lifecycle(app, _start, _stop)
     port = int(env.get("PRODUCTION_API_PORT") or 8120)
     uvicorn.run(app, host="127.0.0.1", port=port, proxy_headers=False)
     return 0
