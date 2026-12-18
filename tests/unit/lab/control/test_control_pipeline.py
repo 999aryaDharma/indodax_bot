@@ -667,3 +667,73 @@ def test_pipeline_execute_approved_proposal_with_hmac_and_risk_recheck(
                 issues=(),
             ),
         )
+
+
+@pytest.mark.parametrize(
+    ("dust_qty", "desired_qty"),
+    [
+        (None, Decimal("0.04985")),
+        # Ledger dust (5,000 IDR) left by an exit: the trader frees the pair for entries.
+        (Decimal("0.000005"), Decimal("0.04984")),
+    ],
+)
+def test_execute_approved_buy_values_own_order_at_limit_not_last(
+    pipeline_fixture, dust_qty, desired_qty
+) -> None:
+    """Prod 2026-12-18: a cap-sized limit BUY was refused when last rose inside the drift band.
+
+    A limit BUY never costs more than qty x limit, so the post-approval recheck must value the
+    order at its limit; marking it at a higher last shrank the cap and rejected it.
+    """
+    from indodax_lab.backtest.ledger import Position
+    from indodax_lab.execution.oms import OmsOrder
+    from indodax_lab.execution.reconciliation import ReconciliationReport, ReconciliationStatus
+
+    pipeline, fake_venue, oms_store, approval_store, _, _ = pipeline_fixture
+    pipeline.set_mode(ExecutionMode.SHADOW)
+    pipeline.set_mode(ExecutionMode.MANUAL_APPROVAL)
+    later = NOW + timedelta(seconds=2)
+    # Cap: 100M x 0.50 less the cap's own fee (0.3%) = 49.85M -> 0.04985 BTC at 1e9.
+    order = OmsOrder(
+        internal_order_id="ord_cap",
+        client_order_id="cl_cap",
+        pair="btc_idr",
+        side=OrderSide.BUY,
+        desired_qty=desired_qty,
+        limit_price=Decimal("1000000000"),
+        created_at=NOW,
+        updated_at=NOW,
+    )
+    proposal = approval_store.propose(order, at=NOW, ttl_seconds=300)
+    approval_store.approve(proposal.proposal_id, operator_id="op", at=NOW + timedelta(seconds=1))
+    risen = TickerSnapshot(
+        pair="btc_idr",
+        bid=Decimal("1001900000"),
+        ask=Decimal("1002100000"),
+        last_price=Decimal("1002000000"),  # +0.2%, inside the 100 bps slippage gate
+        timestamp_utc=later,
+        high_24h=Decimal("1010000000"),
+        low_24h=Decimal("990000000"),
+        volume_24h=Decimal("10.0"),
+    )
+
+    submitted = pipeline.execute_approved_proposal(
+        proposal.proposal_id,
+        now=later,
+        market_snapshot=pipeline.gateway.get_market_snapshot(
+            pair="btc_idr", as_of_utc=later, ticker_override=risen
+        ),
+        current_positions=(
+            {"btc_idr": Position(pair="btc_idr", base_qty=dust_qty, cost_basis=Decimal("0"))}
+            if dust_qty
+            else {}
+        ),
+        available_cash=Decimal("100000000"),
+        current_equity=Decimal("100000000"),
+        reconciliation_report=ReconciliationReport(
+            status=ReconciliationStatus.HEALTHY, evaluated_at=later, issues=()
+        ),
+    )
+
+    assert submitted.internal_order_id == "ord_cap"
+    assert submitted.desired_qty == desired_qty

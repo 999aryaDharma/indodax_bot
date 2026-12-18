@@ -788,6 +788,11 @@ class TradingPipeline:
         risk_marks = dict(execution_snapshot.mark_prices) if execution_snapshot else {}
         risk_marks.update(mark_prices or {})
         risk_marks[order.pair.lower()] = snapshot.last_price
+        if order.side == OrderSide.BUY and order.limit_price is not None:
+            # A limit BUY never costs more than qty x limit; marking it at a higher last shrank
+            # the cap and refused cap-sized entries inside the drift band. A held position (or
+            # ledger dust) in the pair shares this mark, off by at most the slippage gate.
+            risk_marks[order.pair.lower()] = order.limit_price
         if execution_snapshot is not None:
             own_cash_reservation = execution_snapshot.cash_reservations.get(order.internal_order_id)
             if own_cash_reservation is not None:
