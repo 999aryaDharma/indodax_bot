@@ -76,12 +76,22 @@ def _assert_no_symlink_path(root: Path, relative_path: str) -> Path:
     return current
 
 
-def _copy_file_durable(source: Path, destination: Path) -> None:
+def _copy_file(source: Path, destination: Path) -> None:
+    """Copy without fsync: _flush_staged_members makes the whole staging tree durable at once."""
     destination.parent.mkdir(parents=True, exist_ok=True)
     with source.open("rb") as source_stream, destination.open("xb") as destination_stream:
         shutil.copyfileobj(source_stream, destination_stream)
-        destination_stream.flush()
-        os.fsync(destination_stream.fileno())
+        if not hasattr(os, "sync"):
+            destination_stream.flush()
+            os.fsync(destination_stream.fileno())
+
+
+def _flush_staged_members() -> None:
+    # One fsync per file took ~3 h for 66k small wire files on the ASUS HDD (2026-12-18); one
+    # sync(2) flushes them all (data and the new directories) before the bundle is published.
+    # Windows has no os.sync, so _copy_file fsyncs each file there instead.
+    if hasattr(os, "sync"):
+        os.sync()
 
 
 def _fsync_directory(path: Path) -> None:
@@ -352,11 +362,13 @@ def create_backup_bundle(
             if is_sqlite_database(source_path):
                 backup_sqlite_db(source_path, file_dest)
             else:
-                _copy_file_durable(source_path, file_dest)
+                _copy_file(source_path, file_dest)
 
             sha = compute_sha256(file_dest)
             file_checksums[file_rel] = sha
             total_bytes += file_dest.stat().st_size
+
+        _flush_staged_members()
 
         # Write transfer manifest last, so a member is never visible at the
         # published path before the manifest that makes it verifiable.

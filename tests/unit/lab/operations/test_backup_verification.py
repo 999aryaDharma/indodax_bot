@@ -241,7 +241,7 @@ def _flaky_bundle_source(tmp_path: Path) -> tuple[Path, Path, Path]:
 
 def _inject_copy_failure(fail_on_call: int = 2):
     """Patch the durable copy helper so the Nth file copy aborts the bundle."""
-    real_copy = backup_mod._copy_file_durable
+    real_copy = backup_mod._copy_file
     calls = {"n": 0}
 
     def flaky_copy(source: Path, destination: Path) -> None:
@@ -250,7 +250,7 @@ def _inject_copy_failure(fail_on_call: int = 2):
             raise OSError("injected mid-bundle copy failure")
         real_copy(source, destination)
 
-    return patch.object(backup_mod, "_copy_file_durable", side_effect=flaky_copy)
+    return patch.object(backup_mod, "_copy_file", side_effect=flaky_copy)
 
 
 def test_interrupted_bundle_publishes_no_partial_output(tmp_path: Path) -> None:
@@ -304,7 +304,7 @@ def test_bundle_output_directory_is_published_atomically(tmp_path: Path) -> None
     source, bundle_dir, _ = _flaky_bundle_source(tmp_path)
     observed: list[tuple[str, bool]] = []
 
-    real_copy = backup_mod._copy_file_durable
+    real_copy = backup_mod._copy_file
 
     def observing_copy(src: Path, destination: Path) -> None:
         real_copy(src, destination)
@@ -312,7 +312,7 @@ def test_bundle_output_directory_is_published_atomically(tmp_path: Path) -> None
             (str(destination), (bundle_dir / "transfer_manifest.json").exists())
         )
 
-    with patch.object(backup_mod, "_copy_file_durable", side_effect=observing_copy):
+    with patch.object(backup_mod, "_copy_file", side_effect=observing_copy):
         create_backup_bundle(source, ["a.bin", "b.bin", "c.bin"], bundle_dir)
 
     assert observed, "the bundle copied nothing"
@@ -338,3 +338,28 @@ def test_existing_non_empty_bundle_output_is_still_rejected(tmp_path: Path) -> N
         "create_backup_bundle overwrote a pre-existing non-empty output directory"
     )
     assert (bundle_dir / "leftover.bin").read_bytes() == b"stale"
+
+
+def test_bundle_syncs_once_instead_of_once_per_file(tmp_path: Path, monkeypatch) -> None:
+    """2026-12-18: one fsync per file took ~3 h for 66k wire files on the ASUS HDD. Members are
+    flushed with one sync before the manifest; nothing is published before that sync."""
+    source = tmp_path / "source"
+    (source / "wire").mkdir(parents=True)
+    for index in range(40):
+        (source / "wire" / f"{index}.bin").write_bytes(b"x" * 16)
+    events: list[str] = []
+    real_publish = backup_mod._publish_bundle_dir
+    monkeypatch.setattr(backup_mod.os, "fsync", lambda fd: events.append("fsync"))
+    monkeypatch.setattr(backup_mod.os, "sync", lambda: events.append("sync"), raising=False)
+    monkeypatch.setattr(
+        backup_mod,
+        "_publish_bundle_dir",
+        lambda staging, bundle: (events.append("publish"), real_publish(staging, bundle)),
+    )
+
+    bundle_dir = create_backup_bundle(source, ["wire"], tmp_path / "bundle")
+
+    assert events.count("sync") == 1
+    assert events.count("fsync") < 5, events
+    assert events.index("sync") < events.index("publish")
+    assert len(list((bundle_dir / "wire").iterdir())) == 40
