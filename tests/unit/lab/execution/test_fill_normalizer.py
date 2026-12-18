@@ -65,3 +65,51 @@ def test_inconsistent_venue_quote_notional_fails_closed():
         match="VENUE_QUOTE_QTY_MISMATCH",
     ):
         normalize_venue_fill(_fill(quote_qty=Decimal("49999")))
+
+
+def test_ledger_books_the_venue_quote_amount_not_qty_times_price():
+    """Prod 2026-12-18: Indodax debited quoteQty 26,719 (floored), not qty x price 26,719.43.
+
+    Booking qty x price left a fractional rupiah per fill and reconciliation (tolerance 0)
+    reported QUOTE_BALANCE_MISMATCH after the first real fill.
+    """
+    from indodax_lab.backtest.ledger import ResearchLedger
+
+    buy = normalize_venue_fill(
+        _fill(
+            pair="eth_idr",
+            qty=Decimal("0.00100483"),
+            price=Decimal("26591000"),
+            quote_qty=Decimal("26719"),
+            commission=Decimal("55"),
+        ),
+        quote_notional_tolerance=Decimal("1"),
+    )
+    sell = normalize_venue_fill(
+        _fill(
+            fill_id="trade-2",
+            pair="eth_idr",
+            side=OrderSide.SELL,
+            qty=Decimal("0.00100483"),
+            price=Decimal("26700000"),
+            quote_qty=Decimal("26828"),  # 26,828.961 floored
+            commission=Decimal("56"),
+        ),
+        quote_notional_tolerance=Decimal("1"),
+    )
+    assert buy.gross == Decimal("26719")
+    ledger = ResearchLedger(initial_cash=Decimal("500000"))
+    ledger.process_fill(buy)
+    assert ledger.cash == Decimal("500000") - Decimal("26719") - Decimal("55")
+    ledger.process_fill(sell)
+    assert ledger.cash == Decimal("500000") - Decimal("26774") + Decimal("26828") - Decimal("56")
+
+
+def test_sub_rupiah_partial_fill_books_zero_quote_amount():
+    """Indodax floors a fill worth under 1 IDR to quoteQty 0; that is venue truth, not invalid."""
+    fill = normalize_venue_fill(
+        _fill(qty=Decimal("0.00000003"), price=Decimal("26591000"), quote_qty=Decimal("0"),
+              commission=Decimal("0")),
+        quote_notional_tolerance=Decimal("1"),
+    )
+    assert fill.gross == Decimal("0")

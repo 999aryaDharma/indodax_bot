@@ -60,4 +60,5 @@ def normalize_venue_fill(
         fees=venue_fill.commission,
         timestamp=venue_fill.timestamp,
         fee_components={"venue_commission": venue_fill.commission},
+        quote_amount=venue_fill.quote_qty,
     )

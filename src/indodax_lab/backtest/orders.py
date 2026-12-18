@@ -34,6 +34,8 @@ class Fill(BaseModel):
     fees: Decimal = Decimal("0")
     timestamp: datetime
     fee_components: Mapping[str, Decimal] = Field(default_factory=dict)
+    # Venue-reported quote amount actually debited/credited (Indodax floors IDR per fill).
+    quote_amount: Decimal | None = None
 
     @field_validator("timestamp", mode="after")
     @classmethod
@@ -56,7 +58,18 @@ class Fill(BaseModel):
             raise ValueError("NON_NEGATIVE_FEE_REQUIRED")
         return dec
 
+    @field_validator("quote_amount", mode="before")
+    @classmethod
+    def parse_quote_amount(cls, value: Any) -> Decimal | None:
+        if value is None:
+            return None
+        dec = Decimal(str(value))
+        # 0 is real: Indodax floors a sub-rupiah partial fill to quoteQty 0.
+        if not dec.is_finite() or dec < 0:
+            raise ValueError("NON_NEGATIVE_QUOTE_AMOUNT_REQUIRED")
+        return dec
+
     @property
     def gross(self) -> Decimal:
-        """Gross trade notional in valuation currency (qty * price)."""
-        return self.qty * self.price
+        """Gross notional in valuation currency: the venue's quote amount, else qty * price."""
+        return self.quote_amount if self.quote_amount is not None else self.qty * self.price

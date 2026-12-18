@@ -855,7 +855,12 @@ class ExecutionStateStore:
     def apply_fill(self, fill: Fill, expected_revision: int) -> FillCommitResult:
         """Apply a normalized fill atomically across OMS, Ledger, and applied ID."""
         fill = Fill.model_validate(fill.model_dump())
-        fill_hash = _sha256_digest(fill)
+        # quote_amount=None stays out so fills hashed before the field existed keep their hash.
+        fill_hash = _sha256_digest(
+            fill.model_dump(
+                mode="json", exclude={"quote_amount"} if fill.quote_amount is None else None
+            )
+        )
 
         with self._lock, self._connect() as conn:
             meta = self._check_revision(conn, expected_revision)

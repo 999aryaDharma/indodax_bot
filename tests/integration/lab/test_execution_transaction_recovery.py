@@ -494,3 +494,37 @@ def test_pm_02_migrate_readonly(tmp_path: Path) -> None:
     # Assert target store has the migrated order
     snap = store.restore()
     assert "hist_ord_1" in snap.orders
+
+
+def test_fill_hash_without_venue_quote_amount_is_unchanged(tmp_path: Path) -> None:
+    """Fills hashed before Fill.quote_amount existed must hash the same (else a replayed fill
+    id becomes CONFLICTING_DUPLICATE_FILL and latches the agent halted)."""
+    import hashlib
+    import json
+
+    store = _make_store(tmp_path)
+    order = OmsOrder(
+        internal_order_id="ord_1",
+        client_order_id="cl_1",
+        pair="btc_idr",
+        side=OrderSide.BUY,
+        desired_qty=Decimal("0.02"),
+        limit_price=Decimal("500000000"),
+        created_at=_T0,
+        updated_at=_T0,
+    )
+    env = store.prepare_event({"event_id": "evt_1"}, expected_revision=0)
+    store.commit_decision(env.envelope_id, 0, {}, [order], {})
+    fill = _make_fill("fill_1")
+    store.apply_fill(fill, expected_revision=1)
+
+    legacy = fill.model_dump(mode="json")
+    legacy.pop("quote_amount")
+    expected = hashlib.sha256(
+        json.dumps(legacy, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    with sqlite3.connect(tmp_path / "execution_state.db") as conn:
+        (stored,) = conn.execute(
+            "SELECT fill_hash FROM ledger_applied_fills WHERE fill_id='fill_1'"
+        ).fetchone()
+    assert stored == expected
