@@ -1475,3 +1475,40 @@ def test_an_exit_waiting_on_an_unknown_order_of_its_pair_is_told_once(world) -> 
         _stop_bar(trader, world)
     assert _sells(world) == []
     assert sum("menunggu" in n and "BTC/IDR" in n for n in world.notes) == 1
+
+
+def test_an_unavailable_mark_never_values_a_position_at_zero(world) -> None:
+    """Prod 2026-12-18 12:02Z: a ticker timeout gave last_price 0, equity counted cash only and a
+    false DRAWDOWN_BREACH (0.2498) latched the risk manager halted."""
+    trader = _filled_position(world)
+    manager = trader.risk_engine.risk_manager
+    assert not manager.is_halted
+    down = SimpleNamespace(
+        get_market_snapshot=lambda pair, as_of_utc=None, **_kw: SimpleNamespace(
+            pair=pair, last_price=Decimal("0"), bid=Decimal("0"), ask=Decimal("0"),
+            health=SimpleNamespace(state=MarketHealthState.UNAVAILABLE, is_clean=False),
+        )
+    )
+    trader.gateway = down
+    world.clock.advance(seconds=20)
+    trader.sync()
+
+    assert not manager.is_halted, manager.halt_reason
+
+
+def test_a_protective_stop_still_exits_while_the_ticker_is_unavailable(world) -> None:
+    """Only entries and risk need every mark: the exit prices from the book (owner, 2026-12-11)."""
+    trader = _filled_position(world)
+    trader.gateway = SimpleNamespace(
+        get_market_snapshot=lambda pair, as_of_utc=None, **_kw: SimpleNamespace(
+            pair=pair, last_price=Decimal("0"), bid=Decimal("0"), ask=Decimal("0"),
+            health=SimpleNamespace(state=MarketHealthState.UNAVAILABLE, is_clean=False),
+        )
+    )
+    world.exchange.price[PAIR] = PRICE * Decimal("0.985")  # book bid below the 0.99 stop
+    world.clock.advance(seconds=20)
+    trader.sync()
+
+    [_, sell] = world.exchange.submitted
+    assert sell.side == OrderSide.SELL
+    assert not trader.risk_engine.risk_manager.is_halted

@@ -201,6 +201,7 @@ BLOCK_REASON_TEXT = {
     "RECONCILIATION": "rekonsiliasi belum sehat atau sudah basi",
     "APPROVAL_TOKEN_INVALID": "token persetujuan tidak valid",
     "RISK_GATE": "gerbang risiko/izin menolak order",
+    "MARK_UNAVAILABLE": "harga pasar posisi terbuka tidak tersedia (ticker gagal)",
 }
 
 
@@ -216,6 +217,7 @@ def block_reason(exc: Exception) -> str:
         ("UNKNOWN_ORDER", "UNKNOWN_ORDER_PENDING"),
         ("RECONCILIATION", "RECONCILIATION"),
         ("APPROVAL_TOKEN", "APPROVAL_TOKEN_INVALID"),
+        ("MARK_UNAVAILABLE", "MARK_UNAVAILABLE"),
     ):
         if marker in text:
             return reason
@@ -631,7 +633,9 @@ class LiveTrader:
 
     # -- venue truth ----------------------------------------------------------------------------
 
-    def _book(self, now: datetime) -> tuple[Decimal, dict[str, Position], dict[str, Decimal]]:
+    def _book(
+        self, now: datetime, *, strict: bool = True
+    ) -> tuple[Decimal, dict[str, Position], dict[str, Decimal]]:
         positions = {
             pair: Position(pair=pair, base_qty=pos.base_qty, cost_basis=pos.cost_basis)
             for pair, pos in self.ledger.positions.items()
@@ -641,6 +645,12 @@ class LiveTrader:
             pair: self.gateway.get_market_snapshot(pair=pair, as_of_utc=now).last_price
             for pair in positions
         }
+        # The gateway answers an unreachable ticker with last_price 0; valuing a position at 0
+        # latched a false DRAWDOWN_BREACH on 2026-12-18. Unavailable is never zero for equity,
+        # entries and risk; exits/cancels (strict=False) price from the book and must still go.
+        missing = sorted(pair for pair, mark in marks.items() if not mark > 0)
+        if strict and missing:
+            raise ValueError("MARK_UNAVAILABLE:" + ",".join(missing))
         return self.ledger.cash, positions, marks
 
     def _reservations(self) -> dict[str, Decimal]:
@@ -654,7 +664,7 @@ class LiveTrader:
     def _snapshot(
         self, now: datetime, *, exit_scope: bool, pair: str | None = None
     ) -> ExecutionSnapshot:
-        cash, positions, marks = self._book(now)
+        cash, positions, marks = self._book(now, strict=not exit_scope)
         reservations = {k: v.quantize(Decimal("1")) for k, v in self._reservations().items()}
         # An exit is held back only by an uncertain write on its own pair (C2).
         unknown = sum(
