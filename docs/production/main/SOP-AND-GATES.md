@@ -129,6 +129,8 @@ Every startup:
 9. verify alerts/telemetry;
 10. only then permit transition to READ_ONLY/SHADOW/MANUAL_APPROVAL/AUTONOMOUS_LIMITED.
 
+The owner authorizes step 10 with Resume. Owner exception: after a planned deploy of a new version the trader may return to `MANUAL_APPROVAL` by itself under every condition of [CR-20261219](../../decisions/CR-20261219-auto-resume.md); a crash, a reboot or a plain restart always waits for the owner. It needs an independent review before real-money use.
+
 ## Incident SOP
 
 If financial or order state is uncertain:

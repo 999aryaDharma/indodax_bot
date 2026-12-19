@@ -12,7 +12,8 @@ Environment (all required unless marked):
     INDODAX_APPROVAL_SIGNING_SECRET (optional HMAC on approvals), PRODUCTION_API_PORT (8120),
     PRODUCTION_FEED_INTERVAL (1h), PRODUCTION_CONTEXT_DAYS (400).
 
-Every start comes back in RECOVERY with entries paused; the owner resumes from the console.
+Every start comes back in RECOVERY with entries paused; the owner resumes from the console. Only
+a planned deploy of a new version resumes by itself (``deploy_resume``).
 """
 
 from __future__ import annotations
@@ -290,11 +291,20 @@ def run(env: Mapping[str, str]) -> int:
 
     from indodax_lab.api.services.observation_cycle import start_observation_thread
     from indodax_lab.paper.live_feed import BoundedShadowFeed, FeedStateStore, public_candle_fetcher
+    from indodax_lab.runtimes.production.deploy_resume import (
+        DeployResume,
+        take_clean_stop,
+        write_clean_stop,
+    )
 
     root = state_root_from_env(env)
     lock = SingleWriterLock(root).acquire()
+    note = take_clean_stop(root)  # before anything can fail: a crash loop never reuses it
     app, trader, runner = compose(env)
     trader.start()
+    version = (env.get("GIT_SHA") or "").strip()
+    resumer = DeployResume(trader, app.state.command_store, note=note, sha=version,
+                           audit_sink=app.state.command_audit_sink)
     stop = threading.Event()
     interval = (env.get("PRODUCTION_FEED_INTERVAL") or "1h").strip()
     feed = BoundedShadowFeed(
@@ -317,6 +327,10 @@ def run(env: Mapping[str, str]) -> int:
                 trader.sync()
             except Exception:  # noqa: BLE001 - logged; the next round retries from venue truth
                 logger.exception("sync failed")
+            try:
+                resumer.after_sync()
+            except Exception:  # noqa: BLE001 - logged; without it the owner presses Resume
+                logger.exception("automatic resume check failed")
             stop.wait(SYNC_SECONDS)
 
     threads = [threading.Thread(target=keep_running, args=(feed.run, stop, 60.0), name="feed",
@@ -343,6 +357,11 @@ def run(env: Mapping[str, str]) -> int:
             runner.stop()
         for thread in threads:
             thread.join(timeout=10)
+        if not any(thread.is_alive() for thread in threads):  # else a write may still be under way
+            try:
+                write_clean_stop(trader, sha=version)
+            except Exception:  # noqa: BLE001 - no note: the next start waits for the owner
+                logger.exception("clean stop note not written")
         lock.release()
 
     attach_lifecycle(app, _start, _stop)
@@ -352,8 +371,11 @@ def run(env: Mapping[str, str]) -> int:
 
 
 def rebaseline(env: Mapping[str, str], *, reason: str) -> int:
+    from indodax_lab.runtimes.production.deploy_resume import take_clean_stop
+
     root = state_root_from_env(env)
     lock = SingleWriterLock(root).acquire()
+    take_clean_stop(root)  # the books changed by hand: the next start waits for the owner
     try:
         _app, trader, _runner = compose(env, telegram=None)
         trader.start()

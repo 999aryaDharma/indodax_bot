@@ -24,7 +24,10 @@ Research tidak pernah bisa menyentuh uang atau kunci Production.
    tetap membaca pasar tapi **tidak boleh membuka posisi**; Live Agents menampilkan
    `RUNNING:ENTRIES_BLOCKED:RECOVERY` dan sinyal yang terlewat ("last skip").
    Untuk lanjut: buka **Reconciliation**, pastikan MATCH dan 0 order UNKNOWN, lalu
-   **Operations → Resume**. Sistem tidak pernah resume sendiri.
+   **Operations → Resume**. Trader hanya Resume sendiri setelah deploy versi baru, bila sebelum
+   deploy ia memang aktif dan 5 rekonsiliasi berturut-turut sehat (±75 detik); kamu dapat pesannya.
+   Setelah crash atau reboot server ia selalu menunggu kamu. Supaya tetap ditahan setelah deploy,
+   tekan **Pause Entry** sebelum deploy. (Fitur ini belum di-deploy.)
 3. **Approvals / Telegram**: saat agent menemukan entry, muncul proposal berisi pair, harga, stop
    loss, take profit, risiko dalam rupiah, dan jam kedaluwarsa. Setujui atau tolak di konsol
    **atau** lewat tombol di Telegram (bot approval khusus, bukan bot lama). Keputusan pertama yang

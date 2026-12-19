@@ -1090,8 +1090,10 @@ def test_the_trader_feeds_incidents_equity_and_audit_while_it_serves(monkeypatch
     from indodax_lab.runtimes.production import trader as module
 
     app = FastAPI()
+    app.state.command_store = types.SimpleNamespace(get_revision=lambda: 1)
+    app.state.command_audit_sink = None
     fake = types.SimpleNamespace(start=lambda: None, sync=lambda: None, pairs=("btc_idr",),
-                                 context=None)
+                                 context=None, clock=lambda: START, notify=lambda _text: None)
     lock = types.SimpleNamespace(acquire=lambda: lock, release=lambda: None)
     started: list = []
 

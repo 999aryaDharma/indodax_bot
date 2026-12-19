@@ -31,3 +31,4 @@ Statuses: PROPOSED → ACCEPTED → SUPERSEDED (with replacement ID), or REJECTE
 - [ADR-019 Qualification v2 for daily candidates](ADR-019-qualification-v2-low-frequency.md) (PROPOSED) · [CR-20261211 Qualification v2](CR-20261211-qualification-v2-daily-candidates.md)
 - [CR-20261211 BTC DCA core sleeve](CR-20261211-btc-dca-sleeve.md) (APPROVED IN PRINCIPLE, parameters OPEN)
 - [CR-20261219 Izin malam](CR-20261219-night-permission.md) (owner approved building it; not for real money before independent review)
+- [CR-20261219 Resume otomatis setelah deploy](CR-20261219-auto-resume.md) (owner approved building it; not for real money before independent review)

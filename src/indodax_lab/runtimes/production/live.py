@@ -660,6 +660,10 @@ class LiveTrader:
         reason = self._global_block_reason()
         if reason is not None:
             return reason.split(":")[0].removesuffix("_ACTIVE")
+        return self.uncertain_reason()
+
+    def uncertain_reason(self) -> str | None:
+        """Why the trader cannot be sure of its own money right now (None: it can)."""
         if self._view_report is None or not self._view_report.healthy:
             return "RECONCILIATION"
         if any(o.state == OmsOrderState.UNKNOWN for o in self.oms.load_nonterminal_orders()):
@@ -1303,8 +1307,8 @@ class LiveTrader:
 
     # -- operator ------------------------------------------------------------------------------
 
-    def resume(self, *, actor: str) -> tuple[str, ...]:
-        """Console Resume: every gate must pass, then RECOVERY -> ... -> MANUAL_APPROVAL."""
+    def resume(self, *, actor: str, reason: str = "OPERATOR_RESUME") -> tuple[str, ...]:
+        """Console Resume (or ``deploy_resume``): every gate, then RECOVERY -> MANUAL_APPROVAL."""
         with self._lock:
             now = self.clock()
             failed = []
@@ -1327,7 +1331,7 @@ class LiveTrader:
             for mode in path:
                 current = self.mode_store.get_effective_mode()
                 if current != mode and validate_mode_transition(current, mode):
-                    self.mode_store.transition_to(mode, reason="OPERATOR_RESUME", operator=actor)
+                    self.mode_store.transition_to(mode, reason=reason, operator=actor)
             if self.mode_store.get_effective_mode() != ExecutionMode.MANUAL_APPROVAL:
                 return ("MODE_TRANSITION_FAILED",)
             return ()

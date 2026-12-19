@@ -14301,7 +14301,8 @@
         "AUD-01",
         "AUD-04",
         "PM-11",
-        "PM-12"
+        "PM-12",
+        "PM-13"
       ],
       "requirements": [
         "FR-23"
@@ -15409,7 +15410,9 @@
         "Real money. Independent review, the owner's confirmation of the two limits and the owner's deploy authorization come first."
       ],
       "current_context": "2026-12-19: a SOL proposal expired at 01:00 WITA while the owner slept; the owner asked for a per-night switch with higher limits than first proposed.",
-      "unlocks": [],
+      "unlocks": [
+        "PM-13"
+      ],
       "requirements": [
         "FR-23"
       ],
@@ -15435,6 +15438,75 @@
           "criterion": "PM-12-AC2",
           "test_case": "tests/integration/lab/test_production_night_permission.py",
           "behavior": "Restart, pause, kill switch, reconciliation mismatch and drawdown halt end it; healing never brings it back; switching off stops an unsent entry",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        }
+      ],
+      "risk_level": "high",
+      "security_critical": true,
+      "data_migration": false,
+      "implementation_status_note": "Implemented on dev, not reviewed, not deployed."
+    },
+    {
+      "id": "PM-13",
+      "title": "Resume after a planned deploy",
+      "domain": "production-main",
+      "legacy_tasks": [],
+      "dependencies": [
+        "PM-10",
+        "PM-12"
+      ],
+      "goal": "A planned deploy no longer needs the owner's Resume; every other restart still does.",
+      "contract": "Clean stop writes clean_stop.json (version, release, active) -> next start consumes it once -> RECOVERY as always -> 5 healthy reconciliations, agents running, no UNKNOWN -> LiveTrader.resume by system:deploy -> entries unpaused under the revision fence. Anything else waits for the owner.",
+      "checks": [
+        "After a clean stop of an active trader, a start on a new version resumes once, after 5 healthy reconciliations in a row and through the normal Resume gates",
+        "Crash, reboot, plain restart, unnamed version, changed release, long stop, pause, kill switch or an owner command in between leaves the trader waiting for the owner",
+        "The resume is audited before it takes effect, is reported to the owner, and never revives the night permission"
+      ],
+      "files": [
+        "src/indodax_lab/runtimes/production/deploy_resume.py",
+        "src/indodax_lab/runtimes/production/trader.py",
+        "src/indodax_lab/runtimes/production/live.py",
+        "tests/integration/lab/test_production_deploy_resume.py"
+      ],
+      "type": "integration",
+      "tier": "CORE",
+      "spec": "docs/sprints/production-main/PM-13-resume-after-deploy.md",
+      "path": "docs/sprints/production-main/PM-13-resume-after-deploy.md",
+      "priority": "P0",
+      "status": "REVIEW",
+      "implementation_owner": "agent session 2026-12-19",
+      "independent_reviewer": "UNASSIGNED",
+      "recommended_branch": "dev",
+      "external_gates": [
+        "Real money. Independent review and the owner's deploy authorization come first."
+      ],
+      "current_context": "2026-12-19: the owner asked why every deploy needs a Resume and approved an automatic one after planned deploys.",
+      "unlocks": [],
+      "requirements": [
+        "FR-23"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/decisions/CR-20261219-auto-resume.md",
+        "docs/production/main/SOP-AND-GATES.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "PM-13-AC0",
+          "test_case": "tests/integration/lab/test_production_deploy_resume.py",
+          "behavior": "After a clean stop of an active trader, a start on a new version resumes once, after 5 healthy reconciliations in a row and through the normal Resume gates",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "PM-13-AC1",
+          "test_case": "tests/integration/lab/test_production_deploy_resume.py",
+          "behavior": "Crash, reboot, plain restart, unnamed version, changed release, long stop, pause, kill switch or an owner command in between leaves the trader waiting for the owner",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "PM-13-AC2",
+          "test_case": "tests/integration/lab/test_production_deploy_resume.py",
+          "behavior": "The resume is audited before it takes effect, is reported to the owner, and never revives the night permission",
           "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
         }
       ],
