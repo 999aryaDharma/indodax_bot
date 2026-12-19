@@ -381,12 +381,12 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--blue); width: 
   .agent-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .agent-table, .agent-table tbody, .agent-table tr, .agent-table th, .agent-table td { display: block; width: 100%; }
   .agent-pair th { padding: 20px 16px 8px; }
-  .agent-table .agent-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .agent-table .agent-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
   .agent-table td { padding: 4px 0; border-bottom: 0; text-align: left; }
   .agent-table td.num { text-align: left; }
   .agent-table td[data-label="Agent"], .agent-table td[data-label="State"], .agent-action { grid-column: 1 / -1; }
   .agent-table td[data-label="State"] { padding-bottom: 8px; }
-  .agent-table td[data-label="Position"]::before, .agent-table td[data-label="Last bar"]::before, .agent-table td[data-label="Last signal"]::before { content: attr(data-label); display: block; color: var(--text-muted); font-size: 11px; }
+  .agent-table td[data-label="Position"]::before, .agent-table td[data-label="Win rate"]::before, .agent-table td[data-label="Last bar"]::before, .agent-table td[data-label="Last signal"]::before { content: attr(data-label); display: block; color: var(--text-muted); font-size: 11px; }
   .agent-action { text-align: left; width: auto; }
   .agent-action:empty { display: none; }
   .agent-row:hover td, .agent-row--fault td, .agent-row--fault:hover td { background: none; }

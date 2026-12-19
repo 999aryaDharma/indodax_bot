@@ -185,6 +185,28 @@ describe("Agents page", () => {
     expect(text()).not.toContain("ago ago");
   });
 
+  it("shows each agent's win rate from its own closed trades, and never a made-up 0%", async () => {
+    const view = fx("agents");
+    const agent = (strategy_id: string) => ({ strategy_id, pair: "btc_idr", status: "ACTIVE", kind: "TA", owned_qty: null, pending_approvals: 0, last_signal_at: null });
+    view.data.data = [agent("a"), agent("b")];
+    const ledger = fx("ledger");
+    const trade = (trade_id: string, strategy_id: string | null, net_pnl: string) => ({ ...ledger.data.trades[0], trade_id, strategy_id, net_pnl });
+    ledger.data.trades = [trade("1", "a", "900"), trade("2", "a", "-40"), trade("3", "a", "0"), trade("4", null, "500")];
+    ledger.data.closed_trades = 4;
+    const cell = (id: string) => container.querySelector(`[data-agent="${id}"] [data-label="Win rate"]`)!.textContent;
+
+    serve({ "/api/v1/production/agents": view, "/api/v1/production/ledger": ledger });
+    await render(<AgentsPage now={NOW} onNavigate={() => {}} />);
+    expect(cell("a")).toBe("33% · 1 of 3 won");
+    expect(cell("b")).toBe("No closed trades");
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    ledger.data.evidence.status = "UNAVAILABLE";
+    await render(<AgentsPage now={NOW} onNavigate={() => {}} />);
+    expect(cell("a")).toBe("Unavailable");
+  });
+
   it("explains an unavailable registry instead of showing an empty fleet", async () => {
     const view = fx("agents");
     view.status = "UNAVAILABLE";

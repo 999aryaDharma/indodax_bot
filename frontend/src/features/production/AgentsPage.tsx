@@ -3,8 +3,9 @@ import { ArrowRight, CheckCircle, HourglassMedium, MinusCircle, Prohibit, Warnin
 import { Button } from "../../components/Button";
 import { Notice } from "../../components/Notice";
 import { StatusBadge, type Tone } from "../../components/primitives";
-import { ControlPlaneError, getProductionAgents } from "../../api/client";
-import type { AgentView, AgentsView } from "../../api/types";
+import { ControlPlaneError, getProductionAgents, getProductionLedger } from "../../api/client";
+import type { AgentView, AgentsView, LedgerView } from "../../api/types";
+import { useApi } from "../../api/useApi";
 import { formatAge } from "../../app/time";
 import { MODEL, STRATEGY } from "../research/AgentStage";
 import { parseAgentStatus, plainReason, type AgentState, type ParsedAgentStatus } from "./agentStatus";
@@ -68,6 +69,21 @@ function position(agent: AgentView) {
   return <strong className="agent-held">{formatPlain(agent.owned_qty)}{asset}</strong>;
 }
 
+/** Share of this agent's closed trades that made money after fees, from the bot ledger. */
+function winRate(agent: AgentView, ledger: LedgerView | undefined, loading: boolean) {
+  if (!ledger) return <span className="muted" title="The bot ledger could not be read">{loading ? "—" : "Unavailable"}</span>;
+  // shortcut: the ledger sends its newest 200 trades; count per agent in the backend once there are more.
+  const partial = ledger.trades.length < ledger.closed_trades;
+  const trades = ledger.trades.filter((trade) => trade.strategy_id?.split(",").includes(agent.strategy_id));
+  if (trades.length === 0) return <span className="muted">No closed trades</span>;
+  const won = trades.filter((trade) => Number(trade.net_pnl) > 0).length;
+  return (
+    <span title={`Closed trades that made money after fees${partial ? `, among the bot's newest ${ledger.trades.length}` : ""}`}>
+      <strong className="agent-held">{Math.round((won / trades.length) * 100)}%</strong> · {won} of {trades.length} won
+    </span>
+  );
+}
+
 export const AGENTS_POLL_MS = 30_000;
 
 /** The strategy agents running on Production Main, grouped by the pair they trade. */
@@ -76,6 +92,8 @@ export function AgentsPage({ now, onNavigate }: { now: Date; onNavigate: (path: 
   const [state, setState] = useState<ReadState>("loading");
   const [message, setMessage] = useState<string | null>(null);
   const generation = useRef(0);
+  const { data: ledgerRead, loading: ledgerLoading, reload: reloadLedger } = useApi((signal) => getProductionLedger(signal), []);
+  const ledger = ledgerRead?.data.evidence.status === "AVAILABLE" ? ledgerRead.data : undefined;
 
   const load = useCallback(async (signal?: AbortSignal, background = false) => {
     const current = ++generation.current;
@@ -96,12 +114,15 @@ export function AgentsPage({ now, onNavigate }: { now: Date; onNavigate: (path: 
     const controller = new AbortController();
     void load(controller.signal);
     // Polled so "late" reflects the agent, not a page opened an hour ago.
-    const timer = window.setInterval(() => void load(controller.signal, true), AGENTS_POLL_MS);
+    const timer = window.setInterval(() => {
+      void load(controller.signal, true);
+      reloadLedger();
+    }, AGENTS_POLL_MS);
     return () => {
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [load]);
+  }, [load, reloadLedger]);
 
   const rows: Row[] = (view?.data ?? []).map((agent) => ({ agent, status: parseAgentStatus(agent.status) }));
   const groups = groupByPair(rows);
@@ -119,7 +140,7 @@ export function AgentsPage({ now, onNavigate }: { now: Date; onNavigate: (path: 
         : "Strategy agents on Production Main, by pair"}
       state={state}
       message={message}
-      reload={() => void load()}
+      reload={() => { void load(); reloadLedger(); }}
     >
       {view && (
         <>
@@ -147,6 +168,7 @@ export function AgentsPage({ now, onNavigate }: { now: Date; onNavigate: (path: 
                       <th scope="col">Agent</th>
                       <th scope="col">State</th>
                       <th scope="col" className="num">Position</th>
+                      <th scope="col" className="num">Win rate</th>
                       <th scope="col">Last bar</th>
                       <th scope="col">Last signal</th>
                       <th scope="col"><span className="sr-only">Approvals</span></th>
@@ -157,7 +179,7 @@ export function AgentsPage({ now, onNavigate }: { now: Date; onNavigate: (path: 
                     return (
                       <tbody key={pair} data-pair={pair} aria-label={`${pairLabel(pair)} agents`}>
                         <tr className="agent-pair">
-                          <th scope="rowgroup" colSpan={6}>
+                          <th scope="rowgroup" colSpan={7}>
                             <span className="agent-pair__name">{pairLabel(pair)}</span>
                             <span className="agent-pair__meta">
                               {members.length} {members.length === 1 ? "agent" : "agents"}
@@ -190,6 +212,7 @@ export function AgentsPage({ now, onNavigate }: { now: Date; onNavigate: (path: 
                                 )}
                               </td>
                               <td data-label="Position" className="num">{position(agent)}</td>
+                              <td data-label="Win rate" className="num">{winRate(agent, ledger, ledgerLoading)}</td>
                               <td data-label="Last bar">{lastBar(agent, now)}</td>
                               <td data-label="Last signal">{lastSignal(agent, now)}</td>
                               <td className="agent-action">
