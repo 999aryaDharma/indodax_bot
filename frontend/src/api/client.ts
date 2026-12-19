@@ -16,6 +16,8 @@ import type {
   AuditView,
   CommandReceipt,
   CommandStateView,
+  NightPermissionRequest,
+  NightPermissionView,
   DrainCommandRequest,
   FillsView,
   KillSwitchRequest,
@@ -403,9 +405,25 @@ function isApprovalItem(value: unknown): value is ApprovalItemView {
   );
 }
 
+function isNightPermission(value: unknown): value is NightPermissionView {
+  return (
+    isRecord(value) &&
+    ["ACTIVE", "OFF", "LAPSED", "FINISHED"].includes(String(value.status)) &&
+    isTimestamp(value.starts_at) &&
+    isTimestamp(value.ends_at) &&
+    typeof value.max_entries === "number" &&
+    typeof value.used_entries === "number" &&
+    isDecimal(value.max_risk_idr) &&
+    isDecimal(value.used_risk_idr) &&
+    isNullableString(value.end_reason) &&
+    isNullableString(value.blocked_reason)
+  );
+}
+
 function isApprovals(value: unknown): value is ApprovalsView {
   return (
     isRecord(value) &&
+    (value.night_permission == null || isNightPermission(value.night_permission)) &&
     isEvidence(value.evidence) &&
     Array.isArray(value.pending) &&
     value.pending.every(isApprovalItem) &&
@@ -731,6 +749,8 @@ export const postPauseEntry = (
   payload: PauseEntryRequest,
   signal?: AbortSignal,
 ) => postProductionCommand("/pause-entry", payload, signal);
+export const postNightPermission = (payload: NightPermissionRequest, signal?: AbortSignal) =>
+  postProductionCommand("/night-permission", payload, signal);
 export const postResume = (payload: ResumeRequest, signal?: AbortSignal) =>
   postProductionCommand("/resume", payload, signal);
 export const postKillSwitch = (

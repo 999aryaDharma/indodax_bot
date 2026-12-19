@@ -8,6 +8,7 @@ import { ControlPlaneError, getProductionApprovals, getProductionCommandState, p
 import type { ApprovalItemView, ApprovalsView, CommandReceipt, CommandStateView } from "../../api/types";
 import { formatWitaTimestamp } from "../../app/time";
 import { ConfirmationModal } from "./commands";
+import { NightPermission } from "./NightPermission";
 import { formatCountdown, formatIdr, formatPct, formatPlain, formatRatio } from "../../lib/format";
 import { Evidence, PageLayout, type ReadState } from "./pages";
 
@@ -72,10 +73,10 @@ function Outcome({ row }: { row: ApprovalItemView }) {
   );
 }
 
-/** "telegram:123" → "Telegram". The full identity stays in the tooltip and the Audit Trail. */
+/** "telegram:123" → "Telegram", "night-permission:2026-12-19" → "Night permission". The full identity stays in the tooltip and the Audit Trail. */
 function DecidedBy({ actor }: { actor: string | null }) {
   if (actor === null) return <>—</>;
-  const channel = actor.split(":")[0];
+  const channel = actor.split(":")[0].replaceAll("-", " ");
   return <span title={actor}>{channel.charAt(0).toUpperCase() + channel.slice(1)}</span>;
 }
 
@@ -257,6 +258,7 @@ export function ApprovalInbox({ now, compact = false, onLoaded }: { now: Date; c
           Production is in {blockedMode}: an approval is refused until Resume returns it to MANUAL_APPROVAL.
         </Notice>
       )}
+      {!compact && <NightPermission night={view.night_permission ?? null} control={control} onChanged={() => void load()} />}
       {view.pending.length > 0 && (
         <div className="field approval-reason">
           <label>

@@ -37,9 +37,22 @@ from indodax_lab.api.services.ledger_view import build_ledger_view
 from indodax_lab.backtest.costs import OrderSide
 from indodax_lab.backtest.ledger import Position
 from indodax_lab.backtest.risk import PortfolioRiskManager, RiskPolicy
-from indodax_lab.control.approval import ManualApprovalStore, ProposalStatus
+from indodax_lab.control.approval import (
+    ManualApprovalStore,
+    ProposalStatus,
+    generate_approval_token,
+)
+from indodax_lab.control.approval_telegram import approval_costs
 from indodax_lab.control.authority import AuthorityGate, ExecutionSnapshot
 from indodax_lab.control.mode import ExecutionMode, validate_mode_transition
+from indodax_lab.control.night_permission import (
+    GATE_REASON_TEXT,
+    NIGHT_REASON_TEXT,
+    NightPermission,
+    NightPermissionStore,
+    NightView,
+    night_view,
+)
 from indodax_lab.control.pipeline import TradingPipeline
 from indodax_lab.control.proposal_emitter import ProposalEmitter
 from indodax_lab.execution.entry_ttl import ENTRY_LIMIT_TTL_SECONDS, check_entry_price_drift
@@ -193,15 +206,12 @@ def _fill_bar(held: Any, bar: Any) -> bool:
 
 #: Named reasons an approved proposal did not reach the venue, with the owner's plain words.
 BLOCK_REASON_TEXT = {
-    "MODE_NOT_MANUAL_APPROVAL": "trader tidak dalam mode MANUAL_APPROVAL (Resume dulu)",
-    "ENTRIES_PAUSED": "entry sedang di-pause",
-    "KILL_SWITCH": "kill switch aktif",
-    "UNKNOWN_ORDER_PENDING": "ada order berstatus UNKNOWN yang belum terselesaikan",
+    **GATE_REASON_TEXT,
+    "NIGHT_PERMISSION_OFF": "izin malam sudah mati sebelum order terkirim",
     "ASK_DRIFT": "harga ask naik lebih dari 0,3% di atas harga proposal",
     "ASK_BELOW_STOP": "harga ask sudah di/bawah stop loss",
     "ASK_UNAVAILABLE": "harga ask tidak tersedia",
     "LIQUIDITY": "likuiditas order book tidak cukup",
-    "RECONCILIATION": "rekonsiliasi belum sehat atau sudah basi",
     "APPROVAL_TOKEN_INVALID": "token persetujuan tidak valid",
     "RISK_GATE": "gerbang risiko/izin menolak order",
     "MARK_UNAVAILABLE": "harga pasar posisi terbuka tidak tersedia (ticker gagal)",
@@ -293,6 +303,7 @@ class LiveTrader:
         self._book_path = self.root / "exits.json"
         self.book = ExitBook.load(self._book_path)
         self._risk_path = self.root / "risk_manager.json"
+        self.night = NightPermissionStore(self.root / "night_permission.json")
         self.client = BotScopedClient(
             reader, self.baselines.load, self._is_bot_order, self._is_bot_client_order
         )
@@ -321,6 +332,7 @@ class LiveTrader:
     def start(self) -> None:
         """Genesis on first start (ledger at the pool, baseline, cursor); later starts reload."""
         now = self.clock()
+        self._end_night(now, "LAPSED", "TRADER_RESTARTED")  # a restart never trades by itself
         fresh = self.baselines.load() is None
         account = self.reader.get_account_snapshot()
         idr = account.balances.get("idr")
@@ -623,6 +635,9 @@ class LiveTrader:
         for proposal in emitted.proposals:
             self.book.planned_atr[proposal.order.internal_order_id] = atr
             self.book.planned_agent[proposal.order.internal_order_id] = agent_id
+            self._save()  # the exit plan is durable before anything can approve the entry
+            if self._night_approved(proposal, now):
+                continue
             order, plan = proposal.order, proposal.plan
             self.on_proposal(
                 f"Proposal {proposal.proposal_id} {pair} BUY {order.desired_qty} @ "
@@ -633,6 +648,155 @@ class LiveTrader:
         if emitted.skipped:
             status.reason = ",".join(r for _i, r in emitted.skipped)
         self._save()
+
+    # -- night permission (CR-20261219) ----------------------------------------------------------
+
+    def _night_block_reason(self) -> str | None:
+        """Why tonight's permission may not be (or stay) on: any of these ends it.
+
+        One failed venue read already blocks entries by itself; the permission ends on a real
+        mismatch or when the failures repeat (the report the console shows).
+        """
+        reason = self._global_block_reason()
+        if reason is not None:
+            return reason.split(":")[0].removesuffix("_ACTIVE")
+        if self._view_report is None or not self._view_report.healthy:
+            return "RECONCILIATION"
+        if any(o.state == OmsOrderState.UNKNOWN for o in self.oms.load_nonterminal_orders()):
+            return "UNKNOWN_ORDER_PENDING"
+        if self.risk_engine.risk_manager.is_halted:
+            return "RISK_HALTED"
+        return None
+
+    def _night_unsent(self) -> set[str]:
+        """Approved proposals that expired without an order at the venue: they used nothing."""
+        unsent = set()
+        for pid, outcome in dict(self.book.executed).items():
+            proposal = self.approvals.get(pid)
+            if outcome != "EXPIRED_BEFORE_EXECUTION" or proposal is None:
+                continue
+            order = self.oms.load_order(proposal.order.internal_order_id)
+            if order is None or order.state == OmsOrderState.REJECTED:
+                unsent.add(pid)
+        return unsent
+
+    def _night_approved(self, proposal: Any, now: datetime) -> bool:
+        """Approve a fresh entry under tonight's permission; False leaves it to the owner.
+
+        It replaces the owner's tap only: ``_execute_approved`` runs every check as usual.
+        """
+        night = self.night.active()
+        if night is None or not night.starts_at <= now < night.ends_at:
+            return False
+        order = proposal.order
+        costs = approval_costs(proposal, ESTIMATED_FEE_RATE)
+        reason = self._night_block_reason() or self.night.reserve(
+            now, proposal_id=proposal.proposal_id, pair=order.pair,
+            risk_idr=costs[1] if costs else None, unsent=self._night_unsent(),
+        )
+        if reason is not None:
+            self.notify(
+                f"Izin malam tidak dipakai untuk {_pair_label(order.pair)}: "
+                f"{NIGHT_REASON_TEXT.get(reason, reason)}. Proposalnya menunggu persetujuanmu."
+            )
+            return False
+        operator, secret = f"night-permission:{night.night}", self.approvals.signing_secret
+        nonce = uuid.uuid4().hex if secret else None
+        try:
+            self.approvals.approve(
+                proposal.proposal_id, operator_id=operator, at=now, reason="NIGHT_PERMISSION",
+                token=generate_approval_token(proposal.proposal_id, operator, proposal.expires_at,
+                                              secret, nonce=nonce) if secret else None,
+                nonce=nonce,
+            )
+        except (ValueError, PermissionError, TimeoutError) as exc:  # e.g. the owner was faster
+            logger.warning("night approval of %s refused: %s", proposal.proposal_id, exc)
+            return False
+        self.notify(
+            f"Izin malam: entry {_pair_label(order.pair)} disetujui otomatis. Beli "
+            f"{_qty(order.desired_qty)} @ {_rp(order.limit_price)}, stop "
+            f"{_rp(proposal.plan.stop_loss)}, risiko {_rp(costs[1])} termasuk fee. "
+            "Dikirim setelah lolos pemeriksaan harga dan likuiditas."
+        )
+        return True
+
+    def _night_covers(self, proposal: Any, now: datetime) -> bool:
+        """An entry the permission approved goes out only while that same night is still on."""
+        kind, _, key = (proposal.decided_by or "").partition(":")
+        if kind != "night-permission":
+            return True  # the owner's own approval
+        night = self.night.active()
+        return night is not None and night.night == key and now < night.ends_at
+
+    def _check_night(self, now: datetime) -> None:
+        night = self.night.active()
+        if night is None:
+            return
+        if now >= night.ends_at:
+            self._end_night(now, "FINISHED", "WINDOW_ENDED")
+            return
+        reason = self._night_block_reason()
+        if reason is not None:
+            self._end_night(now, "LAPSED", reason)
+
+    def _end_night(self, now: datetime, status: Any, reason: str) -> None:
+        night = self.night.end(now, status, reason)
+        if night is None:
+            return
+        head = "Izin malam selesai." if status == "FINISHED" else (
+            f"Izin malam berhenti: {NIGHT_REASON_TEXT.get(reason, reason)}. Entry berikutnya "
+            "menunggu persetujuanmu.")
+        self.notify(f"{head} {self._night_summary(night)}")
+
+    def _night_summary(self, night: NightPermission) -> str:
+        unsent = self._night_unsent()
+        sent = [e for e in night.entries if e.proposal_id not in unsent]
+        parts = [f"Order terpakai {len(sent)} dari {night.max_entries}."]
+        for entry in night.entries:
+            proposal = self.approvals.get(entry.proposal_id)
+            order = self.oms.load_order(proposal.order.internal_order_id) if proposal else None
+            if entry.proposal_id in unsent:
+                last = self.book.blocked.get(entry.proposal_id, "")
+                word = f"tidak jadi dikirim ({BLOCK_REASON_TEXT.get(last, last) or 'kedaluwarsa'})"
+            else:
+                word = order.state.value if order is not None else "belum dikirim"
+            parts.append(f"{_pair_label(entry.pair)}: {word}.")
+        for item in night.refused:
+            pair, why = item.split(":", 1)
+            parts.append(f"{_pair_label(pair)} tidak memakai izin: {NIGHT_REASON_TEXT[why]}.")
+        if not night.entries and not night.refused:
+            parts.append("Tidak ada sinyal entry.")
+        return " ".join(parts)
+
+    def set_night(self, active: bool, *, actor: str) -> str | None:
+        """The owner's switch (Telegram or console); the reason when it cannot go on now."""
+        with self._lock:
+            now = self.clock()
+            if not active:
+                self.night.end(now, "OFF", "OWNER_OFF")
+            else:
+                reason = self._night_block_reason()
+                if reason is not None:
+                    return reason
+                try:
+                    self.night.activate(now, actor)
+                except ValueError as exc:
+                    return str(exc)
+            logger.info("night permission %s by %s", "on" if active else "off", actor)
+            if not actor.startswith("telegram:"):  # Telegram edits its own message
+                self.notify(f"Izin malam {'diaktifkan' if active else 'dimatikan'} dari console.")
+            return None
+
+    def night_prompt_due(self) -> bool:
+        return self.night.prompt_due(self.clock())
+
+    def night_prompted(self) -> None:
+        with self._lock:
+            self.night.mark_prompted(self.clock())
+
+    def night_view(self) -> NightView:
+        return night_view(self.night, self.clock(), blocked_reason=self._night_block_reason(),
+                          unsent=self._night_unsent())
 
     # -- venue truth ----------------------------------------------------------------------------
 
@@ -699,6 +863,7 @@ class LiveTrader:
         with self._lock:
             now = self.clock()
             self._reconcile(now)
+            self._check_night(now)  # before UNKNOWN is resolved: an uncertain order ends it
             self._resolve_unknown(now)
             self._close_finished_orders(now)
             self._release_undispatched(now)
@@ -1081,6 +1246,8 @@ class LiveTrader:
             # that heals before any new write must not need an owner reset.
             if reason is None and unknown:
                 reason = "UNKNOWN_ORDER_PENDING"
+            if reason is None and not self._night_covers(proposal, now):
+                reason = "NIGHT_PERMISSION_OFF"
             if reason is None:
                 try:
                     submitted = self._submit_approved(proposal, now)

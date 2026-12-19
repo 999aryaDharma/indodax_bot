@@ -260,10 +260,31 @@ export type ApprovalItemView = {
   exposure_idr: string | null;
   current_mode: string | null;
 };
+/** Tonight's one-night entry permission (CR-20261219). */
+export type NightPermissionView = {
+  night: string;
+  status: "ACTIVE" | "OFF" | "LAPSED" | "FINISHED";
+  starts_at: string;
+  ends_at: string;
+  max_entries: number;
+  max_risk_idr: string;
+  used_entries: number;
+  used_risk_idr: string;
+  activated_by: string | null;
+  end_reason: string | null;
+  blocked_reason: string | null;
+};
 export type ApprovalsView = {
   evidence: ResourceEvidence;
   pending: ApprovalItemView[];
   recent: ApprovalItemView[];
+  night_permission: NightPermissionView | null;
+};
+export type NightPermissionRequest = {
+  request_id: string;
+  reason: string;
+  expected_revision: number;
+  active: boolean;
 };
 export type ApprovalDecideRequest = {
   request_id: string;

@@ -23,6 +23,7 @@ from indodax_lab.backtest.costs import OrderSide
 from indodax_lab.backtest.ledger import ResearchLedger
 from indodax_lab.backtest.orders import Fill
 from indodax_lab.backtest.risk import RiskPolicy
+from indodax_lab.control.night_permission import NightPermissionStore, night_view
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SANDBOX_POLICY = RiskPolicy(policy_id="LOCAL-SANDBOX", version="0")
@@ -427,3 +428,21 @@ def start_sampler_on_startup(app: Any, interval_seconds: float = 10.0) -> None:
         holder["stop"] = stop
 
     on_lifecycle(app, start, lambda: holder["stop"].set() if "stop" in holder else None)
+
+
+class DemoNight:
+    """The trader's night-permission switch over a local file; nothing is ever traded."""
+
+    def __init__(self, root: Path) -> None:
+        self._store = NightPermissionStore(root / "night_permission.json")
+
+    def night_view(self):
+        return night_view(self._store, datetime.now(UTC))
+
+    def set_night(self, active: bool, *, actor: str) -> str | None:
+        now = datetime.now(UTC)
+        if active:
+            self._store.activate(now, actor)
+        else:
+            self._store.end(now, "OFF", "OWNER_OFF")
+        return None

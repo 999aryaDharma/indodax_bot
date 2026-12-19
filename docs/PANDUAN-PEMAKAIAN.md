@@ -29,6 +29,9 @@ Research tidak pernah bisa menyentuh uang atau kunci Production.
    loss, take profit, risiko dalam rupiah, dan jam kedaluwarsa. Setujui atau tolak di konsol
    **atau** lewat tombol di Telegram (bot approval khusus, bukan bot lama). Keputusan pertama yang
    menang. Proposal yang kedaluwarsa tidak dieksekusi.
+   **Izin malam** (belum di-deploy): saklar satu malam di halaman ini dan di Telegram pukul 22:00
+   WITA. Antara 23:00 dan 08:00 entry disetujui otomatis, maksimal 2 order dan total risiko
+   IDR 8.000; di luar itu proposal tetap menunggu kamu.
 4. **Positions / Orders / Fills / Portfolio**: apa yang benar-benar dipegang dan dieksekusi.
 5. **Risk**: rem yang ditegakkan trader: maks. 25% ekuitas per pair, maks. 2 posisi (50%
    terpakai), risiko per trade ≤ IDR 4.000, rem harian 3%, mingguan 10%, drawdown 20%.

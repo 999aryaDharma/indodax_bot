@@ -10,6 +10,19 @@
       "source_updated_at": "2026-12-10T00:27:52.409677Z",
       "status": "AVAILABLE"
     },
+    "night_permission": {
+      "activated_by": null,
+      "blocked_reason": null,
+      "end_reason": null,
+      "ends_at": "2026-12-20T08:00:00+08:00",
+      "max_entries": 2,
+      "max_risk_idr": "8000",
+      "night": "2026-12-19",
+      "starts_at": "2026-12-19T23:00:00+08:00",
+      "status": "OFF",
+      "used_entries": 0,
+      "used_risk_idr": "0"
+    },
     "pending": [
       {
         "agent_kind": "TA+ML",

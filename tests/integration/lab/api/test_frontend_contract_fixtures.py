@@ -52,6 +52,7 @@ from indodax_lab.portfolio.adoption import AdoptionStore
 from indodax_lab.portfolio.lifecycle import StrategyLifecycleManager
 from scripts.local_observation import (
     DEMO_READINESS,
+    DemoNight,
     demo_ledger_view,
     seed_demo_audit,
     seed_demo_incidents,
@@ -297,6 +298,7 @@ def build_contract_app(root: Path) -> tuple[Any, FakeVenue]:
         policy_pool_idr=Decimal("500000"),
     )
     app.state.principal_resolver = lambda request: OPERATOR
+    app.state.night_permission = DemoNight(root)
     return app, venue
 
 

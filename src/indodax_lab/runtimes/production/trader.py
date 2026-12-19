@@ -235,11 +235,13 @@ def compose(
     )
     holder["app"] = app
     app.state.resume_authority = trader.resume
+    app.state.night_permission = trader  # .night_view() / .set_night(), CR-20261219
     app.state.trade_client_in_use = True  # the Indodax page must not claim "no trade path"
     app.state.command_store.set_entries_paused(True)  # every start: entries held until Resume
     if runner is not None:
         runner.bridge.approval_gate = make_approval_gate(app)
         runner.bridge.approval_context = make_approval_context(app)
+        runner.bridge.night = trader
         attach_incident_escalation(runner, incident_store, env)
     return app, trader, runner
 

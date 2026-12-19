@@ -54,6 +54,7 @@ from indodax_lab.portfolio.adoption import AdoptionStore  # noqa: E402
 from scripts.local_observation import (  # noqa: E402
     DEMO_READINESS,
     DemoMarks,
+    DemoNight,
     demo_ledger_view,
     seed_demo_audit,
     seed_demo_history,
@@ -441,6 +442,7 @@ def create_demo_app(
         readiness_reader=lambda: DEMO_READINESS,
         risk_policy_reader=lambda: DEMO_POLICY,
     )
+    app.state.night_permission = DemoNight(root)
     if observe:
         start_sampler_on_startup(app)
     is_factory = callable(telegram) and not hasattr(telegram, "start")

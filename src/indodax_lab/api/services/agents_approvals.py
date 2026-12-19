@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -11,6 +12,7 @@ from indodax_lab.api.contracts.production import (
     AgentView,
     ApprovalItemView,
     ApprovalsView,
+    NightPermissionView,
     ResourceEvidence,
 )
 from indodax_lab.control.approval import (
@@ -227,6 +229,14 @@ def make_approval_gate(app: Any):
     return lambda proposal: approval_block_reason(app, proposal)
 
 
+def _night_permission(app: Any) -> NightPermissionView | None:
+    owner = getattr(app.state, "night_permission", None) if app is not None else None
+    try:
+        return None if owner is None else NightPermissionView(**asdict(owner.night_view()))
+    except Exception:  # noqa: BLE001 - unreadable is unavailable, never "off"
+        return None
+
+
 def build_approvals_view(store: Any, app: Any = None) -> ApprovalsView:
     if not isinstance(store, ManualApprovalStore):
         return ApprovalsView(
@@ -262,6 +272,7 @@ def build_approvals_view(store: Any, app: Any = None) -> ApprovalsView:
         evidence=_evidence(APPROVALS_SOURCE, revision, newest),
         pending=tuple(pending),
         recent=tuple(recent),
+        night_permission=_night_permission(app),
     )
 
 

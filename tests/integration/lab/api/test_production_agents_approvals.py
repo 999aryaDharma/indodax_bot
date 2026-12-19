@@ -18,6 +18,7 @@ from indodax_lab.control.approval import (
     approval_binding_hash,
 )
 from indodax_lab.control.mode import ExecutionMode
+from indodax_lab.control.night_permission import NightPermissionStore, night_view
 from indodax_lab.execution.oms import OmsStateMachine
 from indodax_lab.portfolio.adoption import AdoptionStore
 from indodax_lab.portfolio.lifecycle import StrategyLifecycleManager
@@ -579,3 +580,59 @@ def test_command_state_reports_the_kill_switch_and_mode_for_the_halt_card(
     assert data["kill_switch_active"] is True and data["effective_mode"] == "RECOVERY"
     bare = _client(tmp_path / "b", mode=None).get("/api/v1/production/command-state").json()
     assert bare["data"]["kill_switch_active"] is None and bare["data"]["effective_mode"] is None
+
+
+# ---- night permission (CR-20261219) -------------------------------------------------------
+
+NIGHT = "/api/v1/production/commands/night-permission"
+
+
+class _Night:
+    def __init__(self, root: Path, refuse: str | None = None) -> None:
+        self.store, self.refuse, self.actors = NightPermissionStore(root / "n.json"), refuse, []
+
+    def night_view(self):
+        return night_view(self.store, datetime.now(UTC), blocked_reason=self.refuse)
+
+    def set_night(self, active: bool, *, actor: str) -> str | None:
+        if active and self.refuse:
+            return self.refuse
+        self.actors.append(actor)
+        now = datetime.now(UTC)
+        if active:
+            self.store.activate(now, actor)
+        else:
+            self.store.end(now, "OFF", "OWNER_OFF")
+        return None
+
+
+def _night_body(active: bool, request_id: str, revision: int = 1) -> dict:
+    return {"request_id": request_id, "reason": "tonight", "expected_revision": revision,
+            "active": active}
+
+
+def test_the_console_switches_the_night_permission_and_shows_its_limits(tmp_path: Path) -> None:
+    client = _client(tmp_path, approvals=ManualApprovalStore())
+    assert client.get(APPROVALS).json()["data"]["night_permission"] is None  # no live trader
+    night = client.app.state.night_permission = _Night(tmp_path)
+    assert client.post(NIGHT, json=_night_body(True, "n-1")).json()["status"] == "APPLIED"
+    view = client.get(APPROVALS).json()["data"]["night_permission"]
+    assert (view["status"], view["max_entries"], view["max_risk_idr"]) == ("ACTIVE", 2, "8000")
+    client.post(NIGHT, json=_night_body(True, "n-1"))  # a replay is answered, not applied again
+    assert len(night.actors) == 1 and night.actors[0].startswith("dashboard:")
+    # Switching off works even from a page with an old revision.
+    assert client.post(NIGHT, json=_night_body(False, "n-2", 99)).json()["status"] == "APPLIED"
+    assert client.get(APPROVALS).json()["data"]["night_permission"]["status"] == "OFF"
+
+
+def test_the_night_permission_is_refused_with_a_reason(tmp_path: Path) -> None:
+    client = _client(tmp_path, approvals=ManualApprovalStore())
+    missing = client.post(NIGHT, json=_night_body(True, "n-0")).json()
+    assert (missing["status"], missing["validation_issues"]) == (
+        "BLOCKED", ["NIGHT_PERMISSION_UNAVAILABLE"])
+    client.app.state.night_permission = _Night(tmp_path, refuse="KILL_SWITCH")
+    blocked = client.post(NIGHT, json=_night_body(True, "n-1")).json()
+    assert (blocked["status"], blocked["validation_issues"]) == ("BLOCKED", ["KILL_SWITCH"])
+    assert client.post(NIGHT, json=_night_body(True, "n-2", 99)).status_code == 409
+    client.app.state.principal_resolver = lambda request: VIEWER
+    assert client.post(NIGHT, json=_night_body(True, "n-3")).status_code == 403

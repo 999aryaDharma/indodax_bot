@@ -233,10 +233,28 @@ class ApprovalItemView(ReadModel):
     current_mode: str | None = None
 
 
+class NightPermissionView(ReadModel):
+    """Tonight's one-night entry permission (CR-20261219)."""
+
+    night: str
+    status: Literal["ACTIVE", "OFF", "LAPSED", "FINISHED"]
+    starts_at: datetime
+    ends_at: datetime
+    max_entries: int
+    max_risk_idr: Decimal
+    used_entries: int
+    used_risk_idr: Decimal
+    activated_by: str | None = None
+    end_reason: str | None = None
+    blocked_reason: str | None = None  # why it cannot be switched on right now
+
+
 class ApprovalsView(ReadModel):
     evidence: ResourceEvidence
     pending: tuple[ApprovalItemView, ...] = ()
     recent: tuple[ApprovalItemView, ...] = ()
+    # None: this backend has no live trader to hold the permission, or it cannot be read.
+    night_permission: NightPermissionView | None = None
 
 
 class VenueMethodStat(ReadModel):
@@ -362,6 +380,10 @@ class AllocationDecideRequest(CommandRequest):
 
 class PauseEntryRequest(CommandRequest):
     pass
+
+
+class NightPermissionRequest(CommandRequest):
+    active: bool
 
 
 class ResumeRequest(CommandRequest):

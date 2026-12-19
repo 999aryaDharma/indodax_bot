@@ -101,6 +101,8 @@ Required:
 
 Only after successful G6 evidence.
 
+Owner exception: the one-night entry permission of [CR-20261219](../../decisions/CR-20261219-night-permission.md) replaces the per-order approval inside `MANUAL_APPROVAL`. It is not G7 evidence and needs an independent review before real-money use.
+
 Required:
 - bounded capital;
 - bounded pairs/universe;

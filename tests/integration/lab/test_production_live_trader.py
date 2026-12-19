@@ -90,7 +90,7 @@ class Exchange(DeterministicFakeVenue):
         )
 
     def get_open_orders(self, pair: str) -> tuple:
-        return tuple(o for o in self.orders.values() if o.pair == pair and o.status == "open")
+        return tuple(o for o in self.orders.values() if o.pair == pair and o.status == "OPEN")
 
     def get_trade_fills(self, pair: str, *, start_time_ms: int, end_time_ms: int, **_kw) -> tuple:
         return tuple(

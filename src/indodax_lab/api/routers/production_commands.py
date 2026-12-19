@@ -24,6 +24,7 @@ from indodax_lab.api.contracts.production import (
     CommandReceipt,
     DrainCommandRequest,
     KillSwitchRequest,
+    NightPermissionRequest,
     PauseEntryRequest,
     ReconciliationView,
     ReleaseView,
@@ -1598,6 +1599,49 @@ def decide_manual_approval(
         return respond("BLOCKED", data, ("APPROVAL_TOKEN_REJECTED",))
     except ValueError:
         return respond("BLOCKED", data, ("PROPOSAL_NOT_PENDING",))
+
+
+@router.post("/night-permission", response_model=CommandReceipt)
+def set_night_permission(
+    request: Request,
+    body: NightPermissionRequest,
+    policy: Policy,
+) -> CommandReceipt:
+    """Switch tonight's entry permission on or off (CR-20261219); Telegram has the same switch."""
+    store = _get_command_store(request)
+    payload_hash, cached = _check_idempotency_or_cached(
+        store, body.request_id, body.model_dump(mode="json")
+    )
+    if cached is not None:
+        return cached
+
+    def respond(status: str, issues: tuple[str, ...] = ()) -> CommandReceipt:
+        return _command_receipt(
+            request,
+            policy,
+            store,
+            command_type="night-permission",
+            status=status,
+            body=body,
+            payload_hash=payload_hash,
+            reason=body.reason,
+            effective_revision=store.get_revision(),
+            data={"active": body.active},
+            issues=issues,
+        )
+
+    owner = getattr(request.app.state, "night_permission", None)
+    if owner is None:
+        return respond("BLOCKED", ("NIGHT_PERMISSION_UNAVAILABLE",))
+    current_rev = store.get_revision()
+    if body.active and body.expected_revision != current_rev:  # switching off is never refused
+        _audit_refusal(request, policy, "night-permission", body, payload_hash, "STALE_REVISION")
+        raise _stale_revision(body.request_id, body.expected_revision, current_rev)
+    _audit_intent(request, policy, "night-permission", body, payload_hash)
+    principal = getattr(request.state, "principal", None)
+    actor = f"dashboard:{getattr(principal, 'subject', 'unknown')}"
+    refused = owner.set_night(body.active, actor=actor)
+    return respond("APPLIED") if refused is None else respond("BLOCKED", (refused,))
 
 
 RESET_TOKEN_TTL = timedelta(seconds=60)

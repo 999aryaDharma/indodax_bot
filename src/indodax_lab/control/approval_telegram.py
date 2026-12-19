@@ -27,12 +27,14 @@ from indodax_lab.control.approval import (
     ProposalStatus,
     generate_approval_token,
 )
+from indodax_lab.control.night_permission import NIGHT_REASON_TEXT, night_text
 from indodax_lab.execution.entry_ttl import ENTRY_PRICE_TOLERANCE
 from indodax_lab.reporting.telegram import redact_secrets
 
 logger = logging.getLogger("approval_telegram")
 WITA = timezone(timedelta(hours=8), "WITA")
 CALLBACK_PREFIX = "apr"
+NIGHT_PREFIX = "ngt"
 MAX_EDIT_ATTEMPTS = 5  # then a decided message is left as is (deleted or already edited)
 TOKEN_ENV = "INDODAX_APPROVAL_BOT_TOKEN"
 CHAT_IDS_ENV = "INDODAX_APPROVAL_CHAT_IDS"
@@ -46,7 +48,9 @@ class ApprovalTransport(Protocol):
 
     def answer_callback(self, callback_id: str, text: str) -> None: ...
 
-    def edit_message(self, chat_id: str, message_id: int, text: str) -> None: ...
+    def edit_message(
+        self, chat_id: str, message_id: int, text: str, reply_markup: dict | None = None
+    ) -> None: ...
 
 
 # ---- formatting ---------------------------------------------------------------------------
@@ -200,7 +204,9 @@ def decided_message_text(proposal: PendingProposal, now: datetime) -> str | None
     """Replacement text for a delivered approval message once it can no longer be decided."""
     pid = html.escape(proposal.proposal_id)
     pair = html.escape(_pair_label(proposal.order.pair))
-    channel = "dashboard" if (proposal.decided_by or "").startswith("dashboard:") else "Telegram"
+    channel = {"dashboard": "dashboard", "night-permission": "izin malam"}.get(
+        (proposal.decided_by or "").split(":")[0], "Telegram"
+    )
     if proposal.status == ProposalStatus.APPROVED:
         return f"✅ {pair} disetujui via {channel} · <code>{pid}</code>"
     if proposal.status == ProposalStatus.REJECTED:
@@ -219,6 +225,16 @@ def approval_keyboard(proposal_id: str) -> dict[str, Any]:
             ]
         ]
     }
+
+
+def night_keyboard(night: str, *, active: bool, ask: bool = False) -> dict[str, Any]:
+    def button(text: str, action: str) -> dict[str, str]:
+        return {"text": text, "callback_data": f"{NIGHT_PREFIX}:{night}:{action}"}
+
+    if active:
+        return {"inline_keyboard": [[button("Matikan", "off")]]}
+    row = [button("✅ Aktifkan", "on")]
+    return {"inline_keyboard": [[*row, button("Lewati", "skip")] if ask else row]}
 
 
 # ---- bridge -------------------------------------------------------------------------------
@@ -245,6 +261,8 @@ class ApprovalTelegramBridge:
         self.approval_context: Callable[[], Mapping[str, Any]] | None = None
         # Optional incident escalation sharing this bot (one process may poll a bot's updates).
         self.incident_escalator: Any = None
+        # Optional live trader owning the night permission (CR-20261219).
+        self.night: Any = None
         self.store = store
         self.transport = transport
         self.allowed_chat_ids = tuple(str(c) for c in allowed_chat_ids)
@@ -347,6 +365,24 @@ class ApprovalTelegramBridge:
         self.finalize_messages()
         return deliveries
 
+    def prompt_night(self) -> None:
+        """Ask once per evening whether tonight's permission should be on (CR-20261219)."""
+        if self.night is None or not self.night.night_prompt_due():
+            return
+        view = self.night.night_view()
+        delivered = False
+        for chat in self.allowed_chat_ids:
+            try:
+                self.transport.send_message(
+                    chat, night_text(view),
+                    reply_markup=night_keyboard(view.night, active=False, ask=True),
+                )
+                delivered = True
+            except Exception as exc:  # noqa: BLE001 - asked again on the next pass
+                logger.warning("night permission prompt failed: %s", type(exc).__name__)
+        if delivered:
+            self.night.night_prompted()
+
     def finalize_messages(self) -> int:
         """Edit delivered messages whose proposal is decided or expired; returns edits made.
 
@@ -395,6 +431,9 @@ class ApprovalTelegramBridge:
         if len(parts) == 3 and parts[0] == "inc" and parts[2] == "ack":
             self._handle_incident_ack(parts[1], user_id, chat_id, message, callback_id)
             return
+        if len(parts) == 3 and parts[0] == NIGHT_PREFIX and parts[2] in {"on", "off", "skip"}:
+            self._handle_night(parts[1], parts[2], user_id, chat_id, message, callback_id)
+            return
         if len(parts) != 3 or parts[0] != CALLBACK_PREFIX or parts[2] not in {"a", "r"}:
             return
         proposal_id, approve = parts[1], parts[2] == "a"
@@ -413,6 +452,34 @@ class ApprovalTelegramBridge:
             self.transport.edit_message(chat_id, message_id, self._redact(verdict[1]))
             if self._sent.pop((proposal_id, chat_id), None) is not None:
                 self._save_notified()
+
+    def _handle_night(
+        self, night: str, action: str, user_id: str, chat_id: str, message: dict[str, Any],
+        callback_id: str,
+    ) -> None:
+        """Switch tonight's permission; the same message then shows its state and the way back."""
+        if self.night is None:
+            return
+        if night != self.night.night_view().night:
+            self.transport.answer_callback(callback_id, "Tombol ini untuk malam lain.")
+            return
+        answer = "Dilewati: entry malam ini menunggu persetujuanmu."
+        if action != "skip":
+            refused = self.night.set_night(action == "on", actor=f"telegram:{user_id}")
+            if refused is not None:
+                why = NIGHT_REASON_TEXT.get(refused, refused)
+                self.transport.answer_callback(callback_id, f"Belum bisa diaktifkan: {why}.")
+                return
+            answer = "Izin malam aktif." if action == "on" else "Izin malam dimatikan."
+        self.transport.answer_callback(callback_id, answer)
+        message_id = message.get("message_id")
+        if isinstance(message_id, int):
+            view = self.night.night_view()
+            active = view.status == "ACTIVE"
+            text = night_text(view) if active else f"{night_text(view)}\n\n<b>{answer}</b>"
+            self.transport.edit_message(
+                chat_id, message_id, text, reply_markup=night_keyboard(night, active=active)
+            )
 
     def _handle_incident_ack(
         self, raw_id: str, user_id: str, chat_id: str, message: dict[str, Any], callback_id: str
@@ -491,6 +558,10 @@ class ApprovalTelegramRunner:
             self.bridge.notify_pending()
         except Exception as exc:  # noqa: BLE001 - one bad pass must not stop the loop
             logger.warning("approval telegram notify pass failed: %s", type(exc).__name__)
+        try:
+            self.bridge.prompt_night()
+        except Exception:  # noqa: BLE001
+            logger.warning("night permission prompt pass failed")
         if self.bridge.incident_escalator is not None:
             try:
                 self.bridge.incident_escalator.run_once()
@@ -632,11 +703,13 @@ class TelegramBotApi:
     def answer_callback(self, callback_id, text):
         self._call("answerCallbackQuery", {"callback_query_id": callback_id, "text": text})
 
-    def edit_message(self, chat_id, message_id, text):
-        self._call(
-            "editMessageText",
-            {"chat_id": chat_id, "message_id": message_id, "text": text, "parse_mode": "HTML"},
-        )
+    def edit_message(self, chat_id, message_id, text, reply_markup=None):
+        payload = {
+            "chat_id": chat_id, "message_id": message_id, "text": text, "parse_mode": "HTML",
+        }
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
+        self._call("editMessageText", payload)
 
     def get_updates(self, offset: int | None, timeout: int = 20) -> Sequence[dict[str, Any]]:
         payload: dict[str, Any] = {"timeout": timeout, "allowed_updates": ["callback_query"]}

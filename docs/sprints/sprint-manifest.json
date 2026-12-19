@@ -14300,7 +14300,8 @@
       "unlocks": [
         "AUD-01",
         "AUD-04",
-        "PM-11"
+        "PM-11",
+        "PM-12"
       ],
       "requirements": [
         "FR-23"
@@ -15327,7 +15328,9 @@
         "Real money. Deploy and live smoke need the owner's authorization; the first live order is G6 manual micro-live."
       ],
       "current_context": "2026-12-15: Indodax issues only TAPIv2 keys; the owner's legacy keys were deleted and the live trader was stopped until this ships.",
-      "unlocks": [],
+      "unlocks": [
+        "PM-12"
+      ],
       "requirements": [
         "FR-23"
       ],
@@ -15366,6 +15369,79 @@
         "path": "docs/sprints/handoffs/PM-11-REVIEW.md",
         "review": "Opus reviewer subagent: CHANGES_REQUIRED on 10b58e0, PASS on delta re-review of e685172."
       }
+    },
+    {
+      "id": "PM-12",
+      "title": "One-night entry permission",
+      "domain": "production-main",
+      "legacy_tasks": [],
+      "dependencies": [
+        "PM-10",
+        "PM-11"
+      ],
+      "goal": "The owner can let the live trader approve its own entries for one night, inside limits that never widen the central risk policy.",
+      "contract": "Owner switch (Telegram 22:00 WITA prompt or Approvals page) -> one night, 23:00-08:00 WITA, at most 2 BUY orders and IDR 8,000 total risk incl. estimated fees -> ManualApprovalStore.approve by night-permission:<date> -> the unchanged approved-entry path. Any fault ends it; no answer keeps it off.",
+      "checks": [
+        "Inside the window an entry is approved without a tap and still passes every execution check; outside it or without the permission it waits for the owner",
+        "At most 2 entries and IDR 8,000 risk per night, kept across off/on, reload and a damaged file",
+        "Restart, pause, kill switch, reconciliation mismatch and drawdown halt end it; healing never brings it back; switching off stops an unsent entry"
+      ],
+      "files": [
+        "src/indodax_lab/control/night_permission.py",
+        "src/indodax_lab/control/approval_telegram.py",
+        "src/indodax_lab/runtimes/production/live.py",
+        "src/indodax_lab/runtimes/production/trader.py",
+        "src/indodax_lab/api/routers/production_commands.py",
+        "frontend/src/features/production/NightPermission.tsx",
+        "tests/unit/lab/control/test_night_permission.py",
+        "tests/integration/lab/test_production_night_permission.py"
+      ],
+      "type": "integration",
+      "tier": "CORE",
+      "spec": "docs/sprints/production-main/PM-12-one-night-entry-permission.md",
+      "path": "docs/sprints/production-main/PM-12-one-night-entry-permission.md",
+      "priority": "P0",
+      "status": "REVIEW",
+      "implementation_owner": "agent session 2026-12-19",
+      "independent_reviewer": "UNASSIGNED",
+      "recommended_branch": "dev",
+      "external_gates": [
+        "Real money. Independent review, the owner's confirmation of the two limits and the owner's deploy authorization come first."
+      ],
+      "current_context": "2026-12-19: a SOL proposal expired at 01:00 WITA while the owner slept; the owner asked for a per-night switch with higher limits than first proposed.",
+      "unlocks": [],
+      "requirements": [
+        "FR-23"
+      ],
+      "required_reading": [
+        "AGENTS.md",
+        "docs/decisions/CR-20261219-night-permission.md",
+        "docs/implementation/PRODUCTION-RISK-POLICY-V1.md"
+      ],
+      "acceptance_test_mapping": [
+        {
+          "criterion": "PM-12-AC0",
+          "test_case": "tests/integration/lab/test_production_night_permission.py",
+          "behavior": "Inside the window an entry is approved without a tap and still passes every execution check; outside it or without the permission it waits for the owner",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "PM-12-AC1",
+          "test_case": "tests/unit/lab/control/test_night_permission.py",
+          "behavior": "At most 2 entries and IDR 8,000 risk per night, kept across off/on, reload and a damaged file",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        },
+        {
+          "criterion": "PM-12-AC2",
+          "test_case": "tests/integration/lab/test_production_night_permission.py",
+          "behavior": "Restart, pause, kill switch, reconciliation mismatch and drawdown halt end it; healing never brings it back; switching off stops an unsent entry",
+          "status": "IMPLEMENTED_PENDING_INDEPENDENT_REVIEW"
+        }
+      ],
+      "risk_level": "high",
+      "security_critical": true,
+      "data_migration": false,
+      "implementation_status_note": "Implemented on dev, not reviewed, not deployed."
     }
   ],
   "readiness_rule": "All dependencies DONE; external activation and review gates remain separate."
