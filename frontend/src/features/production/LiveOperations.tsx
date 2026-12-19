@@ -40,7 +40,7 @@ export function LiveOperations({ now }: { now: Date }) {
   const loopTone: Tone = loopState === "RUNNING" ? "good" : loopState === "STALE" ? "warn" : "neutral";
 
   const marks = new Map(
-    (valuation.data?.data.evidence.status === "AVAILABLE" ? valuation.data.data.assets : []).map((asset) => [asset.currency, asset.mark_price == null ? null : Number(asset.mark_price)]),
+    (valuation.data?.data.assets ?? []).map((asset) => [asset.currency, asset.mark_price == null ? null : Number(asset.mark_price)]),
   );
   const held = (positions.data?.data.data ?? [])
     .map((position) => {

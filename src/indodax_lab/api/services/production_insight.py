@@ -38,6 +38,8 @@ RANGES = {
     "90d": timedelta(days=90),
 }
 WARN_AT = Decimal("0.7")
+# The sampler writes about once a minute; past this the last point is history, not "now".
+SAMPLE_STALE_AFTER = timedelta(minutes=15)
 ZERO = Decimal("0")
 FRACTION_PLACES = Decimal("0.000001")
 MONEY_PLACES = Decimal("0.01")
@@ -190,11 +192,18 @@ class ProductionInsightService:
                 range=range_key,
             )
         points = downsample(self._store.series(now - RANGES[range_key]))
-        pnl = metrics.current - metrics.day_open
+        stale = now - metrics.current_at > SAMPLE_STALE_AFTER
+        pnl = None if stale else metrics.current - metrics.day_open
+        evidence = _evidence(
+            "AVAILABLE", source, as_of=now, fresh=True, reason="OBSERVED_SINCE_FIRST_SAMPLE"
+        )
+        if stale:  # sampling stopped (an unpriced coin, no marks): the day is unknown, not zero
+            evidence = evidence.model_copy(update={
+                "freshness": "STALE", "source_updated_at": metrics.current_at,
+                "reason": "NO_RECENT_EQUITY_SAMPLE",
+            })
         return EquityHistoryView(
-            evidence=_evidence(
-                "AVAILABLE", source, as_of=now, fresh=True, reason="OBSERVED_SINCE_FIRST_SAMPLE"
-            ),
+            evidence=evidence,
             range=range_key,
             points=tuple(
                 EquityPointView(at=p.at, equity=p.equity, cash=p.cash, exposure=p.exposure)
@@ -203,13 +212,15 @@ class ProductionInsightService:
             observed_since=metrics.observed_since,
             peak=_money(metrics.peak),
             peak_at=metrics.peak_at,
-            drawdown=_frac(metrics.drawdown),
+            drawdown=None if stale else _frac(metrics.drawdown),
             day_open=_money(metrics.day_open),
             day_open_basis=metrics.day_open_basis,
             week_open=_money(metrics.week_open),
             week_open_basis=metrics.week_open_basis,
             daily_pnl=_money(pnl),
-            daily_pnl_fraction=_frac(pnl / metrics.day_open) if metrics.day_open else None,
+            daily_pnl_fraction=(
+                _frac(pnl / metrics.day_open) if pnl is not None and metrics.day_open else None
+            ),
             total_points=metrics.points,
         )
 

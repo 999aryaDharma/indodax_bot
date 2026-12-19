@@ -13,6 +13,7 @@ from indodax_lab.api.contracts.production import (
     AuditEntryView,
     AuditLogView,
     IncidentsView,
+    LedgerView,
     ReadinessView,
     ReconCheckView,
     ReconDetailView,
@@ -23,6 +24,7 @@ from indodax_lab.api.dependencies import require_production_read
 from indodax_lab.api.services.audit_log import SOURCE as AUDIT_SOURCE
 from indodax_lab.api.services.incidents import SOURCE as INCIDENT_SOURCE
 from indodax_lab.api.services.incidents import build_incidents_view
+from indodax_lab.api.services.ledger_view import SOURCE as LEDGER_SOURCE
 from indodax_lab.api.services.observed_reconciliation import build_detail
 from indodax_lab.api.services.production_insight import RANGES, ProductionInsightService
 from indodax_lab.api.services.readiness import SOURCE as READINESS_SOURCE
@@ -42,7 +44,8 @@ def _insight(request: Request) -> ProductionInsightService:
 
 
 def _envelope(request: Request, data: Any, source: str) -> dict[str, Any]:
-    status = "AVAILABLE" if data.evidence.status == "AVAILABLE" else "UNAVAILABLE"
+    # PARTIAL stays PARTIAL: one unpriced coin must not hide every mark and limit that is known.
+    status = data.evidence.status if data.evidence.status != "UNKNOWN" else "UNAVAILABLE"
     revision = data.evidence.source_revision or "unversioned"
     return ApiEnvelope(
         request_id=ensure_request_id(request),
@@ -271,6 +274,23 @@ def read_incidents(
             **view,
         )
     return _envelope(request, data, INCIDENT_SOURCE)
+
+
+@router.get("/ledger")
+def read_ledger(request: Request, _policy: Policy) -> dict[str, Any]:
+    reader = getattr(request.app.state, "ledger_reader", None)
+    if reader is None:
+        data = LedgerView(
+            evidence=ResourceEvidence(
+                status="UNAVAILABLE",
+                source=LEDGER_SOURCE,
+                as_of=datetime.now(UTC),
+                reason="BOT_LEDGER_NOT_IN_THIS_PROCESS",
+            )
+        )
+    else:
+        data = reader()
+    return _envelope(request, data, LEDGER_SOURCE)
 
 
 @router.get("/valuation")

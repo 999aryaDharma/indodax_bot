@@ -10,6 +10,7 @@ import type {
   ReconciliationView,
   AuditView,
   ValuationView,
+  LedgerView,
   EquityHistoryView,
   RiskLimitsView,
 } from "../../api/types";
@@ -18,7 +19,7 @@ import { useApi } from "../../api/useApi";
 import { formatAge, formatWitaTimestamp } from "../../app/time";
 import { EquityChart, LimitBar, Sparkline } from "../../components/charts";
 import { GridTable, OrderStateBadge, Segmented, StatusBadge } from "../../components/primitives";
-import { formatIdrRounded, formatNumber, groupDigits, nonZeroBalances } from "../../lib/format";
+import { formatAmount, formatIdrRounded, formatNumber, groupDigits, nonZeroBalances } from "../../lib/format";
 
 /** Recent service incidents as the console observed them (7 days); never a reconstruction of earlier history. */
 function HealthTimeline({ now }: { now: Date }) {
@@ -65,6 +66,7 @@ export type DashboardResources = {
   valuation?: ApiEnvelope<ValuationView>;
   history?: ApiEnvelope<EquityHistoryView>;
   limits?: ApiEnvelope<RiskLimitsView>;
+  ledger?: ApiEnvelope<LedgerView>;
 };
 
 export const HISTORY_RANGES = ["1h", "6h", "24h", "7d", "30d", "90d"] as const;
@@ -89,9 +91,9 @@ export function accountValue(
   return `${currency?.toUpperCase() === "IDR" ? "Rp " : currency ? `${currency.toUpperCase()} ` : ""}${groupDigits(value)}`;
 }
 
-/** Derived money (marks x quantity) arrives rounded to cents; drop a meaningless ".00". */
+/** Derived money (marks x quantity) is an estimate: whole rupiah is all it can claim. */
 const derived = (value: string | null | undefined) =>
-  value == null ? value : value.includes(".") ? value.replace(/\.?0+$/, "") : value;
+  value == null ? value : String(Math.round(Number(value)));
 
 const pct = (fraction: string | null | undefined, digits = 1) =>
   fraction == null ? "—" : `${(Number(fraction) * 100).toFixed(digits).replace(".", ",")}%`;
@@ -215,6 +217,13 @@ export function DashboardContent({
   const matchesScope = (row: { pair: string }) =>
     scope === "all" || row.pair.toLowerCase().replaceAll("/", "_") === scope;
   const equity = valuation?.equity ?? null;
+  // A coin without a market (a renamed or delisted one) leaves the account total unknown.
+  const unpriced = valuation && equity == null && valuation.unpriced.length > 0
+    ? `${valuation.unpriced.map((currency) => currency.toUpperCase()).join(", ")} ${valuation.unpriced.length === 1 ? "has" : "have"} no market price`
+    : null;
+  const lastSample = history && history.daily_pnl === null && resources.history?.data.evidence.source_updated_at
+    ? `Last equity sample ${formatAge(resources.history.data.evidence.source_updated_at, now)}`
+    : null;
   const limitOf = (key: string) => limits?.items.find((item) => item.key === key);
   const trend = history?.points.map((point) => Number(point.equity)) ?? [];
   const metrics = [
@@ -223,7 +232,7 @@ export function DashboardContent({
       value: accountValue(derived(equity), quote),
       note:
         equity == null
-          ? "Authoritative equity mark unavailable"
+          ? unpriced ? `${unpriced}, so the account total is unknown` : "Authoritative equity mark unavailable"
           : `Observed at ${valuation?.marks_source ?? "mark source"} · cash + positions`,
       evidence: valuation?.evidence ?? balances?.evidence,
       spark: trend,
@@ -231,23 +240,23 @@ export function DashboardContent({
     {
       label: "Daily P&L",
       value: signedMoney(derived(history?.daily_pnl), quote),
-      note: history
+      note: lastSample ?? (history
         ? `${signedPct(history.daily_pnl_fraction)} vs ${history.day_open_basis === "PREVIOUS_CLOSE" ? "prior close" : "first observation today"}`
-        : "Daily return series unavailable",
+        : "Daily return series unavailable"),
     },
     {
       label: "Exposure",
       value: pct(valuation?.exposure_fraction),
       note: valuation?.exposure
         ? `${accountValue(derived(valuation.exposure), quote)} in positions`
-        : "Account exposure snapshot unavailable",
+        : unpriced ?? "Account exposure snapshot unavailable",
     },
     {
       label: "Drawdown",
       value: pct(history?.drawdown, 2),
-      note: history
+      note: lastSample ?? (history
         ? `Peak ${accountValue(derived(history.peak), quote)}${limitOf("drawdown")?.limit ? ` · limit ${pct(limitOf("drawdown")?.limit, 0)}` : ""}`
-        : "Percentage and risk period unavailable",
+        : "Percentage and risk period unavailable"),
     },
     {
       label: "Available Cash",
@@ -262,15 +271,16 @@ export function DashboardContent({
   const marks = new Map(valuation?.assets.map((asset) => [asset.currency, asset.mark_price]) ?? []);
   const killLabel =
     risk?.kill_switch_active == null ? "UNKNOWN" : risk.kill_switch_active ? "ARMED" : "DISARMED";
-  const equityRows =
-    balances && positions?.financial_authority === "AVAILABLE"
-      ? balances.balances
-          .filter((balance) => balance.currency !== quote)
-          .map((balance) => {
-            const internal = positions.data.find((p) => p.pair === `${balance.currency}_${quote ?? "idr"}`);
-            return { currency: balance.currency, venue: balance.total, internal: internal?.base_qty ?? "0" };
-          })
-      : null;
+  const ledger = dashboardData(resources.ledger);
+  // One row per held asset: what the venue holds, and how much of it is in the bot's ledger.
+  const holdings = nonZeroBalances(balances?.balances ?? []).map((balance) => {
+    const bot = balance.currency === quote
+      ? ledger?.cash ?? null
+      : positions?.financial_authority === "AVAILABLE"
+        ? positions.data.find((p) => p.pair === `${balance.currency}_${quote ?? "idr"}`)?.base_qty ?? "0"
+        : null;
+    return { ...balance, bot, outside: bot === null ? null : Number((Number(balance.total) - Number(bot)).toFixed(8)) };
+  });
   return (
     <>
       {refreshing && (
@@ -348,7 +358,8 @@ export function DashboardContent({
               <ChartLine size={28} weight="light" />
               <strong>Waiting for portfolio history</strong>
               <p>
-                {resources.history?.data.evidence.reason?.replaceAll("_", " ") ??
+                {(unpriced ? `${unpriced}, so no account total can be recorded. Bot equity and its result are under Today.` : null) ??
+                  resources.history?.data.evidence.reason?.replaceAll("_", " ") ??
                   "The current API provides snapshots. A historical equity series is required to draw this chart."}
               </p>
             </div>
@@ -411,11 +422,11 @@ export function DashboardContent({
             <dl className="dashboard-facts">
               <div>
                 <dt>Utilization · as reported</dt>
-                <dd>{risk?.utilization ?? "—"}</dd>
+                <dd>{pct(risk?.utilization, 2)}</dd>
               </div>
               <div>
                 <dt>Drawdown · as reported</dt>
-                <dd>{risk?.drawdown ?? "—"}</dd>
+                <dd>{pct(risk?.drawdown, 2)}</dd>
               </div>
               <div>
                 <dt>Risk policy</dt>
@@ -493,40 +504,22 @@ export function DashboardContent({
           {balances ? (
             <GridTable pageSize={OVERVIEW_PAGE}
               columns={[
-                { label: "Currency", cell: (row) => row.currency.toUpperCase(), sort: (row) => row.currency },
-                { label: "Available", align: "num", cell: (row) => row.available, sort: (row) => row.available },
-                { label: "On hold", align: "num", cell: (row) => row.hold, sort: (row) => row.hold },
+                { label: "Asset", cell: (row) => row.currency.toUpperCase(), sort: (row) => row.currency },
+                { label: "Venue total", align: "num", cell: (row) => formatNumber(row.total), sort: (row) => row.total },
+                { label: "On hold", align: "num", cell: (row) => formatNumber(row.hold), sort: (row) => row.hold },
+                { label: "Bot ledger", align: "num", cell: (row) => (row.bot === null ? <span title="UNAVAILABLE">—</span> : formatNumber(row.bot)) },
+                { label: "Outside the bot", align: "num", cell: (row) => (row.outside === null ? <span title="UNAVAILABLE">—</span> : formatAmount(row.outside, 8)) },
               ]}
-              rows={nonZeroBalances(balances.balances)}
+              rows={holdings}
               rowKey={(row) => row.currency}
               empty="No balance rows returned."
             />
           ) : (
             <Unavailable>Account balances unavailable.</Unavailable>
           )}
-          {equityRows && (
-            <GridTable pageSize={OVERVIEW_PAGE}
-              columns={[
-                { label: "Asset", cell: (row) => row.currency.toUpperCase(), sort: (row) => row.currency },
-                { label: "Internal", align: "num", cell: (row) => row.internal, sort: (row) => row.internal },
-                { label: "Venue", align: "num", cell: (row) => row.venue, sort: (row) => row.venue },
-                {
-                  label: "Delta",
-                  align: "num",
-                  cell: (row) => {
-                    const delta = Number(row.venue) - Number(row.internal);
-                    return delta === 0 ? "0" : delta.toString();
-                  },
-                },
-              ]}
-              rows={equityRows}
-              rowKey={(row) => row.currency}
-              empty="No asset balances to compare."
-            />
-          )}
           {balances && (
             <p className="panel-note">
-              Balances: {balances.evidence.source} ·{" "}
+              Outside the bot is what you hold yourself, not a mismatch. Balances: {balances.evidence.source} ·{" "}
               {balances.evidence.freshness} ·{" "}
               {balances.evidence.source_updated_at
                 ? `${formatWitaTimestamp(balances.evidence.source_updated_at)} WITA`
@@ -546,19 +539,22 @@ export function DashboardContent({
             <>
               <GridTable pageSize={OVERVIEW_PAGE}
                 columns={[
-                  { label: "State", cell: (row) => <OrderStateBadge state={row.state} />, sort: (row) => row.state },
+                  {
+                    label: "State",
+                    cell: (row) => (
+                      <>
+                        <OrderStateBadge state={row.state} />
+                        {row.state === "UNKNOWN" && <span className="order-unknown">Reconcile before acting</span>}
+                      </>
+                    ),
+                    sort: (row) => row.state,
+                  },
                   { label: "Pair", cell: (row) => pairLabel(row.pair), sort: (row) => row.pair },
                   { label: "Side", cell: (row) => row.side.toUpperCase(), sort: (row) => row.side },
-                  { label: "Price", align: "num", cell: (row) => row.limit_price ?? <span title="UNAVAILABLE">—</span>, sort: (row) => row.limit_price },
-                  { label: "Quantity", align: "num", cell: (row) => row.desired_qty, sort: (row) => row.desired_qty },
-                  { label: "Filled", align: "num", cell: (row) => row.filled_qty, sort: (row) => row.filled_qty },
-                  {
-                    label: "Note",
-                    cell: (row) =>
-                      row.state === "UNKNOWN" ? (
-                        <span className="order-unknown">UNKNOWN</span>
-                      ) : null,
-                  },
+                  { label: "Price", align: "num", cell: (row) => (row.limit_price == null ? <span title="UNAVAILABLE">—</span> : formatNumber(row.limit_price)), sort: (row) => row.limit_price },
+                  { label: "Quantity", align: "num", cell: (row) => formatNumber(row.desired_qty), sort: (row) => row.desired_qty },
+                  { label: "Filled", align: "num", cell: (row) => formatNumber(row.filled_qty), sort: (row) => row.filled_qty },
+                  { label: "Updated", align: "muted", cell: (row) => (row.updated_at ? formatAge(row.updated_at, now) : <span title="UNAVAILABLE">—</span>), sort: (row) => row.updated_at },
                 ]}
                 rows={orders.data.filter(matchesScope).sort((a, b) => Number(WORKING.has(b.state)) - Number(WORKING.has(a.state)))}
                 rowKey={(row) => row.internal_order_id}
@@ -587,7 +583,9 @@ export function DashboardContent({
                   <dd>
                     {typeof value === "object"
                       ? JSON.stringify(value)
-                      : String(value)}
+                      : key === "at" && Number.isFinite(Date.parse(String(value)))
+                        ? `${formatWitaTimestamp(String(value))} WITA`
+                        : String(value)}
                   </dd>
                 </div>
               ))}

@@ -313,6 +313,31 @@ def test_entry_waits_for_approval_then_fills_and_the_stop_exits_without_approval
     assert any("tertutup" in note for note in world.notes)
 
 
+def test_the_ledger_view_names_the_agent_of_a_closed_trade_after_a_restart(world) -> None:
+    trader = _filled_position(world)
+    [buy] = world.exchange.submitted
+    open_view = trader.ledger_view()
+    assert open_view.trades == () and [e.kind for e in open_view.entries] == ["BUY", "CAPITAL"]
+    assert open_view.bot_equity == trader.risk_engine.risk_manager.last_observed_equity
+
+    world.clock.advance(hours=1)
+    world.exchange.price[PAIR] = PRICE * Decimal("0.985")
+    trader.process("btc-c07", _bar(START.replace(minute=0, second=0) + timedelta(hours=1),
+                                   PRICE * Decimal("0.985"), low=PRICE * Decimal("0.98")))
+    sell = world.exchange.submitted[-1]
+    world.clock.advance(seconds=20)
+    world.exchange.fill(sell.order_id, sell.original_qty, sell.price, fee=Decimal("300"))
+    trader.sync()
+
+    for view in (trader.ledger_view(), world.build().ledger_view()):
+        [trade] = view.trades
+        assert (trade.pair, trade.strategy_id) == (PAIR, "btc-c07")
+        assert trade.quantity == buy.original_qty and trade.fees == Decimal("600")
+        assert trade.net_pnl == view.net_pnl == view.cash - view.initial_cash < 0
+        assert view.bot_equity == view.cash  # nothing held: cash is the whole of it
+        assert view.evidence.status == "AVAILABLE"
+
+
 def test_a_second_agent_on_an_occupied_pair_is_skipped(world) -> None:
     other = Runtime()
     trader = world.build([_agent("btc-c07", world.runtime), _agent("btc-c02", other)])

@@ -392,6 +392,47 @@ export type ValuationView = {
   marks_source: string | null;
   marks_as_of: string | null;
 };
+export type LedgerTradeView = {
+  trade_id: string;
+  pair: string;
+  strategy_id: string | null;
+  opened_at: string;
+  closed_at: string;
+  quantity: string;
+  avg_buy_price: string;
+  avg_sell_price: string;
+  gross_pnl: string;
+  fees: string;
+  net_pnl: string;
+  return_fraction: string;
+};
+export type LedgerEntryView = {
+  entry_id: string;
+  at: string;
+  kind: "CAPITAL" | "DEPOSIT" | "BUY" | "SELL";
+  pair: string | null;
+  quantity: string | null;
+  price: string | null;
+  fee: string | null;
+  cash_delta: string;
+  cash_after: string;
+};
+export type LedgerView = {
+  evidence: ResourceEvidence;
+  currency: string | null;
+  initial_cash: string | null;
+  deposits: string | null;
+  cash: string | null;
+  bot_equity: string | null;
+  gross_pnl: string | null;
+  fees: string | null;
+  net_pnl: string | null;
+  closed_trades: number;
+  winning_trades: number;
+  entries_total: number;
+  trades: LedgerTradeView[];
+  entries: LedgerEntryView[];
+};
 export type EquityPointView = { at: string; equity: string; cash: string; exposure: string };
 export type EquityHistoryView = {
   evidence: ResourceEvidence;

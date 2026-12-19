@@ -57,7 +57,7 @@ describe("Approvals page", () => {
     expect(container.querySelector("h1")?.textContent).toBe("Approvals");
     const card = container.querySelector<HTMLElement>('[data-proposal-side="buy"]')!;
     const t = card.textContent!;
-    for (const needle of ["BTC_IDR", "BUY", "s-breakout", "TA+ML", "1.000.000.000", "980.000.000", "-2,00%", "1.040.000.000", "+4,00%", "200.000", "1 : 2", "Breakout above 4h range", "ML p(up)=0.64"]) {
+    for (const needle of ["BTC/IDR", "BUY", "s-breakout", "TA+ML", "1.000.000.000", "980.000.000", "-2,00%", "1.040.000.000", "+4,00%", "200.000", "1 : 2", "Breakout above 4h range", "ML p(up)=0.64"]) {
       expect(t).toContain(needle);
     }
   });
@@ -77,7 +77,7 @@ describe("Approvals page", () => {
     const recent = container.querySelector<HTMLElement>('[aria-label="Recent decisions"]')!;
     expect(recent.textContent).toContain("APPROVED");
     expect(recent.textContent).toContain("EXPIRED");
-    expect(recent.textContent).toMatch(/dashboard/);
+    expect(recent.textContent).toMatch(/Dashboard/);
   });
 
   it("approves only after a reason and an explicit confirmation, bound to the reviewed hash", async () => {

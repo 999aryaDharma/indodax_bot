@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -16,7 +16,10 @@ MAX_FILL_WINDOW = timedelta(days=7) - timedelta(minutes=1)
 
 
 class VenueFillsReader:
-    """Real fills (last ~7 days) for held assets, cached briefly for API rate limits."""
+    """Real fills (last ~7 days) of held assets and `pairs`, cached briefly for API rate limits.
+
+    `pairs` are the ones the bot trades: a sold position holds nothing, its fills still matter.
+    """
 
     def __init__(
         self,
@@ -27,7 +30,9 @@ class VenueFillsReader:
         lookback: timedelta = MAX_FILL_WINDOW,
         per_pair_limit: int = 100,
         max_rows: int = 200,
+        pairs: Collection[str] = (),
     ) -> None:
+        self._pairs = frozenset(pairs)
         self._client = client
         self._now = now
         self._ttl = ttl_seconds
@@ -49,16 +54,17 @@ class VenueFillsReader:
         self._cached, self._fetched_at = view, current
         return view
 
-    def _held_pairs(self) -> list[str]:
+    def _fill_pairs(self) -> list[str]:
         snapshot = self._client.get_account_snapshot()
-        return sorted(
+        held = {
             f"{currency.lower()}_idr"
             for currency, balance in snapshot.balances.items()
             if currency.lower() not in QUOTE_CURRENCIES and balance.available + balance.hold > 0
-        )
+        }
+        return sorted(held | self._pairs)
 
     def _fetch(self, current: datetime) -> FillsView:
-        pairs = self._held_pairs()
+        pairs = self._fill_pairs()
         start_ms = int((current - self._lookback).timestamp() * 1000)
         end_ms = int(current.timestamp() * 1000)
         rows: list[tuple[datetime, dict[str, object]]] = []

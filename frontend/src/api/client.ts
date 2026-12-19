@@ -34,6 +34,7 @@ import type {
   VenueHealthView,
   UnadoptedAssetView,
   ValuationView,
+  LedgerView,
   EquityHistoryView,
   RiskLimitsView,
   ReconDetailView,
@@ -798,6 +799,42 @@ function isValuation(value: unknown): value is ValuationView {
     isNullableTimestamp(value.marks_as_of)
   );
 }
+
+function isLedger(value: unknown): value is LedgerView {
+  return (
+    isRecord(value) &&
+    isEvidence(value.evidence) &&
+    isNullableString(value.currency) &&
+    ["initial_cash", "deposits", "cash", "bot_equity", "gross_pnl", "fees", "net_pnl"].every((key) => isNullableDecimal(value[key])) &&
+    ["closed_trades", "winning_trades", "entries_total"].every((key) => Number.isSafeInteger(value[key])) &&
+    Array.isArray(value.trades) &&
+    value.trades.every(
+      (trade) =>
+        isRecord(trade) &&
+        typeof trade.trade_id === "string" &&
+        typeof trade.pair === "string" &&
+        isNullableString(trade.strategy_id) &&
+        isTimestamp(trade.opened_at) &&
+        isTimestamp(trade.closed_at) &&
+        ["quantity", "avg_buy_price", "avg_sell_price", "gross_pnl", "fees", "net_pnl", "return_fraction"].every((key) => isDecimal(trade[key])),
+    ) &&
+    Array.isArray(value.entries) &&
+    value.entries.every(
+      (entry) =>
+        isRecord(entry) &&
+        typeof entry.entry_id === "string" &&
+        isTimestamp(entry.at) &&
+        ["CAPITAL", "DEPOSIT", "BUY", "SELL"].includes(String(entry.kind)) &&
+        isNullableString(entry.pair) &&
+        ["quantity", "price", "fee"].every((key) => isNullableDecimal(entry[key])) &&
+        isDecimal(entry.cash_delta) &&
+        isDecimal(entry.cash_after),
+    )
+  );
+}
+
+export const getProductionLedger = (signal?: AbortSignal) =>
+  getEnvelope("/production/ledger", isLedger, signal);
 
 function isEquityHistory(value: unknown): value is EquityHistoryView {
   return (

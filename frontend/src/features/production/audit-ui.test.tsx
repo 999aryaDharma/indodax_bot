@@ -54,7 +54,7 @@ describe("C1: approval is not execution", () => {
     view.data.pending = fx("approvals").data.pending;
     serve({ "/api/v1/production/approvals": view, "/api/v1/production/command-state": fx("command-state") });
     await render(<ApprovalsPage now={NOW} />);
-    expect(container.querySelector('[aria-label="Recent decisions"]')!.textContent).toContain("APPROVED → BLOCKED (LIQUIDITY)");
+    expect(container.querySelector('[aria-label="Recent decisions"]')!.textContent).toContain("BLOCKEDafter APPROVED · LIQUIDITY");
     const card = container.querySelector<HTMLElement>('[data-proposal-side="buy"]')!.textContent!;
     expect(card).toContain("Runs only if ask ≤ Rp 1.003.000.000 (entry +0,3%) before");
     expect(card).toContain("Rp 59.400");     // estimated fees at the trader's rate

@@ -91,6 +91,31 @@ def test_valuation_reports_missing_marks_instead_of_guessing(tmp_path: Path) -> 
     assert view.evidence.reason == "MARKS_UNAVAILABLE:TimeoutError"
 
 
+def test_a_partial_valuation_keeps_its_marks_through_the_api(tmp_path: Path) -> None:
+    """One coin without a market (RNDR after its rename) must not hide every other mark."""
+    from indodax_lab.api.contracts.common import ApiEnvelope
+    from indodax_lab.api.routers.production_insight import _envelope
+
+    view = service(tmp_path, price=None).valuation()
+    body = _envelope(SimpleNamespace(state=SimpleNamespace(request_id="r")), view, "s")
+    assert body["status"] == view.evidence.status == "PARTIAL"
+    ApiEnvelope.model_validate(body)
+
+
+def test_a_stopped_equity_series_never_reports_a_zero_day(tmp_path: Path) -> None:
+    svc = service(tmp_path)
+    assert svc._store is not None
+    svc._store.record(
+        EquityPoint(NOW - timedelta(hours=30), Decimal("11000"), Decimal("0"), Decimal("0"))
+    )
+    view = svc.history("24h")
+    assert view.daily_pnl is None and view.daily_pnl_fraction is None and view.drawdown is None
+    assert view.evidence.freshness == "STALE"
+    assert view.evidence.reason == "NO_RECENT_EQUITY_SAMPLE"
+    assert view.evidence.source_updated_at == NOW - timedelta(hours=30)
+    assert view.peak == Decimal("11000")
+
+
 def test_valuation_unavailable_without_portfolio_authority(tmp_path: Path) -> None:
     view = service(tmp_path, available=False).valuation()
     assert view.evidence.status == "UNAVAILABLE"

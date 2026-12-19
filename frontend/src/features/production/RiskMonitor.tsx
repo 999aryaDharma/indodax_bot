@@ -53,7 +53,7 @@ export function RiskMonitor({ now, onNavigate }: { now: Date; onNavigate?: (path
   const riskView = risk.data?.data;
   const limitsView = limits.data?.data.evidence.status === "UNAVAILABLE" ? undefined : limits.data?.data;
   const hist = history.data?.data.evidence.status === "AVAILABLE" ? history.data.data : undefined;
-  const val = valuation.data?.data.evidence.status === "AVAILABLE" ? valuation.data.data : undefined;
+  const val = valuation.data?.data.evidence.status === "UNAVAILABLE" ? undefined : valuation.data?.data;
   const mode = overview.data?.data.mode ?? null;
   const items = limitsView?.items ?? [];
   const ranked = items.filter((item) => item.utilization != null).sort((a, b) => Number(b.utilization) - Number(a.utilization));
@@ -147,7 +147,7 @@ export function RiskMonitor({ now, onNavigate }: { now: Date; onNavigate?: (path
       </section>
 
       <section className="metric-grid" aria-label="Risk metrics">
-        <Metric label="Current equity" value={val ? `${quote} ${money(val.equity)}` : "—"} note={hist?.peak && val?.equity ? `vs peak ${pct(String(-Number(hist.drawdown ?? 0)), 1)}` : undefined} />
+        <Metric label="Current equity" value={val?.equity ? `${quote} ${money(val.equity)}` : "—"} note={hist?.peak && hist.drawdown && val?.equity ? `vs peak ${pct(String(-Number(hist.drawdown)), 1)}` : undefined} />
         <Metric label="Peak equity" value={hist ? `${quote} ${money(hist.peak)}` : "—"} note={hist?.peak_at ? `${formatWitaTimestamp(hist.peak_at)} WITA` : "Observed since first sample"} />
         <Metric label="Drawdown" value={pct(hist?.drawdown, 2)} note={find("drawdown")?.limit ? `limit ${pct(find("drawdown")?.limit, 0)}` : undefined} />
         <Metric label="Daily loss" value={find("daily_loss")?.used != null ? pct(find("daily_loss")?.used, 2) : "—"} note={find("daily_loss")?.limit ? `limit ${pct(find("daily_loss")?.limit, 0)}` : undefined} />

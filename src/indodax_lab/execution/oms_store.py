@@ -336,6 +336,16 @@ class OmsStore:
         finally:
             conn.close()
 
+    def fill_orders(self) -> dict[str, str]:
+        """Venue fill id -> internal order id, for every applied fill."""
+        conn = self._connect()
+        try:
+            return dict(
+                conn.execute("SELECT fill_id, internal_order_id FROM oms_applied_fills").fetchall()
+            )
+        finally:
+            conn.close()
+
     def record_applied_fill(
         self,
         fill_id: str,

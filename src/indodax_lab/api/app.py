@@ -14,6 +14,7 @@ from indodax_lab.api.contracts.production import (
     AgentsView,
     AuditView,
     FillsView,
+    LedgerView,
     ReconciliationView,
     ReleaseView,
 )
@@ -57,6 +58,7 @@ def create_app(
     command_scope: str | None = None,
     approval_store: Any = None,
     agent_reader: Callable[[], AgentsView] | None = None,
+    ledger_reader: Callable[[], LedgerView] | None = None,
     venue_health: Any = None,
     mark_source: Any = None,
     equity_store: Any = None,
@@ -147,6 +149,7 @@ def create_app(
     app.state.command_scope = command_scope
     app.state.approval_store = approval_store
     app.state.agent_reader = agent_reader
+    app.state.ledger_reader = ledger_reader
     app.state.venue_health = venue_health
     app.state.reconciler = reconciler
     app.state.incident_store = incident_store

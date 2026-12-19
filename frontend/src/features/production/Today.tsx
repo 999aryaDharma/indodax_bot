@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { ShieldWarning } from "@phosphor-icons/react";
 import type { ApprovalsView } from "../../api/types";
 import { Button } from "../../components/Button";
@@ -29,6 +29,16 @@ export function blockingReason(status: ProductionStatus): string | null {
   return null;
 }
 
+function Fact({ label, note, alert, tone, children }: { label: string; note?: ReactNode; alert?: boolean; tone?: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd className={tone}>{children}</dd>
+      {note && <dd className={`today-note ${alert ? "is-alert" : ""}`}>{note}</dd>}
+    </div>
+  );
+}
+
 /** "Hari ini / Today": what the owner needs at a glance. Unknown is UNAVAILABLE, never zero. */
 export function TodaySection({ resources, status, now, onNavigate }: { resources: DashboardResources; status: ProductionStatus; now: Date; onNavigate: (path: string) => void }) {
   const [pool, setPool] = useState<string | null>(null);
@@ -56,10 +66,14 @@ export function TodaySection({ resources, status, now, onNavigate }: { resources
   const unrealized = positions && rows.every((r) => r.unrealized !== null) ? rows.reduce((sum, r) => sum + (r.unrealized ?? 0), 0) : null;
   const reason = blockingReason(status);
   const mode = status.overview?.mode ?? status.command?.effective_mode ?? UNAVAILABLE;
-  const room = (key: string) => {
+  const ledger = dashboardData(resources.ledger);
+  const net = ledger?.net_pnl == null ? null : Number(ledger.net_pnl);
+  const tone = (value: number | null) => (value === null || value === 0 ? undefined : value > 0 ? "pnl-up" : "pnl-down");
+  const room = (key: string, label: string) => {
     const item = limits?.items.find((entry) => entry.key === key);
-    if (!item || item.used === null || item.limit === null) return UNAVAILABLE;
-    return `${(Math.max(0, Number(item.limit) - Number(item.used)) * 100).toFixed(1).replace(".", ",")}% left of ${(Number(item.limit) * 100).toFixed(0)}%`;
+    if (!item || item.used === null || item.limit === null) return <Fact label={label}>{UNAVAILABLE}</Fact>;
+    const left = (Math.max(0, Number(item.limit) - Number(item.used)) * 100).toFixed(1).replace(".", ",");
+    return <Fact label={label} note={`left of the ${(Number(item.limit) * 100).toFixed(0)}% limit`}>{left}%</Fact>;
   };
   return (
     <section className="today panel" aria-label="Hari ini / Today">
@@ -72,34 +86,31 @@ export function TodaySection({ resources, status, now, onNavigate }: { resources
         </div>
       </header>
       <dl className="today-facts">
-        <div>
-          <dt>Mode</dt>
-          <dd>{mode}</dd>
-        </div>
-        <div>
-          <dt>New entries</dt>
-          <dd>{reason ?? "Allowed (each one needs your approval)"}</dd>
-        </div>
-        <div>
-          <dt>Unrealized P&L (bot positions)</dt>
-          <dd>{formatSignedIdr(unrealized)}</dd>
-        </div>
-        <div>
-          <dt>Realized P&L · fees since start</dt>
-          <dd title="No bot P&L read model is exposed yet">{UNAVAILABLE}</dd>
-        </div>
-        <div>
-          <dt>Policy pool</dt>
-          <dd>{formatIdrRounded(pool)}</dd>
-        </div>
-        <div>
-          <dt>Risk room · daily loss</dt>
-          <dd>{room("daily_loss")}</dd>
-        </div>
-        <div>
-          <dt>Risk room · drawdown</dt>
-          <dd>{room("drawdown")}</dd>
-        </div>
+        <Fact label="Mode" note={reason ?? "New entries allowed, each needs your approval"} alert={reason !== null}>
+          {mode}
+        </Fact>
+        <Fact label="Bot equity" note={pool === null ? "Cash plus the coins the bot holds" : `Policy pool ${formatIdrRounded(pool)}`}>
+          {formatIdrRounded(ledger?.bot_equity)}
+        </Fact>
+        <Fact
+          label="Realized P&L since start"
+          tone={tone(net)}
+          note={
+            ledger ? (
+              <>
+                After {formatIdrRounded(ledger.fees)} fees · {ledger.winning_trades} of {ledger.closed_trades} trades won ·{" "}
+                <a href="/production/ledger" onClick={(event) => { event.preventDefault(); onNavigate("/production/ledger"); }}>Open ledger</a>
+              </>
+            ) : undefined
+          }
+        >
+          {formatSignedIdr(net)}
+        </Fact>
+        <Fact label="Unrealized P&L" tone={tone(unrealized)} note={rows.length === 0 && positions ? "No open bot positions" : "Open bot positions"}>
+          {formatSignedIdr(unrealized)}
+        </Fact>
+        {room("daily_loss", "Room for daily loss")}
+        {room("drawdown", "Room for drawdown")}
       </dl>
       <h3>Pending approvals</h3>
       <ApprovalInbox now={now} compact onLoaded={onLoaded} />

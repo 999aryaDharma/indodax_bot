@@ -7,7 +7,7 @@ export const routes: AppRoute[] = [
   { path: "/search", label: "Search", group: "Overview", context: "Production Main" },
   ...[
     ["Operations", "operations"], ["Candidate Exit", "candidate-exit"], ["Live Operations", "live"], ["Live Agents", "agents"], ["Approvals", "approvals"], ["Portfolio", "portfolio"], ["Positions", "positions"],
-    ["Orders", "orders"], ["Fills", "fills"], ["Risk", "risk"], ["Reconciliation", "reconciliation"], ["Indodax", "indodax"],
+    ["Orders", "orders"], ["Fills", "fills"], ["Ledger", "ledger"], ["Risk", "risk"], ["Reconciliation", "reconciliation"], ["Indodax", "indodax"],
     ["Releases", "releases"], ["Audit Trail", "audit"], ["Incidents", "incidents"], ["Readiness Gates", "readiness"],
   ].map(([label, slug]) => ({ path: `/production/${slug}`, label, group: "Production", context: "Production Main" }) as AppRoute),
   ...[
@@ -58,7 +58,7 @@ export type NavigationGroup = { name: string; labels: string[]; collapsible?: bo
 const productionGroups: NavigationGroup[] = [
   { name: "Overview", labels: ["System Overview"] },
   { name: "Agents", labels: ["Live Operations", "Live Agents", "Approvals"] },
-  { name: "Trading", labels: ["Portfolio", "Positions", "Orders", "Fills"] },
+  { name: "Trading", labels: ["Portfolio", "Positions", "Orders", "Fills", "Ledger"] },
   { name: "Risk", labels: ["Risk"] },
   { name: "Venue", labels: ["Reconciliation", "Indodax", "Market Data"] },
   { name: "Operations", labels: ["Operations", "Candidate Exit", "Releases", "Incidents", "Readiness Gates", "Audit Trail"] },

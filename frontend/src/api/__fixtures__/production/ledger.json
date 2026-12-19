@@ -1,0 +1,177 @@
+{
+  "as_of": "2026-12-19T13:14:06.493116Z",
+  "data": {
+    "bot_equity": "501119.00000",
+    "cash": "400319.00000",
+    "closed_trades": 3,
+    "currency": "idr",
+    "deposits": "0",
+    "entries": [
+      {
+        "at": "2026-12-19T07:14:06.492035Z",
+        "cash_after": "400319.00000",
+        "cash_delta": "-100300.0000",
+        "entry_id": "tx-demo-ledger-8",
+        "fee": "300",
+        "kind": "BUY",
+        "pair": "btc_idr",
+        "price": "1000000000.00",
+        "quantity": "0.0001"
+      },
+      {
+        "at": "2026-12-16T04:14:06.492035Z",
+        "cash_after": "500619.00000",
+        "cash_delta": "101096.000",
+        "entry_id": "tx-demo-ledger-7",
+        "fee": "304",
+        "kind": "SELL",
+        "pair": "eth_idr",
+        "price": "50700000.00",
+        "quantity": "0.002"
+      },
+      {
+        "at": "2026-12-15T19:14:06.492035Z",
+        "cash_after": "399523.00000",
+        "cash_delta": "-101303.000",
+        "entry_id": "tx-demo-ledger-6",
+        "fee": "303",
+        "kind": "BUY",
+        "pair": "eth_idr",
+        "price": "50500000.00",
+        "quantity": "0.002"
+      },
+      {
+        "at": "2026-12-13T07:14:06.492035Z",
+        "cash_after": "500826.00000",
+        "cash_delta": "109012.00000",
+        "entry_id": "tx-demo-ledger-5",
+        "fee": "328",
+        "kind": "SELL",
+        "pair": "btc_idr",
+        "price": "994000000.00",
+        "quantity": "0.00011"
+      },
+      {
+        "at": "2026-12-12T12:14:06.492035Z",
+        "cash_after": "391814.00000",
+        "cash_delta": "-50752.00000",
+        "entry_id": "tx-demo-ledger-4",
+        "fee": "152",
+        "kind": "BUY",
+        "pair": "btc_idr",
+        "price": "1012000000.00",
+        "quantity": "0.00005"
+      },
+      {
+        "at": "2026-12-12T11:14:06.492035Z",
+        "cash_after": "442566.00000",
+        "cash_delta": "-60782.00000",
+        "entry_id": "tx-demo-ledger-3",
+        "fee": "182",
+        "kind": "BUY",
+        "pair": "btc_idr",
+        "price": "1010000000.00",
+        "quantity": "0.00006"
+      },
+      {
+        "at": "2026-12-09T15:14:06.492035Z",
+        "cash_after": "503348.0000",
+        "cash_delta": "108663.0000",
+        "entry_id": "tx-demo-ledger-2",
+        "fee": "327",
+        "kind": "SELL",
+        "pair": "eth_idr",
+        "price": "51900000.00",
+        "quantity": "0.0021"
+      },
+      {
+        "at": "2026-12-09T03:14:06.492035Z",
+        "cash_after": "394685.0000",
+        "cash_delta": "-105315.0000",
+        "entry_id": "tx-demo-ledger-1",
+        "fee": "315",
+        "kind": "BUY",
+        "pair": "eth_idr",
+        "price": "50000000.00",
+        "quantity": "0.0021"
+      },
+      {
+        "at": "2026-12-07T13:14:06.492035Z",
+        "cash_after": "500000",
+        "cash_delta": "500000",
+        "entry_id": "tx-init",
+        "fee": null,
+        "kind": "CAPITAL",
+        "pair": null,
+        "price": null,
+        "quantity": null
+      }
+    ],
+    "entries_total": 9,
+    "evidence": {
+      "as_of": "2026-12-19T13:14:06.492035Z",
+      "freshness": "FRESH",
+      "reason": null,
+      "source": "production.ledger",
+      "source_revision": "9",
+      "source_updated_at": "2026-12-19T13:14:06.492035Z",
+      "status": "AVAILABLE"
+    },
+    "fees": "2211",
+    "gross_pnl": "2530.00000",
+    "initial_cash": "500000",
+    "net_pnl": "319.00000",
+    "trades": [
+      {
+        "avg_buy_price": "50500000.00",
+        "avg_sell_price": "50700000.00",
+        "closed_at": "2026-12-16T04:14:06.492035Z",
+        "fees": "607",
+        "gross_pnl": "400.000",
+        "net_pnl": "-207.000",
+        "opened_at": "2026-12-15T19:14:06.492035Z",
+        "pair": "eth_idr",
+        "quantity": "0.002",
+        "return_fraction": "-0.002050",
+        "strategy_id": "demo-hybrid-reversion",
+        "trade_id": "tx-demo-ledger-7"
+      },
+      {
+        "avg_buy_price": "1010909090.91",
+        "avg_sell_price": "994000000.00",
+        "closed_at": "2026-12-13T07:14:06.492035Z",
+        "fees": "662",
+        "gross_pnl": "-1860.00000",
+        "net_pnl": "-2522.00000",
+        "opened_at": "2026-12-12T11:14:06.492035Z",
+        "pair": "btc_idr",
+        "quantity": "0.00011",
+        "return_fraction": "-0.022680",
+        "strategy_id": "demo-ta-trend",
+        "trade_id": "tx-demo-ledger-5"
+      },
+      {
+        "avg_buy_price": "50000000.00",
+        "avg_sell_price": "51900000.00",
+        "closed_at": "2026-12-09T15:14:06.492035Z",
+        "fees": "642",
+        "gross_pnl": "3990.0000",
+        "net_pnl": "3348.0000",
+        "opened_at": "2026-12-09T03:14:06.492035Z",
+        "pair": "eth_idr",
+        "quantity": "0.0021",
+        "return_fraction": "0.031886",
+        "strategy_id": "demo-hybrid-reversion",
+        "trade_id": "tx-demo-ledger-2"
+      }
+    ],
+    "winning_trades": 1
+  },
+  "provenance": {
+    "revision": "9",
+    "source": "production.ledger"
+  },
+  "request_id": "083f1590-6fc8-48fb-9bd5-9acd5f4b5543",
+  "source_revision": "9",
+  "status": "AVAILABLE"
+}

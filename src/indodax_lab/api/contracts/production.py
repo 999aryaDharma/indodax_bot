@@ -489,6 +489,54 @@ class RiskLimitsView(ReadModel):
     items: tuple[RiskLimitItemView, ...] = ()
 
 
+class LedgerTradeView(ReadModel):
+    """One closed round trip: net_pnl = gross_pnl - fees, buy and sell side fees once each."""
+
+    trade_id: str
+    pair: str
+    strategy_id: str | None = None  # None when no order links the fill to an agent
+    opened_at: datetime
+    closed_at: datetime
+    quantity: Decimal
+    avg_buy_price: Decimal
+    avg_sell_price: Decimal
+    gross_pnl: Decimal
+    fees: Decimal
+    net_pnl: Decimal
+    return_fraction: Decimal  # net_pnl / money paid for the coins
+
+
+class LedgerEntryView(ReadModel):
+    entry_id: str
+    at: datetime
+    kind: Literal["CAPITAL", "DEPOSIT", "BUY", "SELL"]
+    pair: str | None = None
+    quantity: Decimal | None = None
+    price: Decimal | None = None
+    fee: Decimal | None = None
+    cash_delta: Decimal
+    cash_after: Decimal
+
+
+class LedgerView(ReadModel):
+    """The bot's own ledger; the owner's coins in the same account are never part of it."""
+
+    evidence: ResourceEvidence
+    currency: str | None = None
+    initial_cash: Decimal | None = None
+    deposits: Decimal | None = None
+    cash: Decimal | None = None
+    bot_equity: Decimal | None = None
+    gross_pnl: Decimal | None = None
+    fees: Decimal | None = None
+    net_pnl: Decimal | None = None
+    closed_trades: int = 0
+    winning_trades: int = 0
+    entries_total: int = 0
+    trades: tuple[LedgerTradeView, ...] = ()
+    entries: tuple[LedgerEntryView, ...] = ()
+
+
 class ReconCheckView(ReadModel):
     key: str
     label: str

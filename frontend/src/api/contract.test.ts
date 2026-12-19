@@ -7,6 +7,7 @@ import {
   getProductionAudit,
   getProductionCommandState,
   getProductionFillsPage,
+  getProductionLedger,
   getProductionOrdersPage,
   getProductionOverview,
   getProductionPortfolio,
@@ -56,6 +57,7 @@ describe("real backend read contract is accepted by the client guards", () => {
     ["risk", getProductionRisk],
     ["release", getProductionRelease],
     ["audit", getProductionAudit],
+    ["ledger", getProductionLedger],
   ] as const)("%s", async (name, read) => {
     serve(name);
     const envelope = await read();

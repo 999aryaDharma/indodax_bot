@@ -26,6 +26,7 @@ def test_every_read_surface_is_available_with_demo_sources(demo: TestClient) -> 
         "/positions",
         "/orders/page",
         "/fills/page",
+        "/ledger",
         "/reconciliation",
         "/release",
         "/audit",

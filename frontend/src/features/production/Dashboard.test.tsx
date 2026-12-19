@@ -41,8 +41,8 @@ describe("dashboard authoritative read projection", () => {
       { internal_order_id: "eth", venue_order_id: "v2", pair: "eth_idr", side: "sell", desired_qty: "9.87654", filled_qty: "0", state: "OPEN" },
     ] });
     const html = render({ portfolio, orders }, "btc_idr");
-    expect(html).toContain("0.12345");
-    expect(html).not.toContain("9.87654");
+    expect(html).toContain("0,12345");
+    expect(html).not.toContain("9,87654");
     expect(html).toContain('class="order-unknown"');
     expect(html).toContain("account-wide");
     expect(html).toContain("12.345.678.901.234.567.890,0123");

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { getSystemRead } from "../api/system";
-import { Pulse, ArrowClockwise, Circle, Compass, Gauge, ListBullets, ShieldCheck, ShieldWarning, CaretRight, ChartBar, SidebarSimple, Sun, Moon, MagnifyingGlass, Robot, ChartLineUp, Plugs, Wrench, Gear, DotsThree } from "@phosphor-icons/react";
+import { Pulse, ArrowClockwise, Circle, Compass, Gauge, ListBullets, ShieldCheck, ShieldWarning, CaretRight, ChartBar, SidebarSimple, Sun, Moon, MagnifyingGlass, Robot, ChartLineUp, Plugs, Wrench, Gear, DotsThree, BookOpen } from "@phosphor-icons/react";
 import { Sidebar } from "@cloudflare/kumo";
 import { Button } from "../components/Button";
 import { Segmented, SelectField } from "../components/primitives";
-import { ControlPlaneError, getProductionApprovals, getProductionEquityHistory, getProductionRiskLimits, getProductionSnapshot, getProductionValuation, overviewDataForDisplay, snapshotResource } from "../api/client";
+import { ControlPlaneError, getProductionApprovals, getProductionEquityHistory, getProductionLedger, getProductionRiskLimits, getProductionSnapshot, getProductionValuation, overviewDataForDisplay, snapshotResource } from "../api/client";
 import type { ApiEnvelope, ProductionOverview } from "../api/types";
 import { canReadProduction, capabilityState, entryPathFor, environmentForRoute, environments, mobileRoutes, navigationFor, routeForPath, routes, type Environment } from "./context";
 import { formatAge, formatWitaClock, formatWitaTimestamp } from "./time";
@@ -39,7 +39,7 @@ type ViewState = "loading" | "ready" | "unavailable" | "error" | "empty" | "deni
 const GROUP_ICONS: Record<string, typeof Gauge> = { Overview: Gauge, Agents: Robot, Trading: ChartLineUp, Risk: ShieldCheck, Venue: Plugs, Operations: Wrench, System: Gear };
 
 const icons: Record<string, typeof Gauge> = {
-  "System Overview": Gauge, Operations: Pulse, Portfolio: Circle, Positions: ListBullets, Orders: ListBullets, Fills: ListBullets,
+  "System Overview": Gauge, Operations: Pulse, Portfolio: Circle, Positions: ListBullets, Orders: ListBullets, Fills: ListBullets, Ledger: BookOpen,
   "Live Agents": Pulse, Approvals: ShieldCheck, Risk: ShieldCheck, Reconciliation: Compass, Releases: Gauge, "Audit Trail": ShieldCheck, Workbench: Compass, Strategies: ListBullets, Factors: ListBullets, "Candidate Exit": ListBullets, Qualification: ShieldCheck, Models: Circle,
   Experiments: Pulse, Candidates: ShieldCheck, Tournament: Gauge, "Market Data": Pulse,
   Infrastructure: Gauge, Logs: ListBullets, "System Audit": ShieldCheck, Promotions: Compass,
@@ -203,15 +203,16 @@ export function App() {
     setSearch(nextSearch);
   }
 
-  /** Valuation, equity history and limits are observation read models; any may be missing. */
+  /** Valuation, equity history, limits and the bot ledger are observation read models; any may be missing. */
   async function loadInsight(signal: AbortSignal, range: HistoryRange) {
-    const [valuation, history, limits] = await Promise.allSettled([getProductionValuation(signal), getProductionEquityHistory(range, signal), getProductionRiskLimits(signal)]);
+    const [valuation, history, limits, ledger] = await Promise.allSettled([getProductionValuation(signal), getProductionEquityHistory(range, signal), getProductionRiskLimits(signal), getProductionLedger(signal)]);
     if (signal.aborted) return;
     setResources((current) => ({
       ...current,
       valuation: valuation.status === "fulfilled" ? valuation.value : undefined,
       history: history.status === "fulfilled" ? history.value : undefined,
       limits: limits.status === "fulfilled" ? limits.value : undefined,
+      ledger: ledger.status === "fulfilled" ? ledger.value : undefined,
     }));
   }
 

@@ -1,10 +1,11 @@
 import { ArrowClockwise } from "@phosphor-icons/react";
 import { formatAmount } from "../../lib/format";
 import { Notice } from "../../components/Notice";
-import { getProductionPositions, getProductionValuation } from "../../api/client";
+import { getProductionLedger, getProductionPositions, getProductionValuation } from "../../api/client";
 import { useApi } from "../../api/useApi";
 import { Button } from "../../components/Button";
 import { GridTable, MetricStrip, Panel, StatusBadge } from "../../components/primitives";
+import { ClosedTrades } from "./LedgerPage";
 
 const n = (value: string | null | undefined) => (value == null ? null : Number(value));
 const idr = (value: number | null) =>
@@ -28,12 +29,10 @@ type Row = {
 export function PositionsMonitor({ now }: { now: Date }) {
   const positions = useApi((signal) => getProductionPositions(signal), []);
   const valuation = useApi((signal) => getProductionValuation(signal), []);
-  const reload = () => {
-    positions.reload();
-    valuation.reload();
-  };
+  const ledger = useApi((signal) => getProductionLedger(signal), []);
+  const reload = () => [positions, valuation, ledger].forEach((state) => state.reload());
   const view = positions.data?.data;
-  const val = valuation.data?.data.evidence.status === "AVAILABLE" ? valuation.data.data : undefined;
+  const val = valuation.data?.data.evidence.status === "UNAVAILABLE" ? undefined : valuation.data?.data;
   const authoritative = view?.financial_authority === "AVAILABLE";
   const equity = n(val?.equity);
   const marks = new Map(val?.assets.map((asset) => [asset.currency, n(asset.mark_price)]) ?? []);
@@ -138,12 +137,14 @@ export function PositionsMonitor({ now }: { now: Date }) {
               </p>
             )}
           </Panel>
-          <Panel title="Recently closed" meta="last 24 h">
-            <div className="panel-body">
+          <Panel title="Recently closed" meta="newest 5 · all of them are on the Ledger page">
+            {ledger.data?.data.evidence.status === "AVAILABLE" ? (
+              <ClosedTrades trades={ledger.data.data.trades.slice(0, 5)} />
+            ) : (
               <p className="panel-note">
-                UNAVAILABLE. Closed round trips need a fill-based position-history read model, which the Production API does not expose yet. No closed trades are inferred.
+                UNAVAILABLE ({(ledger.data?.data.evidence.reason ?? ledger.error ?? "ledger not read yet").replaceAll("_", " ")}). No closed trades are inferred.
               </p>
-            </div>
+            )}
           </Panel>
         </>
       )}

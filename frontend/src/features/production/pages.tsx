@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Notice } from "../../components/Notice";
-import { Collapsible, Input, Table as KumoTable } from "@cloudflare/kumo";
+import { Input, Table as KumoTable } from "@cloudflare/kumo";
 import { ArrowClockwise, MagnifyingGlass } from "@phosphor-icons/react";
 import { FilterSelect, OrderStateBadge, ORDER_STATES, Segmented, StateChip } from "../../components/primitives";
 import { Button } from "../../components/Button";
@@ -210,7 +210,8 @@ export function Evidence({
         <span>
           {evidence.as_of ? `observed ${formatWitaTimestamp(evidence.as_of)} WITA` : "observed UNAVAILABLE"}
         </span>
-        <Collapsible title="Source details">
+        <details>
+          <summary>Source details</summary>
           <dl>
             <dt>Source</dt>
             <dd>{evidence.source}</dd>
@@ -237,7 +238,7 @@ export function Evidence({
               </>
             )}
           </dl>
-        </Collapsible>
+        </details>
       </footer>
     </section>
   );

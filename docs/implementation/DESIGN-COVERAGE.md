@@ -27,6 +27,7 @@ Mobile frames (Production P01–P17, Research 01–18, Settings `-m`) are served
 | 03 Risk Monitor | `/production/risk` | `GET /production/risk` | LIMITED | limits, equity, drawdown, mode progression: `RiskView` has status and kill switch only |
 | 04 / 04b Reconciliation | `/production/reconciliation` | `GET /production/reconciliation` | LIMITED | run detail and per-check deltas |
 | 05 Manual Approval | `/production/approvals` | `GET /production/approvals`, `POST /production/commands/approvals/decide`, Telegram bridge | DONE | plan comes from the agent (`TradePlan` on the proposal); proposals without a plan show UNAVAILABLE. Not wired to a real agent runtime or production composition yet |
+| — Ledger (no frame, owner request 2026-12-19) | `/production/ledger` | `GET /production/ledger` | DONE | read-only bot ledger: round trips (flat to flat) after fees, cash movements, bot equity; newest 200 rows; UNAVAILABLE outside the trader process |
 | 06 Readiness Gates | `/production/readiness` | `GET /production/readiness` | LIMITED | G0–G7 come from a sign-off registry file; a gate with no recorded evidence is `NOT_VERIFIED`; sign-off itself is outside this console |
 | 07 Incidents | `/production/incidents` | `GET /production/incidents` | LIMITED | incidents are detected from observed reconciliation/feed/risk transitions since this console started observing; history before that is not invented |
 | 08 Infrastructure | `/system/infrastructure` | `GET /system/infrastructure` | LIMITED | host, feeds, backups need authoritative sources |

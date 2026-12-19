@@ -10,6 +10,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from indodax_lab.api.contracts.production import LedgerView
+from indodax_lab.api.services.ledger_view import build_ledger_view
 from indodax_lab.api.services.observation import (
     EquityHistoryStore,
     EquityPoint,
@@ -17,6 +19,9 @@ from indodax_lab.api.services.observation import (
 )
 from indodax_lab.api.services.observation_cycle import start_observation_thread
 from indodax_lab.api.services.observed_reconciliation import ReconRun
+from indodax_lab.backtest.costs import OrderSide
+from indodax_lab.backtest.ledger import ResearchLedger
+from indodax_lab.backtest.orders import Fill
 from indodax_lab.backtest.risk import RiskPolicy
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -50,6 +55,35 @@ def seed_demo_history(store: EquityHistoryStore, equity_now: Decimal, cash: Deci
         drift = Decimal(i) / Decimal(steps) * Decimal("0.01")
         equity = equity_now * (Decimal("0.985") + drift + wave)
         store.record(EquityPoint(at, equity, cash, max(equity - cash, Decimal("0"))))
+
+
+def demo_ledger_view() -> LedgerView:
+    """Fake bot ledger: a winner, a loser, a fee-only loss and a pair still held."""
+    now = datetime.now(UTC)
+    ledger = ResearchLedger(Decimal("500000"), init_timestamp=now - timedelta(days=12))
+    agents: dict[str, str] = {}
+    for number, (hours, pair, side, qty, price, fee, agent) in enumerate((
+        (250, "eth_idr", OrderSide.BUY, "0.0021", "50000000", "315", "demo-hybrid-reversion"),
+        (238, "eth_idr", OrderSide.SELL, "0.0021", "51900000", "327", None),
+        (170, "btc_idr", OrderSide.BUY, "0.00006", "1010000000", "182", "demo-ta-trend"),
+        (169, "btc_idr", OrderSide.BUY, "0.00005", "1012000000", "152", "demo-ta-trend"),
+        (150, "btc_idr", OrderSide.SELL, "0.00011", "994000000", "328", None),
+        (90, "eth_idr", OrderSide.BUY, "0.002", "50500000", "303", "demo-hybrid-reversion"),
+        (81, "eth_idr", OrderSide.SELL, "0.002", "50700000", "304", None),
+        (6, "btc_idr", OrderSide.BUY, "0.0001", "1000000000", "300", "demo-ml-breakout"),
+    ), start=1):
+        fill_id = f"demo-ledger-{number}"
+        ledger.process_fill(Fill(
+            fill_id=fill_id, order_id=f"o{number}", event_id=f"e{number}", pair=pair, side=side,
+            qty=Decimal(qty), price=Decimal(price), fees=Decimal(fee),
+            timestamp=now - timedelta(hours=hours),
+        ))
+        if agent:
+            agents[fill_id] = agent
+    marks = {"btc_idr": Decimal("1008000000")}
+    return build_ledger_view(
+        ledger, agent_of_fill=agents.get, bot_equity=ledger.equity(marks), now=now
+    )
 
 
 def seed_demo_reconciliation(reconciler: Any, runs: int = 60) -> None:

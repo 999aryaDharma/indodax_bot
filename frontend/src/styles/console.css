@@ -57,7 +57,7 @@
 .order-unknown { display: block; margin-top: 2px; color: var(--critical); font-size: 11px; font-weight: 600; }
 
 /* overview: metrics, charts, limits (DESIGN.md §16-§17, §23) */
-.primary-metrics { gap: 0; margin-top: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.primary-metrics { gap: 0; margin-top: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .primary-metrics .portfolio-metric { position: relative; padding: 14px 16px 12px; border: 0; border-right: 1px solid var(--border); border-radius: 0; background: transparent; min-width: 0; }
 .primary-metrics .portfolio-metric:last-child { border-right: 0; }
 .portfolio-metric h2 { margin: 0; color: var(--text-muted); font-size: .8125rem; font-weight: 500; }
@@ -335,6 +335,7 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--blue); width: 
 .qualification-progress { margin-top: 14px; }
 .qualification-progress__head { display: flex; align-items: baseline; gap: 8px; }
 
+.health-timeline span { display: inline; margin-right: 6px; }
 .health-timeline { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: .8125rem; }
 
 .graph-node { cursor: pointer; text-align: left; font: inherit; }

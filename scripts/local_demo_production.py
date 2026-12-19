@@ -54,6 +54,7 @@ from indodax_lab.portfolio.adoption import AdoptionStore  # noqa: E402
 from scripts.local_observation import (  # noqa: E402
     DEMO_READINESS,
     DemoMarks,
+    demo_ledger_view,
     seed_demo_audit,
     seed_demo_history,
     seed_demo_incidents,
@@ -428,6 +429,7 @@ def create_demo_app(
         adoption_store=AdoptionStore(root / "adoption.sqlite3"),
         approval_store=approvals,
         agent_reader=_demo_agents(approvals),
+        ledger_reader=demo_ledger_view,
         principal_resolver=demo_principal_resolver,
         mark_source=DemoMarks(),
         equity_store=equity_store,

@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { HourglassMedium } from "@phosphor-icons/react";
 import { Notice } from "../../components/Notice";
 import { Input } from "@cloudflare/kumo";
 import { Button } from "../../components/Button";
+import { GridTable, ORDER_STATES, OrderStateBadge, StatusBadge } from "../../components/primitives";
 import { ControlPlaneError, getProductionApprovals, getProductionCommandState, postApprovalDecide } from "../../api/client";
 import type { ApprovalItemView, ApprovalsView, CommandReceipt, CommandStateView } from "../../api/types";
 import { formatWitaTimestamp } from "../../app/time";
 import { ConfirmationModal } from "./commands";
 import { formatCountdown, formatIdr, formatPct, formatPlain, formatRatio } from "../../lib/format";
-import { Evidence, PageLayout, Table, type ReadState } from "./pages";
+import { Evidence, PageLayout, type ReadState } from "./pages";
 
 const MIN_REASON_LENGTH = 8;
 const POLL_MS = 15_000;
@@ -25,17 +27,18 @@ const describe = (error: unknown, fallback: string) =>
 /** HH:MM in WITA (formatWitaTimestamp ends with HH:MM:SS). */
 const witaTime = (iso: string) => formatWitaTimestamp(iso).slice(-8, -3);
 
-function Fact({ label, value, tone }: { label: string; value: string; tone?: "risk" | "gain" }) {
+const pairLabel = (pair: string) => pair.toUpperCase().replaceAll("_", "/");
+
+function Fact({ label, value, note, tone }: { label: string; value: string; note?: string; tone?: "risk" | "gain" }) {
   return (
-    <div className={`approval-fact ${tone ?? ""}`}>
+    <div className={`approval-fact ${value === UNAVAILABLE ? "is-unavailable" : tone ?? ""}`}>
       <dt>{label}</dt>
-      <dd>{value}</dd>
+      <dd>
+        {value}
+        {note && <small>{note}</small>}
+      </dd>
     </div>
   );
-}
-
-function priceWithDistance(price: string | null, distance: string | null): string {
-  return price === null ? UNAVAILABLE : `${formatIdr(price)} (${formatPct(distance)})`;
 }
 
 const rounded = (value: string | null) => (value === null ? null : String(Math.round(Number(value))));
@@ -57,6 +60,25 @@ export function decisionLabel(row: ApprovalItemView): string {
   return `APPROVED → ${state}${row.execution_reason ? ` (${row.execution_reason.replaceAll("_", " ")})` : ""}`;
 }
 
+/** Where a decision ended up, as a badge; what led there as plain text beside it. */
+function Outcome({ row }: { row: ApprovalItemView }) {
+  const decided = row.status === "APPROVED" && row.execution_state !== null;
+  const state = !decided ? row.status : row.execution_state === "AWAITING_EXECUTION" ? "WAITING FOR TRADER" : row.execution_state!;
+  return (
+    <span className="decision-outcome" title={decisionLabel(row)}>
+      {state in ORDER_STATES ? <OrderStateBadge state={state} /> : <StatusBadge tone={state === "BLOCKED" ? "warn" : "neutral"} icon={<HourglassMedium size={12} weight="bold" />}>{state}</StatusBadge>}
+      {decided && <span className="muted">after APPROVED{row.execution_reason ? ` · ${row.execution_reason.replaceAll("_", " ")}` : ""}</span>}
+    </span>
+  );
+}
+
+/** "telegram:123" → "Telegram". The full identity stays in the tooltip and the Audit Trail. */
+function DecidedBy({ actor }: { actor: string | null }) {
+  if (actor === null) return <>—</>;
+  const channel = actor.split(":")[0];
+  return <span title={actor}>{channel.charAt(0).toUpperCase() + channel.slice(1)}</span>;
+}
+
 function ProposalCard({
   proposal,
   now,
@@ -64,12 +86,10 @@ function ProposalCard({
   approveReady,
   rejectReady,
   onDecide,
-  sandbox = false,
 }: {
   proposal: ApprovalItemView;
   now: Date;
   canDecide: boolean;
-  sandbox?: boolean;
   approveReady: boolean;
   rejectReady: boolean;
   onDecide: (decision: Decision) => void;
@@ -78,35 +98,36 @@ function ProposalCard({
   const side = proposal.side.toLowerCase();
   const baseAsset = proposal.pair.split("_")[0].toUpperCase();
   const targetFallback = proposal.plan_available ? "NOT SET" : UNAVAILABLE;
-  // The local sandbox executes regardless of mode, so the warning would be false there.
-  const modeBlocks = !sandbox && proposal.current_mode !== null && proposal.current_mode !== "MANUAL_APPROVAL";
-  const riskWithFees = proposal.risk_with_fees === null ? `${formatIdr(rounded(proposal.risk_amount))} · fee unavailable` : `≈ ${formatIdr(rounded(proposal.risk_with_fees))} incl. fees`;
+  const hasFees = proposal.risk_with_fees !== null;
+  const blockedHint = !canDecide || expired ? null : !rejectReady ? "Pick or type a reason above to decide." : !approveReady ? `Approve needs a reason of at least ${MIN_REASON_LENGTH} characters.` : null;
   return (
     <article className={`approval-card ${expired ? "is-expired" : ""}`} data-proposal-side={side} data-proposal-id={proposal.proposal_id}>
       <header>
         <div>
           <span className={`side-chip side-${side}`}>{side.toUpperCase()}</span>
-          <strong>{proposal.pair.toUpperCase()}</strong>
+          <strong>{pairLabel(proposal.pair)}</strong>
         </div>
         <div className="approval-agent">
           <code>{proposal.strategy_id ?? UNAVAILABLE}</code>
           <span className="badge-chip badge-unset">{proposal.agent_kind ?? UNAVAILABLE}</span>
         </div>
         <span className={`approval-clock ${expired ? "critical" : ""}`}>
-          {formatCountdown(proposal.expires_at, now)} · until {formatWitaTimestamp(proposal.expires_at)} WITA
+          <strong>{formatCountdown(proposal.expires_at, now)}</strong> · until {witaTime(proposal.expires_at)} WITA
         </span>
       </header>
       <dl className="approval-facts">
-        <Fact label="Entry" value={formatIdr(proposal.limit_price)} />
-        <Fact label="Quantity" value={`${formatPlain(proposal.quantity)} ${baseAsset}`} />
-        <Fact label="Notional" value={`${formatIdr(rounded(proposal.notional))} · ${percent(proposal.notional_pool_pct)} of pool`} />
-        <Fact label="Stop loss" value={priceWithDistance(proposal.stop_loss, proposal.stop_distance_pct)} tone="risk" />
+        <Fact label="Entry" value={formatIdr(proposal.limit_price)} note={`${formatPlain(proposal.quantity)} ${baseAsset}`} />
+        <Fact label="Stop loss" value={proposal.stop_loss === null ? UNAVAILABLE : formatIdr(proposal.stop_loss)} note={proposal.stop_loss === null ? undefined : `${formatPct(proposal.stop_distance_pct)} from entry`} tone="risk" />
+        <Fact label="Take profit" value={proposal.take_profit === null ? targetFallback : formatIdr(proposal.take_profit)} note={proposal.take_profit === null ? undefined : `${formatPct(proposal.target_distance_pct)} from entry`} tone="gain" />
         <Fact
-          label="Take profit"
-          value={proposal.take_profit === null ? targetFallback : priceWithDistance(proposal.take_profit, proposal.target_distance_pct)}
-          tone="gain"
+          label="Risk if stopped"
+          value={hasFees ? `≈ ${formatIdr(rounded(proposal.risk_with_fees))}` : formatIdr(rounded(proposal.risk_amount))}
+          note={proposal.risk_amount === null ? undefined : hasFees ? `incl. fees · ${formatIdr(rounded(proposal.risk_amount))} without` : "fee unavailable"}
+          tone="risk"
         />
-        <Fact label="Risk if stopped" value={`${formatIdr(rounded(proposal.risk_amount))} · ${riskWithFees}`} tone="risk" />
+        <Fact label="Notional" value={formatIdr(rounded(proposal.notional))} note={`${percent(proposal.notional_pool_pct)} of pool`} />
+      </dl>
+      <dl className="approval-facts approval-facts--minor">
         <Fact label="Est. fees (entry + stop exit)" value={formatIdr(rounded(proposal.estimated_fees))} />
         <Fact label="Reward : Risk" value={formatRatio(proposal.reward_risk)} />
         <Fact label="Bot exposure now (at cost)" value={formatIdr(rounded(proposal.exposure_idr))} />
@@ -114,11 +135,6 @@ function ProposalCard({
         <Fact label="Mode" value={proposal.current_mode ?? UNAVAILABLE} />
       </dl>
       <p className="approval-rule">{driftRule(proposal)}</p>
-      {modeBlocks && (
-        <Notice tone="warn" role="note">
-          Production is in {proposal.current_mode}: an approval is refused until Resume returns it to MANUAL_APPROVAL.
-        </Notice>
-      )}
       {!proposal.plan_available && (
         <Notice tone="critical" role="note">
           This agent attached no trade plan, so stop loss, target and risk are unknown. Approve only if you accept an exit-less order.
@@ -133,6 +149,7 @@ function ProposalCard({
       )}
       <footer>
         {expired && <span className="muted">Expired · cannot be approved</span>}
+        {blockedHint && <span className="muted">{blockedHint}</span>}
         <Button variant="secondary" className="touch-target" disabled={!canDecide || !rejectReady || expired} onClick={() => onDecide("REJECT")}>
           Reject
         </Button>
@@ -218,8 +235,10 @@ export function ApprovalInbox({ now, compact = false, onLoaded }: { now: Date; c
   if (!view) return null;
   const proposal = pending?.proposal;
   const pendingExpired = proposal !== undefined && new Date(proposal.expires_at).getTime() <= now.getTime();
+  // The local sandbox executes regardless of mode, so the warning would be false there.
+  const blockedMode = sandbox ? null : view.pending.find((item) => item.current_mode !== null && item.current_mode !== "MANUAL_APPROVAL")?.current_mode;
   const list = (
-    <>
+    <div className="approval-board">
       {sandbox && !compact && (
         <div className="sandbox-banner" role="note" aria-label="Local sandbox">
           <strong>Local sandbox</strong>
@@ -233,7 +252,12 @@ export function ApprovalInbox({ now, compact = false, onLoaded }: { now: Date; c
             : "This identity is read-only: it can review proposals but not decide them."}
         </Notice>
       )}
-      {(view.pending.length > 0 || !compact) && (
+      {blockedMode && (
+        <Notice tone="warn" role="note">
+          Production is in {blockedMode}: an approval is refused until Resume returns it to MANUAL_APPROVAL.
+        </Notice>
+      )}
+      {view.pending.length > 0 && (
         <div className="field approval-reason">
           <label>
             <span>
@@ -272,7 +296,6 @@ export function ApprovalInbox({ now, compact = false, onLoaded }: { now: Date; c
               proposal={item}
               now={now}
               canDecide={Boolean(canDecide)}
-              sandbox={sandbox}
               approveReady={trimmed.length >= MIN_REASON_LENGTH}
               rejectReady={trimmed.length >= 1}
               onDecide={(decision) => ask(item, decision)}
@@ -280,24 +303,6 @@ export function ApprovalInbox({ now, compact = false, onLoaded }: { now: Date; c
           ))
         )}
       </section>
-      {!compact && (
-        <section aria-label="Recent decisions">
-          <h2>Recent decisions</h2>
-          <Table
-            columns={[
-              { label: "Status", value: (row) => decisionLabel(row) },
-              { label: "Pair", value: (row) => row.pair.toUpperCase() },
-              { label: "Side", value: (row) => row.side.toUpperCase() },
-              { label: "Agent", value: (row) => row.strategy_id ?? UNAVAILABLE },
-              { label: "Decided by", value: (row) => row.decided_by ?? "—" },
-              { label: "When · WITA", value: (row) => formatWitaTimestamp(row.decided_at ?? row.expires_at) },
-            ]}
-            rows={view.recent}
-            rowKey={(row) => row.proposal_id}
-            emptyLabel="No decisions yet."
-          />
-        </section>
-      )}
       <ConfirmationModal
         isOpen={pending !== null}
         title={pending?.decision === "APPROVE" ? "Approve this order?" : "Reject this order?"}
@@ -311,7 +316,7 @@ export function ApprovalInbox({ now, compact = false, onLoaded }: { now: Date; c
           proposal && (
             <>
               <p>
-                {proposal.side.toUpperCase()} {formatPlain(proposal.quantity)} {proposal.pair.toUpperCase()} at {formatIdr(proposal.limit_price)} · stop loss{" "}
+                {proposal.side.toUpperCase()} {formatPlain(proposal.quantity)} {pairLabel(proposal.pair)} at {formatIdr(proposal.limit_price)} · stop loss{" "}
                 {formatIdr(proposal.stop_loss)} · take profit {proposal.take_profit === null ? "NOT SET" : formatIdr(proposal.take_profit)} · risk{" "}
                 {proposal.risk_with_fees === null ? formatIdr(rounded(proposal.risk_amount)) : `≈ ${formatIdr(rounded(proposal.risk_with_fees))} incl. fees`}
               </p>
@@ -326,9 +331,35 @@ export function ApprovalInbox({ now, compact = false, onLoaded }: { now: Date; c
         onCancel={() => setPending(null)}
         isSubmitting={submitting}
       />
-    </>
+    </div>
   );
-  return compact ? list : <Evidence evidence={view.evidence} now={now}>{list}</Evidence>;
+  if (compact) return list;
+  return (
+    <Evidence evidence={view.evidence} now={now} title="Pending proposals" meta={`${view.pending.length} waiting`}>
+      {list}
+      <section aria-label="Recent decisions" className="panel-split">
+        <header className="panel__head">
+          <h2>Recent decisions</h2>
+        </header>
+        <GridTable
+          pageSize={10}
+          columns={[
+            { label: "When · WITA", align: "mono", cell: (row) => formatWitaTimestamp(row.decided_at ?? row.expires_at), sort: (row) => row.decided_at ?? row.expires_at },
+            { label: "Pair", cell: (row) => pairLabel(row.pair), sort: (row) => row.pair },
+            { label: "Side", cell: (row) => row.side.toUpperCase() },
+            { label: "Outcome", cell: (row) => <Outcome row={row} /> },
+            { label: "Limit price", align: "num", cell: (row) => formatIdr(row.limit_price) },
+            { label: "Quantity", align: "num", cell: (row) => formatPlain(row.quantity) },
+            { label: "Agent", cell: (row) => row.strategy_id ?? UNAVAILABLE, sort: (row) => row.strategy_id },
+            { label: "Decided by", cell: (row) => <DecidedBy actor={row.decided_by} /> },
+          ]}
+          rows={view.recent}
+          rowKey={(row) => row.proposal_id}
+          empty="No decisions yet."
+        />
+      </section>
+    </Evidence>
+  );
 }
 
 /** Agent order proposals awaiting a human decision. Telegram and this page share one authority. */

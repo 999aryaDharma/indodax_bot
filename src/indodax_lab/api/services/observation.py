@@ -224,6 +224,7 @@ class EquityHistoryStore:
 @dataclass(frozen=True)
 class EquityMetrics:
     current: Decimal
+    current_at: datetime
     peak: Decimal
     peak_at: datetime
     drawdown: Decimal  # fraction of peak, 0..1
@@ -265,6 +266,7 @@ def equity_metrics(store: EquityHistoryStore, now: datetime) -> EquityMetrics | 
     drawdown = (peak.equity - current.equity) / peak.equity if peak.equity > 0 else Decimal("0")
     return EquityMetrics(
         current=current.equity,
+        current_at=current.at,
         peak=peak.equity,
         peak_at=peak.at,
         drawdown=max(drawdown, Decimal("0")),

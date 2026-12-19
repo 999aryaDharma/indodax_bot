@@ -25,7 +25,7 @@ export function PortfolioMonitor({ now }: { now: Date }) {
 
   const book = portfolio.data?.data;
   const authoritative = book?.balance_authority === "AVAILABLE";
-  const val = valuation.data?.data.evidence.status === "AVAILABLE" ? valuation.data.data : undefined;
+  const val = valuation.data?.data.evidence.status === "UNAVAILABLE" ? undefined : valuation.data?.data;
   const hist = history.data?.data.evidence.status === "AVAILABLE" ? history.data.data : undefined;
   const equity = val?.equity ? Number(val.equity) : null;
   const cash = book?.quote_available != null ? Number(book.quote_available) + Number(book.quote_hold ?? 0) : null;

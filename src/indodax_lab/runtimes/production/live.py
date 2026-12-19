@@ -28,9 +28,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from indodax_lab.api.contracts.production import (
     AgentsView,
     AgentView,
+    LedgerView,
     ReconciliationView,
     ResourceEvidence,
 )
+from indodax_lab.api.services.ledger_view import SOURCE as LEDGER_SOURCE
+from indodax_lab.api.services.ledger_view import build_ledger_view
 from indodax_lab.backtest.costs import OrderSide
 from indodax_lab.backtest.ledger import Position
 from indodax_lab.backtest.risk import PortfolioRiskManager, RiskPolicy
@@ -1221,6 +1224,20 @@ class LiveTrader:
             ),
             healthy=None if stale else report.healthy,
             mismatch_count=None if stale else len(report.issues),
+        )
+
+    def ledger_view(self) -> LedgerView:
+        if self.ledger is None:
+            return LedgerView(evidence=ResourceEvidence(
+                status="UNAVAILABLE", source=LEDGER_SOURCE, reason="LIVE_TRADER_NOT_STARTED"))
+        orders, agents = self.oms.fill_orders(), dict(self.book.planned_agent)
+        holding = any(p.base_qty > 0 for p in dict(self.ledger.positions).values())
+        manager = getattr(self.risk_engine, "risk_manager", None)
+        # Flat: cash is the whole of it. Holding: the last equity the risk brakes were run on.
+        equity = getattr(manager, "last_observed_equity", None) if holding else self.ledger.cash
+        return build_ledger_view(
+            self.ledger, agent_of_fill=lambda fill: agents.get(orders.get(fill, "")) or None,
+            bot_equity=equity, now=self.clock(),
         )
 
     def execution_view(self) -> LiveExecutionView:

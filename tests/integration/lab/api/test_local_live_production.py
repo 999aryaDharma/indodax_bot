@@ -145,6 +145,15 @@ def test_fills_are_real_for_held_assets_only_and_cached(client_and_api) -> None:
     assert [a[0] for n, a in fake.calls if n == "get_trade_fills"] == ["btc_idr"]
 
 
+def test_fills_of_the_traded_pairs_stay_after_the_position_closes() -> None:
+    """A sold position leaves a zero balance; its own fills must not vanish with it."""
+    fake = RecordingClient()
+    view = LiveFillsReader(fake, pairs=("btc_idr", "eth_idr"))()
+    asked = [args[0] for name, args in fake.calls if name == "get_trade_fills"]
+    assert asked == ["btc_idr", "eth_idr"]  # btc is held and traded: asked once
+    assert view.evidence.status == "AVAILABLE"
+
+
 def test_fills_reader_refreshes_after_its_ttl_and_reports_partial_failures() -> None:
     fake = RecordingClient()
     fake.balances["sol"] = VenueBalance("sol", Decimal("3"), Decimal("0"))

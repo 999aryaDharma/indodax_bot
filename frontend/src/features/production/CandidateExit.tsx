@@ -41,7 +41,7 @@ export function CandidateExit({ now, onNavigate }: { now: Date; onNavigate?: (pa
   const candidate = detail?.candidate_id ?? null;
   const phrase = candidate ? `EXIT ${candidate}` : "";
   const marks = new Map(
-    (valuation.data?.data.evidence.status === "AVAILABLE" ? valuation.data.data.assets : []).map((asset) => [asset.currency, asset.mark_price == null ? null : Number(asset.mark_price)]),
+    (valuation.data?.data.assets ?? []).map((asset) => [asset.currency, asset.mark_price == null ? null : Number(asset.mark_price)]),
   );
   const plan = (positions.data?.data.data ?? [])
     .map((position) => {

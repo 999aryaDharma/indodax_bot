@@ -52,6 +52,7 @@ from indodax_lab.portfolio.adoption import AdoptionStore
 from indodax_lab.portfolio.lifecycle import StrategyLifecycleManager
 from scripts.local_observation import (
     DEMO_READINESS,
+    demo_ledger_view,
     seed_demo_audit,
     seed_demo_incidents,
     seed_demo_release,
@@ -242,7 +243,7 @@ def build_contract_app(root: Path) -> tuple[Any, FakeVenue]:
     )
 
     equity_store = EquityHistoryStore(root / "observations" / "equity.sqlite3", min_interval=timedelta(0))
-    for hours_ago, equity in ((30, "101000000"), (26, "102000000"), (5, "103500000"), (1, "102430000")):
+    for hours_ago, equity in ((30, "101000000"), (26, "102000000"), (5, "103500000"), (0, "102430000")):
         equity_store.record(
             EquityPoint(
                 now - timedelta(hours=hours_ago), Decimal(equity), Decimal("1000000"), Decimal("101430000")
@@ -285,6 +286,7 @@ def build_contract_app(root: Path) -> tuple[Any, FakeVenue]:
             release_id="rel-prod-v1",
         ),
         fills_reader=fills,
+        ledger_reader=demo_ledger_view,
         audit_reader=lambda: AuditView(
             evidence=_evidence("production.audit"),
             last_event={"event_id": "audit-1", "kind": "MODE_TRANSITION"},
@@ -326,6 +328,7 @@ def build_contract_responses(root: Path) -> dict[str, Any]:
         ("agents", "/agents"),
         ("approvals", "/approvals"),
         ("venue-health", "/venue-health"),
+        ("ledger", "/ledger"),
         ("valuation", "/valuation"),
         ("equity-history", "/equity-history?range=24h"),
         ("risk-limits", "/risk-limits"),
