@@ -21,7 +21,7 @@ preprocessing unrecorded; the reported AUC could not be replicated), so they are
 ## 2. On Lenovo: train, register, package
 
 ```bash
-python scripts/train_first_models.py --state-root .local-app/research [--dl]   # M01, M06, M02 (converted), D03 with --dl
+python scripts/train_first_models.py --state-root .local-app/research [--pairs sol_idr] [--dl]   # M01, M06, M02 (converted), D03 with --dl
 python scripts/package_models.py --state-root .local-app/research --out dist/models-YYYY-MM-DD \
        [--models M06_btc_idr:1.0.0 D03_btc_idr:1.0.0]
 ```

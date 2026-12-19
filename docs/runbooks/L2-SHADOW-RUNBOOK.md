@@ -62,7 +62,23 @@ an agent is HALTED, UNAVAILABLE when `agents.sqlite` or `feed_state.json` is mis
 were trained on Lenovo (`train_deep_model` in `scripts/train_first_models.py`), packaged, installed
 in a restored copy of this root, and `mvp_flow.py --models-only` added only the new C02/C07 × D03
 agents (cohort `cohort-dl-<pair>`); existing agents are skipped. The image now carries
-`onnxruntime`. SOL has no D03: the training script has no SOL data root.
+`onnxruntime`.
+
+**SOL raised to 10 agents (2026-12-20):** C02 × M01/M06/D03 and C07 × M01/M06, chosen before any result
+was seen (C07 × D03 left out so SOL matches ETH at 10). The models were trained on Lenovo from 1h bars
+resampled from closed 5m bars: sealed-2025 AUC 0.53 (M01) and 0.51 (D03), near random. Backtests
+2024–2025, marked at the last close, taker fees at the unverified historical rates (`configs/costs`):
+
+| Agent | Orders | Before fees | After estimated fees |
+|---|---|---|---|
+| C02 + M01 | 957 | −2.5% | −87% |
+| C02 + M06 | 1037 | +8.4% | −86% |
+| C02 + D03 | 881 | +3.2% | −76% |
+| C07 + M01 | 8 | −1.0% | −1.6% |
+| C07 + M06 | 6 | −0.6% | −1.1% |
+
+Holding SOL returned +31% over the same window. No edge: these agents run for forward evidence only.
+Cohorts `cohort-ml-sol_idr-20261219` and `cohort-dl-sol_idr`. Running agents: BTC 11, ETH 10, SOL 10.
 
 `docker logs indodax-shadow-shadow-1` shows one line per cycle that published bars or failed
 (quiet polls are not logged); `errors` there names the failing pair and step. Each event's
@@ -73,8 +89,8 @@ once the owner has run `install-backup-timer.sh`.
 Portfolio Shadow is one run by design: the exact
 Production set (BTC-C07, ETH-C02, SOL-C02) on one shared pool, replayed over history.
 
-To add agents later, use the same backup → Lenovo → restore path. The feed warms up a late
-agent by itself.
+To add agents later, run the backtests on Lenovo and merge only the results:
+[OFFLOAD-TO-LAPTOP](OFFLOAD-TO-LAPTOP.md). The shadow feed stays up and warms up a late agent by itself.
 
 L2 = the owner's candidates (BTC-C07, ETH-C02, SOL-C02) run as forward shadow agents on live
 **public** 1h closed bars, each with a virtual IDR 500,000 wallet. No key, no Production state, no

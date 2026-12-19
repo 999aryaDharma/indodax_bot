@@ -1,6 +1,7 @@
 """Train and register the first governed model (M01 logistic) from the real local candles.
 
-Per pair (BTC/IDR and ETH/IDR, 1h):
+Per pair (BTC/IDR, ETH/IDR and SOL/IDR, 1h; SOL is resampled from its 5m candles, which start in
+November 2021, so its training window is shorter):
   * features: the versioned `tabular_bar_v1` registry, built causally from closed bars;
   * label: 1 when the next-24h close beats the entry by more than a taker round trip (fees from the
     evidence-verified current Indodax schedule), else 0 -- the label alone looks forward;
@@ -11,12 +12,13 @@ Per pair (BTC/IDR and ETH/IDR, 1h):
     training window), an M03 regime gate (random forest on a stated forward-return regime label), an M05 meta-label filter for C02 entries (`tree_ensemble_json_v1`, trained on
     C02's own trade outcomes) and the converted M02 v2 XGBoost artifacts (`xgboost_ubj_v1`).
 
-    python scripts/train_first_models.py --state-root .local-app/research
+    python scripts/train_first_models.py --state-root .local-app/research [--pairs sol_idr] [--dl]
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import sys
 from datetime import timedelta
@@ -51,25 +53,41 @@ FEATURES = (
     "adx_14_1h",
     "volume_z_20_1h",
 )
-PAIR_ROOTS = {"btc_idr": "lab-data-fetch2", "eth_idr": "lab-data-fetch2"}
+PAIR_ROOTS = {
+    "btc_idr": "lab-data-fetch2", "eth_idr": "lab-data-fetch2", "sol_idr": "lab-data-5m-sol",
+}
+RESAMPLED_FROM_5M = ("sol_idr",)  # no stored 1h candles
 TRAIN_END = pd.Timestamp("2024-01-01", tz="UTC")
 HOLDOUT_END = pd.Timestamp("2025-01-01", tz="UTC")
 
 
-def load_bars(pair: str) -> pd.DataFrame:
+@functools.cache
+def _stored_bars(pair: str) -> pd.DataFrame:
+    stored = "5m" if pair in RESAMPLED_FROM_5M else "1h"
     base = (
         ROOT
         / PAIR_ROOTS[pair]
         / "bronze"
         / "dataset=candles"
         / "schema=v1"
-        / "interval=1h"
+        / f"interval={stored}"
         / f"pair={pair}"
     )
     frames = [pd.read_parquet(path) for path in sorted(base.rglob("*.parquet"))]
     bars = (
         pd.concat(frames, ignore_index=True).drop_duplicates("open_time").sort_values("open_time")
     )
+    if stored == "1h":
+        return bars
+    from indodax_lab.data.resample import resample_candles
+
+    # Closed 5m bars only, and only complete hours come back: every derived hour is closed too.
+    hourly = resample_candles(bars[bars["is_closed"]], "1h").frame
+    return hourly.assign(pair=pair, interval="1h", is_closed=True)
+
+
+def load_bars(pair: str) -> pd.DataFrame:
+    bars = _stored_bars(pair).copy()
     for column in ("open", "high", "low", "close", "base_volume"):
         bars[column] = bars[column].astype(float)
     return bars.reset_index(drop=True)
@@ -453,7 +471,8 @@ def register_legacy_xgboost(state_root: Path) -> dict:
     for pair in ("btc_idr", "eth_idr", "sol_idr"):
         try:
             real_rows = None
-            if pair in PAIR_ROOTS:
+            # SOL's M02 is already registered without real rows; adding them would change its hash.
+            if pair in PAIR_ROOTS and pair not in RESAMPLED_FROM_5M:
                 bars = load_bars(pair)
                 frame = compute_legacy_features(bars.iloc[-400:].copy())
                 real_rows = frame[list(LEGACY_FEATURES)].iloc[-16:].to_numpy(dtype=float).tolist()
@@ -493,19 +512,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--dl", action="store_true", help="also train and register a D03 ONNX model per pair (minutes)"
     )
+    parser.add_argument(
+        "--pairs", nargs="+", choices=sorted(PAIR_ROOTS), default=list(PAIR_ROOTS),
+        help="train only these pairs (registered versions are immutable)",
+    )
     args = parser.parse_args(argv)
     fees = resolve_fee_rates(ROOT / "configs" / "costs" / "indodax_idr_v1.yaml")
     if "blocked" in fees:
         raise SystemExit(f"cost schedule unusable: {fees['blocked']}")
     cost = float(fees["buy_rate"]) + float(fees["sell_rate"])
     print(f"round-trip taker cost used for the label: {cost:.5f} ({fees['schedule_id']})")
-    for pair in PAIR_ROOTS:
+    for pair in args.pairs:
         print(json.dumps(train_pair(pair, args.state_root, cost), indent=1))
         print(json.dumps(train_anomaly_gate(pair, args.state_root, cost), indent=1))
         print(json.dumps(train_regime_gate(pair, args.state_root, cost), indent=1))
         print(json.dumps(train_meta_label(pair, args.state_root, cost), indent=1))
     if args.dl:
-        for pair in PAIR_ROOTS:
+        for pair in args.pairs:
             print(json.dumps(train_deep_model(pair, args.state_root, cost), indent=1))
     print(json.dumps(register_legacy_xgboost(args.state_root), indent=1))
     return 0

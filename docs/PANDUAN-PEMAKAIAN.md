@@ -8,7 +8,7 @@ Ditulis 2026-12-08 untuk sistem yang sedang berjalan di ASUS. Dokumen ini menjel
 | | Production Main | Research Workbench |
 |---|---|---|
 | Uang | **Asli** (akun Indodax, pool IDR 500.000) | Virtual (IDR 500.000 per agent) |
-| Siapa yang trading | 6 agent: BTC-C07, ETH-C02, SOL-C02 (TA) + BTC-C07+M06, ETH-C07+M06, SOL-C07+M02 (TA+ML) | 21 agent shadow (3 TA + 14 TA+ML + 4 TA+DL) |
+| Siapa yang trading | 6 agent: BTC-C07, ETH-C02, SOL-C02 (TA) + BTC-C07+M06, ETH-C07+M06, SOL-C07+M02 (TA+ML) | 31 agent shadow: BTC 11, ETH 10, SOL 10 (8 TA + 18 TA+ML + 5 TA+DL) |
 | Order | Hanya setelah **kamu setujui** (mode MANUAL_APPROVAL) | Disimulasikan, tidak pernah ke venue |
 | Tujuan | Menjalankan kandidat yang sudah kamu pilih | Mengukur strategi/model sebelum dipercaya |
 
@@ -129,7 +129,8 @@ Bisa langsung dari konsol (Research), sejak 2026-12-08:
    memberi warmup 400 bar sendiri. Start/pause/retire agent juga lewat antrean yang sama.
    Permintaan yang gagal disimpan beserta alasannya di `agents/requests/failed/` pada root Research.
 
-Melatih model ML/DL tetap di Lenovo (lihat runbook L2), bukan di ASUS.
+Pekerjaan berat (melatih model ML/DL dan beberapa backtest panjang) dikerjakan di laptop, bukan di ASUS:
+[runbook laptop](runbooks/OFFLOAD-TO-LAPTOP.md).
 
 ## 7. Kalau ada masalah
 
