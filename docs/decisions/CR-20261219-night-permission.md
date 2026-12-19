@@ -1,6 +1,6 @@
 # CR-20261219 — Izin malam: entry otomatis untuk satu malam
 
-Tanggal: 2026-12-19. Status: **DISETUJUI PEMILIK UNTUK DIBANGUN** (sesi 2026-12-19: "gas, tapi naikkan maksimal entry dan maksimal risiko"). **Belum boleh dipakai dengan uang nyata** sampai lulus review independen dan pemilik mengizinkan deploy. Sprint: PM-12.
+Tanggal: 2026-12-19. Status: **DISETUJUI PEMILIK UNTUK DIBANGUN** (sesi 2026-12-19: "gas, tapi naikkan maksimal entry dan maksimal risiko"). Di-deploy ke ASUS 2026-12-19 (`88d8c95`) atas perintah pemilik ("gas push rilis"), **sebelum** review independen; review itu masih terbuka. Sprint: PM-12.
 
 ## 1. Masalah
 

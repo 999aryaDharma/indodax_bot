@@ -101,7 +101,7 @@ Required:
 
 Only after successful G6 evidence.
 
-Owner exception: the one-night entry permission of [CR-20261219](../../decisions/CR-20261219-night-permission.md) replaces the per-order approval inside `MANUAL_APPROVAL`. It is not G7 evidence and needs an independent review before real-money use.
+Owner exception: the one-night entry permission of [CR-20261219](../../decisions/CR-20261219-night-permission.md) replaces the per-order approval inside `MANUAL_APPROVAL`. It is not G7 evidence. Deployed 2026-12-19 on the owner's order; its independent review is still open.
 
 Required:
 - bounded capital;
@@ -129,7 +129,7 @@ Every startup:
 9. verify alerts/telemetry;
 10. only then permit transition to READ_ONLY/SHADOW/MANUAL_APPROVAL/AUTONOMOUS_LIMITED.
 
-The owner authorizes step 10 with Resume. Owner exception: after a planned deploy of a new version the trader may return to `MANUAL_APPROVAL` by itself under every condition of [CR-20261219](../../decisions/CR-20261219-auto-resume.md); a crash, a reboot or a plain restart always waits for the owner. It needs an independent review before real-money use.
+The owner authorizes step 10 with Resume. Owner exception: after a planned deploy of a new version the trader may return to `MANUAL_APPROVAL` by itself under every condition of [CR-20261219](../../decisions/CR-20261219-auto-resume.md); a crash, a reboot or a plain restart always waits for the owner. Deployed 2026-12-19 on the owner's order; its independent review is still open.
 
 ## Incident SOP
 

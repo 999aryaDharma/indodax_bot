@@ -15444,7 +15444,7 @@
       "risk_level": "high",
       "security_critical": true,
       "data_migration": false,
-      "implementation_status_note": "Implemented on dev, not reviewed, not deployed."
+      "implementation_status_note": "Deployed 2026-12-19 on the owner's order, not reviewed."
     },
     {
       "id": "PM-13",
@@ -15513,7 +15513,7 @@
       "risk_level": "high",
       "security_critical": true,
       "data_migration": false,
-      "implementation_status_note": "Implemented on dev, not reviewed, not deployed."
+      "implementation_status_note": "Deployed 2026-12-19 on the owner's order, not reviewed."
     }
   ],
   "readiness_rule": "All dependencies DONE; external activation and review gates remain separate."

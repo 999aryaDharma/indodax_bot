@@ -27,12 +27,12 @@ Research tidak pernah bisa menyentuh uang atau kunci Production.
    **Operations → Resume**. Trader hanya Resume sendiri setelah deploy versi baru, bila sebelum
    deploy ia memang aktif dan 5 rekonsiliasi berturut-turut sehat (±75 detik); kamu dapat pesannya.
    Setelah crash atau reboot server ia selalu menunggu kamu. Supaya tetap ditahan setelah deploy,
-   tekan **Pause Entry** sebelum deploy. (Fitur ini belum di-deploy.)
+   tekan **Pause Entry** sebelum deploy.
 3. **Approvals / Telegram**: saat agent menemukan entry, muncul proposal berisi pair, harga, stop
    loss, take profit, risiko dalam rupiah, dan jam kedaluwarsa. Setujui atau tolak di konsol
    **atau** lewat tombol di Telegram (bot approval khusus, bukan bot lama). Keputusan pertama yang
    menang. Proposal yang kedaluwarsa tidak dieksekusi.
-   **Izin malam** (belum di-deploy): saklar satu malam di halaman ini dan di Telegram pukul 22:00
+   **Izin malam**: saklar satu malam di halaman ini dan di Telegram pukul 22:00
    WITA. Antara 23:00 dan 08:00 entry disetujui otomatis, maksimal 2 order dan total risiko
    IDR 8.000; di luar itu proposal tetap menunggu kamu.
 4. **Positions / Orders / Fills / Portfolio**: apa yang benar-benar dipegang dan dieksekusi.

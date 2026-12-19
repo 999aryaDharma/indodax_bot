@@ -14,7 +14,7 @@ Requirements: FR-23 | Legacy tasks: none
 
 External gates: Real money. Independent review and the owner's deploy authorization come first.
 
-Implemented on dev, not reviewed, not deployed.
+Deployed 2026-12-19 on the owner's order, not reviewed.
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # CR-20261219 — Resume otomatis setelah deploy
 
-Tanggal: 2026-12-19. Status: **DISETUJUI PEMILIK UNTUK DIBANGUN** (sesi 2026-12-19: "gas commit ke dev, lanjut buat resume otomatis"). **Belum boleh dipakai dengan uang nyata** sampai lulus review independen dan pemilik mengizinkan deploy. Sprint: PM-13.
+Tanggal: 2026-12-19. Status: **DISETUJUI PEMILIK UNTUK DIBANGUN** (sesi 2026-12-19: "gas commit ke dev, lanjut buat resume otomatis"). Di-deploy ke ASUS 2026-12-19 (`88d8c95`) atas perintah pemilik ("gas push rilis"), **sebelum** review independen; review itu masih terbuka. Sprint: PM-13.
 
 ## 1. Masalah
 
